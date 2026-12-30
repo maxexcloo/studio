@@ -17,8 +17,8 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
@@ -109,7 +109,7 @@ type enhancement struct{ prompt, negative, model, guide string }
 // names, else, for a prompt a person typed in Studio, the account's, which drop a style that's gone
 // or every add-on when the prompt assistant isn't allowed. Prompts from Chat, MCP or Dream are
 // already written.
-func (s *Service) PrepareEnhance(ctx context.Context, a accounts.Account, job *store.Job, params map[string]json.RawMessage) error {
+func (s *Service) PrepareEnhance(ctx context.Context, a accounts.Account, job *jobs.Job, params map[string]json.RawMessage) error {
 	var prompt string
 	_ = json.Unmarshal(params["prompt"], &prompt)
 	style, chosen := job.Enhance, job.Enhance != ""
@@ -189,7 +189,7 @@ func writes(addOn string) bool { return addOn != settings.AddOnGuides }
 // (settings.EnhanceGuides) is finished already, so it runs as written where the model has no guide or the
 // text model can't adapt it. adapted reports whether it was. A motion prompt an assistant already
 // wrote (finishedMotion) runs as it is.
-func (s *Service) Enhance(ctx context.Context, a accounts.Account, job *store.Job, params map[string]json.RawMessage) (adapted bool, err error) {
+func (s *Service) Enhance(ctx context.Context, a accounts.Account, job *jobs.Job, params map[string]json.RawMessage) (adapted bool, err error) {
 	var prompt, negative string
 	style, adds := job.Enhance, slices.ContainsFunc(job.EnhanceAddOns, writes)
 	if style == "" && !adds || json.Unmarshal(params["prompt"], &prompt) != nil {
@@ -255,7 +255,7 @@ func (s *Service) Enhance(ctx context.Context, a accounts.Account, job *store.Jo
 // finishedMotion reports whether an assistant already wrote the prompt of a clip a person queued, in
 // the form the job's model reads. Enhancing it again would hold the clip up and pad its motion, so it
 // is only enhanced once edited, or by a Chat or MCP call that asks for it.
-func (s *Service) finishedMotion(ctx context.Context, a accounts.Account, job store.Job, prompt string) bool {
+func (s *Service) finishedMotion(ctx context.Context, a accounts.Account, job jobs.Job, prompt string) bool {
 	screen := job.Origin == "" || job.Origin == provenance.OriginComposer || job.Origin == "compare"
 	if job.Kind != "video" || !screen || !job.History.Finished(prompt) {
 		return false
@@ -416,7 +416,7 @@ func unenhanced(err error) error {
 	return failed("Enhance couldn't rewrite this prompt — try again")
 }
 
-func (s *Service) rewrite(ctx context.Context, a accounts.Account, job *store.Job, style string, loras []string, prompt, negative string) (enhancement, error) {
+func (s *Service) rewrite(ctx context.Context, a accounts.Account, job *jobs.Job, style string, loras []string, prompt, negative string) (enhancement, error) {
 	writer, err := s.Writer(ctx, a, "")
 	if err != nil {
 		return enhancement{}, err

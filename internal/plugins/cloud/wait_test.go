@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -59,7 +59,7 @@ func TestASlowCloudVideoIsNeverBoughtAgain(t *testing.T) {
 			defer gateway.Close()
 			dir := t.TempDir()
 			q, db, account, stop := cloudVideos(t, dir, gateway.URL, time.Minute)
-			job, err := q.Admit(t.Context(), account, store.Job{Kind: "video", Provider: provenance.ProviderCloud, Model: "grok-imagine-video-1.5", Request: []byte(`{"prompt":"a gum tree"}`)})
+			job, err := q.Admit(t.Context(), account, jobs.Job{Kind: "video", Provider: provenance.ProviderCloud, Model: "grok-imagine-video-1.5", Request: []byte(`{"prompt":"a gum tree"}`)})
 			if err != nil {
 				t.Fatal(err)
 			}

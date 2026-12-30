@@ -27,6 +27,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 // Upscale runs upscale jobs, an image's on Radiance's /v1/images/edits and a clip's on /v1/videos,
@@ -57,10 +58,10 @@ func (p *Upscale) Catalogue(ctx context.Context, a accounts.Account) ([]radiance
 // Authorize lets Check refuse a model, since it reads the model's card anyway.
 func (p *Upscale) Authorize(context.Context, accounts.Account, string) error { return nil }
 
-func (p *Upscale) Admit(context.Context, *sql.Tx, store.Job) error { return nil }
+func (p *Upscale) Admit(context.Context, *sql.Tx, jobs.Job) error { return nil }
 
 // Check reads an upscale's request and source and that its model can make it.
-func (p *Upscale) Check(ctx context.Context, a accounts.Account, job store.Job, params map[string]json.RawMessage) error {
+func (p *Upscale) Check(ctx context.Context, a accounts.Account, job jobs.Job, params map[string]json.RawMessage) error {
 	if job.ParentID == nil {
 		return failures.FieldError{Field: "parentId", Err: fmt.Errorf("%w: choose the image to upscale", failures.ErrInvalidJob)}
 	}
@@ -163,7 +164,7 @@ func upscaleFactor(source items.Media, request jobrequest.Upscale) float64 {
 	return float64(request.Target) / float64(max(1, source.Width, source.Height))
 }
 
-func (p *Upscale) Run(ctx context.Context, job store.Job, reporter *queue.Reporter) error {
+func (p *Upscale) Run(ctx context.Context, job jobs.Job, reporter *queue.Reporter) error {
 	if job.Background() {
 		ctx = radiance.WithBackground(ctx)
 	}
@@ -220,7 +221,7 @@ func (p *Upscale) Run(ctx context.Context, job store.Job, reporter *queue.Report
 
 // upscaleVideo queues a clip's upscale on Radiance, or follows the one already queued, as any video
 // job.
-func (p *Upscale) upscaleVideo(ctx context.Context, job store.Job, source items.Media, request jobrequest.Upscale, reporter *queue.Reporter) error {
+func (p *Upscale) upscaleVideo(ctx context.Context, job jobs.Job, source items.Media, request jobrequest.Upscale, reporter *queue.Reporter) error {
 	reason := fleet.HoldReason(p.client, p.db, job.Model)
 	submit := submitVideo(ctx, reporter, reason, func(ctx context.Context) (radiance.Video, error) {
 		clip, err := p.files.Open(source, false)
@@ -248,7 +249,7 @@ func (p *Upscale) upscaleVideo(ctx context.Context, job store.Job, source items.
 }
 
 // Cancel stops a clip's upscale on Radiance; an image's closes with its request.
-func (p *Upscale) Cancel(ctx context.Context, job store.Job) error {
+func (p *Upscale) Cancel(ctx context.Context, job jobs.Job) error {
 	if job.RadianceID == "" {
 		return nil
 	}

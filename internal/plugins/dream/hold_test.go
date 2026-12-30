@@ -16,7 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream"
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 // An administrator pauses Dream for every account over HTTP and as a tool, which leaves the
@@ -50,9 +50,9 @@ func TestAdministratorPausesDreamForEveryone(t *testing.T) {
 	}), "fixture-image-a", "fixture-image-b")
 	likedImage(t, f)
 	own := made.Load()
-	hold := func(paused bool) store.QueueState {
+	hold := func(paused bool) jobs.QueueState {
 		t.Helper()
-		return apitest.ReadJSON[store.QueueState](t, apitest.Request(t, f, "PUT", "/api/admin/queue/dream", fmt.Sprintf(`{"paused":%t}`, paused), nil, 200))
+		return apitest.ReadJSON[jobs.QueueState](t, apitest.Request(t, f, "PUT", "/api/admin/queue/dream", fmt.Sprintf(`{"paused":%t}`, paused), nil, 200))
 	}
 	type dreamState struct {
 		Paused, Held  bool

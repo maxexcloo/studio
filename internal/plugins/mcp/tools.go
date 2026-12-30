@@ -75,7 +75,7 @@ func (s *service) handover(ctx context.Context, a accounts.Account, raw json.Raw
 	if len(args.Summary) > 12000 {
 		return nil, plugin.ToolError{Message: "Keep the summary under 12,000 characters"}
 	}
-	jobs, err := s.Store.ListJobs(ctx, a.ID, 0, math.MaxInt64, 12)
+	jobs, err := s.Store.Jobs.ListJobs(ctx, a.ID, 0, math.MaxInt64, 12)
 	if err != nil {
 		return nil, err
 	}

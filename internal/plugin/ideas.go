@@ -11,8 +11,8 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 // What a brief for ideas shows of the person's taste, drawn afresh each time so writers rotate through
@@ -57,7 +57,7 @@ func (s Services) Compiler(ask ideas.Ask, background bool) ideas.Compiler {
 func (s Services) IdeasBrief(ctx context.Context, a accounts.Account, area, kind string, own ...string) (ideas.Brief, error) {
 	b := ideas.Brief{Account: a.ID, Kind: kind, Explicit: a.Access.Features["uncensoredModels"]}
 	if err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
-		b.Recent, err = store.RecentPrompts(ctx, tx, a.ID)
+		b.Recent, err = jobs.RecentPrompts(ctx, tx, a.ID)
 		return err
 	}); err != nil || !s.On("taste") {
 		return b, err

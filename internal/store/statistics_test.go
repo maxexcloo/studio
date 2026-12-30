@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 func TestUsageCountsStarredAndMarkedOutputs(t *testing.T) {
@@ -29,7 +30,7 @@ func TestUsageCountsStarredAndMarkedOutputs(t *testing.T) {
 	results := []items.Media{{Kind: "image", Path: "a.png", MIME: "image/png"},
 		{Kind: "image", Path: "b.png", MIME: "image/png"},
 		{Kind: "image", Path: "c.png", MIME: "image/png"}}
-	if _, err := db.CompleteJob(ctx, Job{ID: job, AccountID: a.ID, Kind: "image", Request: []byte("{}")}, results); err != nil {
+	if _, err := db.Jobs.CompleteJob(ctx, jobs.Job{ID: job, AccountID: a.ID, Kind: "image", Request: []byte("{}")}, results); err != nil {
 		t.Fatal(err)
 	}
 	for id, verdict := range map[int64]string{results[0].ID: "star", results[1].ID: "hide"} {

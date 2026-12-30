@@ -9,7 +9,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
@@ -50,14 +50,14 @@ func TestARunBeyondTheCardsBatchSplitsAsOneJob(t *testing.T) {
 	// batches show it without the time every image's ThumbHash takes for the largest run.
 	const count = 2*16 + 1
 	run := `{"kind":"image","model":%q,"request":{"prompt":"a gum tree","count":%d}}`
-	job := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(run, radiancefake.ImageModel, count), nil, 202))
+	job := apitest.ReadJSON[jobs.Job](t, apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(run, radiancefake.ImageModel, count), nil, 202))
 	apitest.Until(t, events, func(ev apitest.Event) bool {
 		if ev.Kind == "job.failed" {
 			t.Fatalf("job failed: %s", ev.Data)
 		}
 		return ev.Kind == "job.done"
 	})
-	done, err := f.DB.Job(t.Context(), 1, job.ID)
+	done, err := f.DB.Jobs.Job(t.Context(), 1, job.ID)
 	if err != nil || len(done.Results) != count {
 		t.Fatalf("one job should keep all %d results: %d, %v", count, len(done.Results), err)
 	}
@@ -69,9 +69,9 @@ func TestEachItemOfARunTakesItsOwnWildcards(t *testing.T) {
 	defer upstream.Close()
 	f := apitest.Studio(t, t.TempDir(), upstream.URL)
 	events := apitest.Stream(t, f, "")
-	submit := func(kind, model, request string) store.Job {
+	submit := func(kind, model, request string) jobs.Job {
 		t.Helper()
-		return apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":%q,"model":%q,"request":%s}`, kind, model, request), nil, 202))
+		return apitest.ReadJSON[jobs.Job](t, apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":%q,"model":%q,"request":%s}`, kind, model, request), nil, 202))
 	}
 	first := submit("image", radiancefake.ImageModel, `{"prompt":"a {red|blue|gold} gum tree","count":3,"seed":7}`)
 	var got []string

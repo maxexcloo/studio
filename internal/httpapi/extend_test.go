@@ -17,8 +17,8 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/chat"
 	"github.com/maxexcloo/studio/internal/plugins/cloud"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 func TestVideoStartingFromAClipExtendsItFromItsHiddenLastFrame(t *testing.T) {
@@ -30,8 +30,8 @@ func TestVideoStartingFromAClipExtendsItFromItsHiddenLastFrame(t *testing.T) {
 	if checked := apitest.ReadJSON[struct{ Problems []any }](t, apitest.Request(t, f, "POST", "/api/jobs/check", body, nil, 200)); len(checked.Problems) != 0 {
 		t.Fatalf("the check refused a clip to extend: %+v", checked)
 	}
-	queued := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs", body, nil, 202))
-	job, err := f.DB.JobRequest(t.Context(), 1, queued.ID)
+	queued := apitest.ReadJSON[jobs.Job](t, apitest.Request(t, f, "POST", "/api/jobs", body, nil, 202))
+	job, err := f.DB.Jobs.JobRequest(t.Context(), 1, queued.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +58,7 @@ func TestATrailStepFromAClipSavesOnlyTheFrameItUses(t *testing.T) {
 	if err := json.Unmarshal(apitest.EventOf(t, events, "assistant.trail-step").Data, &step); err != nil || step.Error != "" || len(step.JobIDs) != 1 {
 		t.Fatalf("the step: %+v %v", step, err)
 	}
-	job, err := f.DB.JobRequest(t.Context(), 1, step.JobIDs[0])
+	job, err := f.DB.Jobs.JobRequest(t.Context(), 1, step.JobIDs[0])
 	if err != nil || job.Action != "extend" || len(job.References) != 1 {
 		t.Fatalf("the step's job should extend the clip: %+v %v", job, err)
 	}

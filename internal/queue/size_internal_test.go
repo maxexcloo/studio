@@ -10,9 +10,9 @@ import (
 
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
@@ -25,14 +25,14 @@ func TestDefaultSizeTakesAnEditsLastPictureShape(t *testing.T) {
 	if _, err := f.q.db.Items.IngestMedia(ctx, picture.Path, &picture); err != nil {
 		t.Fatal(err)
 	}
-	f.q.SetPrepare(func(_ context.Context, _ accounts.Account, _ *store.Job, params map[string]json.RawMessage) error {
+	f.q.SetPrepare(func(_ context.Context, _ accounts.Account, _ *jobs.Job, params map[string]json.RawMessage) error {
 		if params["size"] == nil {
 			params["size"] = json.RawMessage(`"1024x1024"`)
 		}
 		return nil
 	})
 	sizeOf := func(request string, references ...provenance.Reference) string {
-		job, err := f.q.Prepare(ctx, f.account, store.Job{Kind: "image", Model: "warm", Request: []byte(request), References: references})
+		job, err := f.q.Prepare(ctx, f.account, jobs.Job{Kind: "image", Model: "warm", Request: []byte(request), References: references})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -80,13 +80,13 @@ func TestAnImageNeverRunsUnderItsModelsFewestPixels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sized := func(size string) store.Job {
-		return store.Job{Kind: "image", Model: "warm", Request: []byte(`{"prompt":"a gum tree","size":"` + size + `"}`)}
+	sized := func(size string) jobs.Job {
+		return jobs.Job{Kind: "image", Model: "warm", Request: []byte(`{"prompt":"a gum tree","size":"` + size + `"}`)}
 	}
 	dreamt, retried, drafted := sized("832x1248"), sized("832x1248"), sized("832x1248")
 	dreamt.Origin, retried.RetryOf, drafted.Draft = "dream", 1, true
 	for name, c := range map[string]struct {
-		job    store.Job
+		job    jobs.Job
 		images int
 		want   string
 	}{
@@ -94,7 +94,7 @@ func TestAnImageNeverRunsUnderItsModelsFewestPixels(t *testing.T) {
 		"a shape rounded down":             {sized("1664x2496"), 0, "1664x2496"},
 		"a wide shape":                     {sized("2720x1536"), 0, "2720x1536"},
 		"a bulk run":                       {sized("1664x2496"), 10, "1664x2496"},
-		"a bulk run at the default":        {store.Job{Kind: "image", Model: "warm", Request: []byte(`{"prompt":"a gum tree","n":10}`)}, 10, ""},
+		"a bulk run at the default":        {jobs.Job{Kind: "image", Model: "warm", Request: []byte(`{"prompt":"a gum tree","n":10}`)}, 10, ""},
 		"an older item made again":         {again, 0, "1664x2496"},
 		"an older item made again in bulk": {again, 10, "1664x2496"},
 		"Dream's":                          {dreamt, 0, "1664x2496"},
@@ -122,7 +122,7 @@ func TestAnImageNeverRunsUnderItsModelsFewestPixels(t *testing.T) {
 	// Nor does one its card had no memory for run smaller than its model makes.
 	failed := sized("2048x2048")
 	failed.AccountID, failed.Status = f.account.ID, "failed"
-	batch, err := f.q.db.CreateJobBatch(ctx, []store.Job{failed}, nil, nil)
+	batch, err := f.q.db.Jobs.CreateJobBatch(ctx, []jobs.Job{failed}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

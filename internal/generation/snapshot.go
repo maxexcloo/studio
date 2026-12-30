@@ -87,5 +87,5 @@ func (s Service) proven(ctx context.Context, kind string) (map[string]bool, erro
 	if s.kept != nil && s.kept.proven[kind] != nil {
 		return s.kept.proven[kind]()
 	}
-	return s.Store.Proven(ctx, kind)
+	return s.Store.Jobs.Proven(ctx, kind)
 }

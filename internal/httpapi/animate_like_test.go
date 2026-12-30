@@ -14,8 +14,8 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -101,7 +101,7 @@ func TestAnimatingAPictureLikesIt(t *testing.T) {
 	}
 
 	clip := apitest.AddItems(t, f, []apitest.FixtureItem{{Kind: "video", Prompt: "a creek", Params: "{}", Width: 64, Height: 64, Created: 1000}})[0]
-	extended := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"video","model":%q,"parentId":%d,"action":"animate","request":{"prompt":"it runs on","references":[{"id":%d,"role":"start"}]}}`,
+	extended := apitest.ReadJSON[jobs.Job](t, apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"video","model":%q,"parentId":%d,"action":"animate","request":{"prompt":"it runs on","references":[{"id":%d,"role":"start"}]}}`,
 		radiancefake.VideoModel, clip, clip), nil, 202))
 	if got := verdict(clip); got != "neutral" {
 		t.Fatalf("extending a clip rated it %q", got)
@@ -111,7 +111,7 @@ func TestAnimatingAPictureLikesIt(t *testing.T) {
 	}
 
 	item := generated(t, f, "a dreamt gum tree")
-	if err := f.Queue.AdmitBatch(t.Context(), account, []store.Job{{Kind: "video", Model: radiancefake.VideoModel, Request: []byte(`{"prompt":"wind"}`),
+	if err := f.Queue.AdmitBatch(t.Context(), account, []jobs.Job{{Kind: "video", Model: radiancefake.VideoModel, Request: []byte(`{"prompt":"wind"}`),
 		ParentID: &item.ID, Action: "animate", Origin: "dream", References: []provenance.Reference{{ID: item.ID, Role: "start"}}}}, nil); err != nil {
 		t.Fatal(err)
 	}

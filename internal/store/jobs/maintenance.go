@@ -1,4 +1,4 @@
-package store
+package jobs
 
 import (
 	"context"
@@ -13,7 +13,7 @@ import (
 // UnfinishedCount counts queued, running and cancelling jobs.
 func (s *Store) UnfinishedCount(ctx context.Context) (int, error) {
 	var n int
-	err := s.ReadDB.QueryRowContext(ctx, "SELECT count(*) FROM jobs WHERE status IN ('queued','running','cancelling')").Scan(&n)
+	err := s.db.ReadDB.QueryRowContext(ctx, "SELECT count(*) FROM jobs WHERE status IN ('queued','running','cancelling')").Scan(&n)
 	return n, err
 }
 
@@ -30,7 +30,7 @@ type AccountJob struct {
 // queue, at most 500. Dream's cancelled jobs are its own to clear, as a discarded card's.
 func (s *Store) OpenJobs(ctx context.Context, actor int64) ([]AccountJob, error) {
 	names := map[int64]string{}
-	err := s.Read(ctx, func(tx *sql.Tx) error {
+	err := s.db.Read(ctx, func(tx *sql.Tx) error {
 		if err := accounts.RequireAdmin(ctx, tx, actor); err != nil {
 			return err
 		}
@@ -71,10 +71,61 @@ func (s *Store) ArchiveJobs(ctx context.Context, account int64, ids []int64) (in
 	if err != nil {
 		return 0, err
 	}
-	result, err := s.WriteDB.ExecContext(ctx, `UPDATE jobs SET archived_at=? WHERE account_id=? AND archived_at IS NULL
+	result, err := s.db.WriteDB.ExecContext(ctx, `UPDATE jobs SET archived_at=? WHERE account_id=? AND archived_at IS NULL
 		AND status IN ('failed','cancelled') AND id IN (SELECT value FROM json_each(?))`, time.Now().UnixMilli(), account, string(wanted))
 	if err != nil {
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+// FailedCounts counts each account's failed and cancelled jobs still listed.
+func (s *Store) FailedCounts(ctx context.Context, actor int64) (map[int64]int64, error) {
+	counts := map[int64]int64{}
+	err := s.db.Read(ctx, func(tx *sql.Tx) error {
+		if err := accounts.RequireAdmin(ctx, tx, actor); err != nil {
+			return err
+		}
+		rows, err := tx.QueryContext(ctx, `SELECT account_id,count(*) FROM jobs
+			WHERE status IN ('failed','cancelled') AND archived_at IS NULL GROUP BY account_id`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id, n int64
+			if err := rows.Scan(&id, &n); err != nil {
+				return err
+			}
+			counts[id] = n
+		}
+		return rows.Err()
+	})
+	return counts, err
+}
+
+// ClearFailed archives failed and cancelled jobs of one account, or of every account when owner
+// is nil, and returns what it cleared by account.
+func (s *Store) ClearFailed(ctx context.Context, actor int64, owner *int64) (map[int64]int64, error) {
+	cleared := map[int64]int64{}
+	err := s.db.Write(ctx, func(tx *sql.Tx) error {
+		if err := accounts.RequireAdmin(ctx, tx, actor); err != nil {
+			return err
+		}
+		rows, err := tx.QueryContext(ctx, `UPDATE jobs SET archived_at=?1 WHERE status IN ('failed','cancelled')
+			AND archived_at IS NULL AND (?2 IS NULL OR account_id=?2) RETURNING account_id`, time.Now().UnixMilli(), owner)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id int64
+			if err := rows.Scan(&id); err != nil {
+				return err
+			}
+			cleared[id]++
+		}
+		return rows.Err()
+	})
+	return cleared, err
 }

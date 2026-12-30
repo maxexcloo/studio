@@ -13,7 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/chat"
 	"github.com/maxexcloo/studio/internal/plugins/cloud"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -41,7 +41,7 @@ func TestRunningAgainKeepsEnhanceOffAndTheTitle(t *testing.T) {
 		t.Fatal(err)
 	}
 	ev := apitest.Stream(t, f, "")
-	admit := func(job store.Job) store.Job {
+	admit := func(job jobs.Job) jobs.Job {
 		t.Helper()
 		job.Enhance, job.EnhanceAddOns, job.ResultTitle = "off", []string{}, "Named"
 		job, err := f.Queue.Admit(t.Context(), account, job)
@@ -52,7 +52,7 @@ func TestRunningAgainKeepsEnhanceOffAndTheTitle(t *testing.T) {
 	}
 	check := func(what string, id int64) {
 		t.Helper()
-		job, err := f.DB.JobRequest(t.Context(), 1, id)
+		job, err := f.DB.Jobs.JobRequest(t.Context(), 1, id)
 		if err != nil || job.Enhance != "" || job.EnhanceAddOns == nil || len(job.EnhanceAddOns) != 0 || job.ResultTitle != "Named" {
 			t.Errorf("%s: enhance %q with %q, title %q: %v", what, job.Enhance, job.EnhanceAddOns, job.ResultTitle, err)
 		}
@@ -60,17 +60,17 @@ func TestRunningAgainKeepsEnhanceOffAndTheTitle(t *testing.T) {
 	again := func(path string, id int64) int64 {
 		t.Helper()
 		apitest.EventOf(t, ev, "job.failed")
-		return apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", fmt.Sprintf("/api/jobs/%d/%s", id, path), "", nil, 202)).ID
+		return apitest.ReadJSON[jobs.Job](t, apitest.Request(t, f, "POST", fmt.Sprintf("/api/jobs/%d/%s", id, path), "", nil, 202)).ID
 	}
 
-	failed := admit(store.Job{Kind: "image", Model: radiancefake.ImageModel, Request: json.RawMessage(`{"prompt":"fixture:fail"}`)})
+	failed := admit(jobs.Job{Kind: "image", Model: radiancefake.ImageModel, Request: json.RawMessage(`{"prompt":"fixture:fail"}`)})
 	check("retried", again("retry", failed.ID))
 	apitest.EventOf(t, ev, "job.failed")
 
-	moved := admit(store.Job{Kind: "image", Provider: provenance.ProviderCloud, Model: "grok-imagine-image", Request: json.RawMessage(`{"prompt":"A gum tree"}`)})
+	moved := admit(jobs.Job{Kind: "image", Provider: provenance.ProviderCloud, Model: "grok-imagine-image", Request: json.RawMessage(`{"prompt":"A gum tree"}`)})
 	apitest.EventOf(t, ev, "job.done")
 	check("moved at the cloud's limit", moved.ID)
 
-	video := admit(store.Job{Kind: "video", Provider: provenance.ProviderCloud, Model: "grok-imagine-video-1.5", Request: json.RawMessage(`{"prompt":"A gum tree"}`)})
+	video := admit(jobs.Job{Kind: "video", Provider: provenance.ProviderCloud, Model: "grok-imagine-video-1.5", Request: json.RawMessage(`{"prompt":"A gum tree"}`)})
 	check("run locally", again("local", video.ID))
 }

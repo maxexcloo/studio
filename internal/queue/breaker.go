@@ -11,7 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/queue/fleet"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 // PausedAfterFailures is why a job waits while its model is paused after repeated failures.
@@ -77,7 +77,7 @@ func (q *Queue) ResumeModel(ctx context.Context, model string) error {
 		return nil
 	}
 	q.announcePauses(ctx, "")
-	return q.releaseJobs(ctx, 0, q.db.ReleasableAll)
+	return q.releaseJobs(ctx, 0, q.db.Jobs.ReleasableAll)
 }
 
 // succeeded clears the run of failures of a model and of the pool member that ran, empty for none.
@@ -94,7 +94,7 @@ func (q *Queue) succeeded(model, member string) {
 // One on a pool's named member counts against that member, and against the pool only while no other
 // member works, so a broken member doesn't stop the rest. A load that kept failing on idle cards
 // would only do so again, so it pauses such a member at once and a model after half as many.
-func (q *Queue) failed(job store.Job, cause error) {
+func (q *Queue) failed(job jobs.Job, cause error) {
 	if !failures.Breaks(cause) {
 		return
 	}

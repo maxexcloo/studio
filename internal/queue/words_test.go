@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -40,7 +41,7 @@ func TestSexualWorkNamingAMinorIsRefused(t *testing.T) {
 		q.Wait()
 		db.Close()
 	}()
-	q.SetExpand(func(_ context.Context, _ accounts.Account, _ *store.Job, params map[string]json.RawMessage) error {
+	q.SetExpand(func(_ context.Context, _ accounts.Account, _ *jobs.Job, params map[string]json.RawMessage) error {
 		params["prompt"] = []byte(`"a teen, wearing lingerie"`)
 		return nil
 	})
@@ -62,21 +63,21 @@ func TestSexualWorkNamingAMinorIsRefused(t *testing.T) {
 	grandchild := item("at sunset", "", young)
 	const lingerie = `{"prompt":"wearing lingerie"}`
 	for name, c := range map[string]struct {
-		job     store.Job
+		job     jobs.Job
 		asked   string
 		refused bool
 	}{
-		"prompt":           {store.Job{Request: []byte(`{"prompt":"a teen, wearing lingerie"}`)}, "", true},
-		"cloud":            {store.Job{Kind: "image", Provider: provenance.ProviderCloud, Request: []byte(`{"prompt":"a teen, wearing lingerie"}`)}, "", true},
-		"instructions":     {store.Job{Request: []byte(`{"prompt":"wearing lingerie","instructions":"sung by a teen"}`)}, "", true},
-		"source's prompt":  {store.Job{Request: []byte(lingerie), Action: "edit", ParentID: young}, "", true},
-		"source's caption": {store.Job{Request: []byte(lingerie), Action: "animate", ParentID: captioned}, "", true},
-		"message":          {store.Job{Request: []byte(lingerie)}, "make it a teen", true},
-		"older ancestor":   {store.Job{Request: []byte(lingerie), Action: "edit", ParentID: grandchild}, "", false},
-		"not made from it": {store.Job{Request: []byte(lingerie), Action: "recreate", ParentID: young}, "", false},
-		"negative prompt":  {store.Job{Request: []byte(`{"prompt":"wearing lingerie","negative_prompt":"a child"}`)}, "", false},
-		"model":            {store.Job{Model: "lingerie", Request: []byte(`{"prompt":"a teen playing the cello"}`)}, "", false},
-		"ordinary":         {store.Job{Request: []byte(`{"prompt":"a teen playing the cello"}`), Action: "edit", ParentID: young}, "a teen, please", false},
+		"prompt":           {jobs.Job{Request: []byte(`{"prompt":"a teen, wearing lingerie"}`)}, "", true},
+		"cloud":            {jobs.Job{Kind: "image", Provider: provenance.ProviderCloud, Request: []byte(`{"prompt":"a teen, wearing lingerie"}`)}, "", true},
+		"instructions":     {jobs.Job{Request: []byte(`{"prompt":"wearing lingerie","instructions":"sung by a teen"}`)}, "", true},
+		"source's prompt":  {jobs.Job{Request: []byte(lingerie), Action: "edit", ParentID: young}, "", true},
+		"source's caption": {jobs.Job{Request: []byte(lingerie), Action: "animate", ParentID: captioned}, "", true},
+		"message":          {jobs.Job{Request: []byte(lingerie)}, "make it a teen", true},
+		"older ancestor":   {jobs.Job{Request: []byte(lingerie), Action: "edit", ParentID: grandchild}, "", false},
+		"not made from it": {jobs.Job{Request: []byte(lingerie), Action: "recreate", ParentID: young}, "", false},
+		"negative prompt":  {jobs.Job{Request: []byte(`{"prompt":"wearing lingerie","negative_prompt":"a child"}`)}, "", false},
+		"model":            {jobs.Job{Model: "lingerie", Request: []byte(`{"prompt":"a teen playing the cello"}`)}, "", false},
+		"ordinary":         {jobs.Job{Request: []byte(`{"prompt":"a teen playing the cello"}`), Action: "edit", ParentID: young}, "a teen, please", false},
 	} {
 		if c.job.Kind == "" {
 			c.job.Kind = "audio"
@@ -88,12 +89,12 @@ func TestSexualWorkNamingAMinorIsRefused(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	job, err := q.Admit(ctx, account, store.Job{Kind: "audio", Model: "music", Request: []byte(`{"prompt":"a lighthouse"}`)})
+	job, err := q.Admit(ctx, account, jobs.Job{Kind: "audio", Model: "music", Request: []byte(`{"prompt":"a lighthouse"}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
-		if got, _ := db.Job(ctx, account.ID, job.ID); got.Status == "failed" {
+		if got, _ := db.Jobs.Job(ctx, account.ID, job.ID); got.Status == "failed" {
 			if got.Temporary || got.RetryAt != 0 || got.Error != safety.ErrRefused.Error() {
 				t.Fatalf("job = %+v", got)
 			}

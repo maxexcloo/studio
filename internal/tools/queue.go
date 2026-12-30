@@ -10,9 +10,9 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 func (s services) queueActions() []string {
@@ -39,12 +39,12 @@ func (s services) queueTools() map[string]plugin.Tool {
 	return map[string]plugin.Tool{
 		"queue": {Title: "Show Activity", Call: s.queue, InputSchema: plugin.Schema(`
 "id":{"type":"integer","description":"One job's ID, as generate or reuse returned it, to read its progress and result links."},
-"status":{"type":"array","items":{`+plugin.Enum(store.JobStatuses...)+`},"description":"Only jobs in these states."},
+"status":{"type":"array","items":{`+plugin.Enum(jobs.JobStatuses...)+`},"description":"Only jobs in these states."},
 "chat":{"type":"boolean","description":"Only the jobs this conversation asked for."}`, ""),
 			Description: "List the user's recent jobs, newest first, with the queue's state, each service's state as the Status button shows it, each job's group and the waiting jobs in the order they will run, or read one job. Only when the user asks: never poll."},
 		"control_queue": {Title: "Control Activity", Mutates: true, Call: s.queueControl, InputSchema: plugin.Schema(`
 "action":{`+plugin.Enum(s.queueActions()...)+`,"description":"What to do; retry_smaller remakes a failed job at a smaller size`+localDesc+`; retry_held and switch_held run a group's paused models again, on the same or the closest working model; speed sets a group's waiting jobs' speed; pause_all and resume_all pause or resume every account's queue and are for administrators`+dreamDesc+`."},
-"speed":{`+plugin.Enum(store.Speeds...)+`,"description":"speed: full-speed runs the group first and alone, side-by-side slower beside local text, in the background; automatic lets Studio choose."},
+"speed":{`+plugin.Enum(jobs.Speeds...)+`,"description":"speed: full-speed runs the group first and alone, side-by-side slower beside local text, in the background; automatic lets Studio choose."},
 "ids":{"type":"array","items":{"type":"integer"},"maxItems":100,"description":"cancel, retry, retry_smaller`+localIDs+` and move: job IDs."},
 "group":{"type":"integer","minimum":1,"description":"Act on one group of jobs submitted together instead of the whole queue; speed, retry_held and switch_held need one."},
 "position":{"type":"integer","minimum":0,"maximum":999,"description":"move: where the jobs go, together and in their order, among the other waiting jobs, counting from 0."},
@@ -67,22 +67,22 @@ func (s services) queue(ctx context.Context, a accounts.Account, raw json.RawMes
 	}
 	// A conversation's jobs carry it as their origin: Chat's own, or an MCP client's, else its token.
 	from := jobrequest.From(ctx)
-	var jobs []store.Job
+	var jobs []jobs.Job
 	var err error
 	if args.Chat {
-		jobs, err = s.Store.JobsFrom(ctx, a.ID, from, 25, args.Status...)
+		jobs, err = s.Store.Jobs.JobsFrom(ctx, a.ID, from, 25, args.Status...)
 	} else {
-		jobs, err = s.Store.ListJobs(ctx, a.ID, 0, math.MaxInt64, 25, args.Status...)
+		jobs, err = s.Store.Jobs.ListJobs(ctx, a.ID, 0, math.MaxInt64, 25, args.Status...)
 	}
 	if err != nil {
 		return nil, err
 	}
 	s.Queue.Annotate(ctx, jobs)
-	state, err := s.Store.QueueState(ctx, a.ID)
+	state, err := s.Store.Jobs.QueueState(ctx, a.ID)
 	if err != nil {
 		return nil, err
 	}
-	waiting, err := s.Store.Waiting(ctx, a.ID)
+	waiting, err := s.Store.Jobs.Waiting(ctx, a.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -171,9 +171,9 @@ func (s services) queueControl(ctx context.Context, a accounts.Account, raw json
 		}
 		return s.Queue.RetryHeld(ctx, a, args.Group, args.Action == "switch_held")
 	case "clear_failed":
-		n, err := s.Store.ArchiveFailed(ctx, a.ID, args.Group)
+		n, err := s.Store.Jobs.ArchiveFailed(ctx, a.ID, args.Group)
 		if err == nil {
-			store.QueueCleared.Publish(s.Publish, a.ID, store.Cleared{Cleared: n})
+			jobs.QueueCleared.Publish(s.Publish, a.ID, jobs.Cleared{Cleared: n})
 		}
 		return map[string]int64{"cleared": n}, err
 	case "move":
@@ -182,7 +182,7 @@ func (s services) queueControl(ctx context.Context, a accounts.Account, raw json
 		}
 		return s.Queue.Move(ctx, a.ID, args.IDs, args.Position)
 	case "speed":
-		speed, ok := store.SpeedOf(args.Speed)
+		speed, ok := jobs.SpeedOf(args.Speed)
 		if args.Group == 0 || !ok {
 			return nil, invalid("give speed a group and automatic, full-speed or side-by-side")
 		}
@@ -212,11 +212,11 @@ func (s services) queueControl(ctx context.Context, a accounts.Account, raw json
 
 // job reads one job, as its newest retry where it ran again, and once done its result links.
 func (s services) job(ctx context.Context, a accounts.Account, id int64) (any, error) {
-	job, err := s.Store.LatestJob(ctx, a.ID, id)
+	job, err := s.Store.Jobs.LatestJob(ctx, a.ID, id)
 	if err != nil {
 		return nil, err
 	}
-	shown := []store.Job{job}
+	shown := []jobs.Job{job}
 	s.Queue.Annotate(ctx, shown)
 	results := []any{}
 	for _, mediaID := range job.ResultIDs {
@@ -230,7 +230,7 @@ func (s services) job(ctx context.Context, a accounts.Account, id int64) (any, e
 		results = append(results, plugin.MediaLinks(m))
 	}
 	out := map[string]any{"job": shown[0], "results": results}
-	steps, err := s.Store.JobPromptHistory(ctx, a.ID, job.ID)
+	steps, err := s.Store.Jobs.JobPromptHistory(ctx, a.ID, job.ID)
 	if taken := s.promptHistory(ctx, steps); len(taken) > 0 {
 		out["promptHistory"] = taken
 	}

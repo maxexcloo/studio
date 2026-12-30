@@ -10,9 +10,9 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/listing"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
@@ -206,11 +206,11 @@ func (s Service) Upscale(ctx context.Context, a accounts.Account, args UpscaleRe
 	if !ok {
 		return nil, invalid("no upscaler is available for this item")
 	}
-	job := store.JobInput{Settings: provenance.Settings{Strength: options.StrengthOn(engine, args.Strength)}, Scale: args.Scale}.Job("upscale", "")
+	job := jobs.JobInput{Settings: provenance.Settings{Strength: options.StrengthOn(engine, args.Strength)}, Scale: args.Scale}.Job("upscale", "")
 	job.Model, job.ParentID = engine.ID, &args.ID
 	job, err = s.Queue.Admit(ctx, a, job)
 	if err != nil {
 		return nil, err
 	}
-	return s.report(ctx, a, []store.Job{job})
+	return s.report(ctx, a, []jobs.Job{job})
 }

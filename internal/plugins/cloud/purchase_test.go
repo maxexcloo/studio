@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -57,7 +57,7 @@ func TestATakenCloudVideoIsBoughtAgainOnlyOnceItFailed(t *testing.T) {
 			}))
 			defer gateway.Close()
 			q, db, account, _ := cloudVideos(t, t.TempDir(), gateway.URL, time.Minute)
-			job, err := q.Admit(t.Context(), account, store.Job{Kind: "video", Provider: provenance.ProviderCloud, Model: "grok-imagine-video-1.5", Request: []byte(`{"prompt":"a gum tree"}`)})
+			job, err := q.Admit(t.Context(), account, jobs.Job{Kind: "video", Provider: provenance.ProviderCloud, Model: "grok-imagine-video-1.5", Request: []byte(`{"prompt":"a gum tree"}`)})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -70,7 +70,7 @@ func TestATakenCloudVideoIsBoughtAgainOnlyOnceItFailed(t *testing.T) {
 					time.Sleep(10 * time.Millisecond)
 				}
 				// The retry is a job of its own, in the first one's place.
-				jobs, err := db.ListJobs(t.Context(), account.ID, 0, math.MaxInt64, 1)
+				jobs, err := db.Jobs.ListJobs(t.Context(), account.ID, 0, math.MaxInt64, 1)
 				if err != nil || len(jobs) != 1 {
 					t.Fatalf("the retry's job: %+v %v", jobs, err)
 				}
@@ -113,7 +113,7 @@ func TestACloudOrderThatLostItsConnectionStops(t *testing.T) {
 					address = "http://127.0.0.1:1"
 				}
 				q, db, account, _ := cloudVideos(t, t.TempDir(), address, 500*time.Millisecond)
-				first, err := q.Admit(t.Context(), account, store.Job{Kind: kind, Provider: provenance.ProviderCloud, Model: model, Request: []byte(`{"prompt":"a gum tree"}`)})
+				first, err := q.Admit(t.Context(), account, jobs.Job{Kind: kind, Provider: provenance.ProviderCloud, Model: model, Request: []byte(`{"prompt":"a gum tree"}`)})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -125,7 +125,7 @@ func TestACloudOrderThatLostItsConnectionStops(t *testing.T) {
 				}
 				retried := false
 				for deadline := time.Now().Add(wait); !retried && time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
-					jobs, err := db.ListJobs(t.Context(), account.ID, 0, math.MaxInt64, 1)
+					jobs, err := db.Jobs.ListJobs(t.Context(), account.ID, 0, math.MaxInt64, 1)
 					if err != nil {
 						t.Fatal(err)
 					}

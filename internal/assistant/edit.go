@@ -9,9 +9,9 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/tools"
 )
@@ -39,8 +39,8 @@ type editResult struct {
 	Prompt  string   `json:"prompt"`
 	Prompts []string `json:"prompts,omitempty"`
 	// Summary names the approach Pick for Me chose.
-	Summary string      `json:"summary,omitempty"`
-	Jobs    []store.Job `json:"jobs"`
+	Summary string     `json:"summary,omitempty"`
+	Jobs    []jobs.Job `json:"jobs"`
 }
 
 // Edit rewrites the item's prompt through the prompt assistant, then queues the change. When the
@@ -175,7 +175,7 @@ func (s *Service) editArea(ctx context.Context, a accounts.Account, item items.M
 		return editResult{}, err
 	}
 	count := int64(max(1, input.Count))
-	in := store.JobInput{Prompt: prompt, Mask: mask, Enhance: enhanceOff, EnhanceAddOns: &[]string{},
+	in := jobs.JobInput{Prompt: prompt, Mask: mask, Enhance: enhanceOff, EnhanceAddOns: &[]string{},
 		Settings: provenance.Settings{Count: &count, References: []provenance.Reference{{ID: item.ID, Role: "reference"}}}}
 	if s.ModelCard(ctx, a, model).Feather {
 		in.Feather = new(softness(item))
@@ -191,7 +191,7 @@ func (s *Service) editArea(ctx context.Context, a accounts.Account, item items.M
 	if job, err = s.Queue.Admit(ctx, a, job); err != nil {
 		return editResult{}, err
 	}
-	return editResult{Prompt: prompt, Jobs: []store.Job{job}}, nil
+	return editResult{Prompt: prompt, Jobs: []jobs.Job{job}}, nil
 }
 
 // AreaModel is the model an area's edit runs on: the one named, which must take a mask, else Studio's pick.

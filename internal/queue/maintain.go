@@ -6,8 +6,8 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 // ErrMaintainAction explains what Maintain does.
@@ -16,11 +16,11 @@ var ErrMaintainAction = errors.New("Choose stop, retry or clear")
 // Maintain acts on an administrator's chosen jobs of any account: stop ends unfinished work, retry
 // runs failed and cancelled work again and clear takes it out of the queue. It returns what is
 // still open.
-func (q *Queue) Maintain(ctx context.Context, actor int64, action string, ids []int64) ([]store.AccountJob, error) {
+func (q *Queue) Maintain(ctx context.Context, actor int64, action string, ids []int64) ([]jobs.AccountJob, error) {
 	if !slices.Contains([]string{"stop", "retry", "clear"}, action) {
 		return nil, ErrMaintainAction
 	}
-	open, err := q.db.OpenJobs(ctx, actor)
+	open, err := q.db.Jobs.OpenJobs(ctx, actor)
 	if err != nil {
 		return nil, err
 	}
@@ -43,13 +43,13 @@ func (q *Queue) Maintain(ctx context.Context, actor int64, action string, ids []
 			}
 		case "clear":
 			var n int64
-			if n, err = q.db.ArchiveJobs(ctx, account, ids); err == nil && n > 0 {
-				store.QueueCleared.Publish(q.hub.Publish, account, store.Cleared{Cleared: n})
+			if n, err = q.db.Jobs.ArchiveJobs(ctx, account, ids); err == nil && n > 0 {
+				jobs.QueueCleared.Publish(q.hub.Publish, account, jobs.Cleared{Cleared: n})
 			}
 		}
 		if err != nil {
 			return nil, err
 		}
 	}
-	return q.db.OpenJobs(ctx, actor)
+	return q.db.Jobs.OpenJobs(ctx, actor)
 }

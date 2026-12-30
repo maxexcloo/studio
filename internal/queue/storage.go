@@ -8,7 +8,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue/failures"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 // WaitingForStorage is why every job waits while Studio can't write to its data folder.
@@ -102,7 +102,7 @@ func (q *Queue) showRunWaits(active *run, why string) {
 		return
 	}
 	job.Waiting = why
-	if err := q.update(active, job, store.JobProgress); err != nil {
+	if err := q.update(active, job, jobs.JobProgress); err != nil {
 		slog.Warn("show why a run waits", "job", job.ID, "error", err)
 	}
 }

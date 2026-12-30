@@ -69,7 +69,7 @@ func TestScenesIncludeWhatTasteAlwaysDoes(t *testing.T) {
 			if err := f.DB.Read(t.Context(), func(tx *sql.Tx) error { return tx.QueryRow("SELECT min(id) FROM jobs").Scan(&id) }); err != nil {
 				t.Fatal(err)
 			}
-			h, err := f.DB.JobPromptHistory(t.Context(), 1, id)
+			h, err := f.DB.Jobs.JobPromptHistory(t.Context(), 1, id)
 			if err != nil {
 				t.Fatal(err)
 			}

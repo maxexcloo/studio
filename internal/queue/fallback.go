@@ -10,8 +10,8 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
@@ -27,11 +27,11 @@ const FallbackRefused = "moderation"
 // FallbackProvider offers the local job that can take a cloud job's place, for the given reason;
 // the queue picks its model.
 type FallbackProvider interface {
-	Fallback(ctx context.Context, a accounts.Account, job store.Job, reason string) (store.Job, bool)
+	Fallback(ctx context.Context, a accounts.Account, job jobs.Job, reason string) (jobs.Job, bool)
 }
 
 // fallback prepares the local job a cloud job's provider offers in its place.
-func (q *Queue) fallback(ctx context.Context, a accounts.Account, job store.Job, reason string) (store.Job, bool) {
+func (q *Queue) fallback(ctx context.Context, a accounts.Account, job jobs.Job, reason string) (jobs.Job, bool) {
 	provider, ok := q.providers[job.Route()].(FallbackProvider)
 	// A comparison's side keeps its model, as another's results would answer a different question.
 	if !ok || job.Origin == "compare" {
@@ -72,7 +72,7 @@ func (q *Queue) fallback(ctx context.Context, a accounts.Account, job store.Job,
 
 // ownModels are the default models for a job, the account's over Studio's, an edit's first, each after
 // its uncensored version where the account prefers those.
-func (q *Queue) ownModels(ctx context.Context, a accounts.Account, job store.Job) []string {
+func (q *Queue) ownModels(ctx context.Context, a accounts.Account, job jobs.Job) []string {
 	prefs, err := q.db.Settings.Preferences(ctx, a.ID)
 	if err != nil {
 		return nil
@@ -116,7 +116,7 @@ const unenhanced = "off"
 
 // fits prepares a job moved to another model as admission prepares any job, so the model's Library
 // defaults apply, and reports whether the model can take it.
-func (q *Queue) fits(ctx context.Context, a accounts.Account, job store.Job) (store.Job, bool) {
+func (q *Queue) fits(ctx context.Context, a accounts.Account, job jobs.Job) (jobs.Job, bool) {
 	job.Enhance = cmp.Or(job.Enhance, unenhanced)
 	moved, err := q.prepare(jobrequest.WithMoving(ctx), a, job, 0)
 	if err != nil {
@@ -151,7 +151,7 @@ var errMoved = errors.New("the job moved to a local model")
 // wait, so it starts as any local job does, in its model's turn. The job keeps its ID and links,
 // and resumes on its new provider after a restart. It reports false when there is no fallback,
 // leaving the job to fail; the provider returns the error of a job that moved.
-func (r *Reporter) Fallback(ctx context.Context, job store.Job, reason string) (bool, error) {
+func (r *Reporter) Fallback(ctx context.Context, job jobs.Job, reason string) (bool, error) {
 	q := r.queue
 	a, err := q.db.Accounts.EnabledAccount(ctx, job.AccountID)
 	if err != nil {
@@ -174,11 +174,11 @@ func (r *Reporter) Fallback(ctx context.Context, job store.Job, reason string) (
 	moved := r.run.job
 	moved.Kind, moved.Provider, moved.Model, moved.Request, moved.Enhance, moved.EnhanceAddOns, moved.Fallback, moved.History = local.Kind, local.Provider, local.Model,
 		local.Request, local.Enhance, local.EnhanceAddOns, local.Fallback, local.History
-	updated, err := q.db.RetargetJob(context.WithoutCancel(q.ctx), moved)
+	updated, err := q.db.Jobs.RetargetJob(context.WithoutCancel(q.ctx), moved)
 	if err != nil {
 		return true, err
 	}
 	r.run.job, r.run.requeue = updated, true
-	store.JobFallback.Publish(q.hub.Publish, job.AccountID, updated)
+	jobs.JobFallback.Publish(q.hub.Publish, job.AccountID, updated)
 	return true, errMoved
 }

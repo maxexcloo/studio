@@ -8,7 +8,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 func TestAnImageJobStaysQueuedUntilRadianceStartsIt(t *testing.T) {
@@ -25,9 +25,9 @@ func TestAnImageJobStaysQueuedUntilRadianceStartsIt(t *testing.T) {
 	defer upstream.Close()
 	f := apitest.Studio(t, t.TempDir(), upstream.URL)
 	events := apitest.Stream(t, f, "")
-	job := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a gum tree"}}`, nil, 202))
+	job := apitest.ReadJSON[jobs.Job](t, apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a gum tree"}}`, nil, 202))
 	<-arrived
-	if waiting := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/jobs/%d", job.ID), "", nil, 200)); waiting.Status != "queued" {
+	if waiting := apitest.ReadJSON[jobs.Job](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/jobs/%d", job.ID), "", nil, 200)); waiting.Status != "queued" {
 		t.Fatalf("a job Radiance hasn't started yet is %s", waiting.Status)
 	}
 	close(release)

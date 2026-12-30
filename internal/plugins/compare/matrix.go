@@ -12,9 +12,9 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
@@ -75,7 +75,7 @@ func (m matrix) variants(provider func(kind, model string) provenance.Provider) 
 
 // hold keeps the variants a scout round leaves for later, which have no jobs until their models
 // are chosen.
-func hold(ctx context.Context, tx *sql.Tx, comparison int64, start int, asked []store.JobInput, variants []variantInput) error {
+func hold(ctx context.Context, tx *sql.Tx, comparison int64, start int, asked []jobs.JobInput, variants []variantInput) error {
 	for i, variant := range variants {
 		request, err := json.Marshal(asked[i])
 		if err != nil {
@@ -99,13 +99,13 @@ type resumeForm struct {
 type matrixVariant struct {
 	position int
 	held     bool
-	job      store.Job
+	job      jobs.Job
 }
 
 // resume queues what a scout round held for the models chosen and drops the rest of it.
 func (s *service) resume(ctx context.Context, a accounts.Account, in resumeForm) (submission, error) {
 	var kept []matrixVariant
-	var whole []store.Job
+	var whole []jobs.Job
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		var source *int64
 		var held int
@@ -129,7 +129,7 @@ func (s *service) resume(ctx context.Context, a accounts.Account, in resumeForm)
 			if err := rows.Scan(&v.position, &v.held, &kind, &provider, &model, &request); err != nil {
 				return v, err
 			}
-			var asked store.JobInput
+			var asked jobs.JobInput
 			if err := json.Unmarshal(request, &asked); err != nil {
 				return v, err
 			}
@@ -152,7 +152,7 @@ func (s *service) resume(ctx context.Context, a accounts.Account, in resumeForm)
 		return submission{}, plugin.Missing(err, notFound)
 	}
 	out := submission{ID: in.ID, JobIDs: []int64{}}
-	settle := func(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
+	settle := func(ctx context.Context, tx *sql.Tx, jobs []jobs.Job) error {
 		for i, job := range jobs {
 			result, err := tx.ExecContext(ctx, "UPDATE comparison_variants SET job_id=?,held=0 WHERE comparison_id=? AND position=? AND held",
 				job.ID, in.ID, kept[i].position)
@@ -173,7 +173,7 @@ func (s *service) resume(ctx context.Context, a accounts.Account, in resumeForm)
 	if len(kept) == 0 {
 		err = s.Store.Write(ctx, func(tx *sql.Tx) error { return settle(ctx, tx, nil) })
 	} else {
-		jobs := make([]store.Job, len(kept))
+		jobs := make([]jobs.Job, len(kept))
 		for i, v := range kept {
 			jobs[i] = v.job
 		}

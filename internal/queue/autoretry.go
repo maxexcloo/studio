@@ -17,26 +17,26 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // unserved reports a request Radiance refused because it serves no such model or the model doesn't
 // make what was asked, which no retry on that model gets past.
-func unserved(job store.Job, err error) bool {
+func unserved(job jobs.Job, err error) bool {
 	response, ok := errors.AsType[*radiance.HTTPError](err)
 	return ok && (response.Status == http.StatusNotFound || response.Status == http.StatusNotImplemented) && paced(job) && job.RadianceID == ""
 }
 
 // movable reports whether another working model can take a failed job as it was asked.
-func (q *Queue) movable(job store.Job) bool {
+func (q *Queue) movable(job jobs.Job) bool {
 	a, err := q.db.Accounts.EnabledAccount(q.ctx, job.AccountID)
 	if err != nil {
 		return false
 	}
 	// A finished run's job carries no request.
-	if job, err = q.db.JobRequest(q.ctx, job.AccountID, job.ID); err != nil {
+	if job, err = q.db.Jobs.JobRequest(q.ctx, job.AccountID, job.ID); err != nil {
 		return false
 	}
 	_, ok := q.Closest(q.ctx, a, again(job), nil)
@@ -62,7 +62,7 @@ func (q *Queue) AutoRetry(delay time.Duration, attempts int) {
 
 // resumeRetries waits out the automatic retries a restart interrupted.
 func (q *Queue) resumeRetries() error {
-	jobs, err := q.db.RetryingJobs(q.ctx)
+	jobs, err := q.db.Jobs.RetryingJobs(q.ctx)
 	for _, job := range jobs {
 		q.wg.Go(func() { q.retryAfter(job, time.Until(time.UnixMilli(job.RetryAt))) })
 	}
@@ -74,7 +74,7 @@ func (q *Queue) resumeRetries() error {
 // switch is left for a prompt left Unwritten, which another model wouldn't help. A lineage's
 // attempts count its retries on the first model up to the maximum, then its switch and its retries
 // on the model it switched to.
-func (q *Queue) scheduleRetry(job store.Job, cause error) int64 {
+func (q *Queue) scheduleRetry(job jobs.Job, cause error) int64 {
 	if !job.Retryable || !job.Temporary {
 		return 0
 	}
@@ -101,7 +101,7 @@ func (q *Queue) scheduleRetry(job store.Job, cause error) int64 {
 		delay <<= min(job.RetryAttempts%(maximum+1), 5)
 	}
 	due := time.Now().Add(delay)
-	if err := q.db.SetRetry(context.WithoutCancel(q.ctx), job.ID, due.UnixMilli(), job.RetryAttempts); err != nil {
+	if err := q.db.Jobs.SetRetry(context.WithoutCancel(q.ctx), job.ID, due.UnixMilli(), job.RetryAttempts); err != nil {
 		slog.Warn("schedule a failed job to run again automatically", "job", job.ID, "error", err)
 		return 0
 	}
@@ -109,7 +109,7 @@ func (q *Queue) scheduleRetry(job store.Job, cause error) int64 {
 	return due.UnixMilli()
 }
 
-func (q *Queue) retryAfter(job store.Job, delay time.Duration) {
+func (q *Queue) retryAfter(job jobs.Job, delay time.Duration) {
 	if Sleep(q.ctx, delay) != nil {
 		return
 	}
@@ -117,7 +117,7 @@ func (q *Queue) retryAfter(job store.Job, delay time.Duration) {
 	switches := q.maximum > 0 && job.RetryAttempts == q.maximum
 	q.retryMu.Unlock()
 	ctx := context.WithoutCancel(q.ctx)
-	err := q.db.SetRetry(ctx, job.ID, 0, job.RetryAttempts)
+	err := q.db.Jobs.SetRetry(ctx, job.ID, 0, job.RetryAttempts)
 	if err == nil {
 		var account accounts.Account
 		if account, err = q.db.Accounts.EnabledAccount(ctx, job.AccountID); err == nil {
@@ -134,7 +134,7 @@ func (q *Queue) retryAfter(job store.Job, delay time.Duration) {
 		slog.Warn("run a failed job again automatically", "job", job.ID, "error", err)
 	}
 	job.RetryAt = 0
-	store.JobFailed.Publish(q.hub.Publish, job.AccountID, job)
+	jobs.JobFailed.Publish(q.hub.Publish, job.AccountID, job)
 }
 
 // Closest moves a job to the working model nearest its own that can take it: a cloud job's local
@@ -142,7 +142,7 @@ func (q *Queue) retryAfter(job store.Job, delay time.Duration) {
 // skips a model paused after repeated failures or that failed to load, keeps the job's LoRAs within
 // its family, fits its size to the model and says on the job where it went. Any allowed models are
 // the only Radiance ones it may move a Radiance job to.
-func (q *Queue) Closest(ctx context.Context, a accounts.Account, job store.Job, allowed []string) (store.Job, bool) {
+func (q *Queue) Closest(ctx context.Context, a accounts.Account, job jobs.Job, allowed []string) (jobs.Job, bool) {
 	if _, cloud := q.providers[job.Route()].(FallbackProvider); cloud {
 		// The provider says why it ran locally.
 		return q.fallback(ctx, a, job, FallbackAsked)
@@ -237,7 +237,7 @@ func (q *Queue) Nearest(ctx context.Context, kind, model string) []string {
 // Switched says on a job which model it switched from, by the name its card gives it, and why:
 // "Switched from Flux 2 after a failure". Its own model shows beside it. Without from, as for a
 // default no longer served, it says which model it switched to.
-func (q *Queue) Switched(job store.Job, from, why string) store.Job {
+func (q *Queue) Switched(job jobs.Job, from, why string) jobs.Job {
 	said := "Switched to " + q.modelName(job.Model)
 	if from != "" {
 		said = "Switched from " + q.modelName(from)
@@ -255,6 +255,6 @@ const (
 )
 
 // HitCloudLimit reports whether a job left the cloud for a local model at the cloud's limit.
-func HitCloudLimit(job store.Job) bool {
+func HitCloudLimit(job jobs.Job) bool {
 	return strings.HasSuffix(job.Fallback, AtCloudLimit)
 }

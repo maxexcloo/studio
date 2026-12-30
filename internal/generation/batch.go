@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"slices"
 
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 // Batch is one generate call whose prompts queue as each is written, through a call each. The calls
@@ -14,9 +14,9 @@ import (
 type Batch struct {
 	// Record notes a prompt's jobs in the transaction that saves them, so none is ever queued
 	// without it.
-	Record func(context.Context, *sql.Tx, []store.Job) error
+	Record func(context.Context, *sql.Tx, []jobs.Job) error
 
-	jobs     []store.Job
+	jobs     []jobs.Job
 	mask     string
 	models   []string
 	results  int
@@ -32,7 +32,7 @@ type batchCall struct {
 	check, copy int
 }
 
-func (c batchCall) record() func(context.Context, *sql.Tx, []store.Job) error {
+func (c batchCall) record() func(context.Context, *sql.Tx, []jobs.Job) error {
 	if c.Batch == nil {
 		return nil
 	}
@@ -53,6 +53,6 @@ func (b *Batch) Queueing(ctx context.Context, copy int) context.Context {
 }
 
 // Jobs are the jobs the batch has queued.
-func (b *Batch) Jobs() []store.Job {
+func (b *Batch) Jobs() []jobs.Job {
 	return slices.Clone(b.jobs)
 }

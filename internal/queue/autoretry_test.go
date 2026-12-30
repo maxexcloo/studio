@@ -13,7 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -22,7 +22,7 @@ type failing struct {
 	runs atomic.Int32
 }
 
-func (f *failing) Run(_ context.Context, _ store.Job, reporter *queue.Reporter) error {
+func (f *failing) Run(_ context.Context, _ jobs.Job, reporter *queue.Reporter) error {
 	_, err := reporter.Submit(func(context.Context) (string, error) {
 		f.runs.Add(1)
 		return "", f.err
@@ -30,7 +30,7 @@ func (f *failing) Run(_ context.Context, _ store.Job, reporter *queue.Reporter) 
 	return err
 }
 
-func (*failing) Cancel(context.Context, store.Job) error { return nil }
+func (*failing) Cancel(context.Context, jobs.Job) error { return nil }
 
 func TestFailedJobsRunAgainUnlessTheFailureWouldRecur(t *testing.T) {
 	t.Parallel()
@@ -60,7 +60,7 @@ func TestFailedJobsRunAgainUnlessTheFailureWouldRecur(t *testing.T) {
 			}
 			var first atomic.Int64
 			hub.Observe("job.failed", func(_ int64, v any) {
-				first.CompareAndSwap(0, v.(store.Job).RetryAt+1)
+				first.CompareAndSwap(0, v.(jobs.Job).RetryAt+1)
 			})
 			provider := &failing{err: test.err}
 			q := queue.New(ctx, db, files, hub, map[string]queue.Provider{"image": provider})
@@ -74,7 +74,7 @@ func TestFailedJobsRunAgainUnlessTheFailureWouldRecur(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := q.Admit(ctx, account, store.Job{Kind: "image", Model: "m", Request: []byte(`{"prompt":"a gum tree"}`)}); err != nil {
+			if _, err := q.Admit(ctx, account, jobs.Job{Kind: "image", Model: "m", Request: []byte(`{"prompt":"a gum tree"}`)}); err != nil {
 				t.Fatal(err)
 			}
 			for deadline := time.Now().Add(5 * time.Second); provider.runs.Load() < test.runs; time.Sleep(10 * time.Millisecond) {
@@ -114,12 +114,12 @@ func TestRestartKeepsAFailedJobsRetryWait(t *testing.T) {
 	}
 	first := queue.New(ctx, db, files, hub, map[string]queue.Provider{"image": &failing{err: &radiance.HTTPError{Status: 503}}})
 	first.AutoRetry(time.Hour, 1)
-	job, err := first.Admit(ctx, account, store.Job{Kind: "image", Model: "m", Request: []byte(`{"prompt":"a gum tree"}`)})
+	job, err := first.Admit(ctx, account, jobs.Job{Kind: "image", Model: "m", Request: []byte(`{"prompt":"a gum tree"}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
-		if failed, err := db.Job(ctx, account.ID, job.ID); err != nil {
+		if failed, err := db.Jobs.Job(ctx, account.ID, job.ID); err != nil {
 			t.Fatal(err)
 		} else if failed.RetryAt > 0 {
 			break
@@ -140,7 +140,7 @@ func TestRestartKeepsAFailedJobsRetryWait(t *testing.T) {
 	if got := provider.runs.Load(); got != 0 {
 		t.Fatalf("ran %d times before its wait was over", got)
 	}
-	if err := db.SetRetry(ctx, job.ID, time.Now().Add(100*time.Millisecond).UnixMilli(), 0); err != nil {
+	if err := db.Jobs.SetRetry(ctx, job.ID, time.Now().Add(100*time.Millisecond).UnixMilli(), 0); err != nil {
 		t.Fatal(err)
 	}
 	if err := second.Resume(); err != nil {

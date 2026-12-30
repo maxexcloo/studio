@@ -17,15 +17,15 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 // residentHeld runs each job until the test finishes it, on a Radiance where only "warm" is resident.
 type residentHeld struct {
-	started chan store.Job
+	started chan jobs.Job
 	finish  chan struct{}
 	// loads, when set, has Radiance hold one model at a time, the last asked for, as two-card
 	// models do, instead of only "warm".
@@ -49,7 +49,7 @@ func (l *loads) load(model string) {
 	}
 }
 
-func (h residentHeld) Run(ctx context.Context, job store.Job, reporter *Reporter) error {
+func (h residentHeld) Run(ctx context.Context, job jobs.Job, reporter *Reporter) error {
 	if h.loads != nil {
 		h.loads.load(job.Model)
 	}
@@ -63,7 +63,7 @@ func (h residentHeld) Run(ctx context.Context, job store.Job, reporter *Reporter
 	return errors.New("finished")
 }
 
-func (residentHeld) Cancel(context.Context, store.Job) error { return nil }
+func (residentHeld) Cancel(context.Context, jobs.Job) error { return nil }
 
 func (h residentHeld) Fleet(context.Context) (radiance.Fleet, map[string]radiance.Model, error) {
 	if h.loads == nil {
@@ -118,7 +118,7 @@ func newLoadingFixture(t testing.TB, l *loads) affinityFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	provider := residentHeld{started: make(chan store.Job, 8), finish: make(chan struct{}), loads: l}
+	provider := residentHeld{started: make(chan jobs.Job, 8), finish: make(chan struct{}), loads: l}
 	q := New(ctx, db, files, hub, map[string]Provider{"image": provider, "video": provider})
 	t.Cleanup(func() {
 		cancel()
@@ -133,12 +133,12 @@ func newLoadingFixture(t testing.TB, l *loads) affinityFixture {
 	return affinityFixture{t, q, provider, account}
 }
 
-func (f affinityFixture) admit(model, origin string) store.Job {
+func (f affinityFixture) admit(model, origin string) jobs.Job {
 	return f.admitKind("image", model, origin)
 }
 
-func (f affinityFixture) admitKind(kind, model, origin string) store.Job {
-	job, err := f.q.Admit(f.t.Context(), f.account, store.Job{Kind: kind, Model: model, Origin: origin, Request: []byte(`{"prompt":"a gum tree"}`)})
+func (f affinityFixture) admitKind(kind, model, origin string) jobs.Job {
+	job, err := f.q.Admit(f.t.Context(), f.account, jobs.Job{Kind: kind, Model: model, Origin: origin, Request: []byte(`{"prompt":"a gum tree"}`)})
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -177,7 +177,7 @@ func TestResidentModelsGoFirstUntilALoadHasWaitedItsTurn(t *testing.T) {
 	cold := other.admit("cold", "chat")
 	warm := f.admit("warm", "")
 	f.idle()
-	if job, _ := f.q.db.Job(t.Context(), other.account.ID, cold.ID); job.Waiting != "Waiting for Warm to finish" {
+	if job, _ := f.q.db.Jobs.Job(t.Context(), other.account.ID, cold.ID); job.Waiting != "Waiting for Warm to finish" {
 		t.Errorf("a deferred load shows %q", job.Waiting)
 	}
 	f.provider.finish <- struct{}{}
@@ -197,21 +197,21 @@ func TestResidentModelsGoFirstUntilALoadHasWaitedItsTurn(t *testing.T) {
 		t.Fatalf("job %d started, want the load %d that waited its turn", got, cold.ID)
 	}
 	f.idle()
-	if job, _ := f.q.db.Job(t.Context(), f.account.ID, later.ID); job.Waiting != "Waiting for Cold to load" {
+	if job, _ := f.q.db.Jobs.Job(t.Context(), f.account.ID, later.ID); job.Waiting != "Waiting for Cold to load" {
 		t.Errorf("work behind an overdue load shows %q", job.Waiting)
 	}
 	f.provider.finish <- struct{}{}
 	if got := f.next(); got != later.ID {
 		t.Fatalf("job %d started, want the resident model's %d after the load", got, later.ID)
 	}
-	if job, _ := f.q.db.Job(t.Context(), other.account.ID, cold.ID); job.Waiting != "" {
+	if job, _ := f.q.db.Jobs.Job(t.Context(), other.account.ID, cold.ID); job.Waiting != "" {
 		t.Errorf("a released load still shows %q", job.Waiting)
 	}
 }
 
 func TestMultiModelBatchDrainsResidentModelBeforeColdModels(t *testing.T) {
 	f := newAffinityFixture(t)
-	batch := []store.Job{
+	batch := []jobs.Job{
 		{Kind: "image", Model: "cold", Request: []byte(`{"prompt":"c1"}`)},
 		{Kind: "image", Model: "warm", Request: []byte(`{"prompt":"w1"}`)},
 		{Kind: "image", Model: "cold", Request: []byte(`{"prompt":"c2"}`)},
@@ -260,7 +260,7 @@ func (f affinityFixture) models(running string, more int) string {
 // line is the account's waiting models as Activity lists them.
 func (f affinityFixture) line() string {
 	f.t.Helper()
-	waiting, err := f.q.db.Waiting(f.t.Context(), f.account.ID)
+	waiting, err := f.q.db.Jobs.Waiting(f.t.Context(), f.account.ID)
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -280,9 +280,9 @@ func TestScenesAcrossModelsRunOneModelAtATime(t *testing.T) {
 			setAffinityLimit(t, f.q, time.Millisecond)
 			ctx := jobrequest.WithOrigin(t.Context(), provenance.Origin{Kind: "chat", Ref: "talk"}, "turn")
 			for range 3 {
-				var scene []store.Job
+				var scene []jobs.Job
 				for _, model := range []string{"warm", "cold", "cool"} {
-					scene = append(scene, store.Job{Kind: kind, Model: model, Request: []byte(`{"prompt":"a gum tree"}`)})
+					scene = append(scene, jobs.Job{Kind: kind, Model: model, Request: []byte(`{"prompt":"a gum tree"}`)})
 				}
 				if err := f.q.AdmitBatch(ctx, f.account, scene, nil); err != nil {
 					t.Fatal(err)
@@ -309,8 +309,8 @@ func TestALoadHeldForAnEndedRunKeepsItsPlace(t *testing.T) {
 	f := newAffinityFixture(t)
 	f.q.mu.Lock()
 	defer f.q.mu.Unlock()
-	job := func(id int64, model string) store.Job {
-		return store.Job{ID: id, AccountID: f.account.ID, Kind: "image", Model: model, Status: "queued"}
+	job := func(id int64, model string) jobs.Job {
+		return jobs.Job{ID: id, AccountID: f.account.ID, Kind: "image", Model: model, Status: "queued"}
 	}
 	f.q.active[-1] = &run{paced: true, own: true, model: "warm"}
 	if h := f.q.waitsFor(job(1, "cold"), company{}, nil); h == nil || h.model != "warm" {
@@ -327,8 +327,8 @@ func TestWorkHeldForAnEndedOverdueLoadKeepsItsPlace(t *testing.T) {
 	f := newAffinityFixture(t)
 	f.q.mu.Lock()
 	defer f.q.mu.Unlock()
-	job := func(id int64, model string) store.Job {
-		return store.Job{ID: id, AccountID: f.account.ID, Kind: "image", Model: model, Status: "queued"}
+	job := func(id int64, model string) jobs.Job {
+		return jobs.Job{ID: id, AccountID: f.account.ID, Kind: "image", Model: model, Status: "queued"}
 	}
 	f.q.passed = map[string]bool{}
 	f.q.active[-1] = &run{paced: true, own: true, model: "cold"}
@@ -382,12 +382,12 @@ func TestHeatRanksActiveResidentParkedCold(t *testing.T) {
 	f.q.mu.Lock()
 	f.q.active[-1] = &run{paced: true, model: "cool"}
 	f.q.mu.Unlock()
-	var jobs []store.Job
+	var batch []jobs.Job
 	for i, model := range []string{"cold", "chill", "warm", "cool", "cold", "chill", "warm", "cool"} {
-		jobs = append(jobs, store.Job{ID: int64(i + 1), AccountID: f.account.ID, Kind: "image", Model: model})
+		batch = append(batch, jobs.Job{ID: int64(i + 1), AccountID: f.account.ID, Kind: "image", Model: model})
 	}
 	var got []int64
-	for _, job := range f.q.byAffinity(jobs) {
+	for _, job := range f.q.byAffinity(batch) {
 		got = append(got, job.ID)
 	}
 	f.q.mu.Lock()
@@ -426,7 +426,7 @@ func TestAMovedJobRunsWhereItWasPut(t *testing.T) {
 func TestOverdueLoadsDrainOneModelAtATime(t *testing.T) {
 	f := newAffinityFixture(t)
 	// Live queues rewrite each request ahead of its model, so waiting jobs start from release passes.
-	f.q.SetExpand(func(context.Context, accounts.Account, *store.Job, map[string]json.RawMessage) error { return nil })
+	f.q.SetExpand(func(context.Context, accounts.Account, *jobs.Job, map[string]json.RawMessage) error { return nil })
 	f.admit("warm", "chat")
 	f.next()
 	for _, model := range []string{"cold", "cool", "cold", "cool", "cold", "cool"} {
@@ -491,7 +491,7 @@ func TestAccountsTakeTurnsAtOverdueLoads(t *testing.T) {
 	f.admit("warm", "")
 	f.next()
 	cold, cool := f.admit("cold", ""), f.admit("cool", "")
-	chill, err := f.q.Admit(t.Context(), other, store.Job{Kind: "image", Model: "chill", Request: []byte(`{"prompt":"a gum tree"}`)})
+	chill, err := f.q.Admit(t.Context(), other, jobs.Job{Kind: "image", Model: "chill", Request: []byte(`{"prompt":"a gum tree"}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -517,7 +517,7 @@ func TestAccountsTakeTurnsAtOverdueLoads(t *testing.T) {
 }
 
 // age makes a waiting job's deferred load overdue.
-func (f affinityFixture) age(job store.Job) {
+func (f affinityFixture) age(job jobs.Job) {
 	f.t.Helper()
 	f.q.mu.Lock()
 	defer f.q.mu.Unlock()
@@ -541,7 +541,7 @@ func (f affinityFixture) as(name string) affinityFixture {
 
 // runs finishes a run in flight before each of want and checks that they start in that order. One
 // whose model is still resident may start beside the one before it.
-func (f affinityFixture) runs(want ...store.Job) {
+func (f affinityFixture) runs(want ...jobs.Job) {
 	f.t.Helper()
 	for i, job := range want {
 		f.provider.finish <- struct{}{}
@@ -643,9 +643,9 @@ func TestAMovedVideoGoesAheadOfItsAccountsImage(t *testing.T) {
 			if c.overdue {
 				f.age(video)
 			}
-			want := []store.Job{video, image}
+			want := []jobs.Job{video, image}
 			if c.others {
-				want = []store.Job{f.as("other").admit("chill", ""), video, image}
+				want = []jobs.Job{f.as("other").admit("chill", ""), video, image}
 			}
 			f.idle()
 			f.runs(want...)
@@ -703,7 +703,7 @@ func TestAVideoWaitsForAnImageOnItsOwnModel(t *testing.T) {
 	}
 	other := f.as("other").admit("cold", "chat")
 	// Only the video and the other account's image are left to wait.
-	jobs, err := f.q.db.Waiting(t.Context(), f.account.ID)
+	jobs, err := f.q.db.Jobs.Waiting(t.Context(), f.account.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -728,7 +728,7 @@ func TestWaitingJobsNeverNameAFinishedModel(t *testing.T) {
 		for id, why := range want {
 			var got string
 			for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
-				job, err := f.q.db.Job(t.Context(), f.account.ID, id)
+				job, err := f.q.db.Jobs.Job(t.Context(), f.account.ID, id)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -828,7 +828,7 @@ func TestHoldFailsOnlyAfterAnUnbrokenHold(t *testing.T) {
 
 func TestAdmitRefusesAModelRadianceDoesNotList(t *testing.T) {
 	f := newAffinityFixture(t)
-	_, err := f.q.Admit(t.Context(), f.account, store.Job{Kind: "image", Model: "war", Request: []byte(`{"prompt":"a gum tree"}`)})
+	_, err := f.q.Admit(t.Context(), f.account, jobs.Job{Kind: "image", Model: "war", Request: []byte(`{"prompt":"a gum tree"}`)})
 	if !errors.Is(err, failures.ErrUnknownModel) {
 		t.Fatalf("admit an unlisted model: %v", err)
 	}

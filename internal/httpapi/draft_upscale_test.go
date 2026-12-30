@@ -8,7 +8,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 func TestDraftThenUpscaleUpscalesWhatTheDraftMade(t *testing.T) {
@@ -19,7 +19,7 @@ func TestDraftThenUpscaleUpscalesWhatTheDraftMade(t *testing.T) {
 
 	apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a gum tree","upscaleAfter":true}}`, nil, 202).Body.Close()
 	draft := doneResult(t, events)
-	var job store.Job
+	var job jobs.Job
 	if err := json.Unmarshal(apitest.EventOf(t, events, "job.done").Data, &job); err != nil || job.Kind != "upscale" || job.ParentID == nil || *job.ParentID != draft {
 		t.Fatalf("the draft's upscale: %+v %v", job, err)
 	}
@@ -42,7 +42,7 @@ func TestDraftThenUpscaleUsesTheChosenModelAndSize(t *testing.T) {
 	apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a gum tree","upscaleAfter":true,"upscaleModel":"`+
 		radiancefake.VideoRestorationModel+`","upscaleSize":"4x"}}`, nil, 202).Body.Close()
 	draft := doneResult(t, events)
-	var job store.Job
+	var job jobs.Job
 	if err := json.Unmarshal(apitest.EventOf(t, events, "job.done").Data, &job); err != nil || job.Kind != "upscale" || job.Model != radiancefake.VideoRestorationModel {
 		t.Fatalf("the draft's upscale: %+v %v", job, err)
 	}

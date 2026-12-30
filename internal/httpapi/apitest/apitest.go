@@ -30,6 +30,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/provider"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -148,10 +149,10 @@ type Pages[T any] struct {
 }
 
 // Submit queues a job of kind for the fixture model.
-func Submit(t *testing.T, f Fixture, kind string) store.Job {
+func Submit(t *testing.T, f Fixture, kind string) jobs.Job {
 	t.Helper()
 	body := fmt.Sprintf(`{"kind":%q,"model":"fixture","request":{"prompt":"a gum tree"}}`, kind)
-	return ReadJSON[store.Job](t, Request(t, f, "POST", "/api/jobs", body, nil, 202))
+	return ReadJSON[jobs.Job](t, Request(t, f, "POST", "/api/jobs", body, nil, 202))
 }
 
 // Event is one server-sent event.

@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -38,7 +39,7 @@ type run struct {
 	submitted  chan struct{}
 
 	mu  sync.Mutex
-	job store.Job
+	job jobs.Job
 	// sent is when the job's current provider had its request, for sample.
 	sent      time.Time
 	expansion *expansion
@@ -81,7 +82,7 @@ var deadlines = map[string]time.Duration{
 // first event, so its job stays queued until then (Reporter.started).
 type EventProvider interface{ StartsOnEvent() }
 
-func (q *Queue) start(active *run) (store.Job, error) {
+func (q *Queue) start(active *run) (jobs.Job, error) {
 	active.mu.Lock()
 	defer active.mu.Unlock()
 	job := active.job
@@ -93,7 +94,7 @@ func (q *Queue) start(active *run) (store.Job, error) {
 	}
 	if sent {
 		job.Waiting = ""
-		if err := q.update(active, job, store.JobProgress); err != nil {
+		if err := q.update(active, job, jobs.JobProgress); err != nil {
 			return job, err
 		}
 	}
@@ -101,7 +102,7 @@ func (q *Queue) start(active *run) (store.Job, error) {
 }
 
 // runWithin runs a provider until it finishes or goes its kind's deadline without a word from Radiance.
-func (q *Queue) runWithin(ctx context.Context, active *run, provider Provider, job store.Job, reporter *Reporter) error {
+func (q *Queue) runWithin(ctx context.Context, active *run, provider Provider, job jobs.Job, reporter *Reporter) error {
 	limit := deadlines[job.Route()]
 	if limit == 0 {
 		return provider.Run(ctx, job, reporter)
@@ -172,7 +173,7 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 			}
 			// One resumed after a restart keeps the steps it was sent with.
 			if err == nil && job.RadianceID == "" {
-				err = q.db.SavePromptHistory(ctx, job.ID, job.History)
+				err = q.db.Jobs.SavePromptHistory(ctx, job.ID, job.History)
 			}
 			if err == nil {
 				// A source that is gone or unreadable stays so.
@@ -217,15 +218,15 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 			if err != nil {
 				slog.Warn("stop a requeued job", "id", job.ID, "error", err)
 				job.Status, job.Error = "failed", "Studio could not stop this run"
-				return q.update(active, job, store.JobFailed)
+				return q.update(active, job, jobs.JobFailed)
 			}
 			if !slices.Contains(q.files.InParts(), job.ID) {
-				if err := q.db.ForgetStart(context.WithoutCancel(q.ctx), job.ID); err != nil {
+				if err := q.db.Jobs.ForgetStart(context.WithoutCancel(q.ctx), job.ID); err != nil {
 					return err
 				}
 			}
 			job.Status, job.Progress, job.RadianceID, job.Waiting = "queued", 0, "", ""
-			return q.update(active, job, store.JobQueued)
+			return q.update(active, job, jobs.JobQueued)
 		}
 		if job.Status == "running" || job.Status == "queued" {
 			job.Status, job.Temporary = "failed", true
@@ -240,10 +241,10 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 		if err != nil {
 			slog.Warn("stop a cancelled job", "id", job.ID, "error", err)
 			job.Status, job.Error = "failed", "Studio could not stop this run"
-			return q.update(active, job, store.JobFailed)
+			return q.update(active, job, jobs.JobFailed)
 		}
 		job.Status = "cancelled"
-		return q.update(active, job, store.JobCancelled)
+		return q.update(active, job, jobs.JobCancelled)
 	}
 
 	if q.ctx.Err() != nil {
@@ -274,7 +275,7 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 		active.job = job
 		active.finishing = false
 		active.mu.Unlock()
-		store.JobDone.Publish(q.hub.Publish, job.AccountID, job)
+		jobs.JobDone.Publish(q.hub.Publish, job.AccountID, job)
 		if kept != nil {
 			q.dropRemote(job.ID, kept)
 		}
@@ -298,7 +299,7 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 
 // fail saves a run's failed job, counts cause against its model, schedules its automatic retry and
 // tells the account's screens. The caller holds active.mu, which fail releases.
-func (q *Queue) fail(active *run, job store.Job, cause error) error {
+func (q *Queue) fail(active *run, job jobs.Job, cause error) error {
 	err := q.update(active, job, silent)
 	failed := active.job
 	// The database keeps no member.
@@ -315,14 +316,14 @@ func (q *Queue) fail(active *run, job store.Job, cause error) error {
 		active.job.RetryAt = failed.RetryAt
 		active.mu.Unlock()
 	} else if failures.RefusedAsAsked(cause) && failed.Retryable {
-		held, err := q.db.HoldGroupModel(context.WithoutCancel(q.ctx), failed)
+		held, err := q.db.Jobs.HoldGroupModel(context.WithoutCancel(q.ctx), failed)
 		if err != nil {
 			slog.Warn("hold a run's model after its first jobs failed alike", "job", failed.ID, "error", err)
 		} else if held {
 			_, _ = q.publishState(context.WithoutCancel(q.ctx), failed.AccountID)
 		}
 	}
-	store.JobFailed.Publish(q.hub.Publish, failed.AccountID, failed)
+	jobs.JobFailed.Publish(q.hub.Publish, failed.AccountID, failed)
 	return nil
 }
 
@@ -363,10 +364,10 @@ func (q *Queue) dropParts(active *run) {
 }
 
 // silent has update save a job without telling the account's screens.
-var silent events.Kind[store.Job]
+var silent events.Kind[jobs.Job]
 
-func (q *Queue) update(active *run, job store.Job, event events.Kind[store.Job]) error {
-	updated, err := q.db.UpdateJob(context.WithoutCancel(q.ctx), job)
+func (q *Queue) update(active *run, job jobs.Job, event events.Kind[jobs.Job]) error {
+	updated, err := q.db.Jobs.UpdateJob(context.WithoutCancel(q.ctx), job)
 	if err != nil {
 		return err
 	}
@@ -390,8 +391,8 @@ func (q *Queue) update(active *run, job store.Job, event events.Kind[store.Job])
 }
 
 // settled drops the job's group pause once the whole group has finished.
-func (q *Queue) settled(job store.Job) {
-	if err := q.db.ClearGroupHold(context.WithoutCancel(q.ctx), job.AccountID, job.GroupID); err != nil {
+func (q *Queue) settled(job jobs.Job) {
+	if err := q.db.Jobs.ClearGroupHold(context.WithoutCancel(q.ctx), job.AccountID, job.GroupID); err != nil {
 		slog.Error("clear a finished group's pause", "group", job.GroupID, "error", err)
 	}
 }

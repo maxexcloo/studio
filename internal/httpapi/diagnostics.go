@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -50,7 +51,7 @@ type serviceDiagnostic struct {
 // servicesStatus fills the Status button: what Radiance serves by kind, the account's work on each
 // and, with the Cloud plugin, its daily usage.
 func (a API) servicesStatus(ctx context.Context, account accounts.Account, _ plugin.None) ([]serviceDiagnostic, error) {
-	load, err := a.DB.QueueLoad(ctx, account.ID)
+	load, err := a.DB.Jobs.QueueLoad(ctx, account.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -97,7 +98,7 @@ func (a API) servicesStatus(ctx context.Context, account accounts.Account, _ plu
 			rows[row].Running += l.Running
 		}
 	}
-	holds, err := a.DB.ServiceHolds(ctx)
+	holds, err := a.DB.Jobs.ServiceHolds(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -127,14 +128,14 @@ type fleetDiagnostic struct {
 }
 
 type health struct {
-	Queue     store.QueueState   `json:"queue"`
+	Queue     jobs.QueueState    `json:"queue"`
 	Plugins   []string           `json:"plugins"`
 	Radiance  radianceDiagnostic `json:"radiance"`
 	HeapBytes uint64             `json:"heapBytes,omitempty"`
 }
 
 func (a API) diagnostics(ctx context.Context, account accounts.Account, _ plugin.None) (health, error) {
-	state, err := a.DB.QueueState(ctx, account.ID)
+	state, err := a.DB.Jobs.QueueState(ctx, account.ID)
 	if err != nil {
 		return health{}, err
 	}
@@ -201,29 +202,29 @@ type estimate struct {
 	Samples int     `json:"samples"`
 }
 
-func (a API) estimate(ctx context.Context, account accounts.Account, job store.Job) (estimate, error) {
+func (a API) estimate(ctx context.Context, account accounts.Account, job jobs.Job) (estimate, error) {
 	job, err := a.Queue.Prepare(ctx, account, job)
 	if err != nil {
 		return estimate{}, err
 	}
 	// The composer asks as someone writes in it.
 	a.Queue.Attend()
-	history, err := a.DB.RecentTimings(ctx, account.ID, job.Kind, job.Provider, job.Model)
+	history, err := a.DB.Jobs.RecentTimings(ctx, account.ID, job.Kind, job.Provider, job.Model)
 	if err != nil {
 		return estimate{}, err
 	}
 	result := estimate{Samples: len(history)}
-	if seconds, ok := store.ExpectedSeconds(job.Request, history); ok {
+	if seconds, ok := jobs.ExpectedSeconds(job.Request, history); ok {
 		result.Seconds = &seconds
 	}
 	// Cloud work runs beside the rest; local work waits behind what is running or queued.
 	if job.Provider != provenance.ProviderCloud {
-		ahead, err := a.DB.Ahead(ctx, account.ID)
+		ahead, err := a.DB.Jobs.Ahead(ctx, account.ID)
 		if err != nil {
 			return estimate{}, err
 		}
-		ahead = slices.DeleteFunc(ahead, func(waiting store.Job) bool { return waiting.Status == "queued" && job.Jumps(waiting) })
-		wait, _, err := a.DB.ExpectedTotal(ctx, account.ID, ahead)
+		ahead = slices.DeleteFunc(ahead, func(waiting jobs.Job) bool { return waiting.Status == "queued" && job.Jumps(waiting) })
+		wait, _, err := a.DB.Jobs.ExpectedTotal(ctx, account.ID, ahead)
 		if err != nil {
 			return estimate{}, err
 		}

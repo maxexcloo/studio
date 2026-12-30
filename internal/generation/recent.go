@@ -4,7 +4,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 // recentGenerates answers a generate call repeated within two minutes in the same run, as a client
@@ -15,7 +15,7 @@ var recentGenerates = recentCalls{calls: map[string]recentCall{}}
 type recentCall struct {
 	at      time.Time
 	outcome Outcome
-	jobs    []store.Job
+	jobs    []jobs.Job
 }
 
 type recentCalls struct {

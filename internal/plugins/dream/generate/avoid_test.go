@@ -11,8 +11,8 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/plugins/dream/writer"
 	"github.com/maxexcloo/studio/internal/queue/capability"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 func TestLearntAvoidancesReachEveryDreamWriter(t *testing.T) {
@@ -35,7 +35,7 @@ func TestLearntAvoidancesReachEveryDreamWriter(t *testing.T) {
 	if sent := (writer.Writing{Change: "Make it night", Source: "A sailor", Excluded: never}).ChangeMessages(accounts.Account{}, "")[1].Content; !strings.Contains(sent, "hats") {
 		t.Errorf("the change writer wasn't told: %s", sent)
 	}
-	job := store.Job{Request: json.RawMessage(`{"prompt":"A sailor","negative_prompt":"blurry"}`)}
+	job := jobs.Job{Request: json.RawMessage(`{"prompt":"A sailor","negative_prompt":"blurry"}`)}
 	(New(&core.Service{})).steerNegative(ctx, a, &job, never)
 	if !strings.Contains(string(job.Request), `"blurry, hats"`) {
 		t.Errorf("the negative prompt lacks the avoidance: %s", job.Request)

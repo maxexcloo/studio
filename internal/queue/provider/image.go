@@ -22,6 +22,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -52,7 +53,7 @@ func (p imageProvider) HoldReason(model string) func(context.Context) (string, s
 }
 
 // Run sends the job's image request, which fails with why Radiance held it once it has waited fleet.HoldLimit.
-func (p imageProvider) Run(ctx context.Context, job store.Job, reporter *queue.Reporter) error {
+func (p imageProvider) Run(ctx context.Context, job jobs.Job, reporter *queue.Reporter) error {
 	request, err := jobrequest.RadianceParams(job)
 	if err != nil {
 		return err
@@ -184,7 +185,7 @@ func (p imageProvider) Run(ctx context.Context, job store.Job, reporter *queue.R
 
 // defaultPartialImages picks how many intermediate VAE previews an image job asks Radiance for.
 // Background Dream jobs and fast turbo/Chat batches skip extra intermediate decodes to cut latency.
-func defaultPartialImages(job store.Job, request map[string]json.RawMessage, card radiance.Model) int {
+func defaultPartialImages(job jobs.Job, request map[string]json.RawMessage, card radiance.Model) int {
 	if job.Background() {
 		return 0
 	}
@@ -276,6 +277,6 @@ func batches(n, limit int) []int {
 	return sizes
 }
 
-func (imageProvider) Cancel(context.Context, store.Job) error { return nil }
+func (imageProvider) Cancel(context.Context, jobs.Job) error { return nil }
 
 func (imageProvider) StartsOnEvent() {}

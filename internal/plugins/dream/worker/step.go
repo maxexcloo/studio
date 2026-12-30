@@ -14,9 +14,9 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -53,15 +53,15 @@ type snapshot struct {
 // holds Dream's jobs until people's work is done.
 func peopleBusy(ctx context.Context, tx *sql.Tx) (busy bool, err error) {
 	err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM jobs WHERE origin!='dream' AND provider='radiance'
-	    AND (status IN ('running','cancelling') OR (status='queued' AND NOT `+store.HeldJobSQL+`)))`).Scan(&busy)
+	    AND (status IN ('running','cancelling') OR (status='queued' AND NOT `+jobs.HeldJobSQL+`)))`).Scan(&busy)
 	return busy, err
 }
 
 // yields is errPeopleBusy while anyone's own work waits or runs on Radiance and a Radiance job's
 // model isn't resident, so Dream never loads a model under people's work.
-func yields(ctx context.Context, tx *sql.Tx, provider provenance.Provider, jobs []store.Job, resident map[string]bool) error {
+func yields(ctx context.Context, tx *sql.Tx, provider provenance.Provider, batch []jobs.Job, resident map[string]bool) error {
 	others, err := peopleBusy(ctx, tx)
-	if err == nil && (others && provider == provenance.ProviderRadiance && slices.ContainsFunc(jobs, func(j store.Job) bool { return !resident[j.Model] })) {
+	if err == nil && (others && provider == provenance.ProviderRadiance && slices.ContainsFunc(batch, func(j jobs.Job) bool { return !resident[j.Model] })) {
 		err = errPeopleBusy
 	}
 	return err
@@ -90,7 +90,7 @@ func (s *Service) read(ctx context.Context, a accounts.Account) (snapshot, error
 		if err = tx.QueryRowContext(ctx, `SELECT coalesce(sum(status='generating' AND (source!='character' OR EXISTS(SELECT 1 FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
 		        WHERE d.card_id=dream_cards.id AND d.active=1 AND j.status IN ('queued','running','cancelling')))),0),
 		    coalesce((SELECT max(updated_at) FROM jobs WHERE origin!='dream'),0),
-		    EXISTS(SELECT 1 FROM jobs WHERE origin!='dream' AND (status IN ('running','cancelling') OR (status='queued' AND NOT `+store.HeldJobSQL+`)))
+		    EXISTS(SELECT 1 FROM jobs WHERE origin!='dream' AND (status IN ('running','cancelling') OR (status='queued' AND NOT `+jobs.HeldJobSQL+`)))
 		    FROM dream_cards WHERE account_id=?1`, account).Scan(&v.generating, &v.peopleJob, &v.peopleActive); err != nil {
 			return err
 		}

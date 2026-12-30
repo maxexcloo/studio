@@ -5,7 +5,7 @@ import (
 	"context"
 	"log/slog"
 
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -14,7 +14,7 @@ import (
 // non-Dream job also for others, which may be waiting on the idle delay or Radiance. The queue calls it
 // holding its own locks, so what needs those or the store runs beside it.
 func (s *Service) JobFinished(account int64, value any) {
-	if job, ok := value.(store.Job); ok {
+	if job, ok := value.(jobs.Job); ok {
 		if job.Staged && job.Status == "done" {
 			if ctx := s.Context; ctx != nil && ctx.Err() == nil {
 				s.GoTask(func() { s.review.DiscardWithdrawn(ctx, account) })

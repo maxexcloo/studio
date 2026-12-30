@@ -9,9 +9,9 @@ import (
 
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/listing"
 )
 
@@ -35,7 +35,7 @@ func TestCharactersKeepTheirPictures(t *testing.T) {
 	}
 	apitest.Request(t, f, "DELETE", fmt.Sprint("/api/media/", items[0]), "", nil, 204).Body.Close()
 	listed := apitest.ReadJSON[[]characters.Character](t, apitest.Request(t, f, "GET", "/api/characters", "", nil, 200))
-	if len(listed) != 1 || listed[0].Face != 0 || listed[0].Body != items[1] {
+	if len(listed) != 1 || listed[0].Appearance != "a tall woman with short silver hair" || listed[0].Face != 0 || listed[0].Body != items[1] {
 		t.Fatalf("listed after the face was deleted: %+v", listed)
 	}
 	apitest.Request(t, f, "DELETE", fmt.Sprint("/api/characters/", saved.ID), "", nil, 204).Body.Close()
@@ -47,7 +47,7 @@ func TestACharactersPictureIsMadeFromTheirCard(t *testing.T) {
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
 	f := apitest.Studio(t, t.TempDir(), upstream.URL)
-	job := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/characters/pictures",
+	job := apitest.ReadJSON[jobs.Job](t, apitest.Request(t, f, "POST", "/api/characters/pictures",
 		`{"name":"Mara","appearance":"a tall sailor","role":"face","model":"`+radiancefake.ImageModel+`","provider":"radiance","run":"r"}`, nil, 202))
 	if prompt := string(apitest.RequestOf(t, f, job.ID)["prompt"]); !strings.Contains(prompt, "a tall sailor") {
 		t.Errorf("the picture should show their appearance: %s", prompt)
@@ -73,7 +73,7 @@ func TestItemsKeepWhoTheyShow(t *testing.T) {
 	job := func(rest string) items.Media {
 		t.Helper()
 		body := `{"kind":"image","model":"` + radiancefake.ImageModel + `","request":{"prompt":"a harbour","count":1` + rest
-		last = apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs", body, nil, 202)).ID
+		last = apitest.ReadJSON[jobs.Job](t, apitest.Request(t, f, "POST", "/api/jobs", body, nil, 202)).ID
 		return apitest.ReadJSONBytes[items.Media](t, apitest.EventOf(t, events, "media.created").Data)
 	}
 	for _, c := range []struct {

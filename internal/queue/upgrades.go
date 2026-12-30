@@ -15,9 +15,9 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
@@ -49,12 +49,12 @@ func (q *Queue) RunUpgrades(ctx context.Context, idle time.Duration) {
 // bulk drafts still owed it, as Dream's work, once nobody has been here or liked one for idle. A
 // waiting upgrade whose draft is no longer liked is cancelled. Only one call may run at a time.
 func (q *Queue) UpgradeLiked(ctx context.Context, idle time.Duration) error {
-	unwanted, err := q.db.UnwantedUpgrades(ctx)
+	unwanted, err := q.db.Jobs.UnwantedUpgrades(ctx)
 	if err != nil {
 		return err
 	}
 	for _, job := range unwanted {
-		if _, err := q.cancelEach(ctx, job.AccountID, []store.Job{job}, true); err != nil {
+		if _, err := q.cancelEach(ctx, job.AccountID, []jobs.Job{job}, true); err != nil {
 			return err
 		}
 	}
@@ -66,12 +66,12 @@ func (q *Queue) UpgradeLiked(ctx context.Context, idle time.Duration) error {
 	if here, err := q.lastHere(ctx); err != nil || here > quiet {
 		return err
 	}
-	owed, err := q.db.OwedUpgrades(ctx, now.Add(-upgradesSince), capability.DraftThreshold)
+	owed, err := q.db.Jobs.OwedUpgrades(ctx, now.Add(-upgradesSince), capability.DraftThreshold)
 	if err != nil {
 		return err
 	}
 	maps.DeleteFunc(q.upgradeTried, func(_ int64, at time.Time) bool { return now.Sub(at) >= upgradeAgain })
-	accounts := map[int64][]store.OwedUpgrade{}
+	accounts := map[int64][]jobs.OwedUpgrade{}
 	for _, draft := range owed {
 		accounts[draft.Account] = append(accounts[draft.Account], draft)
 	}

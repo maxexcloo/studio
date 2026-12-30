@@ -14,9 +14,9 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
@@ -31,7 +31,7 @@ type oneFails struct {
 	unlisted *bool
 }
 
-func (f oneFails) Run(ctx context.Context, job store.Job, reporter *Reporter) error {
+func (f oneFails) Run(ctx context.Context, job jobs.Job, reporter *Reporter) error {
 	_, err := reporter.Submit(func(context.Context) (string, error) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
@@ -52,7 +52,7 @@ func (f oneFails) Run(ctx context.Context, job store.Job, reporter *Reporter) er
 	return ctx.Err()
 }
 
-func (oneFails) Cancel(context.Context, store.Job) error { return nil }
+func (oneFails) Cancel(context.Context, jobs.Job) error { return nil }
 
 func (f oneFails) Fleet(context.Context) (radiance.Fleet, map[string]radiance.Model, error) {
 	card := func(id, name, family string) radiance.Model {
@@ -99,7 +99,7 @@ func newSwitchFixture(t *testing.T, status int) *switchFixture {
 	f := &switchFixture{t: t}
 	hub.Observe("job.queued", func(_ int64, v any) {
 		f.mu.Lock()
-		f.said = v.(store.Job).Fallback
+		f.said = v.(jobs.Job).Fallback
 		f.mu.Unlock()
 	})
 	f.q = New(ctx, db, files, hub, map[string]Provider{"image": oneFails{&f.mu, &f.runs, status, &f.unlisted}})
@@ -114,9 +114,9 @@ func newSwitchFixture(t *testing.T, status int) *switchFixture {
 	return f
 }
 
-func (f *switchFixture) admit(origin string) store.Job {
+func (f *switchFixture) admit(origin string) jobs.Job {
 	f.t.Helper()
-	job, err := f.q.Admit(f.t.Context(), f.account, store.Job{Kind: "image", Model: "first", Origin: origin,
+	job, err := f.q.Admit(f.t.Context(), f.account, jobs.Job{Kind: "image", Model: "first", Origin: origin,
 		Request: []byte(`{"prompt":"a gum tree","num_inference_steps":4}`)})
 	if err != nil {
 		f.t.Fatal(err)
@@ -149,7 +149,7 @@ func TestAJobWhoseRetriesAreSpentSwitchesToAModelOfItsFamily(t *testing.T) {
 	if said != "Switched from First after a failure" {
 		t.Fatalf("the switched job says %q, want that it switched from First", said)
 	}
-	if HitCloudLimit(store.Job{Fallback: said}) || !HitCloudLimit(store.Job{Fallback: "Switched from Grok at the cloud limit"}) {
+	if HitCloudLimit(jobs.Job{Fallback: said}) || !HitCloudLimit(jobs.Job{Fallback: "Switched from Grok at the cloud limit"}) {
 		t.Fatal("only a switch at the cloud limit counts as one")
 	}
 }
@@ -181,7 +181,7 @@ func TestRetryingAJobWhoseModelRadianceNoLongerListsSwitches(t *testing.T) {
 	job := f.admit("chat")
 	f.ran("first")
 	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
-		failed, err := f.q.db.JobRequest(t.Context(), f.account.ID, job.ID)
+		failed, err := f.q.db.Jobs.JobRequest(t.Context(), f.account.ID, job.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -219,11 +219,11 @@ func TestSwitchingAHeldRunKeepsTheJobsNoOtherModelCanMake(t *testing.T) {
 	if _, err := db.Items.IngestMedia(ctx, "fixture", &picture); err != nil {
 		t.Fatal(err)
 	}
-	jobs := make([]store.Job, 12)
-	for i := range jobs {
-		jobs[i] = store.Job{Kind: "image", Model: "first", Request: []byte(`{"prompt":"a gum tree"}`)}
+	batch := make([]jobs.Job, 12)
+	for i := range batch {
+		batch[i] = jobs.Job{Kind: "image", Model: "first", Request: []byte(`{"prompt":"a gum tree"}`)}
 		if i >= 8 {
-			jobs[i].References = []provenance.Reference{{ID: picture.ID, Role: "reference"}}
+			batch[i].References = []provenance.Reference{{ID: picture.ID, Role: "reference"}}
 		}
 	}
 	// Admitting starts each job as it goes by, so one that fails meanwhile would let an edit from the
@@ -231,15 +231,15 @@ func TestSwitchingAHeldRunKeepsTheJobsNoOtherModelCanMake(t *testing.T) {
 	if err := f.q.Hold(ctx, true); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.q.AdmitBatch(ctx, f.account, jobs, nil); err != nil {
+	if err := f.q.AdmitBatch(ctx, f.account, batch, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.q.Hold(ctx, false); err != nil {
 		t.Fatal(err)
 	}
-	group := jobs[0].GroupID
+	group := batch[0].GroupID
 	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
-		state, err := db.QueueState(ctx, f.account.ID)
+		state, err := db.Jobs.QueueState(ctx, f.account.ID)
 		if err != nil || time.Now().After(deadline) {
 			t.Fatalf("never held: %+v %v", state, err)
 		}
@@ -248,20 +248,20 @@ func TestSwitchingAHeldRunKeepsTheJobsNoOtherModelCanMake(t *testing.T) {
 		}
 	}
 	outcomes, err := f.q.RetryHeld(ctx, f.account, group, true)
-	if err != nil || len(outcomes) != len(jobs) {
+	if err != nil || len(outcomes) != len(batch) {
 		t.Fatalf("switched %+v: %v", outcomes, err)
 	}
 	for i, outcome := range outcomes {
-		if edits := slices.ContainsFunc(jobs[8:], func(j store.Job) bool { return j.ID == outcome.ID }); (outcome.Job == nil) != edits {
+		if edits := slices.ContainsFunc(batch[8:], func(j jobs.Job) bool { return j.ID == outcome.ID }); (outcome.Job == nil) != edits {
 			t.Errorf("outcome %d: %+v, an edit %v", i, outcome, edits)
 		}
 	}
-	for _, job := range jobs[8:] {
-		if got, err := db.Job(ctx, f.account.ID, job.ID); err != nil || got.Status != "queued" {
+	for _, job := range batch[8:] {
+		if got, err := db.Jobs.Job(ctx, f.account.ID, job.ID); err != nil || got.Status != "queued" {
 			t.Errorf("edit %d is %s, want still queued: %v", job.ID, got.Status, err)
 		}
 	}
-	state, err := db.QueueState(ctx, f.account.ID)
+	state, err := db.Jobs.QueueState(ctx, f.account.ID)
 	if err != nil || len(state.HeldModels) != 1 || state.HeldModels[0].Model != "first" {
 		t.Errorf("the edits are no longer held: %+v %v", state.HeldModels, err)
 	}

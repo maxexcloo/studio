@@ -9,6 +9,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/listing"
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/settings"
@@ -28,6 +29,7 @@ type Store struct {
 	Settings   *settings.Store
 	Items      *items.Store
 	Listing    *listing.Store
+	Jobs       *jobs.Store
 
 	// samples holds how requests ran until KeepSamples writes them.
 	samples chan ModelSample
@@ -45,7 +47,7 @@ func OpenWithDriver(ctx context.Context, path, driver string) (*Store, error) {
 	known := models.New(db)
 	access := accounts.New(db, known)
 	made := items.New(db)
-	s := &Store{DB: db, Listing: listing.New(db, made, known), Items: made, Settings: settings.New(db, access, known), Characters: characters.New(db), Accounts: access, Models: known, samples: make(chan ModelSample, 256)}
+	s := &Store{DB: db, Jobs: jobs.New(db, made), Listing: listing.New(db, made, known), Items: made, Settings: settings.New(db, access, known), Characters: characters.New(db), Accounts: access, Models: known, samples: make(chan ModelSample, 256)}
 	if err := s.Items.TitleUntitled(ctx); err != nil {
 		s.Close()
 		return nil, err

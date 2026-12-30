@@ -10,7 +10,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/failures"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -39,14 +39,14 @@ func SetClipParts(params map[string]json.RawMessage, parts []ClipPart) {
 var ErrUnwrittenParts = failures.Reason{Text: "Studio couldn't write what happens in each part of this clip — try again, or choose a shorter length"}
 
 // hasSong reports a job set to a song, which Radiance plays through a long clip itself.
-func hasSong(job store.Job) bool {
+func hasSong(job jobs.Job) bool {
 	return slices.ContainsFunc(job.References, func(ref provenance.Reference) bool { return ref.Role == "song" })
 }
 
 // SplitClip gives the request of a clip longer than its model makes in one go its parts, with
 // those written before a restart. Radiance would make it in one request, but from one prompt whose
 // events every stretch plays again.
-func (f Fitter) SplitClip(ctx context.Context, job store.Job, params map[string]json.RawMessage) error {
+func (f Fitter) SplitClip(ctx context.Context, job jobs.Job, params map[string]json.RawMessage) error {
 	seconds, err := Seconds(params["seconds"])
 	if job.Route() != "video" || err != nil || hasSong(job) {
 		return nil
@@ -78,7 +78,7 @@ func (f Fitter) SplitClip(ctx context.Context, job store.Job, params map[string]
 // checkSeconds refuses a video job longer than its model makes, once the model's card states its
 // lengths, counting frames as Radiance does. A shorter one gets the model's shortest clip. One longer
 // than it makes in one go needs a text model to write its parts, unless it plays to a song.
-func (f Fitter) checkSeconds(ctx context.Context, job store.Job, params map[string]json.RawMessage) error {
+func (f Fitter) checkSeconds(ctx context.Context, job jobs.Job, params map[string]json.RawMessage) error {
 	seconds, err := Seconds(params["seconds"])
 	if job.Route() != "video" || err != nil {
 		return nil

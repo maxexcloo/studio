@@ -41,11 +41,12 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 type Provider interface {
-	Run(context.Context, store.Job, *Reporter) error
-	Cancel(context.Context, store.Job) error
+	Run(context.Context, jobs.Job, *Reporter) error
+	Cancel(context.Context, jobs.Job) error
 }
 
 type Preview struct {
@@ -159,33 +160,33 @@ func New(ctx context.Context, db *store.Store, files *media.Files, hub *events.H
 }
 
 func (q *Queue) Resume() error {
-	jobs, err := q.db.Unfinished(q.ctx)
+	unfinished, err := q.db.Jobs.Unfinished(q.ctx)
 	if err != nil {
 		return err
 	}
-	if slices.ContainsFunc(jobs, paced) {
+	if slices.ContainsFunc(unfinished, paced) {
 		q.ensureFleet(q.ctx)
 	}
-	ids := make([]int64, len(jobs))
-	for i, job := range jobs {
+	ids := make([]int64, len(unfinished))
+	for i, job := range unfinished {
 		ids[i] = job.ID
 	}
 	if err := q.files.KeepParts(ids); err != nil {
 		slog.Warn("remove settled jobs' parts", "error", err)
 	}
 	// Runs already at Radiance take their models before waiting jobs ask for them; queued jobs follow affinity.
-	var active, queued []store.Job
-	for _, job := range jobs {
+	var active, queued []jobs.Job
+	for _, job := range unfinished {
 		if job.Status == "queued" {
 			queued = append(queued, job)
 		} else {
 			active = append(active, job)
 		}
 	}
-	jobs = append(active, q.byAffinity(queued)...)
-	for _, job := range jobs {
+	unfinished = append(active, q.byAffinity(queued)...)
+	for _, job := range unfinished {
 		if job.Status == "queued" && q.providers[job.Route()] != nil {
-			held, err := q.db.JobHeld(q.ctx, job)
+			held, err := q.db.Jobs.JobHeld(q.ctx, job)
 			if err != nil {
 				slog.Error("read queue hold; the job stays queued", "job", job.ID, "error", err)
 			}
@@ -196,29 +197,29 @@ func (q *Queue) Resume() error {
 		switch {
 		case job.Status == "cancelling" && job.RadianceID == "":
 			job.Status = "cancelled"
-			err = q.update(&run{job: job}, job, store.JobCancelled)
+			err = q.update(&run{job: job}, job, jobs.JobCancelled)
 		case q.providers[job.Route()] == nil:
 			job.Status = "failed"
 			job.Error = "Studio no longer runs this kind of work"
-			err = q.update(&run{job: job}, job, store.JobFailed)
+			err = q.update(&run{job: job}, job, jobs.JobFailed)
 		case job.Status == "running" && job.RadianceID == "":
 			// One whose order was sent may have been bought, so only a person runs it again.
 			var ordered bool
-			if ordered, err = q.db.Ordered(q.ctx, job.ID); err != nil {
+			if ordered, err = q.db.Jobs.Ordered(q.ctx, job.ID); err != nil {
 				return err
 			} else if ordered {
 				job.Status, job.Error, job.Temporary = "failed", failures.OrderLostText(job.Kind), false
-				err = q.update(&run{job: job}, job, store.JobFailed)
+				err = q.update(&run{job: job}, job, jobs.JobFailed)
 				break
 			}
 			// A run a restart interrupted before Radiance gave it an ID starts again, once.
 			var again bool
-			if again, err = q.db.ClaimResubmit(q.ctx, job.ID); again {
+			if again, err = q.db.Jobs.ClaimResubmit(q.ctx, job.ID); again {
 				q.launch(job)
 			} else if err == nil {
 				job.Status = "failed"
 				job.Error = "Studio restarted twice during this run — try again"
-				err = q.update(&run{job: job}, job, store.JobFailed)
+				err = q.update(&run{job: job}, job, jobs.JobFailed)
 			}
 		default:
 			q.launch(job)
@@ -267,7 +268,7 @@ func (q *Queue) Wait() {
 // start sends them again; a run cut without it, as by a crash, starts again only once, and one whose
 // order costing money was sent never does (Reporter.Ordering).
 func (q *Queue) Requeue(ctx context.Context) error {
-	return q.db.RequeueUnsent(ctx, q.files.InParts())
+	return q.db.Jobs.RequeueUnsent(ctx, q.files.InParts())
 }
 
 // Drain gives work without a remote ID time to finish before the host interrupts it.

@@ -20,9 +20,9 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/shares"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/listing"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
@@ -57,7 +57,7 @@ func TestMCPOrganisesGalleryAndCharacters(t *testing.T) {
 	}
 	events := apitest.Stream(t, f, "")
 	call("generate", fmt.Sprintf(`{"prompt":"a gum tree","models":[%q]}`, radiancefake.ImageModel), &struct{}{})
-	made := apitest.ReadJSONBytes[store.Job](t, apitest.EventOf(t, events, "job.done").Data).Results[0]
+	made := apitest.ReadJSONBytes[jobs.Job](t, apitest.EventOf(t, events, "job.done").Data).Results[0]
 
 	var collection listing.Collection
 	call("gallery", fmt.Sprintf(`{"action":"collect","ids":[%d],"collection":"Gum Trees"}`, made.ID), &collection)
@@ -192,7 +192,7 @@ func TestMCPOrganisesGalleryAndCharacters(t *testing.T) {
 		{"generate", `{"prompt":"a quay","recipe":"Wash","characters":["ada"]}`},
 	} {
 		call(run[0], run[1], &queued)
-		if job, err := f.DB.Job(t.Context(), 1, queued.Jobs[0].ID); err != nil || !slices.Equal(job.Characters, []int64{saved.ID}) {
+		if job, err := f.DB.Jobs.Job(t.Context(), 1, queued.Jobs[0].ID); err != nil || !slices.Equal(job.Characters, []int64{saved.ID}) {
 			t.Errorf("%s %s shows %v, want Ada: %v", run[0], run[1], job.Characters, err)
 		}
 	}

@@ -14,9 +14,9 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -123,7 +123,7 @@ func (s *Service) rerun(ctx context.Context, account int64) (tried []int64, err 
 	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT d.card_id,d.job_id,d.label,c.source='comparison',d.rerun FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
 			JOIN dream_cards c ON c.id=d.card_id WHERE c.account_id=? AND c.status='generating' AND d.active=1 AND d.rerun<iif(c.source='comparison',1,2)
-			AND j.status='failed' AND j.temporary=1 AND NOT `+store.DreamHeldSQL, account)
+			AND j.status='failed' AND j.temporary=1 AND NOT `+jobs.DreamHeldSQL, account)
 		if err != nil {
 			return err
 		}
@@ -149,7 +149,7 @@ func (s *Service) rerun(ctx context.Context, account int64) (tried []int64, err 
 		return tried, err
 	}
 	for _, m := range failed {
-		old, err := s.Store.JobRequest(ctx, account, m.Job)
+		old, err := s.Store.Jobs.JobRequest(ctx, account, m.Job)
 		if err == nil {
 			reruns := m.Reruns + 1
 			if !m.Comparison && (m.Reruns > 0 || radiance.LoadFailed(old.Error)) {
@@ -177,11 +177,11 @@ func (s *Service) rerun(ctx context.Context, account int64) (tried []int64, err 
 }
 
 // readmit queues a failed member's job again in its place on its card, as its reruns-th rerun.
-func (s *Service) readmit(ctx context.Context, a accounts.Account, card int64, label string, reruns int, old store.Job) error {
-	jobs := []store.Job{{Kind: old.Kind, Provider: old.Provider, Model: old.Model, Request: old.Request, References: old.References,
+func (s *Service) readmit(ctx context.Context, a accounts.Account, card int64, label string, reruns int, old jobs.Job) error {
+	batch := []jobs.Job{{Kind: old.Kind, Provider: old.Provider, Model: old.Model, Request: old.Request, References: old.References,
 		LoRATriggers: old.LoRATriggers, UpscaleAfter: old.UpscaleAfter, Enhance: old.Enhance, ResultTitle: old.ResultTitle, Fallback: old.Fallback, Characters: old.Characters, History: old.History.Before(), ParentID: old.ParentID, SetID: old.SetID,
 		GroupID: old.GroupID, Origin: old.Origin, OriginRef: old.OriginRef, OriginDetail: old.OriginDetail, Action: old.Action}}
-	return s.Queue.AdmitBatch(ctx, a, jobs, func(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
+	return s.Queue.AdmitBatch(ctx, a, batch, func(ctx context.Context, tx *sql.Tx, jobs []jobs.Job) error {
 		state, err := s.ReadState(ctx, tx, a)
 		if err != nil {
 			return err

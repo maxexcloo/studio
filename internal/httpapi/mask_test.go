@@ -27,8 +27,8 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	radianceapi "github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 // madeImage runs an image job on the fake Radiance and returns its 64×48 result.
@@ -40,7 +40,7 @@ func madeImage(t *testing.T, f apitest.Fixture, events *bufio.Reader) int64 {
 
 func doneResult(t *testing.T, events *bufio.Reader) int64 {
 	t.Helper()
-	var done store.Job
+	var done jobs.Job
 	if err := json.Unmarshal(apitest.EventOf(t, events, "job.done").Data, &done); err != nil || len(done.Results) != 1 {
 		t.Fatalf("job result: %+v %v", done, err)
 	}

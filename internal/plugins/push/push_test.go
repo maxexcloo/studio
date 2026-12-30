@@ -16,7 +16,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -104,7 +104,7 @@ func TestBackgroundDeliveryAndPreferences(t *testing.T) {
 		default:
 		}
 	}
-	job := store.Job{ID: 20, Kind: "image", ResultIDs: []int64{90}}
+	job := jobs.Job{ID: 20, Kind: "image", ResultIDs: []int64{90}}
 	publish("job.done", job)
 	flush()
 	if len(sent) != 0 {
@@ -119,12 +119,12 @@ func TestBackgroundDeliveryAndPreferences(t *testing.T) {
 	if len(sent) != 1 || sent[0].URL != "/images/90" || sent[0].Badge != 1 {
 		t.Fatalf("an account should hear about the finished generations it asked for: %+v", sent)
 	}
-	publish("job.done", store.Job{ID: 23, Kind: "audio", ResultIDs: []int64{92}})
+	publish("job.done", jobs.Job{ID: 23, Kind: "audio", ResultIDs: []int64{92}})
 	flush()
 	if len(sent) != 2 || sent[1].URL != "/audio/92" || sent[1].ThumbnailURL != "" {
 		t.Fatalf("audio notification should open /audio without a thumbnail: %+v", sent)
 	}
-	publish("job.done", store.Job{ID: 21, Kind: "image", Origin: "dream", ResultIDs: []int64{91}})
+	publish("job.done", jobs.Job{ID: 21, Kind: "image", Origin: "dream", ResultIDs: []int64{91}})
 	empty()
 	sent = nil
 	if err = rec.clearUnread(ctx, owner.ID); err != nil {
@@ -141,7 +141,7 @@ func TestBackgroundDeliveryAndPreferences(t *testing.T) {
 	if len(sent) != 1 || sent[0].URL != "/images/90" || sent[0].ThumbnailURL != "/api/media/90/thumb" {
 		t.Fatalf("bad job notification: %+v", sent)
 	}
-	publish("job.failed", store.Job{ID: 22, Kind: "image", RetryAt: 1})
+	publish("job.failed", jobs.Job{ID: 22, Kind: "image", RetryAt: 1})
 	empty()
 	publish("job.failed", job)
 	flush()

@@ -8,9 +8,9 @@ import (
 	"github.com/maxexcloo/studio/internal/generation"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/capability"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -127,7 +127,7 @@ func WantedSettings(ctx context.Context, s plugin.Services, a accounts.Account, 
 // Shots are the jobs that make each shot in the aspect, unqueued: all stills or all clips, on the
 // model, or without one on the account's default, an edit model where a still's characters have
 // pictures to follow. A clip's prompt is put in the format its model takes (domains.Writer.Clip). For Chat and MCP they keep to Taste's Always and Never rules, as generate does.
-func Shots(ctx context.Context, s plugin.Services, a accounts.Account, model, aspect string, shots []Shot) ([]store.Job, error) {
+func Shots(ctx context.Context, s plugin.Services, a accounts.Account, model, aspect string, shots []Shot) ([]jobs.Job, error) {
 	return told(services{s}.generation().Shots(ctx, a, model, aspect, shots))
 }
 

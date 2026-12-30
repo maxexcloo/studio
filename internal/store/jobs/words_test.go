@@ -1,9 +1,10 @@
-package store
+package jobs_test
 
 import (
 	"encoding/json"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -13,13 +14,13 @@ func TestAJobsWordsAndHistoryAgree(t *testing.T) {
 	t.Parallel()
 	const clip = "integrated_multimodal_description: [Shot 1] She walks.\n\noverall_soundscape: Waves."
 	for name, c := range map[string]struct {
-		in         JobInput
+		in         jobs.JobInput
 		want, last string
 	}{
-		"plain": {JobInput{Prompt: "a boat", History: provenance.PromptHistory{{Step: provenance.StepTyped, Prompt: "a boat"}}}, "a boat", "a boat"},
-		"changed": {JobInput{Prompt: "a boat", Change: "at dusk", History: provenance.PromptHistory{{Step: provenance.StepTyped, Prompt: "a boat"}, {Step: provenance.StepFixed, Prompt: "a boat"}}},
+		"plain": {jobs.JobInput{Prompt: "a boat", History: provenance.PromptHistory{{Step: provenance.StepTyped, Prompt: "a boat"}}}, "a boat", "a boat"},
+		"changed": {jobs.JobInput{Prompt: "a boat", Change: "at dusk", History: provenance.PromptHistory{{Step: provenance.StepTyped, Prompt: "a boat"}, {Step: provenance.StepFixed, Prompt: "a boat"}}},
 			"a boat, at dusk", "a boat, at dusk"},
-		"led": {JobInput{Prompt: "Mara, a tall woman\n\n" + clip, History: provenance.PromptHistory{{Step: provenance.StepCharacters, Prompt: "Mara, a tall woman\n\n" + clip}}},
+		"led": {jobs.JobInput{Prompt: "Mara, a tall woman\n\n" + clip, History: provenance.PromptHistory{{Step: provenance.StepCharacters, Prompt: "Mara, a tall woman\n\n" + clip}}},
 			"integrated_multimodal_description: [Shot 1] Mara, a tall woman. She walks.\n\noverall_soundscape: Waves.",
 			"integrated_multimodal_description: [Shot 1] Mara, a tall woman. She walks.\n\noverall_soundscape: Waves."},
 	} {

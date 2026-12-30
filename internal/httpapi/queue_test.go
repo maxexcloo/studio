@@ -15,8 +15,8 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -28,12 +28,12 @@ func TestQueueGroupsRetryHoldAndBulkMedia(t *testing.T) {
 	events := apitest.Stream(t, f, "")
 
 	apitest.Request(t, f, "PUT", "/api/admin/queue", `{"paused":true}`, nil, 200).Body.Close()
-	state := apitest.ReadJSON[store.QueueState](t, apitest.Request(t, f, "GET", "/api/queue", "", nil, 200))
+	state := apitest.ReadJSON[jobs.QueueState](t, apitest.Request(t, f, "GET", "/api/queue", "", nil, 200))
 	if !state.Held || state.Paused {
 		t.Fatalf("hold not reported apart from the account pause: %+v", state)
 	}
 	// The fixture refuses this prompt, so the job fails without making media.
-	failing := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"image","model":%q,"request":{"prompt":"fixture:fail","guidance":3.5}}`, radiancefake.ImageModel), nil, 202))
+	failing := apitest.ReadJSON[jobs.Job](t, apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"image","model":%q,"request":{"prompt":"fixture:fail","guidance":3.5}}`, radiancefake.ImageModel), nil, 202))
 	if failing.Status != "queued" || failing.GroupID != failing.ID {
 		t.Fatalf("held job started or has no group: %+v", failing)
 	}
@@ -43,27 +43,27 @@ func TestQueueGroupsRetryHoldAndBulkMedia(t *testing.T) {
 		t.Fatalf("job settings lost the guidance: %+v", asked.Settings)
 	}
 	group := fmt.Sprint("/api/queue/groups/", failing.GroupID)
-	state = apitest.ReadJSON[store.QueueState](t, apitest.Request(t, f, "POST", group+"/pause", "", nil, 200))
+	state = apitest.ReadJSON[jobs.QueueState](t, apitest.Request(t, f, "POST", group+"/pause", "", nil, 200))
 	if len(state.HeldGroups) != 1 || state.HeldGroups[0] != failing.GroupID {
 		t.Fatalf("group pause not reported: %+v", state)
 	}
 	apitest.Request(t, f, "POST", "/api/queue/groups/999999/pause", "", nil, 404).Body.Close()
-	named := apitest.ReadJSON[apitest.Pages[store.Job]](t, apitest.Request(t, f, "GET", fmt.Sprint("/api/jobs?limit=1&group=", failing.GroupID), "", nil, 200))
+	named := apitest.ReadJSON[apitest.Pages[jobs.Job]](t, apitest.Request(t, f, "GET", fmt.Sprint("/api/jobs?limit=1&group=", failing.GroupID), "", nil, 200))
 	if len(named.Items) != 1 || named.Items[0].ID != failing.ID || named.Items[0].Prompt != "fixture:fail" {
 		t.Fatalf("a held group's jobs could not be listed to name it: %+v", named)
 	}
-	if other := apitest.ReadJSON[apitest.Pages[store.Job]](t, apitest.Request(t, f, "GET", "/api/jobs?group=999999", "", nil, 200)); len(other.Items) != 0 {
+	if other := apitest.ReadJSON[apitest.Pages[jobs.Job]](t, apitest.Request(t, f, "GET", "/api/jobs?group=999999", "", nil, 200)); len(other.Items) != 0 {
 		t.Fatalf("group filter leaked other jobs: %+v", other)
 	}
 	apitest.Request(t, f, "GET", "/api/jobs?group=none", "", nil, 400).Body.Close()
 	apitest.Request(t, f, "PUT", "/api/admin/queue", `{"paused":false}`, nil, 200).Body.Close()
-	if job := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "GET", fmt.Sprint("/api/jobs/", failing.ID), "", nil, 200)); job.Status != "queued" {
+	if job := apitest.ReadJSON[jobs.Job](t, apitest.Request(t, f, "GET", fmt.Sprint("/api/jobs/", failing.ID), "", nil, 200)); job.Status != "queued" {
 		t.Fatalf("paused group ran when the hold lifted: %+v", job)
 	}
 	apitest.Request(t, f, "POST", group+"/resume", "", nil, 200).Body.Close()
 	apitest.EventOf(t, events, "job.failed")
 
-	failed := apitest.ReadJSON[apitest.Pages[store.Job]](t, apitest.Request(t, f, "GET", "/api/jobs?status=failed", "", nil, 200))
+	failed := apitest.ReadJSON[apitest.Pages[jobs.Job]](t, apitest.Request(t, f, "GET", "/api/jobs?status=failed", "", nil, 200))
 	if len(failed.Items) != 1 || failed.Items[0].ID != failing.ID {
 		t.Fatalf("failed filter wrong: %+v", failed)
 	}
@@ -76,11 +76,11 @@ func TestQueueGroupsRetryHoldAndBulkMedia(t *testing.T) {
 	failedRetry := func(id int64) {
 		t.Helper()
 		apitest.Until(t, events, func(e apitest.Event) bool {
-			return e.Kind == "job.failed" && apitest.ReadJSONBytes[store.Job](t, e.Data).ID == id
+			return e.Kind == "job.failed" && apitest.ReadJSONBytes[jobs.Job](t, e.Data).ID == id
 		})
 	}
 	failedRetry(outcomes[0].Job.ID)
-	failed = apitest.ReadJSON[apitest.Pages[store.Job]](t, apitest.Request(t, f, "GET", "/api/jobs?status=failed", "", nil, 200))
+	failed = apitest.ReadJSON[apitest.Pages[jobs.Job]](t, apitest.Request(t, f, "GET", "/api/jobs?status=failed", "", nil, 200))
 	if len(failed.Items) != 1 || failed.Items[0].ID != outcomes[0].Job.ID {
 		t.Fatalf("retried original still listed: %+v", failed)
 	}
@@ -94,8 +94,8 @@ func TestQueueGroupsRetryHoldAndBulkMedia(t *testing.T) {
 		t.Fatalf("group clear wrong: %+v", cleared)
 	}
 	apitest.Request(t, f, "PUT", "/api/queue", `{"paused":true}`, nil, 200).Body.Close()
-	waiting := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"image","model":%q,"request":{"prompt":"a wattle"}}`, radiancefake.ImageModel), nil, 202))
-	stopped := apitest.ReadJSON[[]store.Job](t, apitest.Request(t, f, "POST", "/api/queue/cancel", "", nil, 200))
+	waiting := apitest.ReadJSON[jobs.Job](t, apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"image","model":%q,"request":{"prompt":"a wattle"}}`, radiancefake.ImageModel), nil, 202))
+	stopped := apitest.ReadJSON[[]jobs.Job](t, apitest.Request(t, f, "POST", "/api/queue/cancel", "", nil, 200))
 	if len(stopped) != 1 || stopped[0].ID != waiting.ID || stopped[0].Status != "cancelled" {
 		t.Fatalf("bulk cancel wrong: %+v", stopped)
 	}
@@ -164,24 +164,24 @@ func TestAdminActsOnAnyAccountsJobs(t *testing.T) {
 	}
 	apitest.Exec(t, f, `INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at)
 		VALUES (?,'image',?,'{"prompt":"a gum tree"}','queued',0,0)`, other.ID, radiancefake.ImageModel)
-	act := func(action string, jobs []store.AccountJob) []store.AccountJob {
+	act := func(action string, listed []jobs.AccountJob) []jobs.AccountJob {
 		t.Helper()
-		body, _ := json.Marshal(map[string]any{"action": action, "ids": []int64{jobs[0].ID}})
-		return apitest.ReadJSON[[]store.AccountJob](t, apitest.Request(t, f, "POST", "/api/admin/jobs", string(body), nil, 200))
+		body, _ := json.Marshal(map[string]any{"action": action, "ids": []int64{listed[0].ID}})
+		return apitest.ReadJSON[[]jobs.AccountJob](t, apitest.Request(t, f, "POST", "/api/admin/jobs", string(body), nil, 200))
 	}
-	jobs := apitest.ReadJSON[[]store.AccountJob](t, apitest.Request(t, f, "GET", "/api/admin/jobs", "", nil, 200))
-	if len(jobs) != 1 || jobs[0].Account != "Other" || jobs[0].Status != "queued" {
-		t.Fatalf("open jobs: %+v", jobs)
+	listed := apitest.ReadJSON[[]jobs.AccountJob](t, apitest.Request(t, f, "GET", "/api/admin/jobs", "", nil, 200))
+	if len(listed) != 1 || listed[0].Account != "Other" || listed[0].Status != "queued" {
+		t.Fatalf("open jobs: %+v", listed)
 	}
-	if job := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/jobs/%d", jobs[0].ID), "", nil, 200)); job.ID != jobs[0].ID {
+	if job := apitest.ReadJSON[jobs.Job](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/jobs/%d", listed[0].ID), "", nil, 200)); job.ID != listed[0].ID {
 		t.Fatalf("admin read of another account's job: %+v", job)
 	}
-	stopped := act("stop", jobs)
+	stopped := act("stop", listed)
 	if len(stopped) != 1 || stopped[0].Status != "cancelled" {
 		t.Fatalf("stop: %+v", stopped)
 	}
 	retried := act("retry", stopped)
-	if len(retried) != 1 || retried[0].ID == jobs[0].ID || retried[0].Status != "queued" || retried[0].AccountID != other.ID {
+	if len(retried) != 1 || retried[0].ID == listed[0].ID || retried[0].Status != "queued" || retried[0].AccountID != other.ID {
 		t.Fatalf("retry: %+v", retried)
 	}
 	if cleared := act("clear", act("stop", retried)); len(cleared) != 0 {
@@ -216,7 +216,7 @@ func TestStopAllStopsEveryUnfinishedJob(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	running := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a gum tree"}}`, nil, 202))
+	running := apitest.ReadJSON[jobs.Job](t, apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a gum tree"}}`, nil, 202))
 	<-sending
 	for _, job := range []struct {
 		account int64
@@ -225,11 +225,11 @@ func TestStopAllStopsEveryUnfinishedJob(t *testing.T) {
 		apitest.Exec(t, f, `INSERT INTO jobs(account_id,kind,model,origin,request,status,created_at,updated_at)
 			VALUES (?,'image',?,?,'{"prompt":"a wattle"}','queued',0,0)`, job.account, radiancefake.ImageModel, job.origin)
 	}
-	stopped := apitest.ReadJSON[[]store.Job](t, apitest.Request(t, f, "POST", "/api/queue/cancel", "", nil, 200))
+	stopped := apitest.ReadJSON[[]jobs.Job](t, apitest.Request(t, f, "POST", "/api/queue/cancel", "", nil, 200))
 	if len(stopped) != 5 || stopped[4].ID != running.ID {
 		t.Fatalf("Stop All stopped %+v", stopped)
 	}
-	if open, err := f.DB.Stoppable(t.Context(), 0); err != nil || len(open) != 0 {
+	if open, err := f.DB.Jobs.Stoppable(t.Context(), 0); err != nil || len(open) != 0 {
 		t.Fatalf("left unfinished: %+v %v", open, err)
 	}
 }
@@ -243,8 +243,8 @@ func TestListJobsByID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	first := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a gum tree"}}`, nil, 202))
-	second := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a wattle"}}`, nil, 202))
+	first := apitest.ReadJSON[jobs.Job](t, apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a gum tree"}}`, nil, 202))
+	second := apitest.ReadJSON[jobs.Job](t, apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a wattle"}}`, nil, 202))
 	apitest.Exec(t, f, `INSERT INTO jobs(account_id,kind,model,origin,request,status,created_at,updated_at)
 		VALUES (?,'image',?,'composer','{"prompt":"theirs"}','done',0,0)`, other.ID, radiancefake.ImageModel)
 	var theirs int64
@@ -253,7 +253,7 @@ func TestListJobsByID(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	page := apitest.ReadJSON[struct{ Items []store.Job }](t,
+	page := apitest.ReadJSON[struct{ Items []jobs.Job }](t,
 		apitest.Request(t, f, "GET", fmt.Sprintf("/api/jobs?id=%d&id=%d&id=%d", first.ID, second.ID, theirs), "", nil, 200))
 	if len(page.Items) != 2 || page.Items[0].ID != first.ID || page.Items[1].ID != second.ID {
 		t.Fatalf("batch jobs returned %+v, want [%d %d]", page.Items, first.ID, second.ID)

@@ -225,7 +225,7 @@ func (s Settings) Fields(kind string, provider Provider) map[string]json.RawMess
 			set("rebalance", s.Rebalance)
 		}
 		// Radiance takes these only with the picture an edit starts from, and the feather only with a
-		// mask, which JobInput adds.
+		// mask, which jobs.JobInput adds.
 		if s.Strength != nil && len(s.References) > 0 {
 			set("strength", *s.Strength)
 		}

@@ -18,8 +18,8 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/civitai"
 	"github.com/maxexcloo/studio/internal/plugins/reddit"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 func TestLibraryHistoryMergeAndAdapterActivation(t *testing.T) {
@@ -185,10 +185,10 @@ func TestLoRAValidationAndAssistantInspection(t *testing.T) {
 	defer upstream.Close()
 	f := libraryStudio(t, upstream.URL)
 	events := apitest.Stream(t, f, "")
-	job := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs",
+	job := apitest.ReadJSON[jobs.Job](t, apitest.Request(t, f, "POST", "/api/jobs",
 		`{"kind":"image","model":"fixture-image","request":{"prompt":"a gum tree"}}`, nil, 202))
 	done := apitest.EventOf(t, events, "job.done")
-	var result store.Job
+	var result jobs.Job
 	if err := json.Unmarshal(done.Data, &result); err != nil || result.ID != job.ID || len(result.Results) != 1 {
 		t.Fatalf("the run did not complete: %s %v", done.Data, err)
 	}

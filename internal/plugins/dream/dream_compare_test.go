@@ -21,8 +21,8 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/listing"
 )
 
@@ -112,7 +112,7 @@ func TestCompareRunVoteAndReuse(t *testing.T) {
 	}
 	apitest.Request(t, f, "PUT", "/api/queue", `{"paused":true}`, nil, 200).Body.Close()
 	paused := apitest.ReadJSON[submitted](t, apitest.Request(t, f, "POST", path+"/again", "", nil, 202))
-	cancelled := apitest.ReadJSON[[]store.Job](t, apitest.Request(t, f, "POST", "/api/queue/cancel", "", nil, 200))
+	cancelled := apitest.ReadJSON[[]jobs.Job](t, apitest.Request(t, f, "POST", "/api/queue/cancel", "", nil, 200))
 	if len(cancelled) != 3 || cancelled[0].Status != "cancelled" || cancelled[0].Retryable {
 		t.Fatalf("comparison jobs should not be retryable: %+v", cancelled)
 	}

@@ -46,7 +46,7 @@ func (a API) EraseDeleted(ctx context.Context) {
 
 // eraseAccount stops a deleted account's jobs, then deletes its gallery's files and all its records.
 func (a API) eraseAccount(ctx context.Context, id int64) error {
-	jobs, err := a.DB.Stoppable(ctx, id)
+	jobs, err := a.DB.Jobs.Stoppable(ctx, id)
 	if err != nil {
 		return err
 	}

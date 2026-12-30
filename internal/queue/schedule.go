@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -21,7 +21,7 @@ import (
 // it starts after waits, as every model shares the GPUs (waitsFor). A job left waiting shows why,
 // and launch returns what holds it, empty where that is decided again soon. ahead are the jobs before it in this pass
 // that were still being rewritten: one that is ready by now goes first.
-func (q *Queue) launch(job store.Job, ahead ...int64) (*run, hold) {
+func (q *Queue) launch(job jobs.Job, ahead ...int64) (*run, hold) {
 	active, h := q.try(job, &companies{}, ahead)
 	if active == nil {
 		q.showHold(job, h)
@@ -30,19 +30,19 @@ func (q *Queue) launch(job store.Job, ahead ...int64) (*run, hold) {
 }
 
 // showHold shows what holds a job that try left waiting. Callers hold q.creating and not q.mu.
-func (q *Queue) showHold(job store.Job, h hold) {
+func (q *Queue) showHold(job jobs.Job, h hold) {
 	switch {
 	case h == hold{}:
 	case h.runs(job):
 		q.showWait(job, h)
 	default:
-		q.showWaits([]store.Job{job}, h)
+		q.showWaits([]jobs.Job{job}, h)
 	}
 }
 
 // try is launch without showing what holds a job left waiting, which a pass does for many at once;
 // kept is what the pass has read of the other waiting work.
-func (q *Queue) try(job store.Job, kept *companies, ahead []int64) (*run, hold) {
+func (q *Queue) try(job jobs.Job, kept *companies, ahead []int64) (*run, hold) {
 	waits := job.Status == "queued" && job.RadianceID == ""
 	var side bool
 	var others company
@@ -125,12 +125,12 @@ func (q *Queue) try(job store.Job, kept *companies, ahead []int64) (*run, hold) 
 }
 
 // ownWork reports whether a job is someone's own work on Radiance, which shares its GPUs with Dream's.
-func ownWork(job store.Job) bool {
+func ownWork(job jobs.Job) bool {
 	return !job.Background() && onRadiance(job)
 }
 
 // onRadiance reports whether a job runs on Radiance rather than the cloud.
-func onRadiance(job store.Job) bool {
+func onRadiance(job jobs.Job) bool {
 	return job.Provider == "" || job.Provider == provenance.ProviderRadiance
 }
 
@@ -162,7 +162,7 @@ func (q *Queue) pausedModels() string {
 // ownWorkWaitsDB reports whether anyone's own work waits unheld in the database. Callers must not
 // hold q.mu. When the queue can't be read, Dream's work waits for a later release.
 func (q *Queue) ownWorkWaitsDB() bool {
-	waits, err := q.db.OwnWorkWaits(q.ctx, q.pausedModels())
+	waits, err := q.db.Jobs.OwnWorkWaits(q.ctx, q.pausedModels())
 	if err != nil && q.ctx.Err() == nil {
 		slog.Error("read waiting work; Dream's waits", "error", err)
 	}
@@ -173,7 +173,7 @@ func (q *Queue) ownWorkWaitsDB() bool {
 // videos that start after a waiting image, as that image would otherwise wait for them in turn. A
 // failed read counts as waiting, so the turn holds. Callers must not hold q.mu.
 func (q *Queue) modelWaitsDB(model string, ownOnly bool) bool {
-	waits, err := q.db.ModelWaits(q.ctx, model, ownOnly, q.pausedModels())
+	waits, err := q.db.Jobs.ModelWaits(q.ctx, model, ownOnly, q.pausedModels())
 	if err != nil && q.ctx.Err() == nil {
 		slog.Error("read the turn's waiting work; the job waits", "model", model, "error", err)
 	}
@@ -184,8 +184,8 @@ func (q *Queue) modelWaitsDB(model string, ownOnly bool) bool {
 // Dream's counting only for Dream's video and none its account placed after it. An overdue load or
 // its model's turn never takes a video ahead of them. Callers must not hold q.mu. When the queue
 // can't be read, the video waits for a later release.
-func (q *Queue) imagesWaitDB(video store.Job) bool {
-	waits, err := q.db.ImagesWait(q.ctx, video, q.pausedModels())
+func (q *Queue) imagesWaitDB(video jobs.Job) bool {
+	waits, err := q.db.Jobs.ImagesWait(q.ctx, video, q.pausedModels())
 	if err != nil && q.ctx.Err() == nil {
 		slog.Error("read waiting images; the video waits", "error", err)
 	}
@@ -195,7 +195,7 @@ func (q *Queue) imagesWaitDB(video store.Job) bool {
 // routeFull reports whether a job's route has as many runs in flight as it takes, so the job waits
 // in Studio's queue, where its order holds, rather than in Radiance's or the cloud's, where its
 // time counts against its request's; q.mu is held. Paced routes run one per model instead.
-func (q *Queue) routeFull(job store.Job) bool {
+func (q *Queue) routeFull(job jobs.Job) bool {
 	limit := 0
 	switch {
 	case job.Provider == provenance.ProviderCloud:
@@ -227,7 +227,7 @@ func (q *Queue) LimitRuns(limits RunLimits) {
 }
 
 // paced reports whether a job is a Radiance image or video request, which runs one per model.
-func paced(job store.Job) bool {
+func paced(job jobs.Job) bool {
 	return job.Route() == "image" || job.Route() == "video"
 }
 
@@ -255,7 +255,7 @@ func (q *Queue) busyModels() map[string]bool {
 }
 
 // otherModelBusy reports whether a Radiance request on another model than job's is in flight.
-func (q *Queue) otherModelBusy(job store.Job) bool {
+func (q *Queue) otherModelBusy(job jobs.Job) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	return q.otherModel(job, false) != ""
@@ -263,7 +263,7 @@ func (q *Queue) otherModelBusy(job store.Job) bool {
 
 // otherModel is the model of a Radiance request in flight on another model than job's, counting
 // only someone's own work when own is set, or empty for none; q.mu is held.
-func (q *Queue) otherModel(job store.Job, own bool) string {
+func (q *Queue) otherModel(job jobs.Job, own bool) string {
 	for _, other := range q.active {
 		if other.paced && !other.resting && other.model != job.Model && (!own || other.own) {
 			return other.model
@@ -308,7 +308,7 @@ func (q *Queue) releaseNext() {
 	if draining {
 		return
 	}
-	if err := q.releaseWaiting(q.ctx, 0, q.db.ReleasableAll); err != nil && q.ctx.Err() == nil {
+	if err := q.releaseWaiting(q.ctx, 0, q.db.Jobs.ReleasableAll); err != nil && q.ctx.Err() == nil {
 		slog.Error("start the next waiting job", "error", err)
 	}
 }

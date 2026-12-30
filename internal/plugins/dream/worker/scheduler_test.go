@@ -24,7 +24,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/provider"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
@@ -373,7 +373,7 @@ func TestAdmissionYieldsToWorkAskedForWhileDreamPrepared(t *testing.T) {
 	resident := map[string]bool{radiancefake.ImageModel: true}
 	admits := func(model string) error {
 		return db.Read(ctx, func(tx *sql.Tx) error {
-			return yields(ctx, tx, provenance.ProviderRadiance, []store.Job{{Model: model}}, resident)
+			return yields(ctx, tx, provenance.ProviderRadiance, []jobs.Job{{Model: model}}, resident)
 		})
 	}
 	ask := func(account int64) {
@@ -485,7 +485,7 @@ func TestSeveralCardsGenerateAtOnceBesideOwnWork(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The account's queue is paused, so Dream's jobs stay queued.
-	if err := db.SetQueuePaused(ctx, a.ID, true); err != nil {
+	if err := db.Jobs.SetQueuePaused(ctx, a.ID, true); err != nil {
 		t.Fatal(err)
 	}
 	upstream := httptest.NewServer(radiancefake.New())
@@ -776,7 +776,7 @@ func TestStepWhileDreamIsPausedForEveryone(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.SetDreamHold(ctx, true); err != nil {
+	if err := db.Jobs.SetDreamHold(ctx, true); err != nil {
 		t.Fatal(err)
 	}
 	s := New(&core.Service{Store: db, Context: ctx, Core: dreamtest.Tasted(db, nil), Publish: func(int64, string, any) error { return nil }, Enabled: func(string) bool { return false },

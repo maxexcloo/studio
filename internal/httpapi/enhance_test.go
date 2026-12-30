@@ -19,8 +19,8 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/chat"
 	"github.com/maxexcloo/studio/internal/plugins/cloud"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
@@ -81,12 +81,12 @@ func TestEnhanceRewritesThePromptWithItsStyleBeforeItRuns(t *testing.T) {
 	events := apitest.Stream(t, f, "")
 	// sent runs a job and returns its result, the job and the prompt Radiance received. The fake
 	// writer replies with its system message, so the sent prompt shows the instruction.
-	sent := func(prompt, enhance string) (items.Media, store.Job, string) {
+	sent := func(prompt, enhance string) (items.Media, jobs.Job, string) {
 		t.Helper()
-		job := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs",
+		job := apitest.ReadJSON[jobs.Job](t, apitest.Request(t, f, "POST", "/api/jobs",
 			`{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":`+strconv.Quote(prompt)+enhance+`}}`, nil, 202))
 		apitest.EventOf(t, events, "job.done")
-		done, err := f.DB.Job(t.Context(), 1, job.ID)
+		done, err := f.DB.Jobs.Job(t.Context(), 1, job.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -94,7 +94,7 @@ func TestEnhanceRewritesThePromptWithItsStyleBeforeItRuns(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		stored, err := f.DB.JobRequest(t.Context(), 1, job.ID)
+		stored, err := f.DB.Jobs.JobRequest(t.Context(), 1, job.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -122,18 +122,18 @@ func TestEnhanceRewritesThePromptWithItsStyleBeforeItRuns(t *testing.T) {
 	apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a gum tree","enhance":"change:relight"}}`, nil, 400).Body.Close()
 
 	// A rewrite that fails fails the job, saying so, and never sends the prompt as typed.
-	job := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs",
+	job := apitest.ReadJSON[jobs.Job](t, apitest.Request(t, f, "POST", "/api/jobs",
 		`{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"fixture:cut a gum tree","enhance":"improve:tidy"}}`, nil, 202))
-	if failed := apitest.ReadJSONBytes[store.Job](t, apitest.EventOf(t, events, "job.failed").Data); failed.ID != job.ID || !strings.Contains(failed.Error, "turn Enhance off") {
+	if failed := apitest.ReadJSONBytes[jobs.Job](t, apitest.EventOf(t, events, "job.failed").Data); failed.ID != job.ID || !strings.Contains(failed.Error, "turn Enhance off") {
 		t.Fatalf("a failed rewrite should fail the job with why: %+v", failed)
 	}
 	if received, _ := rec.sent("/v1/images/generations"); string(received["prompt"]) == `"fixture:cut a gum tree"` {
 		t.Fatal("a failed rewrite should not send the prompt as typed")
 	}
 	// A text model that made way for another is asked once more, then the job says it was busy.
-	job = apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs",
+	job = apitest.ReadJSON[jobs.Job](t, apitest.Request(t, f, "POST", "/api/jobs",
 		`{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"fixture:leave a gum tree","enhance":"improve:tidy"}}`, nil, 202))
-	if failed := apitest.ReadJSONBytes[store.Job](t, apitest.EventOf(t, events, "job.failed").Data); failed.ID != job.ID || !strings.Contains(failed.Error, "is busy or not answering") {
+	if failed := apitest.ReadJSONBytes[jobs.Job](t, apitest.EventOf(t, events, "job.failed").Data); failed.ID != job.ID || !strings.Contains(failed.Error, "is busy or not answering") {
 		t.Fatalf("a rewrite cut short for another model should say so: %+v", failed)
 	}
 

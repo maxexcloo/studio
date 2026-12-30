@@ -1,4 +1,4 @@
-package store
+package jobs_test
 
 import (
 	"database/sql"
@@ -13,7 +13,9 @@ import (
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 // An image keeps each upscale as a copy, listed newest first and deleted with it, and one that
@@ -21,7 +23,7 @@ import (
 func TestUpscalesKeepEachCopyAndFollowDeletedImage(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	db, err := openTest(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,7 +41,7 @@ func TestUpscalesKeepEachCopyAndFollowDeletedImage(t *testing.T) {
 		VALUES (?,'image','a.png',64,64,0,'image/png','gum','m',0) RETURNING id`, a.ID).Scan(&image); err != nil {
 		t.Fatal(err)
 	}
-	upscale := func(model string) Job {
+	upscale := func(model string) jobs.Job {
 		t.Helper()
 		request := `{"scale":2}`
 		if model == "swinir" {
@@ -50,11 +52,11 @@ func TestUpscalesKeepEachCopyAndFollowDeletedImage(t *testing.T) {
 			VALUES (?,'upscale',?,?,?,'running','upscale',0,0) RETURNING id`, a.ID, model, request, image).Scan(&job); err != nil {
 			t.Fatal(err)
 		}
-		return Job{ID: job, AccountID: a.ID, Kind: "upscale", Request: []byte("{}")}
+		return jobs.Job{ID: job, AccountID: a.ID, Kind: "upscale", Request: []byte("{}")}
 	}
-	complete := func(j Job, path string, edge int) Job {
+	complete := func(j jobs.Job, path string, edge int) jobs.Job {
 		t.Helper()
-		done, err := db.CompleteJob(ctx, j, []items.Media{{Kind: "image", Path: path, Width: edge, Height: edge, MIME: "image/png"}})
+		done, err := db.Jobs.CompleteJob(ctx, j, []items.Media{{Kind: "image", Path: path, Width: edge, Height: edge, MIME: "image/png"}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -104,7 +106,7 @@ func TestUpscalesKeepEachCopyAndFollowDeletedImage(t *testing.T) {
 	if _, err := db.Items.DeleteMedia(ctx, a.ID, image); err != nil {
 		t.Fatal(err)
 	}
-	for _, copy := range []Job{first, third} {
+	for _, copy := range []jobs.Job{first, third} {
 		if _, err := db.Items.Media(ctx, a.ID, copy.Results[0].ID); !errors.Is(err, sql.ErrNoRows) {
 			t.Fatalf("deleting the image kept a copy: %v", err)
 		}
@@ -119,7 +121,7 @@ func TestUpscalesKeepEachCopyAndFollowDeletedImage(t *testing.T) {
 func TestQueueSummaryAndGroupProgress(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	db, err := openTest(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,9 +139,9 @@ func TestQueueSummaryAndGroupProgress(t *testing.T) {
 		}
 		refs = append(refs, provenance.Reference{ID: id, Role: "reference"})
 	}
-	asked := Job{AccountID: a.ID, Kind: "image", Model: "m", References: refs,
+	asked := jobs.Job{AccountID: a.ID, Kind: "image", Model: "m", References: refs,
 		Request: []byte(`{"prompt":"gum","negative_prompt":"blur","loras":["ink:0.8",3],"num_inference_steps":8,"seed":42,"seconds":5}`)}
-	if _, err := db.CreateJobBatch(ctx, []Job{asked}, nil, nil); err != nil {
+	if _, err := db.Jobs.CreateJobBatch(ctx, []jobs.Job{asked}, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.WriteDB.ExecContext(ctx, "UPDATE jobs SET status='done', group_id=1"); err != nil {
@@ -155,7 +157,7 @@ func TestQueueSummaryAndGroupProgress(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	jobs, err := db.ListJobs(ctx, a.ID, 0, 1<<62, 10)
+	jobs, err := db.Jobs.ListJobs(ctx, a.ID, 0, 1<<62, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,7 +166,7 @@ func TestQueueSummaryAndGroupProgress(t *testing.T) {
 		*summary.Seconds != "5" || !slices.Equal(summary.Loras, []string{"ink:0.8"}) || !slices.Equal(summary.References, []int64{refs[0].ID, refs[1].ID}) {
 		t.Fatalf("summary left out what the run asked for: %+v", summary)
 	}
-	state, err := db.QueueState(ctx, a.ID)
+	state, err := db.Jobs.QueueState(ctx, a.ID)
 	if err != nil || !maps.Equal(state.Done, map[int64]int{1: 2}) {
 		t.Fatalf("done counts: %+v %v", state.Done, err)
 	}
@@ -174,7 +176,7 @@ func TestQueueSummaryAndGroupProgress(t *testing.T) {
 func TestJobTitleDropsPromptFormat(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	db, err := openTest(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +191,7 @@ func TestJobTitleDropsPromptFormat(t *testing.T) {
 		VALUES (?,'video','h3','{}',?,'queued',0,0) RETURNING id`, a.ID, prompt).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
-	job, err := db.Job(ctx, a.ID, id)
+	job, err := db.Jobs.Job(ctx, a.ID, id)
 	if err != nil || job.Title != "A harbour at dusk, gulls overhead." {
 		t.Fatalf("title %q, %v", job.Title, err)
 	}
@@ -197,7 +199,7 @@ func TestJobTitleDropsPromptFormat(t *testing.T) {
 	if _, err := db.WriteDB.ExecContext(ctx, "UPDATE jobs SET result_title = 'Harbour at Dusk' WHERE id = ?", id); err != nil {
 		t.Fatal(err)
 	}
-	if job, err := db.Job(ctx, a.ID, id); err != nil || job.Title != "Harbour at Dusk" {
+	if job, err := db.Jobs.Job(ctx, a.ID, id); err != nil || job.Title != "Harbour at Dusk" {
 		t.Fatalf("given title %q, %v", job.Title, err)
 	}
 }
@@ -207,7 +209,7 @@ func TestJobTitleDropsPromptFormat(t *testing.T) {
 func TestARunsCallsShareOneGroup(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	db, err := openTest(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -216,12 +218,12 @@ func TestARunsCallsShareOneGroup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	queue := func(run string) []Job {
-		jobs := []Job{
+	queue := func(run string) []jobs.Job {
+		jobs := []jobs.Job{
 			{AccountID: a.ID, Kind: "image", Model: "m", Origin: "chat", Run: run, Request: []byte(`{"prompt":"a lighthouse"}`)},
 			{AccountID: a.ID, Kind: "image", Model: "m", Origin: "chat", Run: run, Request: []byte(`{"prompt":"a red bicycle"}`)},
 		}
-		saved, err := db.CreateJobBatch(ctx, jobs, nil, nil)
+		saved, err := db.Jobs.CreateJobBatch(ctx, jobs, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -243,7 +245,7 @@ func TestARunsCallsShareOneGroup(t *testing.T) {
 func TestAChatRunIsAGroupForEachModel(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	db, err := openTest(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -252,18 +254,18 @@ func TestAChatRunIsAGroupForEachModel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	queue := func(jobs ...Job) []Job {
+	queue := func(jobs ...jobs.Job) []jobs.Job {
 		t.Helper()
 		for i := range jobs {
 			jobs[i].AccountID, jobs[i].Kind, jobs[i].Request = a.ID, "image", []byte(`{"prompt":"a lighthouse"}`)
 		}
-		saved, err := db.CreateJobBatch(ctx, jobs, nil, nil)
+		saved, err := db.Jobs.CreateJobBatch(ctx, jobs, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return saved
 	}
-	job := func(origin, model string) Job { return Job{Origin: origin, Run: "c:1", Model: model} }
+	job := func(origin, model string) jobs.Job { return jobs.Job{Origin: origin, Run: "c:1", Model: model} }
 	first := queue(job("chat", "m"), job("chat", "n"), job("chat", "m"), job("chat", "n"))
 	if first[0].GroupID != first[2].GroupID || first[1].GroupID != first[3].GroupID || first[0].GroupID == first[1].GroupID || *first[0].SetID != *first[1].SetID {
 		t.Fatalf("want one set and a group for each model: %+v", first)
@@ -287,7 +289,7 @@ func TestAChatRunIsAGroupForEachModel(t *testing.T) {
 func TestMoveWaitingPlacesJobsInTheLine(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	db, err := openTest(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -306,7 +308,7 @@ func TestMoveWaitingPlacesJobsInTheLine(t *testing.T) {
 		return id
 	}
 	video, image, chat, dream := add("video", "composer"), add("image", "composer"), add("image", "chat"), add("video", "dream")
-	line := func(jobs []Job) []int64 {
+	line := func(jobs []jobs.Job) []int64 {
 		ids := []int64{}
 		for i, job := range jobs {
 			if job.Line != i+1 {
@@ -316,25 +318,25 @@ func TestMoveWaitingPlacesJobsInTheLine(t *testing.T) {
 		}
 		return ids
 	}
-	waiting, err := db.Waiting(ctx, a.ID)
+	waiting, err := db.Jobs.Waiting(ctx, a.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got, want := line(waiting), []int64{image, chat, video, dream}; !slices.Equal(got, want) {
 		t.Fatalf("waiting %v, want %v", got, want)
 	}
-	if _, err := db.MoveWaiting(ctx, a.ID, []int64{video}, 0); err != nil {
+	if _, err := db.Jobs.MoveWaiting(ctx, a.ID, []int64{video}, 0); err != nil {
 		t.Fatal(err)
 	}
-	videoJob, err := db.Job(ctx, a.ID, video)
+	videoJob, err := db.Jobs.Job(ctx, a.ID, video)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if waits, err := db.ImagesWait(ctx, videoJob, "[]"); err != nil || waits {
+	if waits, err := db.Jobs.ImagesWait(ctx, videoJob, "[]"); err != nil || waits {
 		t.Fatalf("the moved video waits for an image behind it: %v %v", waits, err)
 	}
 	// Dream's video waits for those images, so only the moved one is free to go and to hold a turn.
-	if free, err := db.VideosFree(ctx, []int64{video, dream}, "[]"); err != nil || !slices.Equal(free, []int64{video}) {
+	if free, err := db.Jobs.VideosFree(ctx, []int64{video, dream}, "[]"); err != nil || !slices.Equal(free, []int64{video}) {
 		t.Fatalf("videos free to go: %v %v, want %d", free, err, video)
 	}
 	if _, err := db.WriteDB.ExecContext(ctx, "UPDATE jobs SET model='d' WHERE id=?", dream); err != nil {
@@ -344,32 +346,32 @@ func TestMoveWaitingPlacesJobsInTheLine(t *testing.T) {
 		model, paused string
 		want          bool
 	}{{"m", "[]", true}, {"d", "[]", false}, {"d", `["m"]`, true}} {
-		if waits, err := db.ModelWaits(ctx, c.model, false, c.paused); err != nil || waits != c.want {
+		if waits, err := db.Jobs.ModelWaits(ctx, c.model, false, c.paused); err != nil || waits != c.want {
 			t.Fatalf("model %s waits with %s paused: %v %v, want %v", c.model, c.paused, waits, err, c.want)
 		}
 	}
-	moved, err := db.MoveWaiting(ctx, a.ID, []int64{image, chat}, 1)
+	moved, err := db.Jobs.MoveWaiting(ctx, a.ID, []int64{image, chat}, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got, want := line(moved), []int64{video, image, chat, dream}; !slices.Equal(got, want) {
 		t.Fatalf("moved %v, want %v", got, want)
 	}
-	if moved, err = db.MoveWaiting(ctx, a.ID, []int64{chat}, 0); err != nil {
+	if moved, err = db.Jobs.MoveWaiting(ctx, a.ID, []int64{chat}, 0); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.MoveWaiting(ctx, a.ID, []int64{dream}, 0); !errors.Is(err, accounts.ErrForbidden) {
+	if _, err := db.Jobs.MoveWaiting(ctx, a.ID, []int64{dream}, 0); !errors.Is(err, accounts.ErrForbidden) {
 		t.Fatalf("Dream's video moved among own work: %v", err)
 	}
 	later := add("image", "composer")
-	if waiting, err = db.Waiting(ctx, a.ID); err != nil {
+	if waiting, err = db.Jobs.Waiting(ctx, a.ID); err != nil {
 		t.Fatal(err)
 	}
 	if got, want := line(waiting), []int64{chat, video, image, later, dream}; !slices.Equal(got, want) {
 		t.Fatalf("after new work %v, want %v", got, want)
 	}
 	second := add("video", "dream")
-	if moved, err = db.MoveWaiting(ctx, a.ID, []int64{second}, 4); err != nil {
+	if moved, err = db.Jobs.MoveWaiting(ctx, a.ID, []int64{second}, 4); err != nil {
 		t.Fatal(err)
 	}
 	if got, want := line(moved), []int64{chat, video, image, later, second, dream}; !slices.Equal(got, want) {
@@ -382,7 +384,7 @@ func TestMoveWaitingPlacesJobsInTheLine(t *testing.T) {
 func TestNewJobsJoinTheirModelInTheLine(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	db, err := openTest(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -398,7 +400,7 @@ func TestNewJobsJoinTheirModelInTheLine(t *testing.T) {
 	names := map[int64]string{}
 	add := func(account accounts.Account, name, kind, model, origin string, provider provenance.Provider) int64 {
 		t.Helper()
-		jobs, err := db.CreateJobBatch(ctx, []Job{{AccountID: account.ID, Kind: kind, Model: model, Origin: origin, Provider: provider, Request: []byte(`{}`)}}, nil, nil)
+		jobs, err := db.Jobs.CreateJobBatch(ctx, []jobs.Job{{AccountID: account.ID, Kind: kind, Model: model, Origin: origin, Provider: provider, Request: []byte(`{}`)}}, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -407,7 +409,7 @@ func TestNewJobsJoinTheirModelInTheLine(t *testing.T) {
 	}
 	shows := func(when, want string) {
 		t.Helper()
-		waiting, err := db.Waiting(ctx, a.ID)
+		waiting, err := db.Jobs.Waiting(ctx, a.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -447,7 +449,7 @@ func TestNewJobsJoinTheirModelInTheLine(t *testing.T) {
 			b2 = id
 		}
 	}
-	if _, err := db.MoveWaiting(ctx, a.ID, []int64{b2}, 0); err != nil {
+	if _, err := db.Jobs.MoveWaiting(ctx, a.ID, []int64{b2}, 0); err != nil {
 		t.Fatal(err)
 	}
 	add(a, "a6", "image", "a", "", "")
@@ -459,7 +461,7 @@ func TestJobHotPathIndexesAndGroupWaiting(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	path := filepath.Join(t.TempDir(), "studio.sqlite")
-	db, err := openTest(ctx, path)
+	db, err := testsqlite.OpenAt(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -499,7 +501,7 @@ func TestJobHotPathIndexesAndGroupWaiting(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if db, err = openTest(ctx, path); err != nil {
+	if db, err = testsqlite.OpenAt(ctx, path); err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
@@ -521,9 +523,9 @@ func TestJobHotPathIndexesAndGroupWaiting(t *testing.T) {
 		return strings.Join(steps, "; ")
 	}
 
-	releasablePlan := explain(`SELECT id FROM jobs WHERE status='queued' AND NOT ` + heldJob + ` ORDER BY ` + laneOf("jobs") + `,
-		row_number() OVER (PARTITION BY account_id, ` + laneOf("jobs") + ` ORDER BY ` + jobLine + `),
-		(SELECT max(started_at) FROM jobs served WHERE served.account_id=jobs.account_id AND served.started_at IS NOT NULL) NULLS FIRST, ` + jobLine)
+	releasablePlan := explain(`SELECT id FROM jobs WHERE status='queued' AND NOT ` + jobs.HeldJobSQL + ` ORDER BY ` + jobs.LaneOf("jobs") + `,
+		row_number() OVER (PARTITION BY account_id, ` + jobs.LaneOf("jobs") + ` ORDER BY ` + jobs.JobLine + `),
+		(SELECT max(started_at) FROM jobs served WHERE served.account_id=jobs.account_id AND served.started_at IS NOT NULL) NULLS FIRST, ` + jobs.JobLine)
 	if !strings.Contains(releasablePlan, "COVERING INDEX jobs_account_started") {
 		t.Errorf("ReleasableAll should use COVERING INDEX jobs_account_started: %s", releasablePlan)
 	}
@@ -537,7 +539,7 @@ func TestJobHotPathIndexesAndGroupWaiting(t *testing.T) {
 		"failed": {statuses: []string{"failed"}, index: "jobs_status"},
 		"group":  {group: 10, index: "jobs_group"},
 	} {
-		filter, args, ok := listJobsFilter(a.ID, tc.group, 1<<62, 20, tc.statuses...)
+		filter, args, ok := jobs.ListJobsFilter(a.ID, tc.group, 1<<62, 20, tc.statuses...)
 		if !ok {
 			t.Fatalf("%s filter unexpectedly rejected", name)
 		}
@@ -546,7 +548,7 @@ func TestJobHotPathIndexesAndGroupWaiting(t *testing.T) {
 		}
 	}
 
-	counts, err := db.GroupWaiting(ctx, a.ID, []int64{10, 20, 999})
+	counts, err := db.Jobs.GroupWaiting(ctx, a.ID, []int64{10, 20, 999})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -560,7 +562,7 @@ func TestJobHotPathIndexesAndGroupWaiting(t *testing.T) {
 func TestAnOrderedJobIsNotSentAgain(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	db, err := openTest(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -569,34 +571,34 @@ func TestAnOrderedJobIsNotSentAgain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	job := Job{AccountID: a.ID, Kind: "video", Provider: provenance.ProviderCloud, Model: "m", Request: []byte(`{"prompt":"a gum tree"}`)}
+	job := jobs.Job{AccountID: a.ID, Kind: "video", Provider: provenance.ProviderCloud, Model: "m", Request: []byte(`{"prompt":"a gum tree"}`)}
 	if err := db.WriteDB.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,status,provider,created_at,updated_at)
 		VALUES (?,'video','m','{}','cancelling','cloud',0,0) RETURNING id`, a.ID).Scan(&job.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.MarkOrdered(ctx, job.ID); !errors.Is(err, sql.ErrNoRows) {
+	if err := db.Jobs.MarkOrdered(ctx, job.ID); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("a job being stopped may order: %v", err)
 	}
 	if _, err := db.WriteDB.ExecContext(ctx, "UPDATE jobs SET status='running' WHERE id=?", job.ID); err != nil {
 		t.Fatal(err)
 	}
 	for name, clear := range map[string]func() error{
-		"refused": func() error { return db.ClearOrdered(ctx, job.ID) },
-		"moved":   func() error { _, err := db.RetargetJob(ctx, job); return err },
+		"refused": func() error { return db.Jobs.ClearOrdered(ctx, job.ID) },
+		"moved":   func() error { _, err := db.Jobs.RetargetJob(ctx, job); return err },
 	} {
-		if err := db.MarkOrdered(ctx, job.ID); err != nil {
+		if err := db.Jobs.MarkOrdered(ctx, job.ID); err != nil {
 			t.Fatal(err)
 		}
-		if ordered, err := db.Ordered(ctx, job.ID); err != nil || !ordered {
+		if ordered, err := db.Jobs.Ordered(ctx, job.ID); err != nil || !ordered {
 			t.Fatalf("%s: ordered %v: %v", name, ordered, err)
 		}
-		if again, err := db.ClaimResubmit(ctx, job.ID); err != nil || again {
+		if again, err := db.Jobs.ClaimResubmit(ctx, job.ID); err != nil || again {
 			t.Fatalf("%s: an ordered job may be sent again: %v", name, err)
 		}
 		if err := clear(); err != nil {
 			t.Fatal(err)
 		}
-		if ordered, err := db.Ordered(ctx, job.ID); err != nil || ordered {
+		if ordered, err := db.Jobs.Ordered(ctx, job.ID); err != nil || ordered {
 			t.Fatalf("%s: still ordered: %v", name, err)
 		}
 	}

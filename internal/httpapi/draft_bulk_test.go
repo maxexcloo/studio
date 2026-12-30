@@ -21,13 +21,13 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // upgrade has Studio upgrade what is owed as if it were idle, returning the upgrade it started once
 // that finished, or a zero job for none.
-func upgrade(t *testing.T, f apitest.Fixture) store.Job {
+func upgrade(t *testing.T, f apitest.Fixture) jobs.Job {
 	t.Helper()
 	latest := func() (id int64, status string) {
 		t.Helper()
@@ -45,7 +45,7 @@ func upgrade(t *testing.T, f apitest.Fixture) store.Job {
 	}
 	id, status := latest()
 	if id == before {
-		return store.Job{}
+		return jobs.Job{}
 	}
 	for deadline := time.Now().Add(10 * time.Second); status != "done"; _, status = latest() {
 		if time.Now().After(deadline) {
@@ -53,7 +53,7 @@ func upgrade(t *testing.T, f apitest.Fixture) store.Job {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	job, err := f.DB.Job(t.Context(), 1, id)
+	job, err := f.DB.Jobs.Job(t.Context(), 1, id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +75,7 @@ func TestDraftBulkImagesUpscale(t *testing.T) {
 
 	// A bulk image run meeting the threshold (count >= 10) drafts down to ~1K.
 	apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a gum tree","count":10,"size":"1536x1536"}}`, nil, 202).Body.Close()
-	var bulk store.Job
+	var bulk jobs.Job
 	if err := json.Unmarshal(apitest.EventOf(t, events, "job.done").Data, &bulk); err != nil || len(bulk.Results) != 10 {
 		t.Fatalf("bulk draft job: %+v %v", bulk, err)
 	}
@@ -86,7 +86,7 @@ func TestDraftBulkImagesUpscale(t *testing.T) {
 
 	// A run below the threshold keeps its requested resolution.
 	apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a pair of gum trees","count":2,"size":"1536x1536"}}`, nil, 202).Body.Close()
-	var small store.Job
+	var small jobs.Job
 	if err := json.Unmarshal(apitest.EventOf(t, events, "job.done").Data, &small); err != nil || len(small.Results) != 2 {
 		t.Fatalf("small run job: %+v %v", small, err)
 	}
@@ -110,7 +110,7 @@ func TestDraftBulkImagesUpscale(t *testing.T) {
 	if err := f.Queue.UpgradeLiked(t.Context(), time.Hour); err != nil {
 		t.Fatal(err)
 	}
-	if jobs, err := f.DB.Unfinished(t.Context()); err != nil || len(jobs) != 0 {
+	if jobs, err := f.DB.Jobs.Unfinished(t.Context()); err != nil || len(jobs) != 0 {
 		t.Fatalf("a like started work at once: %+v %v", jobs, err)
 	}
 	up := upgrade(t, f)
@@ -121,8 +121,8 @@ func TestDraftBulkImagesUpscale(t *testing.T) {
 	if err != nil || upgraded.UpscaleID == nil {
 		t.Fatalf("liked bulk draft should hold its upscale: %+v %v", upgraded, err)
 	}
-	if jobs, err := f.DB.ListJobs(t.Context(), 1, 0, math.MaxInt64, 10); err != nil || slices.ContainsFunc(jobs, store.Job.Unseen) {
-		t.Fatalf("an upgrade is listed: %+v %v", jobs, err)
+	if listed, err := f.DB.Jobs.ListJobs(t.Context(), 1, 0, math.MaxInt64, 10); err != nil || slices.ContainsFunc(listed, jobs.Job.Unseen) {
+		t.Fatalf("an upgrade is listed: %+v %v", listed, err)
 	}
 
 	// Liked again, it isn't upscaled again.
@@ -149,7 +149,7 @@ func TestDraftBulkImagesUpscale(t *testing.T) {
 	if up := upgrade(t, f); up.ID != 0 {
 		t.Fatalf("a draft owed nothing was upgraded: %+v", up)
 	}
-	if state, err := f.DB.QueueState(t.Context(), 1); err != nil || state.Failed != 0 {
+	if state, err := f.DB.Jobs.QueueState(t.Context(), 1); err != nil || state.Failed != 0 {
 		t.Fatalf("a failed upgrade is counted: %+v %v", state, err)
 	}
 	time.Sleep(2 * time.Millisecond)
@@ -191,7 +191,7 @@ func TestDraftBulkImagesRemakeAndFallback(t *testing.T) {
 
 	apitest.Request(t, f, "PATCH", "/api/preferences", `{"draftBulkMin":10,"draftBulkImages":"remake"}`, nil, 200).Body.Close()
 	apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"red cliffs","count":10,"seed":42}}`, nil, 202).Body.Close()
-	var bulk store.Job
+	var bulk jobs.Job
 	if err := json.Unmarshal(apitest.EventOf(t, events, "job.done").Data, &bulk); err != nil || len(bulk.Results) != 10 {
 		t.Fatalf("bulk draft job: %+v %v", bulk, err)
 	}
@@ -224,11 +224,11 @@ func TestDraftBulkImagesRemakeAndFallback(t *testing.T) {
 	// whose reference has gone, is upscaled instead, as a remake would be another picture.
 	apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"image","model":%q,"request":{"prompt":"red cliffs at dusk","count":10,"strength":0.3,"references":[{"id":%d}]}}`,
 		radiancefake.InpaintModel, bulk.Results[1].ID), nil, 202).Body.Close()
-	var edits store.Job
+	var edits jobs.Job
 	if err := json.Unmarshal(apitest.EventOf(t, events, "job.done").Data, &edits); err != nil || len(edits.Results) != 10 {
 		t.Fatalf("bulk edit: %+v %v", edits, err)
 	}
-	like := func(n int) store.Job {
+	like := func(n int) jobs.Job {
 		t.Helper()
 		rate(t, f, edits.Results[n].ID, "star")
 		return upgrade(t, f)
@@ -260,7 +260,7 @@ func TestDraftBulkImagesRemakeAndFallback(t *testing.T) {
 
 	apitest.Request(t, f2, "PATCH", "/api/preferences", `{"draftBulkMin":10,"draftBulkImages":"remake"}`, nil, 200).Body.Close()
 	apitest.Request(t, f2, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"sand dunes","count":10}}`, nil, 202).Body.Close()
-	var bulk2 store.Job
+	var bulk2 jobs.Job
 	if err := json.Unmarshal(apitest.EventOf(t, events2, "job.done").Data, &bulk2); err != nil || len(bulk2.Results) != 10 {
 		t.Fatalf("1K bulk draft job: %+v %v", bulk2, err)
 	}
@@ -325,7 +325,7 @@ func TestDraftBulkImagesDraftsAScoutedMatrixAlike(t *testing.T) {
 	}
 	rate(t, f, scout, "star")
 	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
-		if left, err := f.DB.Unfinished(t.Context()); err != nil || time.Now().After(deadline) {
+		if left, err := f.DB.Jobs.Unfinished(t.Context()); err != nil || time.Now().After(deadline) {
 			t.Fatalf("the comparison didn't finish: %d left, %v", len(left), err)
 		} else if len(left) == 0 {
 			break
@@ -361,7 +361,7 @@ func TestEveryLikeUpgradesABulkDraft(t *testing.T) {
 			t.Fatalf("%s %s: %+v", tool, arguments, reply)
 		}
 	}
-	finished := func(kind string) (job store.Job) {
+	finished := func(kind string) (job jobs.Job) {
 		t.Helper()
 		apitest.Until(t, events, func(e apitest.Event) bool {
 			return e.Kind == "job.done" && json.Unmarshal(e.Data, &job) == nil && job.Kind == kind

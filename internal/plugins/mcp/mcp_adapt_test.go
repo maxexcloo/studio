@@ -18,8 +18,8 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 // adapter stands before the fake Radiance: it answers the writer that adapts a prompt, by the guide it
@@ -99,7 +99,7 @@ func TestGenerateAdaptsAPromptToEachModelsGuide(t *testing.T) {
 	events := apitest.Stream(t, f, "")
 	// made queues a call in a conversation and returns what each model was sent, the writer's
 	// instructions and each job's steps.
-	made := func(conversation, arguments string, jobs int) (map[string][2]string, []string, map[string][]string) {
+	made := func(conversation, arguments string, count int) (map[string][2]string, []string, map[string][]string) {
 		t.Helper()
 		seen.mu.Lock()
 		seen.sent, seen.systems = map[string][2]string{}, nil
@@ -112,12 +112,12 @@ func TestGenerateAdaptsAPromptToEachModelsGuide(t *testing.T) {
 			t.Fatalf("generate failed: %+v", reply)
 		}
 		steps := map[string][]string{}
-		for range jobs {
+		for range count {
 			ev := apitest.Until(t, events, func(ev apitest.Event) bool { return ev.Kind == "job.done" || ev.Kind == "job.failed" })
 			if ev.Kind != "job.done" {
 				t.Fatalf("job failed: %s", ev.Data)
 			}
-			done := apitest.ReadJSONBytes[store.Job](t, ev.Data)
+			done := apitest.ReadJSONBytes[jobs.Job](t, ev.Data)
 			item := apitest.ReadJSON[items.Media](t, apitest.Request(t, f, "GET", fmt.Sprint("/api/media/", done.Results[0].ID), "", nil, 200))
 			for _, step := range item.History {
 				steps[done.Model] = append(steps[done.Model], strings.TrimSuffix(string(step.Step)+" "+step.Detail, " "))

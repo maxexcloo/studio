@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 func TestImageWorkflowAndDelete(t *testing.T) {
@@ -91,7 +91,7 @@ func TestImageWorkflowAndDelete(t *testing.T) {
 	apitest.EventOf(t, events, "media.created")
 	done := apitest.EventOf(t, events, "job.done")
 	apitest.Request(t, f, "GET", previewPath, "", nil, 404).Body.Close()
-	var complete store.Job
+	var complete jobs.Job
 	if err := json.Unmarshal(done.Data, &complete); err != nil || complete.ID != job.ID || len(complete.Results) != 1 {
 		t.Fatalf("unexpected result: %s", done.Data)
 	}
@@ -183,7 +183,7 @@ func TestVideoResumesAfterRestart(t *testing.T) {
 	after := apitest.Stream(t, resumed, "")
 	finished.Store(true)
 	done := apitest.EventOf(t, after, "job.done")
-	var result store.Job
+	var result jobs.Job
 	if err := json.Unmarshal(done.Data, &result); err != nil || result.ID != job.ID || starts.Load() != 1 || len(result.Results) != 1 {
 		t.Fatalf("did not resume existing Radiance job: %s, starts=%d", done.Data, starts.Load())
 	}
@@ -250,7 +250,7 @@ func checkVideoCancellation(t *testing.T, response, attempts int, status string)
 	if got := int(deleted.Load()); got != attempts {
 		t.Fatalf("got %d upstream cancellation attempts, want %d", got, attempts)
 	}
-	result := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "GET", path, "", nil, 200))
+	result := apitest.ReadJSON[jobs.Job](t, apitest.Request(t, f, "GET", path, "", nil, 200))
 	if result.Status != status || len(result.Results) != 0 {
 		t.Fatalf("unexpected cancellation result: %+v", result)
 	}

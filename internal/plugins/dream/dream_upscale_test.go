@@ -14,7 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -52,7 +52,7 @@ func TestDreamUpscalesKeptResultsAtTheChosenScale(t *testing.T) {
 
 	// Once Dream runs and the account's own work is idle, it upscales the kept result as its own work.
 	apitest.Request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
-	var upscale store.Job
+	var upscale jobs.Job
 	if json.Unmarshal(apitest.EventOf(t, events, "job.done").Data, &upscale) != nil || upscale.Kind != "upscale" || upscale.Origin != "dream" ||
 		upscale.ParentID == nil || *upscale.ParentID != made.Results[0].ID || len(upscale.Results) != 1 {
 		t.Fatalf("kept result's upscale: %+v", upscale)
@@ -77,7 +77,7 @@ func TestLikedDraftsWaitForDreamsHours(t *testing.T) {
 	}, func(services *plugin.Services) { services.Switches.Location = time.UTC }), radiancefake.ImageModel)
 	events := apitest.Stream(t, f, "")
 	apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"fixture-image","request":{"prompt":"a lantern in fog"}}`, nil, 202).Body.Close()
-	var made store.Job
+	var made jobs.Job
 	if json.Unmarshal(apitest.EventOf(t, events, "job.done").Data, &made) != nil || len(made.Results) != 1 {
 		t.Fatal("the draft was not made")
 	}

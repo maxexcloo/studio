@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
@@ -62,7 +63,7 @@ func NewReuser(db *store.Store, providerOf func(kind, model string) provenance.P
 // same model; another of its kind takes its negative prompt, shape and length, fitted to that model,
 // and another kind none of them. The seed carries over only for Same Seed. A count sets an image job's result
 // count; without one the item's count carries over.
-func (u Reuser) Job(ctx context.Context, item items.Media, r Reuse) (store.Job, error) {
+func (u Reuser) Job(ctx context.Context, item items.Media, r Reuse) (jobs.Job, error) {
 	kind, model, prompt := item.Kind, item.Model, item.Prompt
 	if r.Kind != "" {
 		kind = r.Kind
@@ -77,9 +78,9 @@ func (u Reuser) Job(ctx context.Context, item items.Media, r Reuse) (store.Job, 
 		prompt = r.Change(prompt)
 	}
 	if strings.TrimSpace(prompt) == "" || len(prompt) > 16384 || model == "" {
-		return store.Job{}, failures.ErrInvalidJob
+		return jobs.Job{}, failures.ErrInvalidJob
 	}
-	in := store.JobInput{Prompt: prompt, Enhance: r.Enhance, EnhanceAddOns: r.EnhanceAddOns}
+	in := jobs.JobInput{Prompt: prompt, Enhance: r.Enhance, EnhanceAddOns: r.EnhanceAddOns}
 	switch {
 	case kind != item.Kind:
 	case r.Recipe:
@@ -90,7 +91,7 @@ func (u Reuser) Job(ctx context.Context, item items.Media, r Reuse) (store.Job, 
 	case !r.Reference:
 		moved, err := u.moved(ctx, item.Settings, model)
 		if err != nil {
-			return store.Job{}, err
+			return jobs.Job{}, err
 		}
 		in.Settings = moved
 	}
@@ -100,7 +101,7 @@ func (u Reuser) Job(ctx context.Context, item items.Media, r Reuse) (store.Job, 
 	// The changes hold only the settings they set, so decoding them over the item's replaces those.
 	changes, err := json.Marshal(r.Settings)
 	if err != nil || json.Unmarshal(changes, &in.Settings) != nil {
-		return store.Job{}, failures.ErrInvalidJob
+		return jobs.Job{}, failures.ErrInvalidJob
 	}
 	if r.LoRAs != nil {
 		in.LoRAs = slices.Clone(*r.LoRAs)
@@ -165,11 +166,11 @@ func (u Reuser) moved(ctx context.Context, was provenance.Settings, model string
 // Jobs are the reuse runs of the account's items, skipping those it can't run again,
 // such as uploads with no prompt or model and those whose source is deleted, unless it skips them all. A video run, or a cloud run,
 // makes one result per job, so a count repeats the job.
-func (u Reuser) Jobs(ctx context.Context, a accounts.Account, ids []int64, r Reuse) ([]store.Job, []int64, error) {
+func (u Reuser) Jobs(ctx context.Context, a accounts.Account, ids []int64, r Reuse) ([]jobs.Job, []int64, error) {
 	if !items.ValidSelection(ids) || len(ids) > MaxReuse || r.Count < 0 || r.Count > settings.MaxImageCount || len(r.Prompts) > settings.MaxImageCount {
 		return nil, nil, failures.ErrInvalidJob
 	}
-	jobs, skipped, none := []store.Job{}, []int64{}, failures.ErrInvalidJob
+	jobs, skipped, none := []jobs.Job{}, []int64{}, failures.ErrInvalidJob
 	for _, id := range ids {
 		item, err := u.db.Items.Media(ctx, a.ID, id)
 		if err != nil {

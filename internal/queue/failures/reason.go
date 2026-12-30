@@ -19,7 +19,7 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 // outOfMemory, restarting and unknownModel match how Radiance and its engines word failures it gives no code.
@@ -68,9 +68,9 @@ func Explain(err error) (reason, code string) {
 	response, answered := errors.AsType[*radiance.HTTPError](err)
 	switch {
 	case errors.Is(err, ErrContent):
-		code = store.ErrorContent
+		code = jobs.ErrorContent
 	case fleet.MemoryWait(err) || answered && outOfMemory.MatchString(response.Message):
-		code = store.ErrorMemory
+		code = jobs.ErrorMemory
 	}
 	return jobReason(err, response), code
 }

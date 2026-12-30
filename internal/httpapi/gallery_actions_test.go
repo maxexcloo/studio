@@ -29,9 +29,9 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/listing"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
@@ -250,18 +250,18 @@ func TestHeldJobsRetryAndPromptHistory(t *testing.T) {
 	defer upstream.Close()
 	f := apitest.Studio(t, t.TempDir(), upstream.URL)
 	apitest.Request(t, f, "PUT", "/api/queue", `{"paused":true}`, nil, 200).Body.Close()
-	result := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(
+	result := apitest.ReadJSON[jobs.Job](t, apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(
 		`{"kind":"image","model":%q,"request":{"prompt":"fixture held"}}`, radiancefake.ImageModel), nil, 202))
 	jobPath := fmt.Sprint("/api/jobs/", result.ID)
-	moved := apitest.ReadJSON[[]store.Job](t, apitest.Request(t, f, "PATCH", "/api/queue/position", fmt.Sprintf(`{"ids":[%d],"position":0}`, result.ID), nil, 200))
+	moved := apitest.ReadJSON[[]jobs.Job](t, apitest.Request(t, f, "PATCH", "/api/queue/position", fmt.Sprintf(`{"ids":[%d],"position":0}`, result.ID), nil, 200))
 	if len(moved) != 1 || moved[0].Status != "queued" || moved[0].Line != 1 {
 		t.Fatalf("held job was started or not moved: %+v", moved)
 	}
-	cancelled := apitest.ReadJSON[[]store.Job](t, apitest.Request(t, f, "POST", fmt.Sprintf("/api/queue/groups/%d/cancel-waiting", result.GroupID), "", nil, 200))
+	cancelled := apitest.ReadJSON[[]jobs.Job](t, apitest.Request(t, f, "POST", fmt.Sprintf("/api/queue/groups/%d/cancel-waiting", result.GroupID), "", nil, 200))
 	if len(cancelled) != 1 || cancelled[0].Status != "cancelled" || !cancelled[0].Retryable {
 		t.Fatalf("waiting job not cancelled: %+v", cancelled)
 	}
-	retry := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", jobPath+"/retry", "", nil, 202))
+	retry := apitest.ReadJSON[jobs.Job](t, apitest.Request(t, f, "POST", jobPath+"/retry", "", nil, 202))
 	if retry.ID == result.ID || retry.Status != "queued" {
 		t.Fatalf("retry did not create a held job: %+v", retry)
 	}
@@ -272,7 +272,7 @@ func TestHeldJobsRetryAndPromptHistory(t *testing.T) {
 		t.Fatalf("wrong job completed: %s", done.Data)
 	}
 	// Recent Prompts is off by default, so jobs submitted before turning it on are not recorded.
-	history := apitest.ReadJSON[[]store.PromptRecord](t, apitest.Request(t, f, "GET", "/api/prompts", "", nil, 200))
+	history := apitest.ReadJSON[[]jobs.PromptRecord](t, apitest.Request(t, f, "GET", "/api/prompts", "", nil, 200))
 	if len(history) != 0 {
 		t.Fatalf("prompt history recorded while off by default: %+v", history)
 	}
@@ -280,7 +280,7 @@ func TestHeldJobsRetryAndPromptHistory(t *testing.T) {
 	apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"image","model":%q,"request":{"prompt":"fixture held"}}`,
 		radiancefake.ImageModel), nil, 202).Body.Close()
 	apitest.EventOf(t, events, "prompt.changed")
-	history = apitest.ReadJSON[[]store.PromptRecord](t, apitest.Request(t, f, "GET", "/api/prompts", "", nil, 200))
+	history = apitest.ReadJSON[[]jobs.PromptRecord](t, apitest.Request(t, f, "GET", "/api/prompts", "", nil, 200))
 	if len(history) != 1 || history[0].Prompt != "fixture held" {
 		t.Fatalf("wrong prompt history: %+v", history)
 	}
@@ -293,34 +293,34 @@ func TestHeldJobsRetryAndPromptHistory(t *testing.T) {
 	apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"image","model":%q,"request":{"prompt":"Fixture Recent ","negative":"blurry"}}`,
 		radiancefake.ImageModel), nil, 202).Body.Close()
 	apitest.EventOf(t, events, "prompt.changed")
-	if recent := apitest.ReadJSON[[]store.PromptRecord](t, apitest.Request(t, f, "GET", "/api/prompts?q=recent", "", nil, 200)); len(recent) != 1 || recent[0].Uses != 2 {
+	if recent := apitest.ReadJSON[[]jobs.PromptRecord](t, apitest.Request(t, f, "GET", "/api/prompts?q=recent", "", nil, 200)); len(recent) != 1 || recent[0].Uses != 2 {
 		t.Fatalf("a prompt differing only in case should count as one with two uses: %+v", recent)
 	}
-	negative := apitest.ReadJSON[[]store.PromptRecord](t, apitest.Request(t, f, "GET", "/api/prompts?field=negative", "", nil, 200))
+	negative := apitest.ReadJSON[[]jobs.PromptRecord](t, apitest.Request(t, f, "GET", "/api/prompts?field=negative", "", nil, 200))
 	if len(negative) != 1 || negative[0].Prompt != "blurry" {
 		t.Fatalf("the negative prompt should have its own Recent: %+v", negative)
 	}
-	if liked := apitest.ReadJSON[store.PromptRecord](t, apitest.Request(t, f, "POST", "/api/prompts?field=negative", `{"prompt":"watermark"}`, nil, 200)); !liked.Pinned || liked.Uses != 0 {
+	if liked := apitest.ReadJSON[jobs.PromptRecord](t, apitest.Request(t, f, "POST", "/api/prompts?field=negative", `{"prompt":"watermark"}`, nil, 200)); !liked.Pinned || liked.Uses != 0 {
 		t.Fatalf("liking an unsent negative prompt should keep it liked: %+v", liked)
 	}
 	apitest.Request(t, f, "DELETE", "/api/prompts?field=negative", "", nil, 204).Body.Close()
-	if negative = apitest.ReadJSON[[]store.PromptRecord](t, apitest.Request(t, f, "GET", "/api/prompts?field=negative", "", nil, 200)); len(negative) != 1 || negative[0].Prompt != "watermark" {
+	if negative = apitest.ReadJSON[[]jobs.PromptRecord](t, apitest.Request(t, f, "GET", "/api/prompts?field=negative", "", nil, 200)); len(negative) != 1 || negative[0].Prompt != "watermark" {
 		t.Fatalf("clearing the negative Recent should keep its likes alone: %+v", negative)
 	}
 	// Videos keep their own Recent: a prompt pinned there stays out of the images' and survives their Clear.
 	apitest.Request(t, f, "POST", "/api/prompts?kind=video", `{"prompt":"fixture recent"}`, nil, 200).Body.Close()
 	apitest.Request(t, f, "POST", "/api/prompts?kind=video", `{"prompt":"fixture clip"}`, nil, 200).Body.Close()
-	if images := apitest.ReadJSON[[]store.PromptRecord](t, apitest.Request(t, f, "GET", "/api/prompts?kind=image", "", nil, 200)); len(images) != 2 || images[0].Pinned || images[0].Uses != 2 {
+	if images := apitest.ReadJSON[[]jobs.PromptRecord](t, apitest.Request(t, f, "GET", "/api/prompts?kind=image", "", nil, 200)); len(images) != 2 || images[0].Pinned || images[0].Uses != 2 {
 		t.Fatalf("a video's pin reached the images' Recent: %+v", images)
 	}
 	apitest.Request(t, f, "GET", "/api/prompts?kind=upscale", "", nil, 400).Body.Close()
 	apitest.Request(t, f, "PATCH", fmt.Sprint("/api/prompts/", history[0].ID), `{"pinned":true}`, nil, 200).Body.Close()
 	apitest.Request(t, f, "DELETE", "/api/prompts", "", nil, 204).Body.Close()
-	history = apitest.ReadJSON[[]store.PromptRecord](t, apitest.Request(t, f, "GET", "/api/prompts", "", nil, 200))
+	history = apitest.ReadJSON[[]jobs.PromptRecord](t, apitest.Request(t, f, "GET", "/api/prompts", "", nil, 200))
 	if len(history) != 1 || !history[0].Pinned {
 		t.Fatal("clearing recent prompts removed a pin")
 	}
-	if videos := apitest.ReadJSON[[]store.PromptRecord](t, apitest.Request(t, f, "GET", "/api/prompts?kind=video", "", nil, 200)); len(videos) != 2 || videos[0].Kind != "video" {
+	if videos := apitest.ReadJSON[[]jobs.PromptRecord](t, apitest.Request(t, f, "GET", "/api/prompts?kind=video", "", nil, 200)); len(videos) != 2 || videos[0].Kind != "video" {
 		t.Fatalf("videos should keep their own Recent: %+v", videos)
 	}
 	for _, body := range []string{`{"appearance":{"theme":"dark"}}`, `{"appearance":{"background":"warm"}}`, `{"promptHistory":"off"}`, `{"tileCaptions":"on"}`} {
@@ -339,7 +339,7 @@ func TestHeldJobsRetryAndPromptHistory(t *testing.T) {
 		return ev.Kind == "preferences.patched" && strings.Contains(string(ev.Data), want)
 	})
 	apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"image","model":%q,"request":{"prompt":"private prompt"}}`, radiancefake.ImageModel), nil, 202).Body.Close()
-	history = apitest.ReadJSON[[]store.PromptRecord](t, apitest.Request(t, f, "GET", "/api/prompts", "", nil, 200))
+	history = apitest.ReadJSON[[]jobs.PromptRecord](t, apitest.Request(t, f, "GET", "/api/prompts", "", nil, 200))
 	if len(history) != 1 {
 		t.Fatalf("disabled prompt history recorded a prompt: %+v", history)
 	}

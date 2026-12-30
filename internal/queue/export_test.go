@@ -6,6 +6,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 // These open the queue to its tests outside the package, which run Radiance's own providers and so
@@ -39,7 +40,7 @@ func (q *Queue) Streak(model string) int {
 func (q *Queue) RestMember(member string) { q.failedAt[member] = time.Now().Add(-memberRest) }
 
 // Member is the pool member job would run on.
-func (q *Queue) Member(job store.Job) string {
+func (q *Queue) Member(job jobs.Job) string {
 	placed, _ := q.place(job)
 	return placed.Member
 }

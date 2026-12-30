@@ -12,8 +12,8 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
@@ -107,7 +107,7 @@ func TestMCPPreferencesAccountsAndConversationQueue(t *testing.T) {
 	apitest.EventOf(t, events, "job.done")
 	apitest.EventOf(t, events, "job.done")
 	for i, want := range []string{"Wattle", "Banksia"} {
-		done, err := f.DB.Job(t.Context(), 1, titled.Jobs[i].ID)
+		done, err := f.DB.Jobs.Job(t.Context(), 1, titled.Jobs[i].ID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -119,7 +119,7 @@ func TestMCPPreferencesAccountsAndConversationQueue(t *testing.T) {
 	if reply := call("generate", `{"prompts":["a wattle","a banksia"],"titles":["Wattle"],"dry_run":true}`, nil); reply.IsError {
 		t.Fatalf("short titles list should not reject batch: %+v", reply)
 	}
-	var mine, theirs struct{ Jobs []store.Job }
+	var mine, theirs struct{ Jobs []jobs.Job }
 	call("queue", `{"chat":true}`, &mine)
 	headers["X-Studio-Conversation-Id"] = "second"
 	call("queue", `{"chat":true}`, &theirs)

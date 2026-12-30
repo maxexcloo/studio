@@ -16,9 +16,9 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -53,7 +53,7 @@ type trailJob struct {
 	Kind     string              `json:"kind"`
 	Provider provenance.Provider `json:"provider,omitempty"`
 	Model    string              `json:"model"`
-	Request  store.JobInput      `json:"request"`
+	Request  jobs.JobInput       `json:"request"`
 }
 
 // trailStepWritten is a step's prompt and the jobs making it, or why Studio could not write it.
@@ -135,11 +135,11 @@ func (s *Service) checkTrailStep(ctx context.Context, a accounts.Account, input 
 }
 
 // trailJob is the step's job with the written settings in place of its own.
-func (s *Service) trailJob(ctx context.Context, a accounts.Account, input TrailStepInput, written map[string]json.RawMessage) (store.Job, error) {
+func (s *Service) trailJob(ctx context.Context, a accounts.Account, input TrailStepInput, written map[string]json.RawMessage) (jobs.Job, error) {
 	job := input.Job.Request.Job(input.Job.Kind, input.Job.Provider)
 	job.Model, job.OriginRef = input.Job.Model, input.Trail
 	// A step still shows who the one it changes or varies did, beside anyone the composer adds.
-	shown, err := s.Store.TrailCharacters(ctx, a.ID, input.Trail, input.BasePrompt)
+	shown, err := s.Store.Jobs.TrailCharacters(ctx, a.ID, input.Trail, input.BasePrompt)
 	if err != nil {
 		return job, err
 	}

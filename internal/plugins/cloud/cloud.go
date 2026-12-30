@@ -23,6 +23,7 @@ import (
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
@@ -251,7 +252,7 @@ func (p provider) Authorize(ctx context.Context, a accounts.Account, model strin
 	}
 	return nil
 }
-func (p provider) Admit(ctx context.Context, tx *sql.Tx, j store.Job) error {
+func (p provider) Admit(ctx context.Context, tx *sql.Tx, j jobs.Job) error {
 	var request struct {
 		Prompt     string
 		N          *int
@@ -276,7 +277,7 @@ func (p provider) Admit(ctx context.Context, tx *sql.Tx, j store.Job) error {
 // Animate or Recreate, Compare) runs on the cloud model they chose, and falls back only when the
 // provider's account or billing limit is reached or its retries are spent. So does a liked draft's
 // upgrade, as another model would make another picture.
-func limited(j store.Job) bool {
+func limited(j jobs.Job) bool {
 	return !j.Unseen() && slices.Contains([]string{"chat", "mcp", "dream"}, j.Origin)
 }
 

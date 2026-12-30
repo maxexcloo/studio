@@ -22,8 +22,8 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/queue/provider"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
@@ -155,13 +155,13 @@ func newVideoQueue(t *testing.T, fleet *videoFleet) (*queue.Queue, accounts.Acco
 
 // last waits for the account's jobs to settle after admitted, with no retry due, and returns the
 // newest and how many results they made between them.
-func last(t *testing.T, q *queue.Queue, a accounts.Account, admitted store.Job) (store.Job, int) {
+func last(t *testing.T, q *queue.Queue, a accounts.Account, admitted jobs.Job) (jobs.Job, int) {
 	t.Helper()
 	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
-		var newest store.Job
+		var newest jobs.Job
 		results, settled := 0, true
 		for id := admitted.ID; ; id++ {
-			job, err := q.Store().Job(t.Context(), a.ID, id)
+			job, err := q.Store().Jobs.Job(t.Context(), a.ID, id)
 			if err != nil {
 				break
 			}
@@ -171,15 +171,15 @@ func last(t *testing.T, q *queue.Queue, a accounts.Account, admitted store.Job) 
 		if settled {
 			// A failure is saved before its retry is scheduled.
 			time.Sleep(time.Second)
-			if again, err := q.Store().Job(t.Context(), a.ID, newest.ID); err == nil && again.RetryAt == 0 {
-				if _, err := q.Store().Job(t.Context(), a.ID, newest.ID+1); err != nil {
+			if again, err := q.Store().Jobs.Job(t.Context(), a.ID, newest.ID); err == nil && again.RetryAt == 0 {
+				if _, err := q.Store().Jobs.Job(t.Context(), a.ID, newest.ID+1); err != nil {
 					return newest, results
 				}
 			}
 		}
 	}
 	t.Fatal("the job never settled")
-	return store.Job{}, 0
+	return jobs.Job{}, 0
 }
 
 func TestAFailedVideoRecoversByItsCause(t *testing.T) {
@@ -224,7 +224,7 @@ func TestAFailedVideoRecoversByItsCause(t *testing.T) {
 			t.Parallel()
 			q, a := newVideoQueue(t, test.fleet)
 			q.AutoRetry(10*time.Millisecond, 1)
-			job, err := q.Admit(t.Context(), a, store.Job{Kind: "video", Model: "first", Request: []byte(
+			job, err := q.Admit(t.Context(), a, jobs.Job{Kind: "video", Model: "first", Request: []byte(
 				`{"prompt":"a gum tree","seed":7,"seconds":2,"loras":["bark:0.8"],"negative_prompt":"blur","guidance_scale":4,"size":"1280x720"}`)})
 			if err != nil {
 				t.Fatal(err)
@@ -294,7 +294,7 @@ func TestAFinishedVideoIsDownloadedAgainOnlyWhenTheConnectionDrops(t *testing.T)
 			q, a := newVideoQueue(t, fleet)
 			q.AutoRetry(time.Millisecond, 1)
 			q.SetSaveDelays(time.Millisecond, time.Millisecond)
-			job, err := q.Admit(t.Context(), a, store.Job{Kind: "video", Model: "first", Request: []byte(`{"prompt":"a gum tree"}`)})
+			job, err := q.Admit(t.Context(), a, jobs.Job{Kind: "video", Model: "first", Request: []byte(`{"prompt":"a gum tree"}`)})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -324,13 +324,13 @@ func TestAnUnloadedVideoOnlyItsModelTakesRetriesThere(t *testing.T) {
 	}}
 	q, a := newVideoQueue(t, fleet)
 	q.AutoRetry(10*time.Millisecond, 1)
-	q.SetPrepare(func(_ context.Context, _ accounts.Account, job *store.Job, _ map[string]json.RawMessage) error {
+	q.SetPrepare(func(_ context.Context, _ accounts.Account, job *jobs.Job, _ map[string]json.RawMessage) error {
 		if job.Model != "first" {
 			return failures.ErrInvalidJob
 		}
 		return nil
 	})
-	job, err := q.Admit(t.Context(), a, store.Job{Kind: "video", Model: "first", Request: []byte(`{"prompt":"a gum tree"}`)})
+	job, err := q.Admit(t.Context(), a, jobs.Job{Kind: "video", Model: "first", Request: []byte(`{"prompt":"a gum tree"}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -343,7 +343,7 @@ func TestAnUnloadedVideoOnlyItsModelTakesRetriesThere(t *testing.T) {
 // localVideo stands for a cloud provider that offers a job's request to a local model.
 type localVideo struct{ queue.Provider }
 
-func (localVideo) Fallback(_ context.Context, _ accounts.Account, job store.Job, _ string) (store.Job, bool) {
+func (localVideo) Fallback(_ context.Context, _ accounts.Account, job jobs.Job, _ string) (jobs.Job, bool) {
 	job.Provider, job.Model = provenance.ProviderRadiance, "sibling"
 	return job, true
 }
@@ -352,7 +352,7 @@ func TestACloudVideoMovingToALocalModelKeepsItsSize(t *testing.T) {
 	t.Parallel()
 	q, a := newVideoQueue(t, &videoFleet{})
 	q.EnsureFleet(t.Context())
-	job := store.Job{Kind: "video", Provider: provenance.ProviderCloud, Model: "cloud", Request: []byte(`{"prompt":"a gum tree","size":"1360x768","negative_prompt":"blur"}`)}
+	job := jobs.Job{Kind: "video", Provider: provenance.ProviderCloud, Model: "cloud", Request: []byte(`{"prompt":"a gum tree","size":"1360x768","negative_prompt":"blur"}`)}
 	q.SetProvider(job.Route(), localVideo{})
 	moved, ok := q.Closest(t.Context(), a, job, nil)
 	if !ok || moved.Model != "sibling" || string(moved.Request) != `{"prompt":"a gum tree","size":"1360x768"}` {

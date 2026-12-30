@@ -36,6 +36,7 @@ import (
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -219,7 +220,7 @@ func ModelFallback(ctx context.Context, db *store.Store, model string) string {
 }
 
 // prepare fills in the model's defaults beneath the supplied settings.
-func (l library) prepare(ctx context.Context, account accounts.Account, job *store.Job, params map[string]json.RawMessage) error {
+func (l library) prepare(ctx context.Context, account accounts.Account, job *jobs.Job, params map[string]json.RawMessage) error {
 	e, err := records.Get(ctx, l.Store, 0, records.ModelKind, job.Model)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err

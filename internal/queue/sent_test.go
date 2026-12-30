@@ -18,8 +18,8 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/queue/provider"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -55,11 +55,11 @@ func TestPromptHistoryHoldsThePromptAClipWasSentWith(t *testing.T) {
 			client := radiance.New(server.URL, "")
 			client.Fits = q.Store()
 			q.SetProvider("video", provider.Radiance(q.Store(), q.Files(), client, time.Millisecond)["video"])
-			q.SetPrepare(func(_ context.Context, _ accounts.Account, job *store.Job, _ map[string]json.RawMessage) error {
+			q.SetPrepare(func(_ context.Context, _ accounts.Account, job *jobs.Job, _ map[string]json.RawMessage) error {
 				job.InParts = c.parts != nil
 				return nil
 			})
-			q.SetExpand(func(_ context.Context, _ accounts.Account, _ *store.Job, params map[string]json.RawMessage) error {
+			q.SetExpand(func(_ context.Context, _ accounts.Account, _ *jobs.Job, params map[string]json.RawMessage) error {
 				if parts := jobrequest.ClipParts(params); len(parts) > 0 {
 					for i := range parts {
 						parts[i].Prompt = c.parts[i]
@@ -84,7 +84,7 @@ func TestPromptHistoryHoldsThePromptAClipWasSentWith(t *testing.T) {
 			}
 			const written = h3.FirstFrame + "\n\nthe lamp is lit"
 			request, _ := json.Marshal(map[string]any{"prompt": written, "seconds": json.RawMessage(c.seconds)})
-			job, err := q.Admit(t.Context(), a, store.Job{Kind: "video", Model: "first", References: refs, Request: request})
+			job, err := q.Admit(t.Context(), a, jobs.Job{Kind: "video", Model: "first", References: refs, Request: request})
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -10,7 +10,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 // affinityLimit is how long a job that needs its model loaded waits while Radiance runs another
@@ -158,13 +158,13 @@ type slot struct {
 	video   bool
 }
 
-func slotOf(job store.Job) slot { return slot{job.AccountID, job.Tier(), job.Kind == "video"} }
+func slotOf(job jobs.Job) slot { return slot{job.AccountID, job.Tier(), job.Kind == "video"} }
 
 // byAffinity orders the waiting jobs of each slot by model, so one model's run back to back: the
 // model holding its turn first, then by heat, then the model that ran last, then as they line up.
 // It only breaks ties: tiers, images before videos and the turns ReleasableAll gives the accounts
 // all stand. An account's jobs keep the order shown while one a person moved waits among them.
-func (q *Queue) byAffinity(jobs []store.Job) []store.Job {
+func (q *Queue) byAffinity(waiting []jobs.Job) []jobs.Job {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	type line struct {
@@ -172,24 +172,24 @@ func (q *Queue) byAffinity(jobs []store.Job) []store.Job {
 		dream   bool
 	}
 	moved := map[line]bool{}
-	for _, job := range jobs {
+	for _, job := range waiting {
 		if job.Moved {
 			moved[line{job.AccountID, job.Background()}] = true
 		}
 	}
 	slots := map[slot][]int{}
-	for i, job := range jobs {
+	for i, job := range waiting {
 		if paced(job) && !moved[line{job.AccountID, job.Background()}] {
 			slots[slotOf(job)] = append(slots[slotOf(job)], i)
 		}
 	}
 	type rank struct{ heat, last, first int }
-	ordered := slices.Clone(jobs)
+	ordered := slices.Clone(waiting)
 	for _, indexes := range slots {
 		ranks := map[string]rank{}
-		group := make([]store.Job, len(indexes))
+		group := make([]jobs.Job, len(indexes))
 		for i, at := range indexes {
-			job := jobs[at]
+			job := waiting[at]
 			group[i] = job
 			if _, ok := ranks[job.Model]; ok {
 				continue
@@ -203,7 +203,7 @@ func (q *Queue) byAffinity(jobs []store.Job) []store.Job {
 			}
 			ranks[job.Model] = r
 		}
-		slices.SortStableFunc(group, func(a, b store.Job) int {
+		slices.SortStableFunc(group, func(a, b jobs.Job) int {
 			x, y := ranks[a.Model], ranks[b.Model]
 			return cmp.Or(cmp.Compare(x.heat, y.heat), cmp.Compare(x.last, y.last), cmp.Compare(x.first, y.first))
 		})
@@ -216,14 +216,14 @@ func (q *Queue) byAffinity(jobs []store.Job) []store.Job {
 
 // waitingModels are the models each account's unheld work waits for, read only while a load is
 // deferred, as only due asks. Callers must not hold q.mu.
-func (q *Queue) waitingModels() []store.WaitingModel {
+func (q *Queue) waitingModels() []jobs.WaitingModel {
 	q.mu.Lock()
 	none := len(q.deferred) == 0
 	q.mu.Unlock()
 	if none {
 		return nil
 	}
-	models, err := q.db.WaitingModels(q.ctx, q.pausedModels())
+	models, err := q.db.Jobs.WaitingModels(q.ctx, q.pausedModels())
 	if err != nil && q.ctx.Err() == nil {
 		slog.Error("read the models work waits for; overdue loads go first", "error", err)
 	}
@@ -245,7 +245,7 @@ func (q *Queue) freeVideos() []int64 {
 	if overdue == nil {
 		return nil
 	}
-	free, err := q.db.VideosFree(q.ctx, overdue, q.pausedModels())
+	free, err := q.db.Jobs.VideosFree(q.ctx, overdue, q.pausedModels())
 	if err != nil && q.ctx.Err() == nil {
 		slog.Error("read the images overdue videos wait for; the videos hold nothing back", "error", err)
 	}
@@ -256,7 +256,7 @@ func (q *Queue) freeVideos() []int64 {
 // due reports whether a job's overdue load goes before other models. It doesn't while its own
 // account has work waiting for another model that is loaded: affinityLimit keeps one account from
 // starving another, never a model from finishing the work its account queued for it. q.mu is held.
-func (q *Queue) due(id int64, waiting []store.WaitingModel) bool {
+func (q *Queue) due(id int64, waiting []jobs.WaitingModel) bool {
 	if !q.overdue(id) {
 		return false
 	}
@@ -264,14 +264,14 @@ func (q *Queue) due(id int64, waiting []store.WaitingModel) bool {
 		return true
 	}
 	d := q.deferred[id]
-	return !slices.ContainsFunc(waiting, func(w store.WaitingModel) bool {
+	return !slices.ContainsFunc(waiting, func(w jobs.WaitingModel) bool {
 		return w.Account == d.account && w.Own == d.own && w.Model != d.model && q.loaded(w.Model)
 	})
 }
 
 // waitsForLoad is the model job waits on, to load or to finish, nil for none; waiting is as
 // waitingModels read it, and free as freeVideos did. q.mu is held.
-func (q *Queue) waitsForLoad(job store.Job, waiting []store.WaitingModel, free []int64) *hold {
+func (q *Queue) waitsForLoad(job jobs.Job, waiting []jobs.WaitingModel, free []int64) *hold {
 	var next *deferral
 	var running bool
 	for id, d := range q.deferred {
@@ -374,19 +374,19 @@ func (q *Queue) modelName(model string) string {
 
 // pruneDeferred forgets deferrals and run waits of jobs that no longer wait to be released, except
 // an overdue load Radiance is running: of every account when account is 0, else of that account's.
-func (q *Queue) pruneDeferred(jobs []store.Job, account int64) {
+func (q *Queue) pruneDeferred(waiting []jobs.Job, account int64) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	for id, d := range q.deferred {
 		if r := q.active[id]; r != nil && r.paced {
 			continue
 		}
-		if (account == 0 || d.account == account) && !slices.ContainsFunc(jobs, func(job store.Job) bool { return job.ID == id }) {
+		if (account == 0 || d.account == account) && !slices.ContainsFunc(waiting, func(job jobs.Job) bool { return job.ID == id }) {
 			delete(q.deferred, id)
 		}
 	}
 	for id, w := range q.runWaits {
-		if (account == 0 || w.account == account) && !slices.ContainsFunc(jobs, func(job store.Job) bool { return job.ID == id }) {
+		if (account == 0 || w.account == account) && !slices.ContainsFunc(waiting, func(job jobs.Job) bool { return job.ID == id }) {
 			delete(q.runWaits, id)
 		}
 	}
