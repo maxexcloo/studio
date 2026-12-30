@@ -29,7 +29,7 @@ import { hasPlugin, useMe } from "../../queries/settings";
 import { Spinner } from "../../ui/empty";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { newTab, type MenuItem } from "../../ui/menu";
-import { copyMenu } from "../../ui/menu-items";
+import { copyMenu, menuSection } from "../../ui/menu-items";
 import { useCharacterRow } from "../composer/character-row";
 import { ABOUT } from "./about";
 import { useItemMenus } from "./action-menus";
@@ -56,7 +56,12 @@ const CREATE = {
 export const createAction = (id: keyof typeof CREATE, item?: number, video = false) => {
   const writing = item === undefined ? undefined : writingLabel(id, item);
   const label = id === "animate" && video ? "Extend" : CREATE[id][0];
-  return { label: writing ?? label, icon: writing ? <Spinner /> : icon(CREATE[id][1]) };
+  // Extend and what is being written keep the action's own place in an A–Z list.
+  return {
+    label: writing ?? label,
+    slot: CREATE[id][0],
+    icon: writing ? <Spinner /> : icon(CREATE[id][1]),
+  };
 };
 
 /**
@@ -93,6 +98,19 @@ export const divide = (list: ItemAction[]): ItemAction[] =>
     Object.defineProperties({} as ItemAction, {
       ...Object.getOwnPropertyDescriptors(a),
       divider: { value: i > 0 && a.group !== list[i - 1]!.group, enumerable: true },
+    }),
+  );
+
+/**
+ * The actions by group, each group in the order every menu section keeps, so a screen's rows join
+ * the shared ones. Create menus and ratings keep the order given, as a discard's Like stays above
+ * its Accept, and every menu puts its red rows in order itself.
+ */
+const ordered = (list: ItemAction[]) =>
+  divide(
+    ITEM_GROUPS.flatMap((g) => {
+      const rows = list.filter((a) => a.group === g);
+      return ["create", "rate", "delete"].includes(g) ? rows : menuSection(rows);
     }),
   );
 
@@ -261,13 +279,14 @@ export function useItemActions(options: Options = {}) {
         ...(m.kind === "video"
           ? {
               items: [
-                { label: "Video", icon: icon(Film), onSelect: () => void download(m) },
                 {
                   label: gif ? "Making GIF…" : "GIF",
+                  slot: "GIF",
                   icon: gif ? <Spinner /> : icon(ImagePlay),
                   disabled: !!makingGif(),
                   onSelect: () => void downloadGif(m),
                 },
+                { label: "Video", icon: icon(Film), onSelect: () => void download(m) },
               ],
             }
           : { onSelect: () => void download(m) }),
@@ -308,15 +327,14 @@ export function useItemActions(options: Options = {}) {
 
   /** Every action for one item, as the context menu and the viewer's bar and More menu show them. */
   // Audio keeps Recreate; an item no upscaler takes has no Upscale.
-  const all = (m: StoreMedia) =>
-    divide(
-      every(m).flatMap((a): ItemAction[] =>
-        (m.kind === "audio" && (PICTURE_ONLY.includes(a.id) || a.id.startsWith("discover-"))) ||
-        (a.id === "upscale" && !menus.upscale.available(m))
-          ? []
-          : [a],
-      ),
+  const offered = (m: StoreMedia) =>
+    every(m).flatMap((a): ItemAction[] =>
+      (m.kind === "audio" && (PICTURE_ONLY.includes(a.id) || a.id.startsWith("discover-"))) ||
+      (a.id === "upscale" && !menus.upscale.available(m))
+        ? []
+        : [a],
     );
+  const all = (m: StoreMedia) => ordered(offered(m));
 
   /**
    * An item's menu on any screen: every action, with the screen's own rows in their groups' places,
@@ -336,9 +354,7 @@ export function useItemActions(options: Options = {}) {
       ...rows("make", screen.make),
       ...rows("record", screen.record),
     ];
-    const at = (a: ItemAction) => ITEM_GROUPS.indexOf(a.group);
-    // Sorted by group alone, so each keeps its order within it, a screen's rows after the shared ones.
-    return divide([...all(m), ...extra].sort((a, b) => at(a) - at(b)));
+    return ordered([...offered(m), ...extra]);
   };
 
   return {

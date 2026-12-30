@@ -4,6 +4,7 @@ import { desktop } from "../../lib/viewport";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
+import { byLabel } from "../../ui/menu-items";
 import { sortGroups } from "../../ui/sort-menu";
 
 /** A sort of Reddit's or Civitai's. */
@@ -43,6 +44,9 @@ export function BrowseSort<T extends string>(props: {
         })),
       );
     const all = groups.flat();
+    // The usual sort leads, where it takes no time, and the rest go A–Z.
+    const untimed = all.filter((c) => !ranked(c));
+    const usual = untimed.filter((c) => c.value === props.groups[0]?.[0]?.value);
     return [
       ...all.filter(ranked).flatMap((c) =>
         time.options.map((o, i) => ({
@@ -52,14 +56,12 @@ export function BrowseSort<T extends string>(props: {
           onSelect: () => time.onChange(c.value, o.value),
         })),
       ),
-      ...all
-        .filter((c) => !ranked(c))
-        .map((c, i) => ({
-          section: i ? undefined : "Other",
-          label: c.label,
-          checked: c.value === props.value,
-          onSelect: () => props.onChange(c.value),
-        })),
+      ...[...usual, ...byLabel(untimed.filter((c) => !usual.includes(c)))].map((c, i) => ({
+        section: i ? undefined : "Other",
+        label: c.label,
+        checked: c.value === props.value,
+        onSelect: () => props.onChange(c.value),
+      })),
     ];
   };
   const name = () => {

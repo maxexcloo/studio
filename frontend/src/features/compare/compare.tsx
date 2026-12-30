@@ -130,8 +130,11 @@ function Workspace(props: { id: number; back: () => void }) {
   const saveDefault = useSaveDefault();
   const items = (): MenuItem[] => {
     const save = saveDefault(c());
-    return [
-      ...(save
+    return menu(
+      c(),
+      first(),
+      props.back,
+      save
         ? [
             {
               label: "Save Default Strength",
@@ -140,9 +143,8 @@ function Workspace(props: { id: number; back: () => void }) {
               onSelect: save,
             },
           ]
-        : []),
-      ...menu(c(), first(), props.back),
-    ];
+        : [],
+    );
   };
   // Any other saved layout is one the grid replaced.
   const layout = (): Layout => (prefs.layout === "split" ? "split" : "grid"),

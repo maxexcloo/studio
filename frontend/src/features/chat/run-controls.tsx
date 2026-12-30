@@ -127,18 +127,18 @@ export function RunControls(props: { jobs: (StoreJob | undefined)[] }) {
                 placement="bottom-end"
                 items={[
                   {
+                    label: "Stop All",
+                    icon: square(),
+                    danger: true,
+                    onSelect: stopAll,
+                  },
+                  {
                     label: "Stop Waiting",
                     description: "Stops what hasn't started.",
                     icon: square(),
                     danger: true,
                     onSelect: () =>
                       act(work().waiting, ["queued"], stopWaiting.mutate, cancel.mutate),
-                  },
-                  {
-                    label: "Stop All",
-                    icon: square(),
-                    danger: true,
-                    onSelect: stopAll,
                   },
                 ]}
                 trigger={(t) => (

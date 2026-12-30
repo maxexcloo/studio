@@ -8,6 +8,7 @@ import { matches } from "../../lib/search";
 import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
+import { byLabel } from "../../ui/menu-items";
 import { Ring, Tick } from "../../ui/selection-bar";
 import { PILL, ROUND } from "../../ui/tile-corners";
 import { joined, parted, picturesOf } from "./character-prompt";
@@ -123,18 +124,20 @@ export function CharacterGrid(props: {
                   </button>
                 )}
                 items={() =>
-                  ROLES.flatMap(({ role, label }) => {
-                    const id = c()[role];
-                    if (!id) return [];
-                    const checked = props.pictures!.refs.includes(id);
-                    return {
-                      label,
-                      toggle: true,
-                      checked,
-                      disabled: props.pictures!.full && !checked,
-                      onSelect: () => props.pictures!.onPick(c(), id),
-                    };
-                  })
+                  byLabel(
+                    ROLES.flatMap(({ role, label }) => {
+                      const id = c()[role];
+                      if (!id) return [];
+                      const checked = props.pictures!.refs.includes(id);
+                      return {
+                        label,
+                        toggle: true,
+                        checked,
+                        disabled: props.pictures!.full && !checked,
+                        onSelect: () => props.pictures!.onPick(c(), id),
+                      };
+                    }),
+                  )
                 }
               />
             </Show>

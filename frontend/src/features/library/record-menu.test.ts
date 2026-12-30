@@ -49,7 +49,7 @@ test("a LoRA's menu goes by what it does, where it leads, copying and Delete, ea
   });
   expect(sectionsOf(items)).toEqual([
     ["Like"],
-    ["Edit", "Use in Composer", "Fill Details…", "Mark Reviewed", "Test…"],
+    ["Edit", "Fill Details…", "Mark Reviewed", "Test…", "Use in Composer"],
     ["Open Source Page", "Show in Gallery", "Versions…"],
     ["Copy: ID, Trigger Words", "Download"],
     ["Delete"],

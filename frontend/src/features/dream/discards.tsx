@@ -262,6 +262,7 @@ function Selected(props: { ids: number[]; onAccept: () => void }) {
     {
       label: "Accept",
       icon: <Icon of={Check} />,
+      divider: true,
       disabled: !selection("discards").size,
       onSelect: props.onAccept,
     },

@@ -86,7 +86,7 @@ export function copyLinks(c: ChatConversation): MenuItem {
 }
 
 /**
- * A chat's public link in its menu: Share… until it has one, then Update Link, with Revoke Link
+ * A chat's public link in its menu: Share… until it has one, then Update Link in its place, with Revoke Link
  * apart for the red rows. Its page stays as the chat was, so what is said later is public only by choice.
  */
 export function shareRows(c: ChatConversation): { share: MenuItem[]; revoke: MenuItem[] } {
@@ -117,6 +117,7 @@ export function shareRows(c: ChatConversation): { share: MenuItem[]; revoke: Men
     share: [
       {
         label: "Update Link",
+        slot: "Share…",
         description: "Adds what came since.",
         icon: <Icon of={RefreshCw} />,
         disabled: noCommitted,

@@ -217,9 +217,9 @@ export function useCivitaiPlace(props: {
       })),
     ),
     ...hiddenPlace("civitai", hides.items(), {
+      creator: "Creators",
       media: "Images & Videos",
       model: "Models",
-      creator: "Creators",
     }),
     // Making a place.
     {

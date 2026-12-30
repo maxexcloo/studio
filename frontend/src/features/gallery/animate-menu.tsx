@@ -10,7 +10,7 @@ import { offered, useMediaModels } from "../../queries/models";
 import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
-import { type Batch, byHeading, byLabel, choice, shared } from "../../ui/menu-items";
+import { type Batch, byHeading, byLabel, choice, menuSection, shared } from "../../ui/menu-items";
 import { lengths } from "../composer/profile";
 import { ideaSections, reviewRow } from "./idea-sections";
 import { type useItemJobs } from "./item-jobs";
@@ -104,7 +104,7 @@ export function useAnimateRun(jobs: ReturnType<typeof useItemJobs>) {
 }
 
 /**
- * An item's Animate menu, Extend on a clip, which it continues: Length, Model, LoRAs, Modifiers and
+ * An item's Animate menu, Extend on a clip, which it continues: Length, LoRAs, Model, Modifiers and
  * Check Prompt; the Library's templates and Custom…; the assistant's motion ideas; then Animate (or
  * Extend) in Composer.
  * Without the assistant a template animates with its own video direction.
@@ -156,9 +156,11 @@ export function useAnimateMenu(
     const ideas =
       m.kind === "image" ? suggestions.items("motion", m) : { options: [], refresh: [] };
     return [
-      ...animating.settings(m),
-      ...loras(m),
-      ...(writing() ? [...modifiers(m), reviewRow(animating.review)] : []),
+      ...menuSection([
+        ...animating.settings(m),
+        ...loras(m),
+        ...(writing() ? [...modifiers(m), reviewRow(animating.review)] : []),
+      ]),
       ...ideaSections(
         templateGroups(themes(), (t) => ({
           onSelect: () =>

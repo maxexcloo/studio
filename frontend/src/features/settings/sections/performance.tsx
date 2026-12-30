@@ -12,6 +12,7 @@ import { FacetChips } from "../../../ui/active-filters";
 import { type FilterFacet, FilterFacets } from "../../../ui/filter-facets";
 import { FilterPopup } from "../../../ui/filter-popup";
 import { Group } from "../../../ui/group";
+import { byLabel } from "../../../ui/menu-items";
 import { SortMenu, type SortChoice } from "../../../ui/sort-menu";
 import { StatTable, type StatRow } from "../../../ui/stat-table";
 import { ShowMenu, Toolbar } from "../../../ui/toolbar";
@@ -120,15 +121,17 @@ export default function Performance() {
         .filter((t) => keep(t.model, t.modelName ?? ""))
         .map((t) => ({ key: t.model, name: t.modelName ?? "", stats: traffic(t) })),
     );
-  // What Show offers: only what has something to show.
+  // What Show offers, All first and the rest A–Z: only what has something to show.
   const views = () => [
     { value: "", label: "All" },
-    ...(performance.data?.models?.length ? [{ value: "averages", label: "Averages" }] : []),
-    ...(performance.data?.gateway ? [{ value: "gateway", label: "Cloud Gateway" }] : []),
-    ...((performance.data?.fleet ?? []).some((f) => fleetTimes(f).some(([, v]) => v))
-      ? [{ value: "fleet", label: "Radiance Now" }]
-      : []),
-    ...suites().map((s) => ({ value: s, label: SUITES[s] })),
+    ...byLabel([
+      ...(performance.data?.models?.length ? [{ value: "averages", label: "Averages" }] : []),
+      ...(performance.data?.gateway ? [{ value: "gateway", label: "Cloud Gateway" }] : []),
+      ...((performance.data?.fleet ?? []).some((f) => fleetTimes(f).some(([, v]) => v))
+        ? [{ value: "fleet", label: "Radiance Now" }]
+        : []),
+      ...suites().map((s) => ({ value: s, label: SUITES[s] })),
+    ]),
   ];
   const view = () => (views().some((v) => v.value === show()) ? show() : "");
   const shows = (key: string) => !view() || view() === key;

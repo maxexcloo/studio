@@ -92,26 +92,36 @@ export const copyMenu = (rows: MenuItem[], icon: JSX.Element): MenuItem =>
     ? { ...rows[0]!, label: `Copy ${rows[0]!.label}` }
     : { label: "Copy", icon, items: rows };
 
+/** Whether a row opens a submenu, without building its rows. */
+const opens = (row: object) => {
+  const items = Object.getOwnPropertyDescriptor(row, "items");
+  return !!(items?.get ?? items?.value);
+};
+
+type Lead = Pick<MenuItem, "divider" | "section">;
+/** A row opening its section as `lead` says, copied without building its submenu's rows. */
+const led = <T extends Lead>(row: T, { divider, section }: Lead): T =>
+  !row.divider === !divider && row.section === section
+    ? row
+    : Object.defineProperties({} as T, {
+        ...Object.getOwnPropertyDescriptors(row),
+        divider: { value: divider, enumerable: true },
+        section: { value: section, enumerable: true },
+      });
+/** Reordered rows of one section, whose first opens it as `lead` says. */
+const reled = <T extends Lead>(rows: T[], lead: Lead): T[] =>
+  rows.map((row, i) => led(row, i ? {} : lead));
+
 /** Rows that start a group of their own, after a divider. */
 export const group = (items: MenuItem[]): MenuItem[] =>
-  items.map((x, i) => (i ? x : { ...x, divider: true }));
+  items.map((x, i) => (i ? x : led(x, { divider: true, section: x.section })));
 
-/** Each section's red rows moved to its foot, whichever row opens the section. */
-export const redLast = (items: MenuItem[]): MenuItem[] => {
-  const sections: MenuItem[][] = [];
-  for (const m of items)
-    if (m.divider || m.section || !sections.length) sections.push([m]);
-    else sections.at(-1)!.push(m);
-  return sections.flatMap((list) => {
-    const [head] = list;
-    if (!list.some((m, i) => m.danger && list.slice(i).some((n) => !n.danger))) return list;
-    return [...list.filter((m) => !m.danger), ...list.filter((m) => m.danger)].map((m, i) =>
-      i && m !== head
-        ? m
-        : { ...m, divider: i ? undefined : head!.divider, section: i ? undefined : head!.section },
-    );
-  });
-};
+/** What a row sorts by: its `slot` where its words change as it is used, else its label or name. */
+const keyOf = (x: { label?: string; name?: string; slot?: string }) =>
+  x.slot ?? x.label ?? x.name ?? "";
+/** A greyed line that says something rather than does it, such as Loading…. */
+const status = (x: { disabled?: boolean; onSelect?: unknown }) =>
+  !!x.disabled && !x.onSelect && !opens(x);
 
 /**
  * A–Z by label or name, or by `slot` where the label changes as it is used, so its row never moves; a greyed status line, such as Loading…, stays last.
@@ -127,10 +137,64 @@ export const byLabel = <
   },
 >(
   list: T[],
-) => {
-  const key = (x: T) => x.slot ?? x.label ?? x.name ?? "";
-  const status = (x: T) => !!x.disabled && !x.onSelect && !x.items;
-  return [...list].sort((a, b) => Number(status(a)) - Number(status(b)) || collate(key(a), key(b)));
+) => [...list].sort((a, b) => Number(status(a)) - Number(status(b)) || collate(keyOf(a), keyOf(b)));
+
+const isSelect = (row: MenuItem) => row.label === "Select";
+// Dislike goes by Like's name, a place after it.
+const RATINGS = ["Like", "Undo Like", "Dislike", "Undo Dislike"];
+const rating = (row: MenuItem) => RATINGS.indexOf(row.label);
+const ratedKey = (row: MenuItem) => (rating(row) < 0 ? keyOf(row) : "Like");
+
+/**
+ * One section in the order every menu keeps: Select, then rows that open more, then the rest, each
+ * A–Z (`byLabel`) with Like above Dislike, and a status line last. Peers of which only some open
+ * more (feeds, LoRAs, recipes) aren't folders: `foldersFirst` off keeps them in one A–Z list.
+ */
+export const menuSection = <T extends MenuItem>(
+  rows: T[],
+  { foldersFirst = true }: { foldersFirst?: boolean } = {},
+): T[] => {
+  const rank = (row: T) =>
+    isSelect(row) ? 0 : status(row) ? 3 : foldersFirst && opens(row) ? 1 : 2;
+  const { divider, section } = rows.find((r) => r.divider || r.section) ?? {};
+  return reled(
+    [...rows].sort(
+      (a, b) => rank(a) - rank(b) || collate(ratedKey(a), ratedKey(b)) || rating(a) - rating(b),
+    ),
+    { divider, section },
+  );
+};
+
+/** Where a red row goes: other actions, then what deletes something named, then Delete itself. */
+const redRank = ({ label }: MenuItem) =>
+  /^Delete…?$/.test(label) ? 2 : label.startsWith("Delete ") ? 1 : 0;
+
+/**
+ * What every menu and submenu applies to its rows as it shows them: Select first, and the red rows
+ * together in one last section, A–Z with Delete at the very bottom. The other rows keep the order
+ * and sections their menu gave them (`menuSection`), whichever row opened a section.
+ */
+export const normaliseMenu = (items: MenuItem[]): MenuItem[] => {
+  const sections: MenuItem[][] = [];
+  for (const m of items)
+    if (m.divider || m.section || !sections.length) sections.push([m]);
+    else sections.at(-1)!.push(m);
+  const kept = sections.flatMap((list) =>
+    reled(
+      list.filter((m) => !m.danger && !isSelect(m)),
+      list[0]!,
+    ),
+  );
+  const select = items.filter((m) => isSelect(m) && !m.danger);
+  const rest = [...select, ...kept];
+  const red = items
+    .filter((m) => m.danger)
+    .sort((a, b) => redRank(a) - redRank(b) || collate(keyOf(a), keyOf(b)));
+  return [
+    // Nothing is above the first row to divide it from.
+    ...rest.map((m, i) => (i ? m : led(m, { section: m.section }))),
+    ...reled(red, { divider: rest.length > 0 }),
+  ];
 };
 
 /** How long an image or video model takes, as the server classes it (queue.SpeedOf), by name. */

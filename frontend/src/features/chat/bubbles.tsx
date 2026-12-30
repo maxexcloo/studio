@@ -11,6 +11,7 @@ import { ErrorMessage } from "../../ui/error-message";
 import { Icon } from "../../ui/icon";
 import { Markdown } from "../../ui/markdown";
 import type { MenuItem } from "../../ui/menu";
+import { group, menuSection } from "../../ui/menu-items";
 import { Stats } from "../../ui/stat-table";
 import { TextArea } from "../../ui/text-field";
 import type { useItemActions } from "../gallery/actions";
@@ -149,23 +150,22 @@ export function Reply(props: {
   const runRows = () => {
     // Audio has no Review.
     const reviewed = made().filter((run) => !run.href.startsWith("/audio"));
-    return [
-      ...runRow(
-        { divider: true, label: "Review Run", icon: <Icon of={Layers} /> },
-        reviewed,
-        (run) => navigate(`${run.href}&view=review`),
-      ),
-      ...runRow(
-        {
-          divider: !reviewed.length,
-          label: "Show in Gallery",
-          hint: made().length === 1 ? String(made()[0]!.count) : undefined,
-          icon: <Icon of={Images} />,
-        },
-        made(),
-        (run) => navigate(run.href),
-      ),
-    ];
+    return group(
+      menuSection([
+        ...runRow({ label: "Review Run", icon: <Icon of={Layers} /> }, reviewed, (run) =>
+          navigate(`${run.href}&view=review`),
+        ),
+        ...runRow(
+          {
+            label: "Show in Gallery",
+            hint: made().length === 1 ? String(made()[0]!.count) : undefined,
+            icon: <Icon of={Images} />,
+          },
+          made(),
+          (run) => navigate(run.href),
+        ),
+      ]),
+    );
   };
   return (
     <div class="group relative space-y-2" onClick={tap.toggle}>

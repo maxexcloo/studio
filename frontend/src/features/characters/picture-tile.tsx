@@ -91,7 +91,8 @@ export function PictureTile(props: {
                 {
                   label: "Remove",
                   icon: icon(Trash2),
-                  divider: !props.onUndo,
+                  danger: true,
+                  divider: true,
                   onSelect: props.onRemove,
                 },
               ]

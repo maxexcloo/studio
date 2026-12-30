@@ -1,5 +1,5 @@
 import { createMemo, createRoot, createSignal, DEV, flush } from "solid-js";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import type { StoreMedia } from "../api/types.gen";
 import type { MenuItem } from "./menu";
@@ -8,29 +8,150 @@ import {
   each,
   familyOrder,
   forSeveral,
+  group,
   headingOf,
+  menuSection,
+  normaliseMenu,
   onEach,
-  redLast,
   shared,
   useSubmenu,
   copyMenu,
 } from "./menu-items";
 
-test("A section's red rows go to its foot, and what opened the section still does", () => {
-  const rows = redLast([
+const shape = (rows: MenuItem[]) => rows.map((r) => [r.label, r.section, !!r.divider]);
+const labels = (rows: MenuItem[]) => rows.map((r) => r.label);
+const red = (label: string, more: Partial<MenuItem> = {}): MenuItem => ({
+  label,
+  danger: true,
+  ...more,
+});
+
+test("Every menu's red rows are one last section, and what opened a section still does", () => {
+  const rows = normaliseMenu([
     { label: "Copy", section: "Share" },
-    { label: "Revoke", danger: true },
+    red("Revoke"),
     { label: "Update" },
-    { label: "Discard", danger: true, divider: true },
+    red("Discard", { divider: true }),
     { label: "Report" },
   ]);
-  expect(rows.map((r) => [r.label, r.section, !!r.divider])).toEqual([
+  expect(shape(rows)).toEqual([
     ["Copy", "Share", false],
     ["Update", undefined, false],
-    ["Revoke", undefined, false],
     ["Report", undefined, true],
-    ["Discard", undefined, false],
+    ["Discard", undefined, true],
+    ["Revoke", undefined, false],
   ]);
+});
+
+test("Delete is a menu's very last row, under what deletes something named and the other red rows", () => {
+  const rows = normaliseMenu([
+    red("Delete", { divider: true }),
+    red("Delete Gallery"),
+    { label: "Edit" },
+    red("Revoke Link"),
+    red("Remove From Radiance"),
+  ]);
+  expect(labels(rows)).toEqual([
+    "Edit",
+    "Remove From Radiance",
+    "Revoke Link",
+    "Delete Gallery",
+    "Delete",
+  ]);
+  expect(rows.map((r) => !!r.divider)).toEqual([false, true, false, false, false]);
+  expect(labels(normaliseMenu([red("Delete…"), red("Withdraw Failed…")]))).toEqual([
+    "Withdraw Failed…",
+    "Delete…",
+  ]);
+});
+
+test("Red rows sort by their slot, and a menu of them alone has no divider", () => {
+  const rows = normaliseMenu([
+    red("Stop Waiting", { divider: true }),
+    red("Zap", { slot: "Stop" }),
+  ]);
+  expect(shape(rows)).toEqual([
+    ["Zap", undefined, false],
+    ["Stop Waiting", undefined, false],
+  ]);
+});
+
+test("Select is every menu's first row, wherever it was given", () => {
+  const rows = normaliseMenu([
+    { label: "Open" },
+    { label: "Like", divider: true },
+    { label: "Select", divider: true },
+    { label: "Select All" },
+  ]);
+  expect(shape(rows)).toEqual([
+    ["Select", undefined, false],
+    ["Open", undefined, false],
+    ["Like", undefined, true],
+    ["Select All", undefined, true],
+  ]);
+});
+
+test("A menu already in order keeps its rows and their order as given", () => {
+  const rows: MenuItem[] = [
+    { label: "Select" },
+    { label: "Run Again", divider: true },
+    { label: "Like" },
+    red("Delete", { divider: true }),
+  ];
+  const again = normaliseMenu(rows);
+  expect(again.every((r, i) => r === rows[i])).toBe(true);
+  expect(normaliseMenu([])).toEqual([]);
+});
+
+test("Ordering a menu never builds a submenu's rows", () => {
+  const items = vi.fn(() => [{ label: "Model" }]);
+  const lazy = (label: string, more: Partial<MenuItem> = {}): MenuItem =>
+    Object.defineProperty({ label, ...more }, "items", { get: items, enumerable: true });
+  const rows = normaliseMenu([
+    red("Delete", { divider: true }),
+    ...menuSection([{ label: "Animate" }, lazy("Upscale", { disabled: true }), lazy("Edit")]),
+  ]);
+  const grouped = group([lazy("Recreate")]);
+  expect(labels(rows)).toEqual(["Edit", "Upscale", "Animate", "Delete"]);
+  expect(items).not.toHaveBeenCalled();
+  expect([rows[0]!.items, grouped[0]!.items, grouped[0]!.divider]).toEqual([
+    [{ label: "Model" }],
+    [{ label: "Model" }],
+    true,
+  ]);
+});
+
+test("A section goes Select, what opens more, then the rest, each A–Z, with a status line last", () => {
+  const rows = menuSection([
+    { label: "Loading…", disabled: true, divider: true },
+    { label: "Undo Dislike" },
+    { label: "Zoom" },
+    { label: "Withdraw Approval", slot: "Approve Still" },
+    { label: "Speed", items: [] },
+    { label: "Like" },
+    { label: "Model", items: [] },
+    { label: "Select" },
+    { label: "Copy", disabled: true, onSelect: () => {} },
+  ]);
+  expect(labels(rows)).toEqual([
+    "Select",
+    "Model",
+    "Speed",
+    "Withdraw Approval",
+    "Copy",
+    "Like",
+    "Undo Dislike",
+    "Zoom",
+    "Loading…",
+  ]);
+  // Whichever row leads now opens the section.
+  expect(rows.map((r) => !!r.divider)).toEqual([true, ...Array(8).fill(false)]);
+});
+
+test("Peers of which some open more stay in one A–Z list", () => {
+  const rows = [{ label: "Wash" }, { label: "Ink", items: [] }, { label: "Film" }];
+  expect(labels(menuSection(rows, { foldersFirst: false }))).toEqual(["Film", "Ink", "Wash"]);
+  expect(labels(menuSection(rows))).toEqual(["Ink", "Film", "Wash"]);
 });
 
 test("Models list under Fast's families, Quality's, the families of those with no class, then Cloud, A–Z within each", () => {

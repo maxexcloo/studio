@@ -27,14 +27,14 @@ import { type MediaModel, offered, useMediaModels } from "../../queries/models";
 import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
-import { byHeading } from "../../ui/menu-items";
+import { byHeading, menuSection } from "../../ui/menu-items";
 import { recreate } from "../composer/draft";
 import { ABOUT } from "../gallery/about";
 import { comparisonDraft } from "./draft";
 
 const icon = (of: Parameters<typeof Icon>[0]["of"]) => <Icon of={of} />;
 
-/** A comparison's own actions: Compare Again, Recreate in Composer, Add Variant, Rename, Archive or Restore. */
+/** A comparison's own actions: Add Variant, then Compare Again, Recreate in Composer and the page's `own`, A–Z; Rename; Archive or Restore. */
 export function useComparisonMenu() {
   const navigate = useNavigate(),
     openComposer = useOpenComposer();
@@ -74,7 +74,12 @@ export function useComparisonMenu() {
       .catch(noop);
   };
 
-  return (c: CompareComparison, first?: StoreMedia, back?: () => void): MenuItem[] => {
+  return (
+    c: CompareComparison,
+    first?: StoreMedia,
+    back?: () => void,
+    own: MenuItem[] = [],
+  ): MenuItem[] => {
     if (c.archivedAt !== undefined)
       return [
         {
@@ -82,78 +87,83 @@ export function useComparisonMenu() {
           icon: icon(RotateCcw),
           onSelect: () => void archive.mutate({ id: c.id, restore: true }).catch(noop),
         },
+        ...own,
       ];
     const kind = c.variants?.[0]?.kind;
     const shown = new Set(c.variants?.map((v) => v.model));
     return [
-      // A side that was uploaded has no model to run.
-      ...(c.variants?.[0]?.model
-        ? [
-            {
-              label: "Add Variant",
-              description: "Adds the first on a new seed.",
-              icon: icon(Plus),
-              split: true,
-              onSelect: () => void addVariant(c),
-              // As Run Again lists them: the models that can run, under their headings, then the run on its own model.
-              items: [
-                ...byHeading(
-                  (kind === "image" || kind === "video" ? offered(models.loaded(kind)) : []).filter(
-                    (m) => !shown.has(m.id) && canRun(m),
+      ...menuSection([
+        // A side that was uploaded has no model to run.
+        ...(c.variants?.[0]?.model
+          ? [
+              {
+                label: "Add Variant",
+                description: "Adds the first on a new seed.",
+                icon: icon(Plus),
+                split: true,
+                onSelect: () => void addVariant(c),
+                // As Run Again lists them: the models that can run, under their headings, then the run on its own model.
+                items: [
+                  ...byHeading(
+                    (kind === "image" || kind === "video"
+                      ? offered(models.loaded(kind))
+                      : []
+                    ).filter((m) => !shown.has(m.id) && canRun(m)),
+                    (m) => ({ label: m.name, onSelect: () => void addVariant(c, m) }),
                   ),
-                  (m) => ({ label: m.name, onSelect: () => void addVariant(c, m) }),
-                ),
-                {
-                  label: "New Seed",
-                  description: "Adds the first on a new seed.",
-                  divider: true,
-                  onSelect: () => void addVariant(c),
-                },
-              ],
-            },
-          ]
-        : []),
-      ...(c.variants?.every((v) => v.model)
-        ? [
-            {
-              label: "Compare Again",
-              description: "Runs it again as a new one.",
-              icon: icon(RefreshCw),
-              onSelect: () =>
-                void again.mutate(c.id).then((r) => navigate(`/compare/${r.id}`), noop),
-            },
-          ]
-        : []),
-      {
-        label: "Compare in Composer",
-        description: "Loads its setup to change.",
-        icon: icon(Blend),
-        onSelect: () =>
-          void comparisonTemplate(c.id).then((t) => {
-            comparisonDraft(t);
-            openComposer();
-          }, reportError),
-      },
-      ...(c.parentId
-        ? [
-            {
-              label: "Open Earlier Comparison",
-              description: "Opens the one this came from.",
-              icon: icon(ArrowUpRight),
-              onSelect: () => navigate(`/compare/${c.parentId}`),
-            },
-          ]
-        : []),
-      {
-        label: "Recreate in Composer",
-        description: ABOUT.toComposer,
-        icon: icon(Repeat2),
-        disabled: !first,
-        onSelect: () => {
-          recreate(first!);
-          openComposer();
+                  {
+                    label: "New Seed",
+                    description: "Adds the first on a new seed.",
+                    divider: true,
+                    onSelect: () => void addVariant(c),
+                  },
+                ],
+              },
+            ]
+          : []),
+        ...(c.variants?.every((v) => v.model)
+          ? [
+              {
+                label: "Compare Again",
+                description: "Runs it again as a new one.",
+                icon: icon(RefreshCw),
+                onSelect: () =>
+                  void again.mutate(c.id).then((r) => navigate(`/compare/${r.id}`), noop),
+              },
+            ]
+          : []),
+        {
+          label: "Compare in Composer",
+          description: "Loads its setup to change.",
+          icon: icon(Blend),
+          onSelect: () =>
+            void comparisonTemplate(c.id).then((t) => {
+              comparisonDraft(t);
+              openComposer();
+            }, reportError),
         },
-      },
+        ...(c.parentId
+          ? [
+              {
+                label: "Open Earlier Comparison",
+                description: "Opens the one this came from.",
+                icon: icon(ArrowUpRight),
+                onSelect: () => navigate(`/compare/${c.parentId}`),
+              },
+            ]
+          : []),
+        {
+          label: "Recreate in Composer",
+          description: ABOUT.toComposer,
+          icon: icon(Repeat2),
+          disabled: !first,
+          onSelect: () => {
+            recreate(first!);
+            openComposer();
+          },
+        },
+        ...own,
+      ]),
       {
         divider: true,
         label: "Rename…",

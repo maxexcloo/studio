@@ -47,7 +47,7 @@ function DreamMenu() {
           </Button>
         )}
         items={() => {
-          const actions = status.rows();
+          const actions = status.resets();
           return [
             ...actions,
             ...(morningCards(ready(morning)).length
@@ -76,6 +76,7 @@ function DreamMenu() {
               divider: true,
               onSelect: () => navigate("/dream-settings/settings"),
             },
+            ...status.withdrawal(),
           ];
         }}
       />

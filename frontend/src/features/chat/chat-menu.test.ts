@@ -64,7 +64,7 @@ beforeEach(() => {
 test("a chat's row and its open menu share their sections, the row's opening it first", () => {
   const shared = [
     ["Dream Project", "Pin", "Rename…"],
-    ["Copy Chat Link", "Export as Markdown", "Share…", "Review Chat", "Show in Gallery"],
+    ["Copy Chat Link", "Export as Markdown", "Review Chat", "Share…", "Show in Gallery"],
     ["Delete"],
   ];
   expect(sectionsOf(menu(false))).toEqual(shared);
@@ -85,8 +85,8 @@ test("a shared chat's Revoke Link is red beside Delete, and its public link join
       [
         "Copy: Chat Link, Public Link",
         "Export as Markdown",
-        "Update Link",
         "Review Chat",
+        "Update Link",
         "Show in Gallery",
       ],
       ["Revoke Link", "Delete"],

@@ -43,7 +43,7 @@ import { Empty, LoadingState } from "../../ui/empty";
 import { RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem, MoreButton } from "../../ui/menu";
-import { byLabel, group, SPEEDS } from "../../ui/menu-items";
+import { byLabel, group, menuSection, SPEEDS } from "../../ui/menu-items";
 import { SortMenu } from "../../ui/sort-menu";
 import { type Stat, Stats } from "../../ui/stat-table";
 import { ShowMenu, Toolbar } from "../../ui/toolbar";
@@ -145,6 +145,7 @@ export function Models(props: { roles: JSX.Element }) {
   const actionsOf = (m: Card): MenuItem[] => [
     {
       label: turnedOn(savedOf(m.id)) ? "Disable" : "Enable",
+      slot: "Disable",
       description: turnedOn(savedOf(m.id))
         ? "Leaves it out of model pickers."
         : "Offers it in model pickers.",
@@ -312,18 +313,20 @@ export function Models(props: { roles: JSX.Element }) {
         use,
       });
     return [
-      { label: "Edit", icon: <Icon of={Pencil} />, onSelect: () => editModel(m) },
-      ...(use
-        ? [
-            {
-              label: "Use in Composer",
-              description: ABOUT.inComposer,
-              icon: <Icon of={WandSparkles} />,
-              onSelect: use,
-            },
-          ]
-        : []),
-      ...byLabel(actionsOf(m)),
+      ...menuSection([
+        { label: "Edit", icon: <Icon of={Pencil} />, onSelect: () => editModel(m) },
+        ...(use
+          ? [
+              {
+                label: "Use in Composer",
+                description: ABOUT.inComposer,
+                icon: <Icon of={WandSparkles} />,
+                onSelect: use,
+              },
+            ]
+          : []),
+        ...actionsOf(m),
+      ]),
       ...group(byLabel(placesOf(m))),
       ...group(radiance(m)),
     ];
@@ -380,6 +383,16 @@ export function Models(props: { roles: JSX.Element }) {
             label="More"
             placement="bottom-end"
             items={[
+              ...(speedRows().length
+                ? [
+                    {
+                      label: "Enabled",
+                      description: "Turns Fast or Quality on or off.",
+                      icon: <Icon of={ToggleRight} />,
+                      items: speedRows(),
+                    },
+                  ]
+                : []),
               ...browse({ civitai: "model", reddit: false }).map(browseRow),
               ...(Object.keys(dupes.data ?? {}).length
                 ? [
@@ -388,16 +401,6 @@ export function Models(props: { roles: JSX.Element }) {
                       description: "Merges models that share a name.",
                       icon: <Icon of={Copy} />,
                       onSelect: () => setMerging(true),
-                    },
-                  ]
-                : []),
-              ...(speedRows().length
-                ? [
-                    {
-                      label: "Enabled",
-                      description: "Turns Fast or Quality on or off.",
-                      icon: <Icon of={ToggleRight} />,
-                      items: speedRows(),
                     },
                   ]
                 : []),

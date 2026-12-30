@@ -28,7 +28,7 @@ import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { More } from "../../ui/load-more";
 import { Menu, type MenuItem, MoreButton, newTab } from "../../ui/menu";
-import { group } from "../../ui/menu-items";
+import { group, menuSection } from "../../ui/menu-items";
 import { Tick } from "../../ui/selection-bar";
 import { showResults } from "../gallery/show-results";
 import type { ChatView } from "./cache";
@@ -74,6 +74,7 @@ export function chatMenu(
     ...projectMenu(c.id),
     {
       label: c.pinned ? "Unpin" : "Pin",
+      slot: "Pin",
       icon: <Icon of={c.pinned ? PinOff : Pin} />,
       onSelect: () => void updateChat(c.id, { pinned: !c.pinned }),
     },
@@ -94,27 +95,29 @@ export function chatMenu(
   return [
     ...open,
     ...(open.length ? group(organise) : organise),
-    ...group([
-      copyLinks(c),
-      {
-        label: "Export as Markdown",
-        icon: <Icon of={FileDown} />,
-        onSelect: () => void exportChat(c),
-      },
-      ...share,
-      {
-        label: "Review Chat",
-        icon: <Icon of={Layers} />,
-        onSelect: () =>
-          void showResults(navigate, { origin: "chat", ref: c.id, title: c.title }, true),
-      },
-      {
-        label: "Show in Gallery",
-        hint: results ? String(results) : undefined,
-        icon: <Icon of={Images} />,
-        onSelect: () => void showResults(navigate, { origin: "chat", ref: c.id, title: c.title }),
-      },
-    ]),
+    ...group(
+      menuSection([
+        copyLinks(c),
+        {
+          label: "Export as Markdown",
+          icon: <Icon of={FileDown} />,
+          onSelect: () => void exportChat(c),
+        },
+        ...share,
+        {
+          label: "Review Chat",
+          icon: <Icon of={Layers} />,
+          onSelect: () =>
+            void showResults(navigate, { origin: "chat", ref: c.id, title: c.title }, true),
+        },
+        {
+          label: "Show in Gallery",
+          hint: results ? String(results) : undefined,
+          icon: <Icon of={Images} />,
+          onSelect: () => void showResults(navigate, { origin: "chat", ref: c.id, title: c.title }),
+        },
+      ]),
+    ),
     ...group([
       ...revoke,
       {

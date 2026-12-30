@@ -20,6 +20,7 @@ import { RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { LongText } from "../../ui/long-text";
 import { Menu, type MenuItem, MoreButton } from "../../ui/menu";
+import { menuSection } from "../../ui/menu-items";
 import { Page } from "../../ui/page";
 import { createReorder, type Drag, Grip, type MoveActions, MoveButtons } from "../../ui/reorder";
 import { Poster } from "../../ui/tile-media";
@@ -114,55 +115,57 @@ export function Board(props: { storyboard: StoryboardStoryboard; back: () => voi
     );
   };
   const items = (): MenuItem[] => [
-    {
-      label: "Edit",
-      icon: <Icon of={Pencil} />,
-      onSelect: () => {
-        const { id, title, brief, characters, aspect, imageModel, videoModel } = b();
-        setDraft({
-          id,
-          title,
-          brief,
-          characters: (characters ?? []).map((c) => c.id),
-          aspect,
-          imageModel,
-          videoModel,
-          stills: pictured(),
-        });
+    ...menuSection([
+      {
+        label: "Edit",
+        icon: <Icon of={Pencil} />,
+        onSelect: () => {
+          const { id, title, brief, characters, aspect, imageModel, videoModel } = b();
+          setDraft({
+            id,
+            title,
+            brief,
+            characters: (characters ?? []).map((c) => c.id),
+            aspect,
+            imageModel,
+            videoModel,
+            stills: pictured(),
+          });
+        },
       },
-    },
-    ...(writes() && shots().length
-      ? [
-          {
-            label: "Write Again…",
-            icon: <Icon of={Sparkles} />,
-            disabled: writing() || !b().brief,
-            onSelect: () => setAsking(true),
-          },
-        ]
-      : []),
-    ...(hasPlugin(me, "chat")
-      ? [
-          {
-            label: "Chat About This",
-            icon: <Icon of={MessageSquare} />,
-            onSelect: () => {
-              const { id, title, brief } = b();
-              askChat({
-                text: "",
-                placeholder: "What should change in this storyboard?",
-                images: [],
-                files: [
-                  {
-                    name: nameOf(b()),
-                    text: JSON.stringify({ storyboard: id, title, brief, shots: shots() }),
-                  },
-                ],
-              });
+      ...(writes() && shots().length
+        ? [
+            {
+              label: "Write Again…",
+              icon: <Icon of={Sparkles} />,
+              disabled: writing() || !b().brief,
+              onSelect: () => setAsking(true),
             },
-          },
-        ]
-      : []),
+          ]
+        : []),
+      ...(hasPlugin(me, "chat")
+        ? [
+            {
+              label: "Chat About This",
+              icon: <Icon of={MessageSquare} />,
+              onSelect: () => {
+                const { id, title, brief } = b();
+                askChat({
+                  text: "",
+                  placeholder: "What should change in this storyboard?",
+                  images: [],
+                  files: [
+                    {
+                      name: nameOf(b()),
+                      text: JSON.stringify({ storyboard: id, title, brief, shots: shots() }),
+                    },
+                  ],
+                });
+              },
+            },
+          ]
+        : []),
+    ]),
     deleteItem(b(), props.back),
   ];
   return (

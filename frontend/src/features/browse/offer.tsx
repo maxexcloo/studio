@@ -17,7 +17,7 @@ import {
 
 import { DISLIKE, Icon, LIKE } from "../../ui/icon";
 import { type MenuItem, newTab } from "../../ui/menu";
-import { byLabel, group } from "../../ui/menu-items";
+import { byLabel, group, menuSection } from "../../ui/menu-items";
 import type { ExternalAction } from "./external-viewer";
 import { hide, unhide, type HideRef, type Source } from "./hides";
 
@@ -86,6 +86,7 @@ export const actionRow = (a: ExternalAction): MenuItem => {
   return items
     ? {
         label: a.label,
+        slot: a.slot,
         icon: <Icon of={a.icon} />,
         disabled: a.busy,
         ...(a.run && { split: true, onSelect: () => void a.run() }),
@@ -95,6 +96,7 @@ export const actionRow = (a: ExternalAction): MenuItem => {
       }
     : {
         label: a.label,
+        slot: a.slot,
         icon: <Icon of={a.icon} />,
         disabled: a.busy,
         onSelect: () => void a.run(),
@@ -127,7 +129,7 @@ export const collectionRow = (items: MenuItem[]): MenuItem => ({
   items,
 });
 
-/** Keeping it in a feed, a collection, a project, a character, a session or the places, A–Z. */
+/** Keeping it in a feed, a collection, a project, a character, a session or the places, for `menuSection` to order. */
 const addRows = (o: Offer): MenuItem[] => [
   ...(o.feeds
     ? [{ label: "Add Subreddit to Feed", icon: <Icon of={ListPlus} />, items: o.feeds }]
@@ -140,6 +142,7 @@ const addRows = (o: Offer): MenuItem[] => [
     ? [
         {
           label: o.save.saved ? "Unsave Model" : "Save Model",
+          slot: "Save Model",
           icon: <Icon of={o.save.saved ? BookmarkMinus : BookmarkPlus} />,
           onSelect: o.save.toggle,
         },
@@ -147,33 +150,40 @@ const addRows = (o: Offer): MenuItem[] => [
     : []),
 ];
 
-const hideRow = (o: Offer, h: Hideable): MenuItem => ({
-  label: `${h.hidden ? "Show" : "Hide"} ${h.role === "item" ? "This" : h.name}`,
-  icon: <Icon of={h.hidden ? Eye : hideIcon[h.role]} />,
-  onSelect: () => (h.hidden ? unhide(o.source, h) : hide(o.source, h)),
-});
+const hideRow = (o: Offer, h: Hideable): MenuItem => {
+  const name = h.role === "item" ? "This" : h.name;
+  return {
+    label: `${h.hidden ? "Show" : "Hide"} ${name}`,
+    slot: `Hide ${name}`,
+    icon: <Icon of={h.hidden ? Eye : hideIcon[h.role]} />,
+    onSelect: () => (h.hidden ? unhide(o.source, h) : hide(o.source, h)),
+  };
+};
 
 /** What holding or right-clicking Dislike offers: hiding it, then who made it, its model or its place. */
 export const dislikeRows = (o: Offer): MenuItem[] =>
   o.hides.map((h, i) => ({ ...hideRow(o, h), divider: i === 1 }));
 
-/** Each creator and place it names: hiding and following it, then more from it. */
+/** Each creator and place it names in turn: following it, hiding it and more from it. */
 const partyRows = (o: Offer): MenuItem[] => {
   const names = new Set([
     ...o.follows.map((f) => f.name),
     ...o.hides.flatMap((h) => (h.role === "item" ? [] : [h.name])),
   ]);
-  return [...names].flatMap((name) => [
-    ...o.hides.filter((h) => h.role !== "item" && h.name === name).map((h) => hideRow(o, h)),
-    ...o.follows
-      .filter((f) => f.name === name)
-      .map((f) => ({
-        label: `${f.following ? "Unfollow" : "Follow"} ${name}`,
-        icon: <Icon of={f.following ? UserCheck : UserPlus} />,
-        onSelect: f.toggle,
-      })),
-    ...o.goTo.filter((g) => g.label === `More from ${name}`),
-  ]);
+  return [...names].flatMap((name) =>
+    menuSection([
+      ...o.follows
+        .filter((f) => f.name === name)
+        .map((f) => ({
+          label: `${f.following ? "Unfollow" : "Follow"} ${name}`,
+          slot: `Follow ${name}`,
+          icon: <Icon of={f.following ? UserCheck : UserPlus} />,
+          onSelect: f.toggle,
+        })),
+      ...o.hides.filter((h) => h.role !== "item" && h.name === name).map((h) => hideRow(o, h)),
+      ...o.goTo.filter((g) => g.label === `More from ${name}`),
+    ]),
+  );
 };
 
 /** Who made it and where, then its post and its page on the site. */
@@ -196,7 +206,7 @@ const promptRow = (o: Offer): MenuItem[] =>
  * keeping it and Use Prompt, then who made it and where it leads.
  */
 export const moreRows = (o: Offer, listings = false): MenuItem[] => [
-  ...[listings ? (o.more ?? []).map(actionRow) : [], [...addRows(o), ...promptRow(o)]]
+  ...[listings ? (o.more ?? []).map(actionRow) : [], menuSection([...addRows(o), ...promptRow(o)])]
     .filter((rows) => rows.length)
     .flatMap((rows, i) => (i ? group(rows) : rows)),
   ...leadRows(o),
@@ -209,7 +219,7 @@ export const moreRows = (o: Offer, listings = false): MenuItem[] => [
 export const menuOf = (o: Offer, select?: Select): MenuItem[] => [
   ...(select ? [{ label: "Select", icon: <Icon of={SquareCheck} />, ...select }] : []),
   ...newTab(o.href),
-  ...group([...byLabel(o.first).map(actionRow), ...promptRow(o)]),
+  ...group(menuSection([...o.first.map(actionRow), ...promptRow(o)])),
   ...group((o.more ?? []).map(actionRow)),
   ...group([
     { label: o.liked ? "Undo Like" : "Like", icon: <Icon of={LIKE} />, onSelect: o.like },
@@ -219,7 +229,7 @@ export const menuOf = (o: Offer, select?: Select): MenuItem[] => [
       onSelect: () => void hideItem(o),
     },
   ]),
-  ...group([...addRows(o), ...importsOf(o).map(actionRow)]),
+  ...group(menuSection([...addRows(o), ...importsOf(o).map(actionRow)])),
   ...leadRows(o),
 ];
 

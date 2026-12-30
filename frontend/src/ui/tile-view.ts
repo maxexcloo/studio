@@ -1,5 +1,5 @@
 import type { MenuItem } from "./menu";
-import { byLabel, choice } from "./menu-items";
+import { choice, menuSection } from "./menu-items";
 
 /** How a part of a tile shows: always, while the tile is hovered or focused, or never. */
 export type Shown = "always" | "hover" | "never";
@@ -58,8 +58,9 @@ const PARTS = {
 };
 
 /**
- * A View menu's one Show section, A–Z, the same in every view of tiles: Actions, Badges and
- * Captions, Differences where tiles have them, and the view's own `more`.
+ * A View menu's one Show section, the same in every view of tiles: Actions, Badges and Captions,
+ * Differences where tiles have them, and the view's own `more`, those with choices above the
+ * checkboxes and each A–Z.
  */
 export const showRows = (
   shown: TileShow,
@@ -89,5 +90,5 @@ export const showRows = (
         }),
     description: PARTS[part].description,
   }));
-  return byLabel([...rows, ...more]).map((row, i) => (i ? row : { ...row, section: "Show" }));
+  return menuSection([...rows, ...more]).map((row, i) => (i ? row : { ...row, section: "Show" }));
 };

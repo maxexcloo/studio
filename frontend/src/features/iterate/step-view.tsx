@@ -24,6 +24,7 @@ import { GeneratingPreview } from "../../ui/generating-preview";
 import { Icon } from "../../ui/icon";
 import { LoadingSign, useLoading } from "../../ui/loading-sign";
 import { buttonLabel, Menu, type MenuItem } from "../../ui/menu";
+import { menuSection } from "../../ui/menu-items";
 import { Page } from "../../ui/page";
 import { PILL } from "../../ui/tile-corners";
 import { HoverClip, useHoverPlay } from "../../ui/tile-media";
@@ -88,45 +89,48 @@ export function StepView(props: {
   const stepActions = (): MenuItem[] => {
     const promptActions = Boolean(props.step.prompt && !props.step.varied);
     return [
-      ...(picture()
-        ? [
-            {
-              label: "Continue From Here",
-              description: ABOUT.fork,
-              icon: <Icon of={GitBranch} />,
-              onSelect: () => props.onBranch(picture()!),
-            },
-          ]
-        : []),
-      ...(promptActions
-        ? [
-            {
-              label: "Edit Prompt",
-              description: ABOUT.rewrite,
-              icon: <Icon of={Pencil} />,
-              onSelect: () => props.onEdit(props.step.prompt),
-            },
-            ...(writer()
-              ? [
-                  {
-                    label: "Vary",
-                    description: ABOUT.vary,
-                    icon: <Icon of={Shuffle} />,
-                    onSelect: () => props.onVary(props.step.prompt),
-                  },
-                ]
-              : []),
-          ]
-        : []),
-      ...(made() || failed()
-        ? [
-            {
-              label: `${history() ? "Hide" : "Show"} Prompt History`,
-              icon: <Icon of={History} />,
-              onSelect: () => setHistory((on) => !on),
-            },
-          ]
-        : []),
+      ...menuSection([
+        ...(picture()
+          ? [
+              {
+                label: "Continue From Here",
+                description: ABOUT.fork,
+                icon: <Icon of={GitBranch} />,
+                onSelect: () => props.onBranch(picture()!),
+              },
+            ]
+          : []),
+        ...(promptActions
+          ? [
+              {
+                label: "Edit Prompt",
+                description: ABOUT.rewrite,
+                icon: <Icon of={Pencil} />,
+                onSelect: () => props.onEdit(props.step.prompt),
+              },
+              ...(writer()
+                ? [
+                    {
+                      label: "Vary",
+                      description: ABOUT.vary,
+                      icon: <Icon of={Shuffle} />,
+                      onSelect: () => props.onVary(props.step.prompt),
+                    },
+                  ]
+                : []),
+            ]
+          : []),
+        ...(made() || failed()
+          ? [
+              {
+                label: `${history() ? "Hide" : "Show"} Prompt History`,
+                slot: "Show Prompt History",
+                icon: <Icon of={History} />,
+                onSelect: () => setHistory((on) => !on),
+              },
+            ]
+          : []),
+      ]),
       ...(seed()
         ? []
         : [

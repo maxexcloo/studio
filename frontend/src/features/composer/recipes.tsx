@@ -206,6 +206,7 @@ export function Recipes(props: { onDone: () => void; onApplied?: () => void }) {
           label: "Delete",
           icon: <Icon of={Trash2} />,
           danger: true,
+          divider: true,
           onSelect: () => {
             const { closest: _closest, gone: _gone, ...before } = recipe;
             void remove

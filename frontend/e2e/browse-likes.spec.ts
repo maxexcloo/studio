@@ -135,10 +135,10 @@ test("A post without pictures has the same bar in its sheet, and Like keeps it i
   // Following it, hiding it and more from it sit together in ⋯.
   await bar.getByRole("button", { name: "More", exact: true }).click();
   const rows = await page.getByRole("menu").getByRole("menuitem").allTextContents();
-  const at = rows.findIndex((r) => r.trim() === `Hide r/own_${own}`);
+  const at = rows.findIndex((r) => r.trim() === `Follow r/own_${own}`);
   expect(rows.slice(at, at + 3).map((r) => r.trim())).toEqual([
-    `Hide r/own_${own}`,
     `Follow r/own_${own}`,
+    `Hide r/own_${own}`,
     `More from r/own_${own}`,
   ]);
   expect(rows.at(-1)?.trim()).toBe("Open on Reddit");

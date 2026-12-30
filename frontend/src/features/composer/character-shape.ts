@@ -13,7 +13,8 @@ export const characterShape = (
 ): MenuItem => {
   if (!people) return { label: "Character", disabled: true, items: [] };
   const create: MenuItem = { label: "New Character…", onSelect: () => open() };
-  if (!people.length) return create;
+  // It keeps Character's place in an A–Z list.
+  if (!people.length) return { ...create, slot: "Character" };
   return {
     label: "Character",
     items: [
