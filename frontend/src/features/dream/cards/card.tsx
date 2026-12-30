@@ -38,7 +38,7 @@ type Inputs = { sides?: { label?: string; model?: string }[] } | null;
 /** A LoRA's Library name by its ID: `useLoraTitles()`. */
 type Titled = (id: string) => string | undefined;
 /** Whether a card deals several clips, each of which its header tells apart and says why. */
-export const severalClips = (card: DreamCard) => {
+const severalClips = (card: DreamCard) => {
   const all = card.character ? [] : mediaOf(card);
   return all.length > 1 && all.every((m) => m.kind === "video");
 };

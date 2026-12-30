@@ -302,7 +302,7 @@ const within = (r: DOMRect, x: number, y: number, by = 0) =>
  * arrows and clear of the bands the header and bar run along (`data-chrome`), whose gaps are no
  * place to close from.
  */
-export function besideMedia(viewer: PhotoSwipe) {
+function besideMedia(viewer: PhotoSwipe) {
   let x = 0,
     y = 0,
     arrow = false;

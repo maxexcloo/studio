@@ -23,7 +23,7 @@ export type Editing = {
 };
 
 /** What a suggestion's card tells the page it is on. */
-export type SuggestionActions = {
+type SuggestionActions = {
   /** Hears of a decision once it lands, to offer Undo even after the card has gone. */
   onDecided: (p: DreamProposal) => void;
   onEdit: (e: Editing) => void;
