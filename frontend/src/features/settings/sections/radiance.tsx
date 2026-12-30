@@ -20,7 +20,7 @@ import { Meter } from "../../../ui/progress";
 import { type Stat, StatTable, Stats } from "../../../ui/stat-table";
 import { toast } from "../../../ui/toast";
 import { ShowMenu, Toolbar } from "../../../ui/toolbar";
-import { RadianceConfigDialog } from "../../library/radiance-config";
+import { RadianceConfigDialog } from "../../library/files/radiance-config";
 import { cardFill, FillCue } from "./card-memory";
 import { gib, wholeOver } from "./measures";
 
