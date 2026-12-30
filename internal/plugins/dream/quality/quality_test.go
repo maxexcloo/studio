@@ -26,7 +26,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 func TestQualityMarksWaitForAnImageOnceAndWeighItsModel(t *testing.T) {
@@ -272,7 +272,7 @@ func TestQualityStepCombinesQualityBriefReviewAndCaptionInOneVisionCall(t *testi
 		t.Fatal(err)
 	}
 	saved, err := files.Ingest(ctx, "harbour", media.Input{
-		Record: store.Media{AccountID: a.ID, Kind: "image", MIME: "image/png", Width: 16, Height: 16, Prompt: "a harbour at dawn", Model: "m", Hidden: true},
+		Record: items.Media{AccountID: a.ID, Kind: "image", MIME: "image/png", Width: 16, Height: 16, Prompt: "a harbour at dawn", Model: "m", Hidden: true},
 		Body:   io.NopCloser(&buf),
 	})
 	if err != nil {

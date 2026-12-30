@@ -16,7 +16,7 @@ import (
 
 // The store's parts import only those before them here, so each is read and tested without the rest;
 // "." is the store itself, which opens them. A new part takes its place in this list.
-var parts = []string{"database", "provenance", "models", "accounts", "characters", "settings", "."}
+var parts = []string{"database", "provenance", "models", "accounts", "characters", "settings", "items", "."}
 
 func TestPartsImportOnlyThoseBeforeThem(t *testing.T) {
 	t.Parallel()
@@ -73,6 +73,10 @@ var shared = map[string][]string{
 	"media_revisions": {"characters", "."},
 	// Dream's hold is kept as a runtime setting, and the queue both sets it and reads it in its line.
 	"studio_settings": {"settings", "."},
+	// A job's results, the run they join and their files are recorded with its end, in one transaction.
+	"media":         {"items", "."},
+	"media_garbage": {"items", "."},
+	"sets":          {"items", "."},
 }
 
 // unnamed is a write whose table is joined on, so the statement doesn't say which it is.

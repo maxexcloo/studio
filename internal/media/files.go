@@ -22,11 +22,12 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"golang.org/x/sync/errgroup"
 )
 
 type Input struct {
-	Record store.Media
+	Record items.Media
 	Body   io.ReadCloser
 	// FallbackMeta fills in the prompt and generation settings when the file itself carries none
 	// (such as a Reddit post or OP comment that shared its prompt beside a JPEG).
@@ -58,7 +59,7 @@ type Files struct {
 	// that plays as it is, which the store keeps too, else why ffmpeg could not make the copy. Those
 	// asked for longest ago are forgotten, and tried again if asked for.
 	settled  settled
-	queued   []store.Media
+	queued   []items.Media
 	requests int
 	remote   remoteThumbs
 	// Public fetches URL imports.
@@ -160,7 +161,7 @@ var ErrNoMedia = errors.New("Generation returned no media")
 var ErrThumbnail = errors.New("Studio could not make a thumbnail")
 
 type staged struct {
-	record      store.Media
+	record      items.Media
 	file, thumb string
 	finished    bool
 }
@@ -312,7 +313,7 @@ func (f *Files) Commit(ctx context.Context, job store.Job, batch *Batch) (store.
 		return job, err
 	}
 	f.mu.Lock()
-	records := make([]store.Media, 0, len(batch.items))
+	records := make([]items.Media, 0, len(batch.items))
 	for _, item := range batch.items {
 		records = append(records, item.record)
 	}
@@ -329,18 +330,18 @@ func (f *Files) Commit(ctx context.Context, job store.Job, batch *Batch) (store.
 	f.mu.Unlock()
 	f.queueDisplays(records...)
 	for _, m := range records {
-		store.MediaCreated.Publish(f.hub.Publish, m.AccountID, m)
+		items.MediaCreated.Publish(f.hub.Publish, m.AccountID, m)
 	}
 	if job.Kind == "upscale" && job.ParentID != nil {
-		if source, err := f.db.Media(ctx, job.AccountID, *job.ParentID); err == nil {
-			store.MediaUpdated.Publish(f.hub.Publish, source.AccountID, source)
+		if source, err := f.db.Items.Media(ctx, job.AccountID, *job.ParentID); err == nil {
+			items.MediaUpdated.Publish(f.hub.Publish, source.AccountID, source)
 		}
 	}
 	return updated, nil
 }
 
-func (f *Files) installPending(ctx context.Context, batch *Batch, records []store.Media) error {
-	if err := f.db.RecordPendingBlobs(ctx, records); err != nil {
+func (f *Files) installPending(ctx context.Context, batch *Batch, records []items.Media) error {
+	if err := f.db.Items.RecordPendingBlobs(ctx, records); err != nil {
 		return err
 	}
 	for _, item := range batch.items {
@@ -380,7 +381,7 @@ func (f *Files) derivedPath(path, suffix string) string {
 	return filepath.Join(f.root, path+suffix)
 }
 
-func (f *Files) Open(record store.Media, thumb bool) (*os.File, error) {
+func (f *Files) Open(record items.Media, thumb bool) (*os.File, error) {
 	if thumb {
 		return f.dir.Open(record.Path + ".webp")
 	}
@@ -389,7 +390,7 @@ func (f *Files) Open(record store.Media, thumb bool) (*os.File, error) {
 
 // FileName is the name an original arrived with, kept in its source metadata, else the name Download
 // saves it under.
-func FileName(record store.Media) string {
+func FileName(record items.Media) string {
 	var params struct{ FileName string }
 	if json.Unmarshal(record.SourceMetadata, &params) == nil {
 		if name := strings.TrimSpace(params.FileName); name != "" && name != "." && name != ".." && !strings.ContainsAny(name, `/\`) {
@@ -401,21 +402,21 @@ func FileName(record store.Media) string {
 }
 
 // original names the original file for ffmpeg.
-func (f *Files) original(record store.Media) string { return filepath.Join(f.root, record.Path) }
+func (f *Files) original(record items.Media) string { return filepath.Join(f.root, record.Path) }
 
-func (f *Files) removeUnused(ctx context.Context, records []store.Media) {
+func (f *Files) removeUnused(ctx context.Context, records []items.Media) {
 	for _, m := range records {
 		_ = f.cleanBlob(context.WithoutCancel(ctx), m.Path)
 	}
 }
 
 func (f *Files) cleanBlob(ctx context.Context, path string) error {
-	inUse, err := f.db.MediaPathInUse(ctx, path)
+	inUse, err := f.db.Items.MediaPathInUse(ctx, path)
 	if err != nil {
 		return err
 	}
 	if inUse {
-		return f.db.ClearPendingBlob(ctx, path)
+		return f.db.Items.ClearPendingBlob(ctx, path)
 	}
 	names := []string{path + ".webp", path + displaySuffix, path + playbackSuffix, path + cleanSuffix, path + peaksSuffix, path}
 	var failures []error
@@ -427,5 +428,5 @@ func (f *Files) cleanBlob(ctx context.Context, path string) error {
 	if err := errors.Join(failures...); err != nil {
 		return err
 	}
-	return f.db.ClearPendingBlob(ctx, path)
+	return f.db.Items.ClearPendingBlob(ctx, path)
 }

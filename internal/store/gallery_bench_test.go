@@ -164,7 +164,7 @@ func BenchmarkRequestReads(b *testing.B) {
 	})
 	b.Run("MediaFile", func(b *testing.B) {
 		for b.Loop() {
-			if _, err := db.MediaFile(b.Context(), account, 500); err != nil {
+			if _, err := db.Items.MediaFile(b.Context(), account, 500); err != nil {
 				b.Fatal(err)
 			}
 		}

@@ -7,8 +7,8 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/taste/preferences"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // aliasRead is how many requested phrases one look compares by meaning.
@@ -66,7 +66,7 @@ func (s *Service) aliasAsks(ctx context.Context, account int64, p preferences.Pr
 			best := sameMeaning
 			for _, t := range targets {
 				if t.kind == ph.kind && t.key != ph.key && len(t.vector) == len(v) {
-					if score := store.Dot(t.vector, v); score >= best {
+					if score := items.Dot(t.vector, v); score >= best {
 						into, best = t.key, score
 					}
 				}

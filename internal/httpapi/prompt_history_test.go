@@ -19,6 +19,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -42,7 +43,7 @@ func TestAnItemKeepsTheStepsItsPromptTook(t *testing.T) {
 		t.Fatal(err)
 	}
 	events := apitest.Stream(t, f, "")
-	made := func(body string) store.Media {
+	made := func(body string) items.Media {
 		t.Helper()
 		job := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs", body, nil, 202))
 		if ev := apitest.Until(t, events, func(ev apitest.Event) bool { return ev.Kind == "job.done" || ev.Kind == "job.failed" }); ev.Kind != "job.done" {
@@ -52,12 +53,12 @@ func TestAnItemKeepsTheStepsItsPromptTook(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "GET", fmt.Sprint("/api/media/", done.ResultIDs[0]), "", nil, 200))
+		return apitest.ReadJSON[items.Media](t, apitest.Request(t, f, "GET", fmt.Sprint("/api/media/", done.ResultIDs[0]), "", nil, 200))
 	}
 	body := func(request, rest string) string {
 		return `{"kind":"image","model":"` + radiancefake.ImageModel + `","request":{` + request + `}` + rest + `}`
 	}
-	check := func(what string, got store.Media, want ...string) {
+	check := func(what string, got items.Media, want ...string) {
 		t.Helper()
 		if steps := stepsOf(got.History); len(steps) != len(want) || !slices.EqualFunc(steps, want, func(a, b string) bool {
 			return a == b || strings.HasSuffix(b, "*") && strings.HasPrefix(a, b[:len(b)-1])
@@ -98,7 +99,7 @@ func TestAnItemFromBeforeHistoriesShowsOnlyWhatIsKnown(t *testing.T) {
 	ids := apitest.AddItems(t, f, []apitest.FixtureItem{{Kind: "image", Prompt: "a gum tree"}, {Kind: "image", Prompt: "a gum tree"}})
 	apitest.Exec(t, f, `UPDATE media SET settings = '{"sent":"a tall gum tree"}' WHERE id = ?`, ids[0])
 	read := func(id int64) provenance.PromptHistory {
-		return apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "GET", fmt.Sprint("/api/media/", id), "", nil, 200)).History
+		return apitest.ReadJSON[items.Media](t, apitest.Request(t, f, "GET", fmt.Sprint("/api/media/", id), "", nil, 200)).History
 	}
 	if h := read(ids[0]); len(h) != 2 || h[0].Step != provenance.StepAsked || h[1].Step != provenance.StepSent || h[1].Prompt != "a tall gum tree" {
 		t.Errorf("an older item shows %+v", h)
@@ -128,7 +129,7 @@ func TestASwitchedPromptNamesBothModels(t *testing.T) {
 	if err := json.Unmarshal(apitest.EventOf(t, events, "job.done").Data, &done); err != nil {
 		t.Fatal(err)
 	}
-	item := apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "GET", fmt.Sprint("/api/media/", done.Results[0].ID), "", nil, 200))
+	item := apitest.ReadJSON[items.Media](t, apitest.Request(t, f, "GET", fmt.Sprint("/api/media/", done.Results[0].ID), "", nil, 200))
 	steps := stepsOf(item.History)
 	if len(steps) != 3 || steps[0] != "typed" || !strings.HasSuffix(steps[1], "Switched from Grok Imagine Image at the cloud limit") || !strings.HasPrefix(steps[2], "sent|") ||
 		item.History[1].ModelName == "" || item.History[1].ModelName != item.History[2].ModelName {

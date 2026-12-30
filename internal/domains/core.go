@@ -10,6 +10,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // Offers are the domains one part of Studio keeps, those it doesn't left nil.
@@ -172,7 +173,7 @@ type NoDream struct{}
 
 func (NoDream) Brief(context.Context, int64, string) (string, error) { return "", nil }
 
-func (NoDream) Origin(context.Context, int64, store.Media, store.Media) []string { return nil }
+func (NoDream) Origin(context.Context, int64, items.Media, items.Media) []string { return nil }
 
 func (NoDream) Unreviewed(context.Context) (int, error) { return 0, nil }
 
@@ -197,7 +198,7 @@ func (NoChats) Said(context.Context, *sql.Tx, int64, string, []ThreadMessage) ([
 	return nil, nil
 }
 
-func (NoChats) Origin(context.Context, int64, store.Media, store.Media) []string { return nil }
+func (NoChats) Origin(context.Context, int64, items.Media, items.Media) []string { return nil }
 
 // NoCompare is Compare while it is off, with nothing picked.
 type NoCompare struct{}

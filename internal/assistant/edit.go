@@ -11,6 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/tools"
 )
@@ -52,7 +53,7 @@ func (s *Service) Edit(ctx context.Context, a accounts.Account, input EditInput)
 	if (input.Template == "") == (input.Change == "") || input.Mode != "edit" && input.Mode != "recreate" {
 		return editResult{}, plugin.ToolError{Message: "Give a template or a change, and edit or recreate"}
 	}
-	item, err := s.Store.Media(ctx, a.ID, input.ID)
+	item, err := s.Store.Items.Media(ctx, a.ID, input.ID)
 	if err != nil {
 		return editResult{}, err
 	}
@@ -108,7 +109,7 @@ func (s *Service) Edit(ctx context.Context, a accounts.Account, input EditInput)
 	if err != nil {
 		return editResult{}, err
 	}
-	made, err := s.Store.MediaPromptHistory(ctx, a.ID, item.ID)
+	made, err := s.Store.Items.MediaPromptHistory(ctx, a.ID, item.ID)
 	if err != nil {
 		return editResult{}, err
 	}
@@ -156,7 +157,7 @@ func (s *Service) Edit(ctx context.Context, a accounts.Account, input EditInput)
 
 // editArea queues a masked edit of an image's area, on the model Studio picks for masked edits
 // unless one is named. The result joins the image's versions; the image itself stays as it is.
-func (s *Service) editArea(ctx context.Context, a accounts.Account, item store.Media, input EditInput) (editResult, error) {
+func (s *Service) editArea(ctx context.Context, a accounts.Account, item items.Media, input EditInput) (editResult, error) {
 	prompt := strings.TrimSpace(input.Change)
 	if item.Kind != "image" || input.Mode != "edit" || prompt == "" || len([]rune(prompt)) > maxRepair || !input.Area.valid() {
 		return editResult{}, plugin.ToolError{Message: "An area is part of an image, in percent, edited with a change that says what to change there"}
@@ -169,7 +170,7 @@ func (s *Service) editArea(ctx context.Context, a accounts.Account, item store.M
 	if err != nil {
 		return editResult{}, err
 	}
-	made, err := s.Store.MediaPromptHistory(ctx, a.ID, item.ID)
+	made, err := s.Store.Items.MediaPromptHistory(ctx, a.ID, item.ID)
 	if err != nil {
 		return editResult{}, err
 	}
@@ -194,7 +195,7 @@ func (s *Service) editArea(ctx context.Context, a accounts.Account, item store.M
 }
 
 // AreaModel is the model an area's edit runs on: the one named, which must take a mask, else Studio's pick.
-func (s *Service) AreaModel(ctx context.Context, a accounts.Account, item store.Media, named string) (string, error) {
+func (s *Service) AreaModel(ctx context.Context, a accounts.Account, item items.Media, named string) (string, error) {
 	if named == "" {
 		return tools.MaskModel(ctx, s.Services, a, item)
 	}

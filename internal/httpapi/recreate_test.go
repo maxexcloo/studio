@@ -20,7 +20,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/chat"
 	"github.com/maxexcloo/studio/internal/plugins/cloud"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // Recreate With AI describes an image without a prompt once with a chat model that reads images,
@@ -67,7 +67,7 @@ func TestRecreateWithAIDescribesOnceAndWritesForTheModel(t *testing.T) {
 	library := "/api/library/items/"
 	// A model without a family files its guide under its own ID.
 	apitest.Request(t, f, "PUT", library+"guides/"+radiancefake.InpaintModel, `{"name":"Painterly","data":{"instruction":"Lead with the medium."}}`, nil, 201).Body.Close()
-	upload, err := f.Files.Ingest(t.Context(), "", media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png", Origin: "upload", Width: 1200, Height: 800},
+	upload, err := f.Files.Ingest(t.Context(), "", media.Input{Record: items.Media{AccountID: 1, Kind: "image", MIME: "image/png", Origin: "upload", Width: 1200, Height: 800},
 		Body: io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(apitest.PNG)))})
 	if err != nil {
 		t.Fatal(err)
@@ -159,7 +159,7 @@ func TestRecreateWithAIDescribesAndWritesForAVideo(t *testing.T) {
 		t.Fatal(err)
 	}
 	imported, err := f.Files.Ingest(t.Context(), "", media.Input{
-		Record: store.Media{AccountID: 1, Kind: "video", MIME: "video/webm", Origin: "reddit", Width: 360, Height: 640, Duration: 6.2, Title: "Harbour gull"},
+		Record: items.Media{AccountID: 1, Kind: "video", MIME: "video/webm", Origin: "reddit", Width: 360, Height: 640, Duration: 6.2, Title: "Harbour gull"},
 		Body:   io.NopCloser(bytes.NewReader(raw)),
 	})
 	if err != nil {
@@ -273,7 +273,7 @@ func TestRecreateWithAIReadsImagesWithACloudVisionModel(t *testing.T) {
 	}, func(s *plugin.Services) {
 		s.Assistant.Model = "cloud/fixture-text"
 	})
-	upload, err := f.Files.Ingest(t.Context(), "", media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png", Origin: "upload"},
+	upload, err := f.Files.Ingest(t.Context(), "", media.Input{Record: items.Media{AccountID: 1, Kind: "image", MIME: "image/png", Origin: "upload"},
 		Body: io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(apitest.PNG)))})
 	if err != nil {
 		t.Fatal(err)
@@ -325,7 +325,7 @@ func TestAnimateWritesMotionWithACloudWriter(t *testing.T) {
 		"cloud": {Enabled: true, Settings: map[string]any{"url": "http://media.invalid", "api-key-env": "STUDIO_TEST_CLOUD",
 			"chat": map[string]any{"url": gateway.URL, "api-key-env": "STUDIO_TEST_CLOUD"}}},
 	})
-	upload, err := f.Files.Ingest(t.Context(), "", media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png", Origin: "upload"},
+	upload, err := f.Files.Ingest(t.Context(), "", media.Input{Record: items.Media{AccountID: 1, Kind: "image", MIME: "image/png", Origin: "upload"},
 		Body: io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(apitest.PNG)))})
 	if err != nil {
 		t.Fatal(err)

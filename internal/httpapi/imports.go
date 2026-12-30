@@ -15,14 +15,14 @@ import (
 
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 type uploadResult struct {
 	Name  string       `json:"name"`
-	Media *store.Media `json:"media,omitempty"`
+	Media *items.Media `json:"media,omitempty"`
 	Error string       `json:"error,omitempty"`
 }
 
@@ -111,7 +111,7 @@ type importForm struct {
 	URL string `json:"url"`
 }
 
-func (a API) importURL(ctx context.Context, account accounts.Account, in importForm) (store.Media, error) {
+func (a API) importURL(ctx context.Context, account accounts.Account, in importForm) (items.Media, error) {
 	item, err := a.Media.ImportURL(ctx, account.ID, in.URL)
 	if refused, ok := errors.AsType[media.ImportError](err); ok {
 		err = plugin.Refuse(refused.Status, refused.Message)

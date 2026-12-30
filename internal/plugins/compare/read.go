@@ -9,9 +9,9 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -53,7 +53,7 @@ type variant struct {
 	Prompt   string `json:"prompt"`
 	Seed     *int64 `json:"seed,omitempty"`
 	// Media are the variant's results, or the media it compares, still visible.
-	Media []store.Media `json:"media"`
+	Media []items.Media `json:"media"`
 	ids   []int64
 }
 
@@ -164,20 +164,20 @@ func (s *service) read(ctx context.Context, account int64, opts listOptions) ([]
 }
 
 // embedMedia fills each variant's media with one query for the page.
-func embedMedia(ctx context.Context, tx *sql.Tx, account int64, items []comparison) error {
+func embedMedia(ctx context.Context, tx *sql.Tx, account int64, listed []comparison) error {
 	var ids []int64
-	for _, c := range items {
+	for _, c := range listed {
 		for _, v := range c.Variants {
 			ids = append(ids, v.ids...)
 		}
 	}
-	found, err := store.MediaByID(ctx, tx, account, ids)
+	found, err := items.MediaByID(ctx, tx, account, ids)
 	if err != nil {
 		return err
 	}
-	for _, c := range items {
+	for _, c := range listed {
 		for i, v := range c.Variants {
-			c.Variants[i].Media = make([]store.Media, 0, len(v.ids))
+			c.Variants[i].Media = make([]items.Media, 0, len(v.ids))
 			for _, id := range v.ids {
 				if m, ok := found[id]; ok {
 					c.Variants[i].Media = append(c.Variants[i].Media, m)

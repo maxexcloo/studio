@@ -16,7 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -280,7 +280,7 @@ func TestPreloadNextStepsWarmsSavedCacheOnMediaCreated(t *testing.T) {
 			return `{"steps":[{"label":"Warm Dusk","brief":"Golden low sun","request":"Relight the scene in warm golden dusk light."}]}`, nil
 		},
 	}
-	item := store.Media{ID: 42, Kind: "image", Origin: "chat", Prompt: "A woman standing by a revolving glass door"}
+	item := items.Media{ID: 42, Kind: "image", Origin: "chat", Prompt: "A woman standing by a revolving glass door"}
 	s.PreloadNextSteps(a.ID, item)
 	s.wg.Wait()
 	draft, ok := s.saved.get(savedKey{account: a.ID, media: item.ID, mode: ActionAnimate})

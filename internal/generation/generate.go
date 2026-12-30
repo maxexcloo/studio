@@ -19,6 +19,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/characters"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
@@ -256,8 +257,8 @@ func (c *call) settled(ctx context.Context) error {
 	if len(c.req.Notes) > 2000 {
 		return invalid("keep notes within 2,000 characters")
 	}
-	if len(c.req.Title) > store.MaxTitle || slices.ContainsFunc(c.req.Titles, func(title string) bool { return len(title) > store.MaxTitle }) {
-		return invalid(fmt.Sprintf("keep each title to %d bytes", store.MaxTitle))
+	if len(c.req.Title) > items.MaxTitle || slices.ContainsFunc(c.req.Titles, func(title string) bool { return len(title) > items.MaxTitle }) {
+		return invalid(fmt.Sprintf("keep each title to %d bytes", items.MaxTitle))
 	}
 	if len(c.req.Models) == 0 && c.req.Tier != "" && capability.SpeedOf(c.req.Tier) == "" {
 		return invalid("choose a tier of " + strings.Join(capability.Speeds, " or "))

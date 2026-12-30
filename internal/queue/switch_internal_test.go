@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
@@ -214,8 +215,8 @@ func TestSwitchingAHeldRunKeepsTheJobsNoOtherModelCanMake(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	picture := store.Media{AccountID: f.account.ID, Kind: "image", MIME: "image/png", Width: 64, Height: 64, Path: "p.png"}
-	if _, err := db.IngestMedia(ctx, "fixture", &picture); err != nil {
+	picture := items.Media{AccountID: f.account.ID, Kind: "image", MIME: "image/png", Width: 64, Height: 64, Path: "p.png"}
+	if _, err := db.Items.IngestMedia(ctx, "fixture", &picture); err != nil {
 		t.Fatal(err)
 	}
 	jobs := make([]store.Job, 12)

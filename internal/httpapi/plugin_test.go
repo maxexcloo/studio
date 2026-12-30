@@ -24,6 +24,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
@@ -64,7 +65,7 @@ type exampleJob struct{}
 
 func (exampleJob) Run(ctx context.Context, _ store.Job, r *queue.Reporter) error {
 	return r.Save(ctx, media.Input{
-		Record: store.Media{Kind: "image", Width: 1, Height: 1, MIME: "image/png"},
+		Record: items.Media{Kind: "image", Width: 1, Height: 1, MIME: "image/png"},
 		Body:   io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(apitest.PNG))),
 	})
 }

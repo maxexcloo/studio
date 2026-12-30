@@ -13,9 +13,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // likedList holds the liked posts that are in no collection.
@@ -62,7 +62,7 @@ func (p *post) saved(id string) bool {
 		}
 		p.Media[i] = shown(m.Kind, m.Path, still)
 		p.Media[i].Width, p.Media[i].Height = m.Width, m.Height
-		p.Media[i].Caption = clampText(strings.TrimSpace(m.Caption), store.MaxNotes)
+		p.Media[i].Caption = clampText(strings.TrimSpace(m.Caption), items.MaxNotes)
 	}
 	return true
 }

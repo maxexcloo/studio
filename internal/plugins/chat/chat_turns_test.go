@@ -17,7 +17,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/media"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // A chat turn sends a message's images to a model that reads them, stops on request keeping what
@@ -76,7 +76,7 @@ func TestChatTurnsCarryImagesStopAndRerun(t *testing.T) {
 	f := libraryStudio(t, upstream.URL)
 	var images []int64
 	for _, key := range []string{"first", "second"} {
-		item, err := f.Files.Ingest(t.Context(), key, media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png", Origin: "upload", Width: 1, Height: 1},
+		item, err := f.Files.Ingest(t.Context(), key, media.Input{Record: items.Media{AccountID: 1, Kind: "image", MIME: "image/png", Origin: "upload", Width: 1, Height: 1},
 			Body: io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(apitest.PNG)))})
 		if err != nil {
 			t.Fatal(err)

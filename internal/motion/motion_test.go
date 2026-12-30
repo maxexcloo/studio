@@ -10,7 +10,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
@@ -19,7 +19,7 @@ import (
 var sectioned = models.Prompting{Format: h3.Sections, Cuts: true}
 
 func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
-	item := store.Media{Kind: "image", SetTitle: "Harbour Nights", Caption: "An older man in a yellow oilskin coat stands on dark rocks below a white lighthouse at dusk, holding a lantern.", Prompt: "lighthouse keeper at dusk"}
+	item := items.Media{Kind: "image", SetTitle: "Harbour Nights", Caption: "An older man in a yellow oilskin coat stands on dark rocks below a white lighthouse at dusk, holding a lantern.", Prompt: "lighthouse keeper at dusk"}
 	brief := Brief{Model: "MiniMax H3", Prompting: sectioned, Audio: true, Seconds: 8, Theme: "Reveal.", Context: "Keep the coastal mood.", Taste: []string{"Likes: moody coastal realism"}, Opening: &item,
 		Fresh: true, Concept: "He steps down to a boat he did not expect; the camera cranes up after him"}
 	form := brief.Instruction()
@@ -89,7 +89,7 @@ func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
 		t.Errorf("a clip without an opening picture takes no first-frame line:\n%s", got)
 	}
 
-	end := store.Media{Kind: "image", Caption: "The same keeper at night, the lamp lit."}
+	end := items.Media{Kind: "image", Caption: "The same keeper at night, the lamp lit."}
 	bridge := Brief{Model: "Keyframes", Seconds: 8, Opening: &item, Closing: &end}
 	if got := bridge.Instruction(); !strings.Contains(got, "closing image as its last frame") || !strings.Contains(got, "one continuous take") {
 		t.Errorf("bridge instruction:\n%s", got)
@@ -100,7 +100,7 @@ func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
 }
 
 func TestFinishLeadsH3WithOneFirstFrameLine(t *testing.T) {
-	b := Brief{Prompting: sectioned, Opening: &store.Media{Kind: "image"}}
+	b := Brief{Prompting: sectioned, Opening: &items.Media{Kind: "image"}}
 	written := b.Finish(`"integrated_multimodal_description: [Shot 1] ..."`)
 	if !strings.HasPrefix(written, h3.FirstFrame+"\n\nintegrated_multimodal_description") || b.Finish(written) != written {
 		t.Errorf("H3 prompt lacks one first-frame line:\n%s", written)
@@ -108,7 +108,7 @@ func TestFinishLeadsH3WithOneFirstFrameLine(t *testing.T) {
 }
 
 func TestCheckKeepsAnH3ClipOnItsPicture(t *testing.T) {
-	image := &store.Media{Kind: "image"}
+	image := &items.Media{Kind: "image"}
 	sections := func(description string) string {
 		return "integrated_multimodal_description: " + description + "\n\noverall_soundscape: Waves.\n\nnon_diegetic_music: N/A"
 	}
@@ -269,7 +269,7 @@ func TestInstructionIncludesLoRAsAndOfferedLoRAs(t *testing.T) {
 
 func TestBriefEnforcesNeverAndFiltersAvoidedAngles(t *testing.T) {
 	t.Parallel()
-	image := &store.Media{Kind: "image"}
+	image := &items.Media{Kind: "image"}
 	grok := Brief{Model: "Grok", Seconds: 8, Opening: image, Never: []string{"hats", "low angle"}}
 	if got := grok.Check(&Written{Prompt: "A sailor in a wide hat strides along a low-angle dock."}); !strings.Contains(got, `"hats"`) || !strings.Contains(got, `"low angle"`) {
 		t.Errorf("Check should reject and name Never phrases, got %q", got)
@@ -339,7 +339,7 @@ func TestBeatsFollowTheLengthAndTheInstruction(t *testing.T) {
 			t.Errorf("a %g second clip holds %d to %d beats, want %v", seconds, least, most, want)
 		}
 	}
-	told := Brief{Model: "LTX", Seconds: 10, Opening: &store.Media{Kind: "image"}, Theme: "Instruction: A gull lands. He slips.", Directed: true}
+	told := Brief{Model: "LTX", Seconds: 10, Opening: &items.Media{Kind: "image"}, Theme: "Instruction: A gull lands. He slips.", Directed: true}
 	if got := told.Instruction(); !strings.Contains(got, "Build every event the person's instruction names, in its order") || !strings.Contains(got, "up to 4 connected") {
 		t.Errorf("a directed clip's instruction:\n%s", got)
 	}
@@ -349,7 +349,7 @@ func TestBeatsFollowTheLengthAndTheInstruction(t *testing.T) {
 	}
 }
 
-func opens(kind string) *store.Media { return &store.Media{Kind: kind} }
+func opens(kind string) *items.Media { return &items.Media{Kind: kind} }
 
 // Words settle what they name, and the rest is left to the clip's idea.
 func TestNamedFindsWhatTheWordsDecide(t *testing.T) {
@@ -492,12 +492,12 @@ func TestFacingTheViewerIsNotSpeakingToThem(t *testing.T) {
 		"Someone with a microphone holds a street interview.":   {true, false},
 		"They tell the viewer one surprising thing about here.": {true, false},
 	} {
-		b := Brief{Audio: true, Seconds: 8, Opening: &store.Media{Kind: "image"}, Theme: words}
+		b := Brief{Audio: true, Seconds: 8, Opening: &items.Media{Kind: "image"}, Theme: words}
 		if got := b.Instruction(); strings.Contains(got, telling) != want.telling || strings.Contains(got, eyes) != want.eyes {
 			t.Errorf("%q: speaks %v, eyes kept off the camera %v", words, strings.Contains(got, telling), strings.Contains(got, eyes))
 		}
 	}
-	quiet := Brief{Audio: true, Seconds: 8, Opening: &store.Media{Kind: "image"}, Theme: "She talks to the camera.", Decided: Named("No talking."), Talk: true}
+	quiet := Brief{Audio: true, Seconds: 8, Opening: &items.Media{Kind: "image"}, Theme: "She talks to the camera.", Decided: Named("No talking."), Talk: true}
 	if got := quiet.Instruction(); strings.Contains(got, telling) || !strings.Contains(got, "Nobody speaks") {
 		t.Error("a request for silence lost to the theme")
 	}
@@ -517,7 +517,7 @@ func TestEverydayWordsKeepTheRuleAgainstTheImpossible(t *testing.T) {
 		"A dolly zoom on his face.":                            true,
 		"The cup levitates.":                                   true,
 	} {
-		b := Brief{Seconds: 8, Opening: &store.Media{Kind: "image"}, Theme: words}
+		b := Brief{Seconds: 8, Opening: &items.Media{Kind: "image"}, Theme: words}
 		if got := !strings.Contains(b.Instruction(), "Let nothing impossible happen"); got != lifted {
 			t.Errorf("%q lifted the rule: %v", words, got)
 		}
@@ -528,7 +528,7 @@ func TestEverydayWordsKeepTheRuleAgainstTheImpossible(t *testing.T) {
 // one that is unusable gives way to a usable first one, and fails without it.
 func TestAWriterFailsOnlyOverAnUnusablePrompt(t *testing.T) {
 	t.Parallel()
-	image := &store.Media{Kind: "image"}
+	image := &items.Media{Kind: "image"}
 	sections := func(description string) string {
 		return "integrated_multimodal_description: [Shot 1] The keeper in <Picture 1> " + description + "\n\noverall_soundscape: Waves.\n\nnon_diegetic_music: N/A"
 	}

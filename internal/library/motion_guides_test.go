@@ -10,8 +10,8 @@ import (
 
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // Every Animate template asks for something to happen from the first frame, at real speed, to a
@@ -42,7 +42,7 @@ func TestAnimateTemplatesKeepClipsMoving(t *testing.T) {
 			t.Errorf("%s has no speed in its fallback: %s", s.ID, s.Video)
 		}
 		// The template's own words mustn't switch on what only a request may ask for.
-		b := motion.Brief{Model: "M", Audio: true, Seconds: 8, Theme: s.Instruction, Opening: &store.Media{Kind: "image"}}
+		b := motion.Brief{Model: "M", Audio: true, Seconds: 8, Theme: s.Instruction, Opening: &items.Media{Kind: "image"}}
 		got := b.Instruction()
 		for rule, lifted := range map[string][]string{
 			"one continuous take.":          nil,

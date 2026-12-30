@@ -18,6 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/reddit"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 func TestLibraryHistoryMergeAndAdapterActivation(t *testing.T) {
@@ -165,7 +166,7 @@ func TestCivitaiAndRedditDiscovery(t *testing.T) {
 	apitest.Request(t, f, "GET", c+"/resources?hash=../models", "", nil, 400).Body.Close()
 	r := "/api/plugins/reddit"
 	// Recreate With AI imports the post's image without a prompt, titled as the post.
-	imported := apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "POST", r+"/posts/po12/import",
+	imported := apitest.ReadJSON[items.Media](t, apitest.Request(t, f, "POST", r+"/posts/po12/import",
 		`{"index":0,"subreddit":"AustralianPlants"}`, nil, 201))
 	if imported.Prompt != "" || imported.Title != "Gum Tree" || imported.Kind != "image" {
 		t.Fatalf("unexpected Reddit import: %+v", imported)
@@ -190,7 +191,7 @@ func TestLoRAValidationAndAssistantInspection(t *testing.T) {
 	if err := json.Unmarshal(done.Data, &result); err != nil || result.ID != job.ID || len(result.Results) != 1 {
 		t.Fatalf("the run did not complete: %s %v", done.Data, err)
 	}
-	item := apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "GET", fmt.Sprint("/api/media/", result.Results[0].ID), "", nil, 200))
+	item := apitest.ReadJSON[items.Media](t, apitest.Request(t, f, "GET", fmt.Sprint("/api/media/", result.Results[0].ID), "", nil, 200))
 	fix := apitest.ReadJSON[struct{ Text string }](t, apitest.Request(t, f, "POST", "/api/assistant",
 		`{"action":"fix","model":"fixture-chat","prompt":"a gum tree","issue":"The branches are cut off"}`, nil, 200))
 	if fix.Text == "" {

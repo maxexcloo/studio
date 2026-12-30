@@ -16,8 +16,8 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -31,20 +31,20 @@ const (
 
 // nextStepsItem is the visible gallery item next-steps suggests changes to, and the key its
 // suggestions are kept under.
-func (s *Service) nextStepsItem(ctx context.Context, a accounts.Account, input Input) (store.Media, savedKey, error) {
+func (s *Service) nextStepsItem(ctx context.Context, a accounts.Account, input Input) (items.Media, savedKey, error) {
 	if input.MediaID < 1 || input.Mode != "" && input.Mode != ActionEdit && input.Mode != ActionRecreate && input.Mode != ActionAnimate {
-		return store.Media{}, savedKey{}, plugin.ErrToolArguments
+		return items.Media{}, savedKey{}, plugin.ErrToolArguments
 	}
-	item, err := s.Store.Media(ctx, a.ID, input.MediaID)
+	item, err := s.Store.Items.Media(ctx, a.ID, input.MediaID)
 	if err != nil {
-		return store.Media{}, savedKey{}, err
+		return items.Media{}, savedKey{}, err
 	}
 	// A Dream result stays hidden until it is judged, yet its menus are open on the deck.
 	if item.Hidden && item.Origin != "dream" || item.Kind != "image" && item.Kind != "video" {
-		return store.Media{}, savedKey{}, sql.ErrNoRows
+		return items.Media{}, savedKey{}, sql.ErrNoRows
 	}
 	if item.Kind == "video" && input.Mode != "" {
-		return store.Media{}, savedKey{}, plugin.ErrToolArguments
+		return items.Media{}, savedKey{}, plugin.ErrToolArguments
 	}
 	return item, savedKey{account: a.ID, media: item.ID, mode: input.Mode}, nil
 }
@@ -92,7 +92,7 @@ func (s *Service) nextSteps(ctx context.Context, a accounts.Account, input Input
 // writeNextSteps suggests changes to an item or, for an image's animate mode, what animating it
 // could show, and keeps them for the viewer's menus. When cloudOnly is true (speculative preload),
 // it will not fall back onto a local Radiance chat model.
-func (s *Service) writeNextSteps(ctx context.Context, a accounts.Account, item store.Media, key savedKey, gen uint64, model string, cloudOnly bool) (Draft, error) {
+func (s *Service) writeNextSteps(ctx context.Context, a accounts.Account, item items.Media, key savedKey, gen uint64, model string, cloudOnly bool) (Draft, error) {
 	ctx, done := radiance.WithCall(radiance.WithJob(s.WriteFor(ctx, a), "next-steps"))
 	defer done()
 	combinedContext := s.combineContext(ctx, a.ID, item, key.context)
@@ -295,7 +295,7 @@ type nextStepsWritten struct {
 // tells the account's viewers. Speculative preloads use cloudOnly and stay silent on failure,
 // unless a menu asked meanwhile, which then has them written as any other ask would. Only
 // post-job background warming sets WithBackground, so swiping the viewer never loads an away model.
-func (s *Service) backgroundNextSteps(a accounts.Account, item store.Media, key savedKey, gen uint64, preload, background bool) {
+func (s *Service) backgroundNextSteps(a accounts.Account, item items.Media, key savedKey, gen uint64, preload, background bool) {
 	ctx, cancel := context.WithTimeout(s.Context, nextStepsBudget)
 	if background {
 		ctx = radiance.WithBackground(ctx)
@@ -316,7 +316,7 @@ func (s *Service) backgroundNextSteps(a accounts.Account, item store.Media, key 
 }
 
 // tellNextSteps brings the account's viewers an item's next steps, or why Studio could not write them.
-func (s *Service) tellNextSteps(a accounts.Account, item store.Media, key savedKey, draft Draft, err error) {
+func (s *Service) tellNextSteps(a accounts.Account, item items.Media, key savedKey, draft Draft, err error) {
 	event := nextStepsWritten{MediaID: item.ID, Mode: string(key.mode), Context: key.context, Steps: draft.Steps, Motion: draft.Motion}
 	switch {
 	case errors.Is(err, ErrUnavailable):
@@ -333,7 +333,7 @@ func (s *Service) tellNextSteps(a accounts.Account, item store.Media, key savedK
 // bounded concurrency so menus open immediately without competing with local generation models.
 // Dream's cards warm as they reach the top of the deck instead.
 func (s *Service) PreloadNextSteps(account int64, payload any) {
-	item, ok := payload.(store.Media)
+	item, ok := payload.(items.Media)
 	if !ok || item.ID < 1 || (item.Kind != "image" && item.Kind != "video") || item.Hidden || item.Origin != "chat" && item.Origin != provenance.OriginComposer {
 		return
 	}
@@ -383,7 +383,7 @@ func (s *Service) PreloadNextSteps(account int64, payload any) {
 	s.mu.Unlock()
 }
 
-func nextStepsInstruction(item store.Media, mode ChangeAction, motion *motionAsk, seeing bool, extraContext string) string {
+func nextStepsInstruction(item items.Media, mode ChangeAction, motion *motionAsk, seeing bool, extraContext string) string {
 	lead := "You suggest changes to a finished " + item.Kind + " a person made in a media studio, drawn from its details below, including what it shows and its tags, and its prompt (the user message)."
 	if seeing {
 		lead = "You suggest changes to the attached finished " + item.Kind + " a person made in a media studio. Ground every idea in what you actually see in the image—subject, pose, expression, clothing, props, setting, light, and style—using its details and prompt (the user message) as extra context."

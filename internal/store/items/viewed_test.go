@@ -1,4 +1,4 @@
-package store_test
+package items_test
 
 import (
 	"database/sql"
@@ -84,7 +84,7 @@ func TestItemsFromBeforeViewTrackingCountAsViewed(t *testing.T) {
 	}
 	defer db.Close()
 	for id, want := range map[int64]int64{1: began, 2: 700, 3: 0, 4: 0} {
-		m, err := db.Media(ctx, 1, id)
+		m, err := db.Items.Media(ctx, 1, id)
 		if got := m.ViewedAt; err != nil || (got == nil) != (want == 0) || got != nil && *got != want {
 			t.Fatalf("item %d: viewed %v, want %v (%v)", id, m.ViewedAt, want, err)
 		}

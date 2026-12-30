@@ -14,8 +14,8 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -220,7 +220,7 @@ func BasesIn(ctx context.Context, tx *sql.Tx, account int64, kind, source string
 			&b.Chat, &b.parent, &b.shape); err != nil {
 			return b, err
 		}
-		b.vector = store.DecodeVector(vector)
+		b.vector = items.DecodeVector(vector)
 		_ = json.Unmarshal(tags, &b.Tags)
 		_ = json.Unmarshal(refs, &b.References)
 		_ = json.Unmarshal(roles, &b.Roles)
@@ -371,7 +371,7 @@ func distance(a, b []float32) float64 {
 	if len(a) == 0 || len(a) != len(b) {
 		return .5
 	}
-	return min(1, max(0, 1-store.Dot(a, b)))
+	return min(1, max(0, 1-items.Dot(a, b)))
 }
 
 func monthOf(ms int64) string { return time.UnixMilli(ms).Format("2006-01") }

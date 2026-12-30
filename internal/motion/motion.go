@@ -16,7 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
@@ -47,7 +47,7 @@ type Brief struct {
 	// Opening is the picture the clip starts from: an image, or a clip it continues from its last
 	// frame; Closing is the picture it ends on, if any. Without an opening picture the model
 	// receives only the prompt, and Scene is what the clip opens on.
-	Opening, Closing *store.Media
+	Opening, Closing *items.Media
 	Scene            string
 	// Decided are the parts the theme, the person's words and the modifiers settle, which an idea
 	// leaves alone; Talk is a theme or modifier about people speaking, which may bring in someone to
@@ -481,7 +481,7 @@ func h3CutTime(seconds float64) string {
 
 // Source is what the writer knows of the clip's frames or opening scene, as data.
 func (b Brief) Source() string {
-	frame := func(item store.Media) map[string]any {
+	frame := func(item items.Media) map[string]any {
 		out := map[string]any{"caption": item.Caption, "sourcePrompt": item.Prompt, "tags": item.Tags, "title": item.Title, "notes": item.Notes}
 		if item.SetTitle != "" {
 			out["setTitle"] = item.SetTitle

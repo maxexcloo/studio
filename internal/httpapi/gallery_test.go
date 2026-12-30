@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 func TestGalleryFiltersAndLineage(t *testing.T) {
@@ -20,7 +21,7 @@ func TestGalleryFiltersAndLineage(t *testing.T) {
 	f := apitest.Studio(t, t.TempDir(), "")
 	var ids []int64
 	for index, kind := range []string{"image", "video", "image"} {
-		record := store.Media{AccountID: 1, Kind: kind, MIME: kind + "/png", Prompt: "River with gum trees", Model: "fixture",
+		record := items.Media{AccountID: 1, Kind: kind, MIME: kind + "/png", Prompt: "River with gum trees", Model: "fixture",
 			SetID: apitest.NamedSet(t, f, 1, "generation"), Verdict: "neutral", CreatedAt: int64(index+1) * 1000}
 		if index == 2 {
 			record.SetID = apitest.NamedSet(t, f, 1, "another")
@@ -40,7 +41,7 @@ func TestGalleryFiltersAndLineage(t *testing.T) {
 	}
 	stream := apitest.Stream(t, f, "")
 	itemPath := fmt.Sprintf("/api/media/%d", ids[0])
-	item := apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "PATCH", itemPath, `{"title":"<Artwork>","notes":"Bottlebrush by the creek"}`, nil, 200))
+	item := apitest.ReadJSON[items.Media](t, apitest.Request(t, f, "PATCH", itemPath, `{"title":"<Artwork>","notes":"Bottlebrush by the creek"}`, nil, 200))
 	if item.Notes == "" {
 		t.Fatal("metadata missing")
 	}
@@ -48,35 +49,35 @@ func TestGalleryFiltersAndLineage(t *testing.T) {
 	apitest.Request(t, f, "PUT", itemPath+"/verdict", `{"verdict":"star"}`, nil, 200).Body.Close()
 	apitest.EventOf(t, stream, "media.verdict")
 	apitest.Request(t, f, "PUT", itemPath+"/verdict", `{"verdict":"hide"}`, nil, 200).Body.Close()
-	undo := apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "DELETE", itemPath+"/verdict", "", nil, 200))
+	undo := apitest.ReadJSON[items.Media](t, apitest.Request(t, f, "DELETE", itemPath+"/verdict", "", nil, 200))
 	if undo.Verdict != "star" {
 		t.Fatalf("undo returned %q", undo.Verdict)
 	}
-	search := apitest.ReadJSON[apitest.Pages[store.Media]](t, apitest.Request(t, f, "GET", "/api/media?q=bottlebrush+River&verdict=star&kind=image&model=fixture&from=1000&until=2000&has-video=true", "", nil, 200))
+	search := apitest.ReadJSON[apitest.Pages[items.Media]](t, apitest.Request(t, f, "GET", "/api/media?q=bottlebrush+River&verdict=star&kind=image&model=fixture&from=1000&until=2000&has-video=true", "", nil, 200))
 	if len(search.Items) != 1 || search.Items[0].ID != ids[0] {
 		t.Fatalf("wrong search result: %+v", search)
 	}
-	if typed := apitest.ReadJSON[apitest.Pages[store.Media]](t, apitest.Request(t, f, "GET", "/api/media?q=bottle+riv", "", nil, 200)); len(typed.Items) != 1 || typed.Items[0].ID != ids[0] {
+	if typed := apitest.ReadJSON[apitest.Pages[items.Media]](t, apitest.Request(t, f, "GET", "/api/media?q=bottle+riv", "", nil, 200)); len(typed.Items) != 1 || typed.Items[0].ID != ids[0] {
 		t.Fatalf("search misses the start of a word: %+v", typed)
 	}
-	lengths := apitest.ReadJSON[apitest.Pages[store.Media]](t, apitest.Request(t, f, "GET", "/api/media?min-duration=5&max-duration=10", "", nil, 200))
+	lengths := apitest.ReadJSON[apitest.Pages[items.Media]](t, apitest.Request(t, f, "GET", "/api/media?min-duration=5&max-duration=10", "", nil, 200))
 	if len(lengths.Items) != 1 || lengths.Items[0].ID != ids[1] {
 		t.Fatalf("wrong duration result: %+v", lengths)
 	}
 	apitest.Request(t, f, "GET", "/api/media?min-duration=long", "", nil, 400).Body.Close()
-	sets := apitest.ReadJSON[apitest.Pages[store.GallerySet]](t, apitest.Request(t, f, "GET", "/api/sets", "", nil, 200))
+	sets := apitest.ReadJSON[apitest.Pages[items.GallerySet]](t, apitest.Request(t, f, "GET", "/api/sets", "", nil, 200))
 	if len(sets.Items) != 2 || sets.Items[1].Members != 2 || !sets.Items[1].HasVideo || sets.Items[0].Cover != ids[2] || sets.Items[1].Cover != ids[1] {
 		t.Fatalf("wrong gallery sets: %+v", sets)
 	}
-	first := apitest.ReadJSON[apitest.Pages[store.Media]](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/media?set=%d&sort=oldest&limit=1", *apitest.NamedSet(t, f, 1, "generation")), "", nil, 200))
+	first := apitest.ReadJSON[apitest.Pages[items.Media]](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/media?set=%d&sort=oldest&limit=1", *apitest.NamedSet(t, f, 1, "generation")), "", nil, 200))
 	if len(first.Items) != 1 || first.Items[0].ID != ids[0] || first.NextCursor == "" {
 		t.Fatalf("wrong first set page: %+v", first)
 	}
-	next := apitest.ReadJSON[apitest.Pages[store.Media]](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/media?set=%d&sort=oldest&limit=1&cursor=%s", *apitest.NamedSet(t, f, 1, "generation"), first.NextCursor), "", nil, 200))
+	next := apitest.ReadJSON[apitest.Pages[items.Media]](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/media?set=%d&sort=oldest&limit=1&cursor=%s", *apitest.NamedSet(t, f, 1, "generation"), first.NextCursor), "", nil, 200))
 	if len(next.Items) != 1 || next.Items[0].ID != ids[1] || next.NextCursor != "" {
 		t.Fatalf("wrong second set page: %+v", next)
 	}
-	versions := apitest.ReadJSON[[]store.Media](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/media/%d/versions", ids[2]), "", nil, 200))
+	versions := apitest.ReadJSON[[]items.Media](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/media/%d/versions", ids[2]), "", nil, 200))
 	if len(versions) != 2 || versions[0].ID != ids[0] || versions[1].ID != ids[2] {
 		t.Fatal("wrong lineage")
 	}

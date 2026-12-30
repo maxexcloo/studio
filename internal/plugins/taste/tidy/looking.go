@@ -19,8 +19,8 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/taste/preferences"
 	"github.com/maxexcloo/studio/internal/plugins/taste/writer"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // Next looks for tidy-ups for one account due a look, reporting whether it looked and when the
@@ -257,7 +257,7 @@ func (t *tidying) alike(a, b entry) bool {
 		return true
 	}
 	va, vb := t.vectors[strings.ToLower(a.ref.ID)], t.vectors[strings.ToLower(b.ref.ID)]
-	return len(va) > 0 && len(va) == len(vb) && store.Dot(va, vb) >= sameMeaning
+	return len(va) > 0 && len(va) == len(vb) && items.Dot(va, vb) >= sameMeaning
 }
 
 // candidates are the tidy-ups found without a text model, most needed first: what has gone, what

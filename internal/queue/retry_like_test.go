@@ -52,7 +52,7 @@ func TestRetryingAVideoKeepsItsPicturesRating(t *testing.T) {
 	}
 	rated := func(want string) {
 		t.Helper()
-		if item, err := db.Media(ctx, account.ID, picture.ID); err != nil || item.Verdict != want {
+		if item, err := db.Items.Media(ctx, account.ID, picture.ID); err != nil || item.Verdict != want {
 			t.Fatalf("the picture is rated %q, want %q: %v", item.Verdict, want, err)
 		}
 	}
@@ -67,7 +67,7 @@ func TestRetryingAVideoKeepsItsPicturesRating(t *testing.T) {
 		}
 	}
 	dislike := "hide"
-	if _, _, err := db.Rate(ctx, account.ID, picture.ID, &dislike); err != nil {
+	if _, _, err := db.Items.Rate(ctx, account.ID, picture.ID, &dislike); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := q.Retry(ctx, account, job.ID); err != nil {

@@ -50,6 +50,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/models"
 )
 
@@ -152,7 +153,7 @@ func (s Services) OwnWriterOut(ctx context.Context, a accounts.Account, model st
 func (s Services) ImageURLs(ctx context.Context, account int64, ids []int64) ([]string, error) {
 	var out []string
 	for _, id := range ids {
-		item, err := s.Store.Media(ctx, account, id)
+		item, err := s.Store.Items.Media(ctx, account, id)
 		if errors.Is(err, sql.ErrNoRows) {
 			continue
 		}
@@ -226,7 +227,7 @@ type Installs struct {
 type Posts struct {
 	// Import saves the images and videos of the post a link names, and whether the link names one.
 	// Items beside an error are those that arrived while others failed.
-	Import func(ctx context.Context, a accounts.Account, link string) ([]store.Media, bool, error)
+	Import func(ctx context.Context, a accounts.Account, link string) ([]items.Media, bool, error)
 }
 
 // Servers lets Chat call the tools of an account's outside MCP servers.

@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -98,8 +99,8 @@ func TestMoreRunsWhatTheWriterGetsRight(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			s.Queue = queue.New(ctx, s.Store, files, hub, map[string]queue.Provider{"image": endless{}})
 			t.Cleanup(func() { cancel(); s.Queue.Wait() })
-			item := store.Media{AccountID: a.ID, Kind: "image", MIME: "image/png", Width: 8, Height: 8, Path: "p.png", Prompt: source, Model: "m"}
-			if _, err := s.Store.IngestMedia(t.Context(), "fixture", &item); err != nil {
+			item := items.Media{AccountID: a.ID, Kind: "image", MIME: "image/png", Width: 8, Height: 8, Path: "p.png", Prompt: source, Model: "m"}
+			if _, err := s.Store.Items.IngestMedia(t.Context(), "fixture", &item); err != nil {
 				t.Fatal(err)
 			}
 			jobs, err := s.More(t.Context(), a, MoreInput{ID: item.ID, Count: 4, Model: "cloud/talker"})

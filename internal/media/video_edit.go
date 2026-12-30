@@ -17,7 +17,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -33,26 +33,26 @@ var editSlot = make(chan struct{}, 1)
 // Edits are the edits EditVideo makes.
 var Edits = []string{"reverse", "loop", "smooth", "slow"}
 
-func (f *Files) EditVideo(ctx context.Context, item store.Media, edit string) (store.Media, error) {
+func (f *Files) EditVideo(ctx context.Context, item items.Media, edit string) (items.Media, error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	select {
 	case editSlot <- struct{}{}:
 		defer func() { <-editSlot }()
 	default:
-		return store.Media{}, ErrEditBusy
+		return items.Media{}, ErrEditBusy
 	}
 	source := f.original(item)
 	probed, err := probeMedia(ctx, source)
 	duration, fps, width, height := probed.duration, probed.fps, probed.width, probed.height
 	if err != nil || duration <= 0 || duration > 120 || width <= 0 || height <= 0 || width > 3840 || height > 2160 || fps <= 0 || fps > 120 {
-		return store.Media{}, EditRefusal("Video edits require a readable clip of up to two minutes and 3840 × 2160")
+		return items.Media{}, EditRefusal("Video edits require a readable clip of up to two minutes and 3840 × 2160")
 	}
 	var filter, audio string
 	switch edit {
 	case "reverse", "loop":
 		if float64(width)*float64(height)*duration*fps > 96e6 {
-			return store.Media{}, EditRefusal("That clip is too large to reverse. Try a shorter or smaller clip.")
+			return items.Media{}, EditRefusal("That clip is too large to reverse. Try a shorter or smaller clip.")
 		}
 		filter, audio = "reverse", "areverse"
 		if edit == "loop" {
@@ -62,21 +62,21 @@ func (f *Files) EditVideo(ctx context.Context, item store.Media, edit string) (s
 		}
 	case "smooth":
 		if fps >= 60 {
-			return store.Media{}, EditRefusal("This clip already plays at 60 frames per second or more")
+			return items.Media{}, EditRefusal("This clip already plays at 60 frames per second or more")
 		}
 		filter, audio = interpolate(min(60, 2*fps), duration), "anull"
 	case "slow":
 		duration *= 2
 		filter, audio = "setpts=2*PTS,"+interpolate(fps, duration), "atempo=0.5"
 	default:
-		return store.Media{}, EditRefusal("Unknown video edit")
+		return items.Media{}, EditRefusal("Unknown video edit")
 	}
 	if edit == "smooth" || edit == "slow" {
 		filter += fmt.Sprintf(",crop=%d:%d:0:0", width+width%2, height+height%2)
 	}
 	dir, err := os.MkdirTemp(f.root, ".staging-edit-")
 	if err != nil {
-		return store.Media{}, err
+		return items.Media{}, err
 	}
 	defer os.RemoveAll(dir)
 	target := filepath.Join(dir, "edit.mp4")
@@ -86,13 +86,13 @@ func (f *Files) EditVideo(ctx context.Context, item store.Media, edit string) (s
 		args = append(args, "-map", "0:a:0?", "-af", audio, "-c:a", "aac")
 	}
 	if err := exec.CommandContext(ctx, "ffmpeg", append(args, target)...).Run(); err != nil {
-		return store.Media{}, fmt.Errorf("ffmpeg %s: %w", edit, err)
+		return items.Media{}, fmt.Errorf("ffmpeg %s: %w", edit, err)
 	}
 	body, err := os.Open(target)
 	if err != nil {
-		return store.Media{}, err
+		return items.Media{}, err
 	}
-	resultMedia, err := f.Ingest(ctx, rand.Text(), Input{Body: body, Record: store.Media{
+	resultMedia, err := f.Ingest(ctx, rand.Text(), Input{Body: body, Record: items.Media{
 		AccountID: item.AccountID, Kind: "video", MIME: "video/mp4", Action: "video-edit",
 		Width: width + width%2, Height: height + height%2, Duration: duration,
 		Prompt: item.Prompt, Settings: item.Settings, SourceMetadata: item.SourceMetadata, Model: item.Model,
@@ -118,15 +118,15 @@ type videoInfo struct {
 }
 
 // FrameRate is a video's frames a second, as ffprobe reads its file the first time, kept after.
-func (f *Files) FrameRate(ctx context.Context, item store.Media) (float64, error) {
-	if rate, err := f.db.FrameRate(ctx, item.Path); err != nil || rate > 0 {
+func (f *Files) FrameRate(ctx context.Context, item items.Media) (float64, error) {
+	if rate, err := f.db.Items.FrameRate(ctx, item.Path); err != nil || rate > 0 {
 		return rate, err
 	}
 	probed, err := probeMedia(ctx, f.original(item))
 	if err != nil || probed.fps <= 0 {
 		return probed.fps, err
 	}
-	return probed.fps, f.db.SetFrameRate(ctx, item.Path, probed.fps)
+	return probed.fps, f.db.Items.SetFrameRate(ctx, item.Path, probed.fps)
 }
 
 // probeMedia reads an image or video's length, frame rate, size, encoding and whether it has sound with ffprobe.
@@ -238,7 +238,7 @@ var ErrJoin = errors.New("Studio could not join this extension onto its video")
 // last. The extension takes the clip's size and frame rate.
 func (f *Files) JoinExtension(ctx context.Context, clip int64, input Input) (Input, error) {
 	defer input.Body.Close()
-	source, err := f.db.Media(ctx, input.Record.AccountID, clip)
+	source, err := f.db.Items.Media(ctx, input.Record.AccountID, clip)
 	if err != nil {
 		return input, fmt.Errorf("%w: %w", ErrJoin, err)
 	}
@@ -291,23 +291,23 @@ const maxJoinSources = 50e6
 // encoded once. Each clip shows its upscale where it has one, and the first sets the size, which a
 // clip of another shape fits inside. The fastest clip sets the frame rate, so none loses a frame.
 // It waits for a video edit under way.
-func (f *Files) JoinClips(ctx context.Context, account int64, ids []int64, from provenance.Origin) (store.Media, error) {
+func (f *Files) JoinClips(ctx context.Context, account int64, ids []int64, from provenance.Origin) (items.Media, error) {
 	if len(ids) < 2 || len(ids) > MaxJoin {
-		return store.Media{}, EditRefusal(fmt.Sprintf("Choose from two to %d videos to join", MaxJoin))
+		return items.Media{}, EditRefusal(fmt.Sprintf("Choose from two to %d videos to join", MaxJoin))
 	}
 	paths := make([]string, len(ids))
 	clips := make([]provenance.Reference, len(ids))
 	for i, id := range ids {
-		item, err := f.db.Media(ctx, account, id)
+		item, err := f.db.Items.Media(ctx, account, id)
 		if err != nil {
-			return store.Media{}, err
+			return items.Media{}, err
 		}
 		if item.Kind != "video" {
-			return store.Media{}, EditRefusal("Only videos can be joined")
+			return items.Media{}, EditRefusal("Only videos can be joined")
 		}
 		if item.UpscaleID != nil {
-			if item, err = f.db.Media(ctx, account, *item.UpscaleID); err != nil {
-				return store.Media{}, err
+			if item, err = f.db.Items.Media(ctx, account, *item.UpscaleID); err != nil {
+				return items.Media{}, err
 			}
 		}
 		paths[i], clips[i] = f.original(item), provenance.Reference{ID: id, Role: "video"}
@@ -316,36 +316,36 @@ func (f *Files) JoinClips(ctx context.Context, account int64, ids []int64, from 
 	case editSlot <- struct{}{}:
 		defer func() { <-editSlot }()
 	case <-ctx.Done():
-		return store.Media{}, ctx.Err()
+		return items.Media{}, ctx.Err()
 	}
 	pieces, err := readPieces(ctx, paths...)
 	if errors.Is(err, errNoPicture) {
-		return store.Media{}, EditRefusal("Studio could not read one of these videos")
+		return items.Media{}, EditRefusal("Studio could not read one of these videos")
 	} else if err != nil {
-		return store.Media{}, err
+		return items.Media{}, err
 	}
 	var duration, fps, sources float64
 	for _, piece := range pieces {
 		if piece.duration <= 0 || piece.width*piece.height > 3840*2160 || piece.fps > 120 {
-			return store.Media{}, EditRefusal("Joining takes readable videos of up to 3840 × 2160 and 120 frames per second")
+			return items.Media{}, EditRefusal("Joining takes readable videos of up to 3840 × 2160 and 120 frames per second")
 		}
 		duration += piece.duration
 		sources += float64(piece.width * piece.height)
 		fps = max(fps, piece.fps)
 	}
 	if sources > maxJoinSources || float64(pieces[0].width)*float64(pieces[0].height)*duration*fps > maxJoinPixels {
-		return store.Media{}, EditRefusal("Those videos are too long or large to join. Try fewer or smaller ones.")
+		return items.Media{}, EditRefusal("Those videos are too long or large to join. Try fewer or smaller ones.")
 	}
 	dir, err := os.MkdirTemp(f.root, ".staging-join-")
 	if err != nil {
-		return store.Media{}, err
+		return items.Media{}, err
 	}
 	joined, size, err := joinPieces(ctx, dir, pieces, fps)
 	if err != nil {
 		os.RemoveAll(dir)
-		return store.Media{}, err
+		return items.Media{}, err
 	}
-	return f.Ingest(ctx, rand.Text(), Input{Body: joined, Record: store.Media{
+	return f.Ingest(ctx, rand.Text(), Input{Body: joined, Record: items.Media{
 		AccountID: account, Kind: "video", MIME: "video/mp4", Action: "video-edit",
 		Origin: from.Kind, OriginRef: from.Ref, OriginDetail: from.Detail,
 		Width: size.width, Height: size.height, Duration: size.duration,

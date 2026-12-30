@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
@@ -27,11 +28,11 @@ func TestCompletedJobRecordsItsResults(t *testing.T) {
 		VALUES (?,'image','fixture','{}','running',1000,1000,2000) RETURNING id`, a.ID).Scan(&job); err != nil {
 		t.Fatal(err)
 	}
-	results := []Media{{Kind: "image", Path: "a.png", MIME: "image/png"}}
+	results := []items.Media{{Kind: "image", Path: "a.png", MIME: "image/png"}}
 	if _, err := db.CompleteJob(ctx, Job{ID: job, AccountID: a.ID, Kind: "image", Request: []byte("{}")}, results); err != nil {
 		t.Fatal(err)
 	}
-	timing, err := db.MediaTiming(ctx, a.ID, results[0].ID)
+	timing, err := db.Items.MediaTiming(ctx, a.ID, results[0].ID)
 	if err != nil || timing == nil || timing.QueuedAt != 1000 || *timing.StartedAt != 2000 {
 		t.Fatalf("a result's timing does not come from its job: %+v %v", timing, err)
 	}
@@ -40,7 +41,7 @@ func TestCompletedJobRecordsItsResults(t *testing.T) {
 		t.Fatalf("a listed result does not carry its job's run time: %+v %v", listed, err)
 	}
 	// A result's event comes before its job's, so it names the job itself.
-	for _, m := range []Media{results[0], listed[0]} {
+	for _, m := range []items.Media{results[0], listed[0]} {
 		if m.JobID == nil || *m.JobID != job {
 			t.Fatalf("a result does not name its job: %+v", m)
 		}
@@ -59,8 +60,8 @@ func TestUpscaleOfRetiredParentDropsOrphanCopy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	parent := Media{AccountID: a.ID, Kind: "image", Path: "orig.png", MIME: "image/png"}
-	if err := db.Write(ctx, func(tx *sql.Tx) error { return insertMedia(ctx, tx, &parent) }); err != nil {
+	parent := items.Media{AccountID: a.ID, Kind: "image", Path: "orig.png", MIME: "image/png"}
+	if err := db.Write(ctx, func(tx *sql.Tx) error { return items.Insert(ctx, tx, &parent) }); err != nil {
 		t.Fatal(err)
 	}
 	var job int64
@@ -68,14 +69,14 @@ func TestUpscaleOfRetiredParentDropsOrphanCopy(t *testing.T) {
 		VALUES (?,'upscale','up','{}',?,'running',1000,1000,2000) RETURNING id`, a.ID, parent.ID).Scan(&job); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.RetireMedia(ctx, a.ID, parent.ID); err != nil {
+	if _, err := db.Items.RetireMedia(ctx, a.ID, parent.ID); err != nil {
 		t.Fatal(err)
 	}
-	results := []Media{{Kind: "image", Path: "up.png", MIME: "image/png"}}
+	results := []items.Media{{Kind: "image", Path: "up.png", MIME: "image/png"}}
 	if _, err := db.CompleteJob(ctx, Job{ID: job, AccountID: a.ID, Kind: "upscale", Request: []byte("{}")}, results); err != nil {
 		t.Fatal(err)
 	}
-	inUse, err := db.MediaPathInUse(ctx, "up.png")
+	inUse, err := db.Items.MediaPathInUse(ctx, "up.png")
 	if err != nil || inUse {
 		t.Fatalf("orphan upscale blob still marked in use: inUse=%v err=%v", inUse, err)
 	}

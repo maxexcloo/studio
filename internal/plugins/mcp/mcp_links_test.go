@@ -12,7 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 func TestRotatingMCPTokenRevokesSignedLinks(t *testing.T) {
@@ -44,7 +44,7 @@ func TestRotatingMCPTokenRevokesSignedLinks(t *testing.T) {
 		}
 	}
 
-	var uploaded struct{ Media store.Media }
+	var uploaded struct{ Media items.Media }
 	call("upload", fmt.Sprintf(`{"content_base64":%q,"filename":"gum.png"}`, apitest.PNG), &uploaded)
 
 	getLinks := func() (mediaPath, exportPath string) {

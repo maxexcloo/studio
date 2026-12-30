@@ -55,7 +55,7 @@ func TestMCPImportsAWholeRedditPostFromItsLink(t *testing.T) {
 	if reply.IsError || json.Unmarshal([]byte(reply.Content[0].Text), &imported) != nil || len(imported.Items) != 2 {
 		t.Fatalf("import = %+v", reply)
 	}
-	item, err := f.DB.Media(t.Context(), 1, imported.Items[0].Media.ID)
+	item, err := f.DB.Items.Media(t.Context(), 1, imported.Items[0].Media.ID)
 	if err != nil || item.Origin != "reddit" || apitest.SetName(t, f, item.SetID) != "reddit:1ybrmel" || item.OriginDetail != "r/pics" {
 		t.Fatalf("imported %+v: %v", item, err)
 	}

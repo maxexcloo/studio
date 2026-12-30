@@ -14,7 +14,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/events"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
@@ -22,7 +22,7 @@ import (
 const secret = "a red fox at home"
 
 // cleaner is a gallery and what adds a file to it as an upload does.
-func cleaner(t *testing.T) (*Files, func(name string, data []byte) store.Media) {
+func cleaner(t *testing.T) (*Files, func(name string, data []byte) items.Media) {
 	t.Helper()
 	dir := t.TempDir()
 	db, err := testsqlite.OpenAt(t.Context(), filepath.Join(dir, "studio.db"))
@@ -42,7 +42,7 @@ func cleaner(t *testing.T) (*Files, func(name string, data []byte) store.Media) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	return files, func(name string, data []byte) store.Media {
+	return files, func(name string, data []byte) items.Media {
 		t.Helper()
 		item, err := files.Receive(t.Context(), io.NopCloser(bytes.NewReader(data)), a.ID, name, provenance.Origin{Kind: "upload"})
 		if err != nil {

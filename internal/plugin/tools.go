@@ -12,8 +12,8 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/queue/failures"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 var ErrToolArguments = errors.New("Invalid Studio tool arguments")
@@ -159,7 +159,7 @@ func levenshtein(a, b string) int {
 }
 
 // MediaLinks gives an item with its file and thumbnail links, which MCP signs, and where Studio shows it.
-func MediaLinks(m store.Media) map[string]any {
+func MediaLinks(m items.Media) map[string]any {
 	base := fmt.Sprintf("/api/media/%d", m.ID)
 	gallery := "/" + m.Kind + "s"
 	if m.Kind == "audio" {

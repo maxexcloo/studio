@@ -12,9 +12,9 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // runLife is how long a run's link opens its page.
@@ -49,7 +49,7 @@ func (s *service) runLink(ctx context.Context, account, group int64) (string, er
 
 // run reads the results a run's link shows, oldest first, while the link lasts and their owner's
 // account is available, and whether the run still has work to finish. only names one result, or 0 for all.
-func (s *service) run(ctx context.Context, token string, only int64) (items []store.Media, running bool, err error) {
+func (s *service) run(ctx context.Context, token string, only int64) (listed []items.Media, running bool, err error) {
 	var account, group int64
 	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
 		if err := tx.QueryRowContext(ctx, `SELECT account_id,group_id FROM shares_runs WHERE token_hash=? AND created_at>?
@@ -74,18 +74,18 @@ func (s *service) run(ctx context.Context, token string, only int64) (items []st
 		if err != nil {
 			return err
 		}
-		byID, err := store.MediaByID(ctx, tx, account, ids)
+		byID, err := items.MediaByID(ctx, tx, account, ids)
 		for _, id := range ids {
 			if m, ok := byID[id]; ok {
-				items = append(items, m)
+				listed = append(listed, m)
 			}
 		}
 		return err
 	})
-	if err == nil && len(items) == 0 && (!running || only != 0) {
+	if err == nil && len(listed) == 0 && (!running || only != 0) {
 		err = sql.ErrNoRows
 	}
-	return items, running, err
+	return listed, running, err
 }
 
 var runPage = template.Must(template.New("run").Parse(`<!doctype html>
@@ -140,13 +140,13 @@ func (s *service) runFile(w http.ResponseWriter, r *http.Request) {
 		plugin.Problem(w, http.StatusNotFound, "Share route not found")
 		return
 	}
-	items, _, err := s.run(r.Context(), r.PathValue("token"), id)
+	listed, _, err := s.run(r.Context(), r.PathValue("token"), id)
 	if errors.Is(err, sql.ErrNoRows) {
-		items = make([]store.Media, 1)
-		items[0], err = s.chatItem(r.Context(), r.PathValue("token"), id)
+		listed = make([]items.Media, 1)
+		listed[0], err = s.chatItem(r.Context(), r.PathValue("token"), id)
 	}
 	if !plugin.Respond(w, err, notFound) {
 		return
 	}
-	s.serve(w, r, items[0], part == "thumb")
+	s.serve(w, r, listed[0], part == "thumb")
 }

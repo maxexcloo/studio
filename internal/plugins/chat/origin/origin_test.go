@@ -14,8 +14,8 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/chat/files"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // testOrigin is a service whose one conversation, "c", has said nothing.
@@ -26,7 +26,7 @@ func testOrigin(t *testing.T) (*Service, accounts.Account) {
 }
 
 // told tells the story in "c", which an item's context then reads, and returns the picture it made.
-func told(t *testing.T, s *Service, a accounts.Account) store.Media {
+func told(t *testing.T, s *Service, a accounts.Account) items.Media {
 	t.Helper()
 	item := story.Fill(t, s.Store, a)
 	s.Core = domains.New(domains.Offers{Chats: s})
@@ -58,7 +58,7 @@ func TestItemOriginContextReadsSourceChatAndSetTitle(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Core = domains.New(domains.Offers{Chats: s})
-	got := s.ItemContext(ctx, a.ID, store.Media{
+	got := s.ItemContext(ctx, a.ID, items.Media{
 		ID:        99,
 		Origin:    "chat",
 		OriginRef: conv.ID,
@@ -83,7 +83,7 @@ func TestChatOriginReadsTheTurnsThatMadeAPicture(t *testing.T) {
 	t.Parallel()
 	s, a := testOrigin(t)
 	ctx := t.Context()
-	var made, edited store.Media
+	var made, edited items.Media
 	if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		var asked, retried int64
 		if err := tx.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at)
@@ -121,7 +121,7 @@ func TestChatOriginReadsTheTurnsThatMadeAPicture(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	for _, item := range []store.Media{made, edited} {
+	for _, item := range []items.Media{made, edited} {
 		item.Origin, item.OriginRef = "chat", "c"
 		got := strings.Join(s.Origin(ctx, a.ID, item, item), "\n")
 		want := "Source chat: Talk\nUser request in chat: Harbours at dawn\nUser request in chat: Add a red boat\nAssistant context in chat: Queued the red boat.\n" +
@@ -262,7 +262,7 @@ func TestItemContextFollowsAnItemToItsFirst(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	last, err := s.Store.Media(t.Context(), a.ID, parent)
+	last, err := s.Store.Items.Media(t.Context(), a.ID, parent)
 	if err != nil {
 		t.Fatal(err)
 	}

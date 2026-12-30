@@ -28,6 +28,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -103,7 +104,7 @@ func (p provider) Run(ctx context.Context, j store.Job, r *queue.Reporter) error
 			return err
 		}
 	}
-	m := store.Media{Kind: p.kind, Prompt: args.Prompt, Model: j.Model, Settings: provenance.SettingsOf(j.Request, j.References, nil),
+	m := items.Media{Kind: p.kind, Prompt: args.Prompt, Model: j.Model, Settings: provenance.SettingsOf(j.Request, j.References, nil),
 		Duration: args.Duration}
 	if p.kind == "video" {
 		args.Size = ""
@@ -221,7 +222,7 @@ func (d download) Close() error {
 	return d.ReadCloser.Close()
 }
 
-func (p provider) video(ctx context.Context, j store.Job, args request, m store.Media, r *queue.Reporter) error {
+func (p provider) video(ctx context.Context, j store.Job, args request, m items.Media, r *queue.Reporter) error {
 	id := j.RadianceID
 	if id == "" {
 		body, err := json.Marshal(args)

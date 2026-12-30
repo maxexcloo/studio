@@ -10,6 +10,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -84,7 +85,7 @@ func EditModel(ctx context.Context, s plugin.Services, a accounts.Account) (stri
 
 // MaskModel is the image model a masked edit of an item runs on: the account's edit model where it
 // takes a mask, else the item's own, else the one Studio would pick among those that do.
-func MaskModel(ctx context.Context, s plugin.Services, a accounts.Account, item store.Media) (string, error) {
+func MaskModel(ctx context.Context, s plugin.Services, a accounts.Account, item items.Media) (string, error) {
 	return told(services{s}.generation().MaskModel(ctx, a, item))
 }
 

@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // actions are the gallery's reads and changes, which the tools share.
@@ -37,7 +38,7 @@ func galleryError(err error) error {
 		return plugin.Refuse(http.StatusUnprocessableEntity, refused.Error())
 	case refused == gallery.ErrNotVideo:
 		return plugin.Refuse(http.StatusUnprocessableEntity, "Select an available video")
-	case refused != "", errors.Is(err, store.ErrDetails), errors.Is(err, store.ErrIssue), errors.Is(err, media.ErrFramePosition):
+	case refused != "", errors.Is(err, items.ErrDetails), errors.Is(err, items.ErrIssue), errors.Is(err, media.ErrFramePosition):
 		return plugin.ToolError{Message: err.Error()}
 	case errors.Is(err, media.ErrFrame), errors.Is(err, media.ErrNoVideo):
 		return plugin.Refuse(http.StatusUnprocessableEntity, err.Error())
@@ -210,7 +211,7 @@ type mediaListing struct {
 }
 
 type mediaPage struct {
-	Items []store.Media `json:"items"`
+	Items []items.Media `json:"items"`
 	// IDs answers ids=true: every match's ID, in no order, without the items.
 	IDs        []int64 `json:"ids,omitempty"`
 	NextCursor string  `json:"nextCursor,omitempty"`
@@ -236,7 +237,7 @@ func (a API) listMedia(ctx context.Context, account accounts.Account, in mediaLi
 	if err != nil {
 		return mediaPage{}, err
 	}
-	result := mediaPage{Items: []store.Media{}, Pending: listing.Empty && listing.Pending}
+	result := mediaPage{Items: []items.Media{}, Pending: listing.Empty && listing.Pending}
 	if listing.Empty {
 		return result, nil
 	}
@@ -261,18 +262,18 @@ type mediaID struct {
 	ID int64 `json:"-" path:"id" label:"media"`
 }
 
-func (a API) versions(ctx context.Context, account accounts.Account, in mediaID) ([]store.Media, error) {
+func (a API) versions(ctx context.Context, account accounts.Account, in mediaID) ([]items.Media, error) {
 	versions, err := a.actions().Versions(ctx, account.ID, in.ID)
 	return versions, galleryError(err)
 }
 
-func (a API) upscales(ctx context.Context, account accounts.Account, in mediaID) ([]store.Upscale, error) {
+func (a API) upscales(ctx context.Context, account accounts.Account, in mediaID) ([]items.Upscale, error) {
 	upscales, err := a.actions().Upscales(ctx, account.ID, in.ID)
 	return upscales, galleryError(err)
 }
 
-func (a API) derived(ctx context.Context, account accounts.Account, in mediaID) ([]store.Media, error) {
-	derived, err := a.DB.Derived(ctx, account.ID, in.ID)
+func (a API) derived(ctx context.Context, account accounts.Account, in mediaID) ([]items.Media, error) {
+	derived, err := a.DB.Items.Derived(ctx, account.ID, in.ID)
 	return derived, galleryError(err)
 }
 
@@ -282,7 +283,7 @@ type detailsForm struct {
 	Notes *string `json:"notes"`
 }
 
-func (a API) editMedia(ctx context.Context, account accounts.Account, in detailsForm) (store.Media, error) {
+func (a API) editMedia(ctx context.Context, account accounts.Account, in detailsForm) (items.Media, error) {
 	item, err := a.actions().Edit(ctx, account.ID, in.ID, in.Title, in.Notes)
 	return item, galleryError(err)
 }
@@ -292,7 +293,7 @@ type upscaleForm struct {
 	UpscaleID *int64 `json:"upscaleId"`
 }
 
-func (a API) showUpscale(ctx context.Context, account accounts.Account, in upscaleForm) (store.Media, error) {
+func (a API) showUpscale(ctx context.Context, account accounts.Account, in upscaleForm) (items.Media, error) {
 	item, err := a.actions().ShowUpscale(ctx, account.ID, in.ID, in.UpscaleID)
 	return item, galleryError(err)
 }
@@ -302,12 +303,12 @@ type verdictForm struct {
 	Verdict string `json:"verdict"`
 }
 
-func (a API) rate(ctx context.Context, account accounts.Account, in verdictForm) (store.Media, error) {
+func (a API) rate(ctx context.Context, account accounts.Account, in verdictForm) (items.Media, error) {
 	item, _, err := a.actions().Rate(ctx, account, in.ID, &in.Verdict)
 	return item, galleryError(err)
 }
 
-func (a API) undoVerdict(ctx context.Context, account accounts.Account, in mediaID) (store.Media, error) {
+func (a API) undoVerdict(ctx context.Context, account accounts.Account, in mediaID) (items.Media, error) {
 	item, _, err := a.actions().Rate(ctx, account, in.ID, nil)
 	return item, galleryError(err)
 }
@@ -317,7 +318,7 @@ type reportForm struct {
 	Issue string `json:"issue"`
 }
 
-func (a API) report(ctx context.Context, account accounts.Account, in reportForm) (store.Media, error) {
+func (a API) report(ctx context.Context, account accounts.Account, in reportForm) (items.Media, error) {
 	item, err := a.actions().Report(ctx, account.ID, in.ID, in.Issue)
 	return item, galleryError(err)
 }
@@ -327,8 +328,8 @@ type setListing struct {
 	pageQuery
 }
 
-func (a API) listSets(ctx context.Context, account accounts.Account, in setListing) (listPage[store.GallerySet], error) {
-	var none listPage[store.GallerySet]
+func (a API) listSets(ctx context.Context, account accounts.Account, in setListing) (listPage[items.GallerySet], error) {
+	var none listPage[items.GallerySet]
 	sort := in.Sort
 	in.Sort = ""
 	f, err := a.parseGallery(ctx, account.ID, in.filterQuery)
@@ -344,7 +345,7 @@ func (a API) listSets(ctx context.Context, account accounts.Account, in setListi
 	if err != nil {
 		return none, galleryError(err)
 	}
-	return listPage[store.GallerySet]{Items: sets, NextCursor: next}, nil
+	return listPage[items.GallerySet]{Items: sets, NextCursor: next}, nil
 }
 
 type setForm struct {
@@ -354,7 +355,7 @@ type setForm struct {
 	Pinned *bool   `json:"pinned"`
 }
 
-func (a API) updateSet(ctx context.Context, account accounts.Account, in setForm) (store.GallerySet, error) {
+func (a API) updateSet(ctx context.Context, account accounts.Account, in setForm) (items.GallerySet, error) {
 	set, err := a.actions().UpdateSet(ctx, account.ID, in.Set, in.Title, in.Notes, in.Pinned)
 	return set, galleryError(err)
 }

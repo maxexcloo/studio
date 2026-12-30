@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -50,7 +51,7 @@ func (s Service) Reuse(ctx context.Context, a accounts.Account, args ReuseReques
 	if err := s.inSet(ctx, a, &args); err != nil {
 		return nil, nil, err
 	}
-	if !store.ValidSelection(args.IDs) || len(args.IDs) > jobrequest.MaxReuse {
+	if !items.ValidSelection(args.IDs) || len(args.IDs) > jobrequest.MaxReuse {
 		return nil, nil, invalid(fmt.Sprintf("give 1 to %d distinct gallery item IDs", jobrequest.MaxReuse))
 	}
 	parts := []string{args.Add}
@@ -157,7 +158,7 @@ func (s Service) change(ctx context.Context, a accounts.Account, args ReuseReque
 		}
 		from, found := regexp.MustCompile("(?i)"+regexp.QuoteMeta(args.Swap.From)), false
 		for _, id := range args.IDs {
-			item, err := s.Store.Media(ctx, a.ID, id)
+			item, err := s.Store.Items.Media(ctx, a.ID, id)
 			if err != nil {
 				return nil, err
 			}
@@ -192,7 +193,7 @@ type UpscaleRequest struct {
 
 // Upscale queues an upscale of a gallery image or video with the account's upscaler.
 func (s Service) Upscale(ctx context.Context, a accounts.Account, args UpscaleRequest) (*Report, error) {
-	source, err := s.Store.Media(ctx, a.ID, args.ID)
+	source, err := s.Store.Items.Media(ctx, a.ID, args.ID)
 	if err != nil {
 		return nil, invalid("choose an image or video in the gallery")
 	}

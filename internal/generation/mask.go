@@ -25,7 +25,7 @@ func checkMask(args Request) error {
 // paintMask paints the first reference's subject, or everything but it, as a job's mask: a data URL of
 // a picture its size, white where the model repaints.
 func (s Service) paintMask(ctx context.Context, a accounts.Account, args Request) (string, error) {
-	item, err := s.Store.Media(ctx, a.ID, args.References[0])
+	item, err := s.Store.Items.Media(ctx, a.ID, args.References[0])
 	if err != nil || item.Kind != "image" {
 		return "", failures.ErrReference
 	}

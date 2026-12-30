@@ -8,7 +8,7 @@ import (
 	"math"
 	"slices"
 
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 const (
@@ -40,7 +40,7 @@ func Alike(ctx context.Context, tx *sql.Tx, query string, args ...any) ([]int64,
 		if err := rows.Scan(&id, &raw); err != nil {
 			return nil, err
 		}
-		ids, vectors[id] = append(ids, id), store.DecodeVector(raw)
+		ids, vectors[id] = append(ids, id), items.DecodeVector(raw)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -108,7 +108,7 @@ func likeness(ids []int64, vectors map[int64][]float32) (float64, bool) {
 			if x == nil || y == nil || len(x) != len(y) {
 				return 0, false
 			}
-			least = min(least, store.Dot(x, y))
+			least = min(least, items.Dot(x, y))
 		}
 	}
 	return least, len(ids) >= 2

@@ -12,12 +12,13 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/characters"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // Actions are what a person reads and changes in their gallery. The app's routes and the tools Chat
 // and MCP offer both call them, so each only reads its caller's words and shapes the answer. A
-// request they refuse fails with a Refusal, store.ErrDetails or store.ErrIssue, and one for a record
+// request they refuse fails with a Refusal, items.ErrDetails or items.ErrIssue, and one for a record
 // the account doesn't have with sql.ErrNoRows.
 type Actions struct {
 	DB      *store.Store
@@ -76,7 +77,7 @@ const (
 )
 
 // published is an item a change left as it is now, told to the account's open pages unless it failed.
-func (a Actions) published(event events.Kind[store.Media], account int64, item store.Media, err error) (store.Media, error) {
+func (a Actions) published(event events.Kind[items.Media], account int64, item items.Media, err error) (items.Media, error) {
 	if err == nil {
 		event.Publish(a.Publish, account, item)
 	}
@@ -84,15 +85,15 @@ func (a Actions) published(event events.Kind[store.Media], account int64, item s
 }
 
 // Item is one item whole: its record with its timing, prompt history and file.
-func (a Actions) Item(ctx context.Context, account, id int64) (store.Media, error) {
-	item, err := a.DB.Media(ctx, account, id)
+func (a Actions) Item(ctx context.Context, account, id int64) (items.Media, error) {
+	item, err := a.DB.Items.Media(ctx, account, id)
 	if err != nil {
 		return item, err
 	}
-	if item.Timing, err = a.DB.MediaTiming(ctx, account, id); err != nil {
+	if item.Timing, err = a.DB.Items.MediaTiming(ctx, account, id); err != nil {
 		return item, err
 	}
-	if item.History, err = a.DB.MediaPromptHistory(ctx, account, id); err != nil {
+	if item.History, err = a.DB.Items.MediaPromptHistory(ctx, account, id); err != nil {
 		return item, err
 	}
 	item.History = radiance.ShownHistory(ctx, a.DB, item.History)
@@ -105,21 +106,21 @@ func (a Actions) Item(ctx context.Context, account, id int64) (store.Media, erro
 }
 
 // Shown is an item, or with show "original" or "upscale" that copy in its place.
-func (a Actions) Shown(ctx context.Context, account, id int64, show string) (store.Media, error) {
+func (a Actions) Shown(ctx context.Context, account, id int64, show string) (items.Media, error) {
 	if show != "" && show != "original" && show != "upscale" {
-		return store.Media{}, ErrShow
+		return items.Media{}, ErrShow
 	}
-	item, err := a.DB.Media(ctx, account, id)
+	item, err := a.DB.Items.Media(ctx, account, id)
 	switch {
 	case err != nil:
 	case show == "upscale" && item.Action != "upscale":
 		if item.UpscaleID == nil {
-			return store.Media{}, ErrNoUpscale
+			return items.Media{}, ErrNoUpscale
 		}
-		return a.DB.Media(ctx, account, *item.UpscaleID)
+		return a.DB.Items.Media(ctx, account, *item.UpscaleID)
 	case show == "original":
 		for err == nil && item.Action == "upscale" && item.ParentID != nil {
-			item, err = a.DB.Media(ctx, account, *item.ParentID)
+			item, err = a.DB.Items.Media(ctx, account, *item.ParentID)
 		}
 	}
 	return item, err
@@ -143,7 +144,7 @@ func (a Actions) Names(ctx context.Context, account int64) (names Names, err err
 // Detail is an item with the names of the collections it is in and the saved characters it shows,
 // and how its prompt came to be.
 type Detail struct {
-	Media       store.Media
+	Media       items.Media
 	Collections []string
 	Characters  []string
 	History     provenance.PromptHistory
@@ -170,15 +171,15 @@ func (a Actions) Detail(ctx context.Context, account int64, names Names, id int6
 			d.Characters = append(d.Characters, c.Name)
 		}
 	}
-	d.History, err = a.DB.MediaPromptHistory(ctx, account, d.Media.ID)
+	d.History, err = a.DB.Items.MediaPromptHistory(ctx, account, d.Media.ID)
 	return d, err
 }
 
 // Lineage is what an item came from and led to: its versions, what took it as a reference and its
 // upscaled copies.
 type Lineage struct {
-	Versions, ReferencedBy []store.Media
-	Upscales               []store.Upscale
+	Versions, ReferencedBy []items.Media
+	Upscales               []items.Upscale
 }
 
 // Lineage reads an item's lineage.
@@ -186,7 +187,7 @@ func (a Actions) Lineage(ctx context.Context, account, id int64) (l Lineage, err
 	if l.Versions, err = a.Versions(ctx, account, id); err != nil {
 		return l, err
 	}
-	if l.ReferencedBy, err = a.DB.Derived(ctx, account, id); err != nil {
+	if l.ReferencedBy, err = a.DB.Items.Derived(ctx, account, id); err != nil {
 		return l, err
 	}
 	l.Upscales, err = a.Upscales(ctx, account, id)
@@ -194,16 +195,16 @@ func (a Actions) Lineage(ctx context.Context, account, id int64) (l Lineage, err
 }
 
 // Versions lists an item's lineage, oldest first.
-func (a Actions) Versions(ctx context.Context, account, id int64) ([]store.Media, error) {
-	if _, err := a.DB.Media(ctx, account, id); err != nil {
+func (a Actions) Versions(ctx context.Context, account, id int64) ([]items.Media, error) {
+	if _, err := a.DB.Items.Media(ctx, account, id); err != nil {
 		return nil, err
 	}
-	return a.DB.Versions(ctx, account, id)
+	return a.DB.Items.Versions(ctx, account, id)
 }
 
 // Upscales lists an item's upscaled copies, newest first, each upscaler named as its card would be.
-func (a Actions) Upscales(ctx context.Context, account, id int64) ([]store.Upscale, error) {
-	upscales, err := a.DB.Upscales(ctx, account, id)
+func (a Actions) Upscales(ctx context.Context, account, id int64) ([]items.Upscale, error) {
+	upscales, err := a.DB.Items.Upscales(ctx, account, id)
 	if err != nil || len(upscales) == 0 {
 		return upscales, err
 	}
@@ -218,104 +219,104 @@ func (a Actions) Upscales(ctx context.Context, account, id int64) ([]store.Upsca
 
 // Rate gives an item a verdict of star, hide or neutral, or undoes its last with a nil one. It also
 // answers the verdict the item had.
-func (a Actions) Rate(ctx context.Context, account accounts.Account, id int64, verdict *string) (store.Media, string, error) {
+func (a Actions) Rate(ctx context.Context, account accounts.Account, id int64, verdict *string) (items.Media, string, error) {
 	if verdict != nil && !slices.Contains([]string{"star", "hide", "neutral"}, *verdict) {
-		return store.Media{}, "", ErrVerdict
+		return items.Media{}, "", ErrVerdict
 	}
-	item, was, err := a.DB.Rate(ctx, account.ID, id, verdict)
+	item, was, err := a.DB.Items.Rate(ctx, account.ID, id, verdict)
 	if err == nil {
-		store.MediaVerdict.Publish(a.Publish, account.ID, item)
+		items.MediaVerdict.Publish(a.Publish, account.ID, item)
 	}
 	return item, was, err
 }
 
 // rateAll is Rate for several items in one write.
-func (a Actions) rateAll(ctx context.Context, account accounts.Account, ids []int64, verdict string) ([]store.Rated, error) {
-	results, err := a.DB.RateAll(ctx, account.ID, ids, verdict)
+func (a Actions) rateAll(ctx context.Context, account accounts.Account, ids []int64, verdict string) ([]items.Rated, error) {
+	results, err := a.DB.Items.RateAll(ctx, account.ID, ids, verdict)
 	if err != nil {
 		return nil, err
 	}
 	for _, r := range results {
 		if r.Err == nil {
-			store.MediaVerdict.Publish(a.Publish, account.ID, r.Item)
+			items.MediaVerdict.Publish(a.Publish, account.ID, r.Item)
 		}
 	}
 	return results, nil
 }
 
 // Report records what is wrong with an item, which Taste and Dream read as a signal.
-func (a Actions) Report(ctx context.Context, account, id int64, issue string) (store.Media, error) {
-	issue, err := store.CleanIssue(issue)
+func (a Actions) Report(ctx context.Context, account, id int64, issue string) (items.Media, error) {
+	issue, err := items.CleanIssue(issue)
 	if err != nil {
-		return store.Media{}, err
+		return items.Media{}, err
 	}
-	item, err := a.DB.ReportMedia(ctx, account, id, issue)
-	return a.published(store.MediaMarked, account, item, err)
+	item, err := a.DB.Items.ReportMedia(ctx, account, id, issue)
+	return a.published(items.MediaMarked, account, item, err)
 }
 
 // Edit changes an item's title and notes, leaving a nil one as it is.
-func (a Actions) Edit(ctx context.Context, account, id int64, title, notes *string) (store.Media, error) {
-	if err := store.CheckDetails(title, notes); err != nil {
-		return store.Media{}, err
+func (a Actions) Edit(ctx context.Context, account, id int64, title, notes *string) (items.Media, error) {
+	if err := items.CheckDetails(title, notes); err != nil {
+		return items.Media{}, err
 	}
-	item, err := a.DB.EditMedia(ctx, account, id, title, notes)
-	return a.published(store.MediaUpdated, account, item, err)
+	item, err := a.DB.Items.EditMedia(ctx, account, id, title, notes)
+	return a.published(items.MediaUpdated, account, item, err)
 }
 
 // Mark marks an item viewed or not, and its review as pending or reviewed.
-func (a Actions) Mark(ctx context.Context, account, id int64, marks store.MediaMarks) (store.Media, error) {
+func (a Actions) Mark(ctx context.Context, account, id int64, marks items.MediaMarks) (items.Media, error) {
 	if marks.Review != nil && *marks.Review != "pending" && *marks.Review != "reviewed" {
-		return store.Media{}, ErrReview
+		return items.Media{}, ErrReview
 	}
-	item, err := a.DB.MarkMedia(ctx, account, id, marks)
-	return a.published(store.MediaMarked, account, item, err)
+	item, err := a.DB.Items.MarkMedia(ctx, account, id, marks)
+	return a.published(items.MediaMarked, account, item, err)
 }
 
 // ShowUpscale shows one of an item's upscaled copies in its place, or the original with a nil one.
-func (a Actions) ShowUpscale(ctx context.Context, account, id int64, upscale *int64) (store.Media, error) {
-	item, err := a.DB.ShowUpscale(ctx, account, id, upscale)
-	return a.published(store.MediaUpdated, account, item, err)
+func (a Actions) ShowUpscale(ctx context.Context, account, id int64, upscale *int64) (items.Media, error) {
+	item, err := a.DB.Items.ShowUpscale(ctx, account, id, upscale)
+	return a.published(items.MediaUpdated, account, item, err)
 }
 
 // AddReference keeps an image among the account's saved references.
-func (a Actions) AddReference(ctx context.Context, account, id int64) (store.Media, error) {
-	item, err := a.DB.AddReference(ctx, account, id)
-	if errors.Is(err, store.ErrNotImage) {
-		return store.Media{}, ErrNotImage
+func (a Actions) AddReference(ctx context.Context, account, id int64) (items.Media, error) {
+	item, err := a.DB.Items.AddReference(ctx, account, id)
+	if errors.Is(err, items.ErrNotImage) {
+		return items.Media{}, ErrNotImage
 	}
-	return a.published(store.ReferenceSaved, account, item, err)
+	return a.published(items.ReferenceSaved, account, item, err)
 }
 
 // EditVideo saves an edited copy of a video.
-func (a Actions) EditVideo(ctx context.Context, account, id int64, edit string) (store.Media, error) {
+func (a Actions) EditVideo(ctx context.Context, account, id int64, edit string) (items.Media, error) {
 	if !slices.Contains(media.Edits, edit) {
-		return store.Media{}, ErrEdit
+		return items.Media{}, ErrEdit
 	}
-	item, err := a.DB.Media(ctx, account, id)
+	item, err := a.DB.Items.Media(ctx, account, id)
 	if err != nil {
-		return store.Media{}, err
+		return items.Media{}, err
 	}
 	if item.Kind != "video" {
-		return store.Media{}, ErrNotVideo
+		return items.Media{}, ErrNotVideo
 	}
 	return a.Files.EditVideo(ctx, item, edit)
 }
 
 // FrameSource is the video a frame at a position in seconds is read from. It fails with
 // media.ErrFramePosition for no such position, or media.ErrNoVideo where the item has no such frame.
-func (a Actions) FrameSource(ctx context.Context, account, id int64, at float64) (store.Media, error) {
-	if err := media.CheckFrame(store.Media{Kind: "video"}, at); err != nil {
-		return store.Media{}, err
+func (a Actions) FrameSource(ctx context.Context, account, id int64, at float64) (items.Media, error) {
+	if err := media.CheckFrame(items.Media{Kind: "video"}, at); err != nil {
+		return items.Media{}, err
 	}
-	item, err := a.DB.Media(ctx, account, id)
+	item, err := a.DB.Items.Media(ctx, account, id)
 	if err != nil {
-		return store.Media{}, err
+		return items.Media{}, err
 	}
 	return item, media.CheckFrame(item, at)
 }
 
 // SaveFrame saves a video's frame at a position in seconds, or its last with a nil one, as an image.
-func (a Actions) SaveFrame(ctx context.Context, account, id int64, at *float64) (store.Media, error) {
+func (a Actions) SaveFrame(ctx context.Context, account, id int64, at *float64) (items.Media, error) {
 	// A position before the start reads the last frame.
 	position, check := -1.0, 0.0
 	if at != nil {
@@ -323,7 +324,7 @@ func (a Actions) SaveFrame(ctx context.Context, account, id int64, at *float64) 
 	}
 	item, err := a.FrameSource(ctx, account, id, check)
 	if err != nil {
-		return store.Media{}, err
+		return items.Media{}, err
 	}
 	return a.Files.SaveFrame(ctx, item, position)
 }
@@ -386,10 +387,10 @@ func (a Actions) bulk(ctx context.Context, account accounts.Account, ids []int64
 			results[i].fail(rated[i].Err)
 		}
 	case "reference":
-		saved, err := a.DB.AddReferences(ctx, account.ID, ids)
+		saved, err := a.DB.Items.AddReferences(ctx, account.ID, ids)
 		for i, id := range ids {
 			if item, ok := saved[id]; err == nil && ok {
-				store.ReferenceSaved.Publish(a.Publish, account.ID, item)
+				items.ReferenceSaved.Publish(a.Publish, account.ID, item)
 				continue
 			}
 			// By itself, it says why it isn't saved.
@@ -415,14 +416,14 @@ const notFound = "Item not found"
 
 // markViewed marks every item viewed, or not, in one write.
 func (a Actions) markViewed(ctx context.Context, account int64, ids []int64, viewed bool) ([]Changed, error) {
-	updated, err := a.DB.MarkViewed(ctx, account, ids, viewed)
+	updated, err := a.DB.Items.MarkViewed(ctx, account, ids, viewed)
 	if err != nil {
 		return nil, err
 	}
 	if len(updated) > 0 {
-		event := store.GalleryViewed
+		event := items.GalleryViewed
 		if !viewed {
-			event = store.GalleryUnviewed
+			event = items.GalleryUnviewed
 		}
 		event.Publish(a.Publish, account, events.IDs{IDs: updated})
 	}

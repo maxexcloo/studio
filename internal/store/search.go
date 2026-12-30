@@ -163,7 +163,7 @@ func (s *Store) find(ctx context.Context, account int64, filter *GalleryFilter) 
 
 // matching lists the items of every account the index matches.
 func (s *Store) matching(ctx context.Context, match string) ([]int64, error) {
-	return s.mediaIDs(ctx, "SELECT rowid FROM media_search WHERE media_search MATCH ?", match)
+	return s.Items.ListIDs(ctx, "SELECT rowid FROM media_search WHERE media_search MATCH ?", match)
 }
 
 // findWord lists the items holding a word, or, where none does, the words it is within its typos of.
@@ -259,7 +259,7 @@ func (s *Store) named(ctx context.Context, account int64, filter GalleryFilter, 
 		if kind == "model" {
 			values = append(values, args...)
 		}
-		ids, err := s.mediaIDs(ctx, query, values...)
+		ids, err := s.Items.ListIDs(ctx, query, values...)
 		if err != nil {
 			return nil, err
 		}

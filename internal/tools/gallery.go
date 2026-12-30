@@ -23,6 +23,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/characters"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -137,8 +138,8 @@ var argumentWords = map[gallery.Refusal]string{
 	gallery.ErrNoDiscards:     "discards need the Dream plugin",
 	gallery.ErrOpens:          "save what the gallery can open: no set, from or until (use days), no review but archived, and only one of collection, archived, imported and uploads",
 	gallery.ErrReview:         "choose pending or reviewed",
-	gallery.ErrSetNotes:       store.ErrDetails.Error(),
-	gallery.ErrSetTitle:       store.ErrDetails.Error(),
+	gallery.ErrSetNotes:       items.ErrDetails.Error(),
+	gallery.ErrSetTitle:       items.ErrDetails.Error(),
 	gallery.ErrShow:           "show original or upscale",
 	gallery.ErrStrictness:     "choose a strictness of close, similar or loose",
 	gallery.ErrTooManySimilar: "give up to 10 items as similar",
@@ -147,7 +148,7 @@ var argumentWords = map[gallery.Refusal]string{
 
 // refusal is an error of the gallery's actions as a tool gives it.
 func refusal(err error) error {
-	if errors.Is(err, store.ErrDetails) || errors.Is(err, store.ErrIssue) {
+	if errors.Is(err, items.ErrDetails) || errors.Is(err, items.ErrIssue) {
 		return invalid(err.Error())
 	}
 	if unnamed, ok := errors.AsType[gallery.NameError](err); ok {
@@ -365,7 +366,7 @@ func (s services) named(ctx context.Context, a accounts.Account, args searchArgs
 // brief is an item as a search lists it, with its links: enough to tell it from the others and to
 // see what made it. A page of whole items, each with its caption, tags and full prompt, fills a
 // model's context.
-func brief(m store.Media) map[string]any {
+func brief(m items.Media) map[string]any {
 	media := map[string]any{"id": m.ID, "kind": m.Kind, "width": m.Width, "height": m.Height, "title": m.Title, "verdict": rating[m.Verdict],
 		"prompt": radiance.Truncate(m.Prompt, 240), "model": m.Model}
 	if len(m.Settings.LoRAs) > 0 {
@@ -386,7 +387,7 @@ func brief(m store.Media) map[string]any {
 }
 
 // changed is an item in brief with the field an action set, where brief leaves it out.
-func changed(m store.Media, field string, value any) map[string]any {
+func changed(m items.Media, field string, value any) map[string]any {
 	item := brief(m)
 	item["media"].(map[string]any)[field] = value
 	return item
@@ -413,7 +414,7 @@ type galleryArgs struct {
 }
 
 func selection(ids []int64) error {
-	if !store.ValidSelection(ids) || len(ids) > 50 {
+	if !items.ValidSelection(ids) || len(ids) > 50 {
 		return invalid("name one to 50 distinct items")
 	}
 	return nil
@@ -436,7 +437,7 @@ func (s services) result(ctx context.Context, a accounts.Account, raw json.RawMe
 		// The screens' own export route packs it; upscaled is always named, so the link says what it holds.
 		query := url.Values{"upscaled": {strconv.FormatBool(args.Show == "upscale")}}
 		if !args.Everything {
-			items, err := s.Store.VisibleMedia(ctx, a.ID, args.IDs)
+			items, err := s.Store.Items.VisibleMedia(ctx, a.ID, args.IDs)
 			if err != nil {
 				return nil, err
 			}
@@ -455,7 +456,7 @@ func (s services) result(ctx context.Context, a accounts.Account, raw json.RawMe
 		if err != nil {
 			return nil, err
 		}
-		links := func(items []store.Media) []any {
+		links := func(items []items.Media) []any {
 			out := make([]any, 0, len(items))
 			for _, v := range items {
 				out = append(out, plugin.MediaLinks(v))
@@ -604,10 +605,10 @@ func (s services) galleryAction(ctx context.Context, a accounts.Account, id int6
 		return changed(item, "issue", item.Issue), err
 	case "viewed":
 		yes := true
-		item, err := actions.Mark(ctx, a.ID, id, store.MediaMarks{Viewed: &yes})
+		item, err := actions.Mark(ctx, a.ID, id, items.MediaMarks{Viewed: &yes})
 		return changed(item, "viewedAt", item.ViewedAt), err
 	case "review":
-		item, err := actions.Mark(ctx, a.ID, id, store.MediaMarks{Review: &args.Review})
+		item, err := actions.Mark(ctx, a.ID, id, items.MediaMarks{Review: &args.Review})
 		return changed(item, "review", item.Review), err
 	case "show_upscale":
 		if args.Upscale == nil {
@@ -646,7 +647,7 @@ func (s services) organise(ctx context.Context, a accounts.Account, args gallery
 			return nil, invalid("name the set")
 		}
 		if args.Title == nil && args.Notes == nil && args.Pinned == nil {
-			return nil, refusal(store.ErrDetails)
+			return nil, refusal(items.ErrDetails)
 		}
 		set, err := s.actions().UpdateSet(ctx, a.ID, args.Set, args.Title, args.Notes, args.Pinned)
 		if err != nil {
@@ -786,13 +787,13 @@ func (s services) review(ctx context.Context, a accounts.Account, raw json.RawMe
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
-	if !store.ValidSelection(args.IDs) || len(args.IDs) > 9 {
+	if !items.ValidSelection(args.IDs) || len(args.IDs) > 9 {
 		return nil, plugin.ToolError{Message: "Choose one to nine images"}
 	}
 	records := []any{}
 	images := []plugin.Image{}
 	for _, id := range args.IDs {
-		item, err := s.Store.Media(ctx, a.ID, id)
+		item, err := s.Store.Items.Media(ctx, a.ID, id)
 		if err != nil {
 			return nil, err
 		}

@@ -25,8 +25,8 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 //go:embed migrations/*.sql
@@ -77,7 +77,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Pattern: "GET /mcp/export", Handler: plugin.Public[transferQuery, plugin.File]("binary", s.export)},
 			{Pattern: "GET /mcp/library", Handler: plugin.Public[transferQuery, plugin.File]("binary", s.libraryExport)},
 			{Pattern: "GET /mcp/upload", Handler: plugin.Public[transferQuery, string]("html", s.uploadForm)},
-			{Pattern: "POST /mcp/upload", Handler: plugin.Public[linkUpload, store.Media]("json", s.upload)},
+			{Pattern: "POST /mcp/upload", Handler: plugin.Public[linkUpload, items.Media]("json", s.upload)},
 		},
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/servers", Handler: plugin.Handle(s.listServers)},

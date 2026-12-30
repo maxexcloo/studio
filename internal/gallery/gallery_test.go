@@ -21,7 +21,7 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -86,7 +86,7 @@ func TestCloudModelEmbedsTheGallery(t *testing.T) {
 		if err := png.Encode(&picture, image.NewRGBA(image.Rect(0, 0, width, 64))); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := files.Ingest(ctx, string(rune('a'+i)), media.Input{Record: store.Media{AccountID: a.ID, Kind: "image", MIME: "image/png"}, Body: io.NopCloser(&picture)}); err != nil {
+		if _, err := files.Ingest(ctx, string(rune('a'+i)), media.Input{Record: items.Media{AccountID: a.ID, Kind: "image", MIME: "image/png"}, Body: io.NopCloser(&picture)}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -103,7 +103,7 @@ func TestCloudModelEmbedsTheGallery(t *testing.T) {
 	if status, err := s.Status(ctx); err != nil || status.DescriptionStatus.Vectors != 3 || !strings.Contains(status.Refusal, "doesn't allow Studio's key") {
 		t.Fatalf("while the key is blocked: %+v %v", status, err)
 	}
-	if due, err := db.NextRetry(ctx); err != nil || !due.IsZero() {
+	if due, err := db.Items.NextRetry(ctx); err != nil || !due.IsZero() {
 		t.Fatalf("a blocked key counted against an item: %v %v", due, err)
 	}
 	blocked.Store(false)
@@ -116,7 +116,7 @@ func TestCloudModelEmbedsTheGallery(t *testing.T) {
 	if status, err := s.Status(ctx); err != nil || status.DescriptionStatus.Vectors != 1 || alone.Load() != 1 {
 		t.Fatalf("one refused picture: %+v, asked alone %d times, %v", status, alone.Load(), err)
 	}
-	if due, err := db.NextRetry(ctx); err != nil || time.Until(due) <= 0 {
+	if due, err := db.Items.NextRetry(ctx); err != nil || time.Until(due) <= 0 {
 		t.Fatalf("the refused picture waits for no retry: %v %v", due, err)
 	}
 }
@@ -155,7 +155,7 @@ func TestAPictureIsCaptionedOnce(t *testing.T) {
 	if err := png.Encode(&picture, image.NewRGBA(image.Rect(0, 0, 64, 64))); err != nil {
 		t.Fatal(err)
 	}
-	item, err := files.Ingest(ctx, "gums", media.Input{Record: store.Media{AccountID: a.ID, Kind: "image", MIME: "image/png"}, Body: io.NopCloser(&picture)})
+	item, err := files.Ingest(ctx, "gums", media.Input{Record: items.Media{AccountID: a.ID, Kind: "image", MIME: "image/png"}, Body: io.NopCloser(&picture)})
 	if err != nil {
 		t.Fatal(err)
 	}

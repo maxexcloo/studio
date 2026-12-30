@@ -1,4 +1,4 @@
-package store
+package items
 
 import (
 	"context"
@@ -9,7 +9,7 @@ import (
 
 func (s *Store) IngestMedia(ctx context.Context, key string, m *Media) (bool, error) {
 	var created bool
-	err := s.Write(ctx, func(tx *sql.Tx) error {
+	err := s.db.Write(ctx, func(tx *sql.Tx) error {
 		existing, err := scanMedia(tx.QueryRowContext(ctx, selectMedia+` WHERE account_id=? AND deleted_at IS NULL AND id=
 			(SELECT media_id FROM media_ingests WHERE source_key=?)`, m.AccountID, key))
 		if err == nil {
@@ -19,7 +19,7 @@ func (s *Store) IngestMedia(ctx context.Context, key string, m *Media) (bool, er
 		if !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
-		if err := insertMedia(ctx, tx, m); err != nil {
+		if err := Insert(ctx, tx, m); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO media_ingests(source_key,media_id) VALUES (?,?)
@@ -43,7 +43,7 @@ func (s *Store) IngestedMedia(ctx context.Context, account int64, keys []string)
 	if err != nil {
 		return nil, err
 	}
-	err = s.Read(ctx, func(tx *sql.Tx) error {
+	err = s.db.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT i.source_key, m.id FROM media_ingests i JOIN media m ON m.id=i.media_id
 			WHERE m.account_id=? AND m.deleted_at IS NULL AND i.source_key IN (SELECT value FROM json_each(?))`, account, string(encoded))
 		if err != nil {

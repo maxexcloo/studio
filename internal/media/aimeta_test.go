@@ -10,7 +10,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // pngWith writes a PNG's signature and chunks, then image data, which the reader stops at.
@@ -58,7 +58,7 @@ func TestImportsKeepTheirAIMetadata(t *testing.T) {
 	if err := os.WriteFile(path, pngWith([2]string{"tEXt", "parameters\x00a gum tree\nSteps: 9, Seed: 99, Model: sdxl"}), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	record := store.Media{Kind: "image", SourceMetadata: json.RawMessage(`{"source":"https://example.com/p"}`)}
+	record := items.Media{Kind: "image", SourceMetadata: json.RawMessage(`{"source":"https://example.com/p"}`)}
 	keepAIMetadata(&record, path)
 	var metadata map[string]any
 	_ = json.Unmarshal(record.SourceMetadata, &metadata)
@@ -66,7 +66,7 @@ func TestImportsKeepTheirAIMetadata(t *testing.T) {
 		metadata["metadata"] != "Automatic1111" || metadata["source"] != "https://example.com/p" {
 		t.Fatalf("record = %q %+v %v", record.Prompt, record.Settings, metadata)
 	}
-	generated := store.Media{Kind: "image", Prompt: "made here"}
+	generated := items.Media{Kind: "image", Prompt: "made here"}
 	keepAIMetadata(&generated, path)
 	if generated.Prompt != "made here" || generated.SourceMetadata != nil || generated.Settings.Seed != nil {
 		t.Fatalf("a generated item's settings changed: %+v", generated)

@@ -59,12 +59,12 @@ func TestStillsAreMadeApprovedAndRedoneOneAtATime(t *testing.T) {
 		stills = append(stills, s.Still.ID)
 	}
 	for i, want := range []int{1, 0, 0} {
-		if still, err := f.DB.Media(t.Context(), 1, stills[i]); err != nil || len(still.Characters) != want {
+		if still, err := f.DB.Items.Media(t.Context(), 1, stills[i]); err != nil || len(still.Characters) != want {
 			t.Fatalf("still %d shows %v: %v", i, still.Characters, err)
 		}
 	}
 	apitest.Request(t, f, "POST", path+"/stills", `{}`, nil, 409).Body.Close()
-	item, err := f.DB.Media(t.Context(), 1, stills[1])
+	item, err := f.DB.Items.Media(t.Context(), 1, stills[1])
 	if err != nil || item.Origin != "composer" || item.OriginRef != fmt.Sprintf("storyboard:%d", made.ID) {
 		t.Fatalf("the still doesn't lead back: %+v, %v", item, err)
 	}
@@ -74,7 +74,7 @@ func TestStillsAreMadeApprovedAndRedoneOneAtATime(t *testing.T) {
 			t.Fatalf("shot %d isn't approved", i)
 		}
 		// Approving a still is no Like: only a person's own rating, a winner or animating it is.
-		if still, err := f.DB.Media(t.Context(), 1, stills[i]); err != nil || still.Verdict != "neutral" {
+		if still, err := f.DB.Items.Media(t.Context(), 1, stills[i]); err != nil || still.Verdict != "neutral" {
 			t.Fatalf("approving shot %d's still rated it %q: %v", i, still.Verdict, err)
 		}
 	}
@@ -148,7 +148,7 @@ func TestAStillKeepsHowItsPromptCameAbout(t *testing.T) {
 		{provenance.StepIdea, provenance.StepWritten, provenance.StepEdited, provenance.StepCharacters},
 		{provenance.StepIdea, provenance.StepWritten},
 	} {
-		history, err := f.DB.MediaPromptHistory(t.Context(), 1, b.Shots[i].Still.ID)
+		history, err := f.DB.Items.MediaPromptHistory(t.Context(), 1, b.Shots[i].Still.ID)
 		if err != nil {
 			t.Fatal(err)
 		}

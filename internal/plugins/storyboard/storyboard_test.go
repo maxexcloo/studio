@@ -203,7 +203,7 @@ func TestMCPPlansAStoryboard(t *testing.T) {
 	call("storyboard", fmt.Sprintf(`{"action":"write","id":%d}`, made.ID), true)
 	call("storyboard", fmt.Sprintf(`{"action":"make_stills","id":%d}`, made.ID), false)
 	b := drawn(t, f, fmt.Sprintf("%s/%d", boards, made.ID))
-	item, err := f.DB.Media(t.Context(), 1, b.Shots[0].Still.ID)
+	item, err := f.DB.Items.Media(t.Context(), 1, b.Shots[0].Still.ID)
 	if err != nil || item.Origin != "mcp" || item.OriginRef != fmt.Sprintf("storyboard:%d", made.ID) {
 		t.Fatalf("an MCP still: %+v, %v", item, err)
 	}

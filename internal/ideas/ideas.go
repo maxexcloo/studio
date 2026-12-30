@@ -22,7 +22,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -351,7 +351,7 @@ func (c Compiler) vectors(ctx context.Context, texts []string) ([][]float32, str
 		return nil, silent
 	}
 	for i, vector := range made {
-		out[at[i]] = store.Unit(vector)
+		out[at[i]] = items.Unit(vector)
 		c.Memory.keep(c.Embedder, missing[i], out[at[i]])
 	}
 	if slices.ContainsFunc(out, func(v []float32) bool { return len(v) != len(out[0]) }) {

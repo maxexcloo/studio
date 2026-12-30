@@ -122,7 +122,7 @@ func (s *service) uploadLink(ctx context.Context, a accounts.Account, raw json.R
 		return nil, err
 	}
 	if args.Upload != "" {
-		found, err := s.Store.IngestedMedia(ctx, a.ID, []string{"mcp:" + args.Upload})
+		found, err := s.Store.Items.IngestedMedia(ctx, a.ID, []string{"mcp:" + args.Upload})
 		if err != nil {
 			return nil, err
 		}

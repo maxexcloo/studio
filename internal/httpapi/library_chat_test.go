@@ -247,7 +247,7 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 	if n := string(apitest.RequestOf(t, f, done.ID)["n"]); n != "1" {
 		t.Fatalf("a chat generation with no count makes %s images", n)
 	}
-	if made, err := f.DB.Media(t.Context(), 1, done.Results[0].ID); err != nil || made.Origin != "chat" || made.OriginRef != conversation.ID ||
+	if made, err := f.DB.Items.Media(t.Context(), 1, done.Results[0].ID); err != nil || made.Origin != "chat" || made.OriginRef != conversation.ID ||
 		!strings.HasPrefix(apitest.SetName(t, f, made.SetID), "chat:"+conversation.ID+":") {
 		t.Fatalf("a chat's result should name its conversation and turn: %+v %v", made, err)
 	}

@@ -11,8 +11,8 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // chatLines are what the Chat plugin says of an item a chat made (domains.Chats.Origin).
@@ -23,7 +23,7 @@ var chatLines = []string{
 }
 
 // fromChat is a picture a chat made, of which Chat says origin.
-func fromChat(t *testing.T, s *Service, a accounts.Account, origin func() []string) store.Media {
+func fromChat(t *testing.T, s *Service, a accounts.Account, origin func() []string) items.Media {
 	t.Helper()
 	ctx := t.Context()
 	var made int64
@@ -38,8 +38,8 @@ func fromChat(t *testing.T, s *Service, a accounts.Account, origin func() []stri
 	}); err != nil {
 		t.Fatal(err)
 	}
-	s.Core = domains.New(domains.Offers{Chats: domainstest.Chats{Traces: func(_, _ store.Media) []string { return origin() }}})
-	item, err := s.Store.Media(ctx, a.ID, made)
+	s.Core = domains.New(domains.Offers{Chats: domainstest.Chats{Traces: func(_, _ items.Media) []string { return origin() }}})
+	item, err := s.Store.Items.Media(ctx, a.ID, made)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,31 +48,31 @@ func fromChat(t *testing.T, s *Service, a accounts.Account, origin func() []stri
 
 func TestEveryWriterReadsTheWholeContext(t *testing.T) {
 	t.Parallel()
-	for name, write := range map[string]func(*Service, accounts.Account, store.Media) error{
-		"next steps": func(s *Service, a accounts.Account, item store.Media) error {
+	for name, write := range map[string]func(*Service, accounts.Account, items.Media) error{
+		"next steps": func(s *Service, a accounts.Account, item items.Media) error {
 			_, err := s.writeNextSteps(t.Context(), a, item, savedKey{account: a.ID, media: item.ID, mode: ActionRecreate}, 0, "", true)
 			return err
 		},
-		"animate": func(s *Service, a accounts.Account, item store.Media) error {
+		"animate": func(s *Service, a accounts.Account, item items.Media) error {
 			ctx, brief := s.openOn(t.Context(), a, animateBrief{writerModel: "cloud/talker"}, item)
 			_, err := s.writeMotion(ctx, a, brief)
 			return err
 		},
-		"change": func(s *Service, a accounts.Account, item store.Media) error {
+		"change": func(s *Service, a accounts.Account, item items.Media) error {
 			_, err := s.askChange(t.Context(), a, Input{Model: "cloud/talker", MediaID: item.ID, Prompt: item.Prompt, Change: "at dusk"}, nil, capability.Set{Kind: "image"})
 			return err
 		},
-		"change in the composer": func(s *Service, a accounts.Account, item store.Media) error {
+		"change in the composer": func(s *Service, a accounts.Account, item items.Media) error {
 			_, err := s.askChange(t.Context(), a, Input{Model: "cloud/talker", SourceID: item.ID, Prompt: item.Prompt, Change: "at dusk"}, nil, capability.Set{Kind: "image"})
 			return err
 		},
-		"more like this": func(s *Service, a accounts.Account, item store.Media) error {
+		"more like this": func(s *Service, a accounts.Account, item items.Media) error {
 			a.Access.Features["promptAssistant"] = true
 			queueing(t, s)
 			_, err := s.More(t.Context(), a, MoreInput{ID: item.ID, Model: "cloud/talker"})
 			return err
 		},
-		"LoRAs": func(s *Service, a accounts.Account, item store.Media) error {
+		"LoRAs": func(s *Service, a accounts.Account, item items.Media) error {
 			offerLoRA(t, s)
 			a.Access.Features["loras"] = true
 			input := Input{Model: "cloud/talker", GenerationModel: radiancefake.ImageModel, Prompt: item.Prompt, SourceID: item.ID}
@@ -80,7 +80,7 @@ func TestEveryWriterReadsTheWholeContext(t *testing.T) {
 			_, err := s.suggestLoRAs(t.Context(), a, input)
 			return err
 		},
-		"vary": func(s *Service, a accounts.Account, item store.Media) error {
+		"vary": func(s *Service, a accounts.Account, item items.Media) error {
 			_, err := s.vary(t.Context(), a, Input{Model: "cloud/talker", Prompt: item.Prompt, Context: s.sourceContext(t.Context(), a.ID, Input{ReferenceIDs: []int64{item.ID}})}, nil, capability.Set{Kind: "image"}, nil)
 			return err
 		},
@@ -145,7 +145,7 @@ func TestTheirOwnDirectionFollowsAnItemsContext(t *testing.T) {
 // Every menu of an item starts alike, so a provider's cache holds that part from one to the next.
 func TestMenusShareTheirStart(t *testing.T) {
 	t.Parallel()
-	item := store.Media{Kind: "image", Model: "m", Caption: "a keeper"}
+	item := items.Media{Kind: "image", Model: "m", Caption: "a keeper"}
 	start := nextStepsInstruction(item, ActionEdit, nil, true, "Source chat: Talk")
 	end := strings.Index(start, "Source chat: Talk") + len("Source chat: Talk")
 	for _, other := range []string{

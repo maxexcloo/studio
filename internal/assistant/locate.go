@@ -18,8 +18,8 @@ import (
 
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // Fix This (#4972): a person names a fault, the vision model says where it is, and a masked edit
@@ -85,7 +85,7 @@ func (r Area) mask(width, height int) (string, error) {
 
 // softness is the feather a repair of an item takes, in pixels of the picture a run reads: its
 // upscale's where it shows one.
-func softness(item store.Media) int64 {
+func softness(item items.Media) int64 {
 	side := float64(min(item.Width, item.Height))
 	if item.UpscaleWidth > 0 && item.Width > 0 {
 		side *= float64(item.UpscaleWidth) / float64(item.Width)

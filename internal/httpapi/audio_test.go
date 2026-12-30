@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -57,7 +58,7 @@ func TestMusicNeedsItsStyleAndSavesTheSong(t *testing.T) {
 	if s := result.RequestSummary; s == nil || s.Seconds == nil || *s.Seconds != "30" {
 		t.Fatalf("the song's summary left out its duration: %+v", s)
 	}
-	m := apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/media/%d", result.Results[0].ID), "", nil, 200))
+	m := apitest.ReadJSON[items.Media](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/media/%d", result.Results[0].ID), "", nil, 200))
 	if m.Kind != "audio" || m.Prompt != "la la la" || m.Settings.Instructions != "folk" || m.Settings.Seconds == nil || *m.Settings.Seconds != 30 || m.Duration != 1 {
 		t.Fatalf("unexpected song: %+v", m)
 	}
@@ -105,7 +106,7 @@ func TestSpeechClonesTheVoicesOfItsReferences(t *testing.T) {
 	apitest.Request(t, f, "GET", "/api/models", "", nil, 200).Body.Close()
 	clip := func(account int64, kind, marker, prompt string) int64 {
 		t.Helper()
-		item, err := f.Files.Ingest(t.Context(), marker, media.Input{Record: store.Media{AccountID: account, Kind: kind, MIME: kind + "/mpeg",
+		item, err := f.Files.Ingest(t.Context(), marker, media.Input{Record: items.Media{AccountID: account, Kind: kind, MIME: kind + "/mpeg",
 			Width: 32, Height: 18, Duration: 1, Prompt: prompt}, Body: io.NopCloser(strings.NewReader(marker + " fixture soundtrack"))})
 		if err != nil {
 			t.Fatal(err)
@@ -133,7 +134,7 @@ func TestSpeechClonesTheVoicesOfItsReferences(t *testing.T) {
 	post(radiancefake.MusicModel, ref(made, ""), 400)
 
 	events := apitest.Stream(t, f, "")
-	finish := func(id int64) store.Media {
+	finish := func(id int64) items.Media {
 		t.Helper()
 		apitest.Until(t, events, func(ev apitest.Event) bool {
 			if ev.Kind == "job.failed" {
@@ -145,7 +146,7 @@ func TestSpeechClonesTheVoicesOfItsReferences(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		result, err := f.DB.Media(t.Context(), 1, done.Results[0].ID)
+		result, err := f.DB.Items.Media(t.Context(), 1, done.Results[0].ID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -157,7 +158,7 @@ func TestSpeechClonesTheVoicesOfItsReferences(t *testing.T) {
 	// Audio Studio made has its own words, and an upload those written for it.
 	want := []provenance.Spoken{{Audio: url64("made"), Text: "Words Studio spoke."}, {Audio: url64("uploaded"), Text: "What it says."}}
 	kept := []provenance.Reference{{ID: made, Role: "reference", Text: "Words Studio spoke."}, {ID: uploaded, Role: "reference", Text: "What it says."}}
-	check := func(result store.Media) {
+	check := func(result items.Media) {
 		t.Helper()
 		sent, _ := rec.sent("/v1/audio/speech")
 		if got := provenance.SpokenOf(sent); !slices.Equal(got, want) {

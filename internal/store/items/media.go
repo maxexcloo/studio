@@ -1,4 +1,7 @@
-package store
+// Package items holds what the gallery is made of: each finished item and the set it belongs to, from
+// adding it to rating, marking, describing and deleting it, and the files that wait to go with it.
+// Which of them a page lists is not its business.
+package items
 
 import (
 	"cmp"
@@ -14,6 +17,12 @@ import (
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
+
+// Store is what the database holds of items.
+type Store struct{ db *database.DB }
+
+// New is the items of db.
+func New(db *database.DB) *Store { return &Store{db} }
 
 type Media struct {
 	ViewedAt *int64 `json:"viewedAt,omitempty"`
@@ -67,7 +76,7 @@ type Media struct {
 	// project, a comparison or an imported page's URL.
 	OriginRef string `json:"originRef,omitempty"`
 	// OriginDetail names where in its origin the work came from: the chat's title, the MCP client, such as
-	// LibreChat, a site or a subreddit; for the composer, FixDetail or empty.
+	// LibreChat, a site or a subreddit; for the composer, provenance.FixDetail or empty.
 	OriginDetail string `json:"originDetail,omitempty"`
 	// Action is what made the item from its parent, one of Actions.
 	Action  string `json:"action,omitempty"`
@@ -113,7 +122,7 @@ type Timing struct {
 // its source metadata, or nil for media without either.
 func (s *Store) MediaTiming(ctx context.Context, account, id int64) (*Timing, error) {
 	var t Timing
-	err := s.ReadDB.QueryRowContext(ctx, `SELECT j.created_at, j.started_at, j.updated_at FROM media m JOIN jobs j ON j.id = m.job_id
+	err := s.db.ReadDB.QueryRowContext(ctx, `SELECT j.created_at, j.started_at, j.updated_at FROM media m JOIN jobs j ON j.id = m.job_id
 		WHERE m.account_id = ?1 AND m.id = ?2 AND j.status = 'done'
 		UNION ALL SELECT source_metadata->>'$.timing.queuedAt', source_metadata->>'$.timing.startedAt', source_metadata->>'$.timing.finishedAt'
 		FROM media WHERE account_id = ?1 AND id = ?2 AND source_metadata->>'$.timing.finishedAt' IS NOT NULL LIMIT 1`, account, id).
@@ -137,25 +146,25 @@ const mediaRest = comparisonID + ", " + models.MediaNames + ", "
 // importedRunTime is the run time a legacy import recorded.
 const importedRunTime = `media.source_metadata->>'$.timing.finishedAt' - media.source_metadata->>'$.timing.startedAt', 0)`
 
-// mediaPaged are the columns scanMedia reads, from media and mediaJoins, but for who an item shows:
+// PagedColumns are the columns scanMedia reads, from media and Joins, but for who an item shows:
 // finding that reads every character the account has, so showing does it once for a page.
-const mediaPaged = mediaOwn + mediaJoined + "'[]'"
+const PagedColumns = mediaOwn + mediaJoined + "'[]'"
 
-// mediaJoined are the columns of both that come from mediaJoins, and mediaRest.
+// mediaJoined are the columns of both that come from Joins, and mediaRest.
 const mediaJoined = `coalesce(set_title, ''), coalesce(set_notes, ''), coalesce(upscale_width, 0), coalesce(upscale_height, 0),
 	coalesce(job_time, ` + importedRunTime + ", " + mediaRest
 
-// mediaJoins finds an item's set, shown upscale and job once each. Their columns have names of their
+// Joins finds an item's set, shown upscale and job once each. Their columns have names of their
 // own, so a filter's bare ones still mean media's.
-const mediaJoins = `
+const Joins = `
 	LEFT JOIN (SELECT id AS set_key, title AS set_title, notes AS set_notes FROM sets) ON set_key = media.set_id
 	LEFT JOIN (SELECT id AS upscale_key, width AS upscale_width, height AS upscale_height FROM media) ON upscale_key = media.upscale_id
 	LEFT JOIN (SELECT id AS job_key, iif(status = 'done' AND updated_at > started_at, updated_at - started_at, NULL) AS job_time FROM jobs) ON job_key = media.job_id`
 
-const selectPage = "SELECT " + mediaPaged + " FROM media" + mediaJoins
+const SelectPage = "SELECT " + PagedColumns + " FROM media" + Joins
 
 // selectMedia reads one item whole.
-const selectMedia = "SELECT " + mediaOwn + mediaJoined + mediaCharacters + " FROM media" + mediaJoins
+const selectMedia = "SELECT " + mediaOwn + mediaJoined + mediaCharacters + " FROM media" + Joins
 
 // mediaReturning are the columns scanMedia reads after a write, whose RETURNING can't join.
 const mediaReturning = mediaOwn + `coalesce((SELECT title FROM sets WHERE id = media.set_id), ''), coalesce((SELECT notes FROM sets WHERE id = media.set_id), ''),
@@ -163,8 +172,8 @@ const mediaReturning = mediaOwn + `coalesce((SELECT title FROM sets WHERE id = m
 	coalesce((SELECT j.updated_at - j.started_at FROM jobs j WHERE j.id = media.job_id AND j.status = 'done' AND j.updated_at > j.started_at),
 		` + importedRunTime + ", " + mediaRest + mediaCharacters
 
-// compared says a comparison includes the item or the job that made it.
-const compared = `(EXISTS (SELECT 1 FROM compared_media WHERE media_id = media.id)
+// Compared says a comparison includes the item or the job that made it.
+const Compared = `(EXISTS (SELECT 1 FROM compared_media WHERE media_id = media.id)
 	OR EXISTS (SELECT 1 FROM compared_media WHERE job_id = media.job_id))`
 
 const comparisonID = `(SELECT max(comparison_id) FROM (SELECT comparison_id FROM compared_media WHERE media_id = media.id
@@ -189,7 +198,7 @@ func scanMedia(row database.Scanner) (Media, error) {
 	return m, errors.Join(json.Unmarshal([]byte(settings), &m.Settings), json.Unmarshal([]byte(characters), &m.Characters), json.Unmarshal([]byte(tags), &m.Tags))
 }
 
-func insertMedia(ctx context.Context, tx *sql.Tx, m *Media) error {
+func Insert(ctx context.Context, tx *sql.Tx, m *Media) error {
 	m.CreatedAt = time.Now().UnixMilli()
 	m.Tags = []string{}
 	m.Plain = h3.Shown(m.Prompt)
@@ -234,13 +243,13 @@ func insertMedia(ctx context.Context, tx *sql.Tx, m *Media) error {
 }
 
 func (s *Store) Media(ctx context.Context, account, id int64) (Media, error) {
-	return scanMedia(s.ReadDB.QueryRowContext(ctx, selectMedia+" WHERE account_id = ? AND id = ? AND deleted_at IS NULL", account, id))
+	return scanMedia(s.db.ReadDB.QueryRowContext(ctx, selectMedia+" WHERE account_id = ? AND id = ? AND deleted_at IS NULL", account, id))
 }
 
 // MediaFile reads only what serving an item's files needs: its path, kind, MIME type and ThumbHash.
 func (s *Store) MediaFile(ctx context.Context, account, id int64) (Media, error) {
 	m := Media{ID: id, AccountID: account}
-	read, err := s.Prepared(ctx, "SELECT path, kind, mime, thumbhash FROM media WHERE account_id = ? AND id = ? AND deleted_at IS NULL")
+	read, err := s.db.Prepared(ctx, "SELECT path, kind, mime, thumbhash FROM media WHERE account_id = ? AND id = ? AND deleted_at IS NULL")
 	if err != nil {
 		return m, err
 	}
@@ -249,19 +258,19 @@ func (s *Store) MediaFile(ctx context.Context, account, id int64) (Media, error)
 
 // SetThumbhash records the ThumbHash of every item sharing a stored file.
 func (s *Store) SetThumbhash(ctx context.Context, path, hash string) error {
-	_, err := s.WriteDB.ExecContext(ctx, "UPDATE media SET thumbhash = ? WHERE path = ?", hash, path)
+	_, err := s.db.WriteDB.ExecContext(ctx, "UPDATE media SET thumbhash = ? WHERE path = ?", hash, path)
 	return err
 }
 
 // FrameRate is the frames a second kept for the video file at path, 0 while none is.
 func (s *Store) FrameRate(ctx context.Context, path string) (float64, error) {
 	var rate float64
-	err := s.ReadDB.QueryRowContext(ctx, "SELECT frame_rate FROM media WHERE path = ? LIMIT 1", path).Scan(&rate)
+	err := s.db.ReadDB.QueryRowContext(ctx, "SELECT frame_rate FROM media WHERE path = ? LIMIT 1", path).Scan(&rate)
 	return rate, err
 }
 
 func (s *Store) SetFrameRate(ctx context.Context, path string, rate float64) error {
-	_, err := s.WriteDB.ExecContext(ctx, "UPDATE media SET frame_rate = ? WHERE path = ?", rate, path)
+	_, err := s.db.WriteDB.ExecContext(ctx, "UPDATE media SET frame_rate = ? WHERE path = ?", rate, path)
 	return err
 }
 
@@ -283,14 +292,14 @@ func ValidSelection(ids []int64) bool {
 	return true
 }
 
-// visibleIDs gives the visible items a selection stands for, once each and in order: an upscaled copy
+// Visible gives the visible items a selection stands for, once each and in order: an upscaled copy
 // stands for the item it belongs to. It fails with sql.ErrNoRows if any is missing or hidden.
-func visibleIDs(ctx context.Context, tx *sql.Tx, account int64, ids []int64) ([]int64, error) {
+func Visible(ctx context.Context, tx *sql.Tx, account int64, ids []int64) ([]int64, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT v.id FROM json_each(?1) j
 		JOIN media m ON m.id = j.value AND m.account_id = ?2 AND m.deleted_at IS NULL
 		JOIN media v ON v.id = CASE WHEN m.hidden = 1 AND m.action = 'upscale' THEN m.parent_id ELSE m.id END
 			AND v.account_id = ?2 AND v.deleted_at IS NULL AND v.hidden = 0
-		ORDER BY j.key`, jsonIDs(ids), account)
+		ORDER BY j.key`, JSONIDs(ids), account)
 	if err != nil {
 		return nil, err
 	}
@@ -312,11 +321,11 @@ func visibleIDs(ctx context.Context, tx *sql.Tx, account int64, ids []int64) ([]
 	}), nil
 }
 
-// VisibleMedia reads the visible items the account's selection stands for (see visibleIDs).
+// VisibleMedia reads the visible items the account's selection stands for (see Visible).
 func (s *Store) VisibleMedia(ctx context.Context, account int64, ids []int64) ([]Media, error) {
 	var items []Media
-	err := s.Read(ctx, func(tx *sql.Tx) error {
-		ids, err := visibleIDs(ctx, tx, account, ids)
+	err := s.db.Read(ctx, func(tx *sql.Tx) error {
+		ids, err := Visible(ctx, tx, account, ids)
 		if err != nil {
 			return err
 		}
@@ -332,7 +341,7 @@ func (s *Store) VisibleMedia(ctx context.Context, account int64, ids []int64) ([
 // MediaByID reads the account's media in one query, keyed by ID; missing items are absent.
 func (s *Store) MediaByID(ctx context.Context, account int64, ids []int64) (map[int64]Media, error) {
 	var byID map[int64]Media
-	err := s.Read(ctx, func(tx *sql.Tx) (err error) {
+	err := s.db.Read(ctx, func(tx *sql.Tx) (err error) {
 		byID, err = MediaByID(ctx, tx, account, ids)
 		return err
 	})
@@ -345,8 +354,8 @@ func MediaByID(ctx context.Context, tx *sql.Tx, account int64, ids []int64) (map
 	if len(ids) == 0 {
 		return byID, nil
 	}
-	rows, err := tx.QueryContext(ctx, "SELECT "+mediaPaged+" FROM media JOIN json_each(?) ids ON ids.value = media.id"+mediaJoins+" WHERE media.account_id = ? AND media.deleted_at IS NULL",
-		jsonIDs(ids), account)
+	rows, err := tx.QueryContext(ctx, "SELECT "+PagedColumns+" FROM media JOIN json_each(?) ids ON ids.value = media.id"+Joins+" WHERE media.account_id = ? AND media.deleted_at IS NULL",
+		JSONIDs(ids), account)
 	if err != nil {
 		return nil, err
 	}
@@ -360,7 +369,7 @@ func MediaByID(ctx context.Context, tx *sql.Tx, account int64, ids []int64) (map
 	return byID, err
 }
 
-func jsonIDs(ids []int64) string {
+func JSONIDs(ids []int64) string {
 	b, _ := json.Marshal(ids)
 	return string(b)
 }
@@ -371,12 +380,12 @@ const upscaleCopies = `account_id = ? AND (id = ? OR (parent_id = ? AND action =
 // DeleteMedia deletes an item and the upscaled copies it holds, queueing their files for removal.
 func (s *Store) DeleteMedia(ctx context.Context, account, id int64) ([]string, error) {
 	var paths []string
-	err := s.Write(ctx, func(tx *sql.Tx) error {
+	err := s.db.Write(ctx, func(tx *sql.Tx) error {
 		if err := forgetUpscale(ctx, tx, account, id); err != nil {
 			return err
 		}
 		var err error
-		paths, err = deleteMedia(ctx, tx, upscaleCopies, account, id, id)
+		paths, err = Delete(ctx, tx, upscaleCopies, account, id, id)
 		if err == nil && len(paths) == 0 {
 			err = sql.ErrNoRows
 		}
@@ -389,7 +398,7 @@ func (s *Store) DeleteMedia(ctx context.Context, account, id int64) ([]string, e
 // and copy deleted. It leaves out those the account has none of, or that went as another's copy.
 func (s *Store) DeleteMediaAll(ctx context.Context, account int64, ids []int64) ([]Media, error) {
 	var deleted []Media
-	err := s.Write(ctx, func(tx *sql.Tx) error {
+	err := s.db.Write(ctx, func(tx *sql.Tx) error {
 		for _, id := range ids {
 			if err := forgetUpscale(ctx, tx, account, id); err != nil {
 				return err
@@ -418,7 +427,7 @@ func (s *Store) DeleteMediaAll(ctx context.Context, account int64, ids []int64) 
 // keeping the rows for what Dream and Taste learnt from them.
 func (s *Store) RetireMedia(ctx context.Context, account, id int64) ([]string, error) {
 	var paths []string
-	err := s.Write(ctx, func(tx *sql.Tx) error {
+	err := s.db.Write(ctx, func(tx *sql.Tx) error {
 		if err := forgetUpscale(ctx, tx, account, id); err != nil {
 			return err
 		}
@@ -451,7 +460,7 @@ func forgetUpscale(ctx context.Context, tx *sql.Tx, account, id int64) error {
 
 // ShowUpscale shows one of an item's upscaled copies in its place, or the original when upscale is nil.
 func (s *Store) ShowUpscale(ctx context.Context, account, id int64, upscale *int64) (Media, error) {
-	return scanMedia(s.WriteDB.QueryRowContext(ctx, `UPDATE media SET upscale_id = ?1
+	return scanMedia(s.db.WriteDB.QueryRowContext(ctx, `UPDATE media SET upscale_id = ?1
 		WHERE account_id = ?2 AND id = ?3 AND deleted_at IS NULL AND (?1 IS NULL OR EXISTS(SELECT 1 FROM media c
 			WHERE c.id = ?1 AND c.account_id = ?2 AND c.parent_id = ?3 AND c.action = 'upscale' AND c.hidden = 1 AND c.deleted_at IS NULL))
 		RETURNING `+mediaReturning, upscale, account, id))
@@ -478,7 +487,7 @@ func (s *Store) Upscales(ctx context.Context, account, id int64) ([]Upscale, err
 	if _, err := s.Media(ctx, account, id); err != nil {
 		return nil, err
 	}
-	rows, err := s.ReadDB.QueryContext(ctx, `SELECT c.id, coalesce(j.model, ''),
+	rows, err := s.db.ReadDB.QueryContext(ctx, `SELECT c.id, coalesce(j.model, ''),
 			coalesce((SELECT nullif(name, '') FROM library_names WHERE kind = 'model' AND alias = j.model), ''),
 			coalesce(j.request ->> '$.target', 0), coalesce(j.request ->> '$.scale', 0), j.request ->> '$.strength', c.width, c.height, c.created_at
 		FROM media c LEFT JOIN jobs j ON j.id = c.job_id
@@ -493,8 +502,8 @@ func (s *Store) Upscales(ctx context.Context, account, id int64) ([]Upscale, err
 	})
 }
 
-// deleteMedia deletes the media the condition picks and queues their files for removal.
-func deleteMedia(ctx context.Context, tx *sql.Tx, where string, args ...any) ([]string, error) {
+// Delete deletes the media the condition picks and queues their files for removal.
+func Delete(ctx context.Context, tx *sql.Tx, where string, args ...any) ([]string, error) {
 	rows, err := tx.QueryContext(ctx, "DELETE FROM media WHERE "+where+" RETURNING path", args...)
 	if err != nil {
 		return nil, err
@@ -520,7 +529,7 @@ func queueGarbage(ctx context.Context, tx *sql.Tx, paths []string) error {
 
 func (s *Store) MediaPathInUse(ctx context.Context, path string) (bool, error) {
 	var exists bool
-	err := s.ReadDB.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM media WHERE path = ? AND deleted_at IS NULL)", path).Scan(&exists)
+	err := s.db.ReadDB.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM media WHERE path = ? AND deleted_at IS NULL)", path).Scan(&exists)
 	return exists, err
 }
 
@@ -528,7 +537,7 @@ func (s *Store) MediaPathInUse(ctx context.Context, path string) (bool, error) {
 // as playing as they are. It reads only what making a display copy needs: each one's ID, path, kind
 // and MIME type.
 func (s *Store) MediaBefore(ctx context.Context, before int64, limit int) ([]Media, error) {
-	rows, err := s.ReadDB.QueryContext(ctx, "SELECT id, path, kind, mime FROM media WHERE id < ? AND deleted_at IS NULL AND plays = 0 ORDER BY id DESC LIMIT ?", before, limit)
+	rows, err := s.db.ReadDB.QueryContext(ctx, "SELECT id, path, kind, mime FROM media WHERE id < ? AND deleted_at IS NULL AND plays = 0 ORDER BY id DESC LIMIT ?", before, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -541,6 +550,71 @@ func (s *Store) MediaBefore(ctx context.Context, before int64, limit int) ([]Med
 
 // SetPlays keeps that the video file at path plays everywhere as it is.
 func (s *Store) SetPlays(ctx context.Context, path string) error {
-	_, err := s.WriteDB.ExecContext(ctx, "UPDATE media SET plays = 1 WHERE path = ?", path)
+	_, err := s.db.WriteDB.ExecContext(ctx, "UPDATE media SET plays = 1 WHERE path = ?", path)
 	return err
+}
+
+func (s *Store) ListIDs(ctx context.Context, query string, args ...any) ([]int64, error) {
+	rows, err := s.db.ReadDB.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	return database.Collect(rows, func(rows *sql.Rows) (int64, error) {
+		var id int64
+		err := rows.Scan(&id)
+		return id, err
+	})
+}
+
+func (s *Store) Versions(ctx context.Context, account, item int64) ([]Media, error) {
+	return s.Rows(ctx, `
+		WITH RECURSIVE parents(id,parent_id) AS (
+			SELECT id,parent_id FROM media WHERE id = ? AND account_id = ?
+			UNION
+			SELECT m.id,m.parent_id FROM media m JOIN parents p ON p.parent_id = m.id WHERE m.account_id = ?
+		), family(id) AS (
+			SELECT id FROM parents
+			UNION
+			SELECT m.id FROM media m JOIN family p ON p.id = m.parent_id WHERE m.account_id = ?
+		)
+		`+SelectPage+` WHERE id IN (SELECT id FROM family) AND hidden = 0 AND deleted_at IS NULL
+		ORDER BY created_at, id`, item, account, account, account)
+}
+
+// Derived lists the account's results that took an item as a reference without being made from
+// it, so they are not among its versions.
+func (s *Store) Derived(ctx context.Context, account, item int64) ([]Media, error) {
+	return s.Rows(ctx, `
+		`+SelectPage+` WHERE account_id = ? AND parent_id IS NOT ? AND hidden = 0 AND deleted_at IS NULL
+			AND id IN (SELECT m.id FROM job_references r JOIN media m ON m.job_id = r.job_id WHERE r.media_id = ?
+				-- An item no job made, such as an import, keeps its references in its settings.
+				UNION ALL SELECT id FROM media WHERE account_id = ? AND job_id IS NULL AND settings ->> '$.references' IS NOT NULL
+					AND EXISTS (SELECT 1 FROM json_each(media.settings, '$.references') WHERE value ->> 'id' = ?))
+		ORDER BY created_at, id`, account, item, item, account, item)
+}
+
+// Rows reads the items a query of PagedColumns lists.
+func (s *Store) Rows(ctx context.Context, query string, args ...any) ([]Media, error) {
+	rows, err := s.db.ReadDB.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	items, err := database.Collect(rows, func(rows *sql.Rows) (Media, error) { return scanMedia(rows) })
+	if err != nil {
+		return items, err
+	}
+	return items, showing(ctx, s.db.ReadDB, items)
+}
+
+func (s *Store) EditMedia(ctx context.Context, account, id int64, title, notes *string) (Media, error) {
+	return scanMedia(s.db.WriteDB.QueryRowContext(ctx, `UPDATE media SET title = coalesce(?1,title), title_auto = title_auto AND ?1 IS NULL, notes = coalesce(?2,notes)
+		WHERE account_id = ?3 AND id = ?4 AND deleted_at IS NULL RETURNING `+mediaReturning, title, notes, account, id))
+}
+
+// MaskedImage reports whether an image was made by an edit within a painted mask.
+func (s *Store) MaskedImage(ctx context.Context, account, id int64) (bool, error) {
+	var masked bool
+	err := s.db.ReadDB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM media m JOIN jobs j ON j.id = m.job_id
+		WHERE m.id = ? AND m.account_id = ? AND json_extract(j.request, '$.mask') IS NOT NULL)`, id, account).Scan(&masked)
+	return masked, err
 }

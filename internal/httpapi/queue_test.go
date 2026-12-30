@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -99,16 +100,16 @@ func TestQueueGroupsRetryHoldAndBulkMedia(t *testing.T) {
 		t.Fatalf("bulk cancel wrong: %+v", stopped)
 	}
 
-	var items []store.Media
+	var listed []items.Media
 	for _, kind := range []string{"image", "video"} {
-		item, err := f.Files.Ingest(t.Context(), "fixture-"+kind, media.Input{Record: store.Media{AccountID: 1, Kind: kind, MIME: kind + "/fixture"},
+		item, err := f.Files.Ingest(t.Context(), "fixture-"+kind, media.Input{Record: items.Media{AccountID: 1, Kind: kind, MIME: kind + "/fixture"},
 			Body: io.NopCloser(strings.NewReader("fixture media"))})
 		if err != nil {
 			t.Fatal(err)
 		}
-		items = append(items, item)
+		listed = append(listed, item)
 	}
-	ids := fmt.Sprintf(`[%d,%d]`, items[0].ID, items[1].ID)
+	ids := fmt.Sprintf(`[%d,%d]`, listed[0].ID, listed[1].ID)
 	type result struct {
 		ID    int64
 		Error string
@@ -118,16 +119,16 @@ func TestQueueGroupsRetryHoldAndBulkMedia(t *testing.T) {
 	if len(liked) != 2 || liked[0].Error != "" || liked[1].Error != "" {
 		t.Fatalf("bulk hide failed: %+v", liked)
 	}
-	if item := apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "GET", fmt.Sprint("/api/media/", items[1].ID), "", nil, 200)); item.Verdict != "hide" {
+	if item := apitest.ReadJSON[items.Media](t, apitest.Request(t, f, "GET", fmt.Sprint("/api/media/", listed[1].ID), "", nil, 200)); item.Verdict != "hide" {
 		t.Fatalf("verdict not saved: %+v", item)
 	}
 	// A gallery query selects every match up to upTo, less those excepted, past the IDs a request may name.
 	starred := apitest.ReadJSON[[]result](t, apitest.Request(t, f, "POST", "/api/media/bulk", `{"action":"star","query":"kind=video&verdict=hide"}`, nil, 200))
-	if len(starred) != 1 || starred[0].ID != items[1].ID || starred[0].Error != "" || starred[0].Was != "hide" {
+	if len(starred) != 1 || starred[0].ID != listed[1].ID || starred[0].Error != "" || starred[0].Was != "hide" {
 		t.Fatalf("bulk by query wrong: %+v", starred)
 	}
-	apitest.Request(t, f, "POST", "/api/media/bulk", fmt.Sprintf(`{"action":"star","query":"kind=video&verdict=star","upTo":%d}`, items[1].ID-1), nil, 400).Body.Close()
-	apitest.Request(t, f, "POST", "/api/media/bulk", fmt.Sprintf(`{"action":"star","query":"kind=video&verdict=star","except":[%d]}`, items[1].ID), nil, 400).Body.Close()
+	apitest.Request(t, f, "POST", "/api/media/bulk", fmt.Sprintf(`{"action":"star","query":"kind=video&verdict=star","upTo":%d}`, listed[1].ID-1), nil, 400).Body.Close()
+	apitest.Request(t, f, "POST", "/api/media/bulk", fmt.Sprintf(`{"action":"star","query":"kind=video&verdict=star","except":[%d]}`, listed[1].ID), nil, 400).Body.Close()
 	if refusal := apitest.ReadJSON[struct{ Error string }](t, apitest.Request(t, f, "GET", "/api/media/abc", "", nil, 400)); refusal.Error != "Invalid media ID" {
 		t.Fatalf("invalid media ID refused with %q", refusal.Error)
 	}
@@ -135,10 +136,10 @@ func TestQueueGroupsRetryHoldAndBulkMedia(t *testing.T) {
 	if refs[0].Error != "" || refs[1].Error == "" {
 		t.Fatalf("bulk reference should take only the image: %+v", refs)
 	}
-	if saved := apitest.References(t, f); !slices.Equal(saved, []int64{items[0].ID}) {
+	if saved := apitest.References(t, f); !slices.Equal(saved, []int64{listed[0].ID}) {
 		t.Fatalf("references wrong: %v", saved)
 	}
-	apitest.Request(t, f, "POST", "/api/reference-assets/from-gallery", fmt.Sprintf(`{"mediaId":%d}`, items[1].ID), nil, 422).Body.Close()
+	apitest.Request(t, f, "POST", "/api/reference-assets/from-gallery", fmt.Sprintf(`{"mediaId":%d}`, listed[1].ID), nil, 422).Body.Close()
 	apitest.Request(t, f, "POST", "/api/reference-assets/from-gallery", `{"mediaId":999999}`, nil, 404).Body.Close()
 
 	type row struct {

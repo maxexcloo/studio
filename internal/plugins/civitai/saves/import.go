@@ -11,25 +11,25 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/browse"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/madewith"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // ImportMedia saves a Civitai image or video's original to the account's Uploads with what made
 // it, its prompt and negative prompt, and who posted it, so the gallery can recreate it and say
 // where it came from.
-func (s *Service) ImportMedia(ctx context.Context, a accounts.Account, in browse.MediaRef) (store.Media, error) {
+func (s *Service) ImportMedia(ctx context.Context, a accounts.Account, in browse.MediaRef) (items.Media, error) {
 	record, err := s.browse.FindMedia(ctx, a, in.ID)
 	if err != nil {
-		return store.Media{}, err
+		return items.Media{}, err
 	}
 	body, _, err := media.Fetch(ctx, s.site.Download, record.URL)
 	if refused, ok := errors.AsType[media.ImportError](err); ok {
-		return store.Media{}, plugin.Refuse(refused.Status, refused.Message)
+		return items.Media{}, plugin.Refuse(refused.Status, refused.Message)
 	}
 	if err != nil {
-		return store.Media{}, plugin.Refuse(502, "Could not fetch the media")
+		return items.Media{}, plugin.Refuse(502, "Could not fetch the media")
 	}
 	input, err := media.Upload(body, a.ID, "", provenance.Origin{Kind: "civitai", Ref: record.Source, Detail: record.Username})
 	if err == nil && input.Record.Kind != record.Kind {
@@ -37,7 +37,7 @@ func (s *Service) ImportMedia(ctx context.Context, a accounts.Account, in browse
 		err = media.ErrMediaType
 	}
 	if err != nil {
-		return store.Media{}, plugin.Refuse(502, "Civitai did not return supported media")
+		return items.Media{}, plugin.Refuse(502, "Civitai did not return supported media")
 	}
 	var made madewith.Generation
 	from, _ := s.browse.MadeWith(ctx, a, record)
@@ -59,16 +59,16 @@ func (s *Service) ImportMedia(ctx context.Context, a accounts.Account, in browse
 	input.Record.Prompt, input.Record.SourceMetadata, input.Record.Settings = made.Prompt, metadata, settings
 	// A post's images and videos join one run, as Reddit's do.
 	if record.PostID > 0 {
-		set, err := s.Store.NamedSet(ctx, a.ID, "civitai", strconv.FormatInt(record.PostID, 10))
+		set, err := s.Store.Items.NamedSet(ctx, a.ID, "civitai", strconv.FormatInt(record.PostID, 10))
 		if err != nil {
 			input.Body.Close()
-			return store.Media{}, err
+			return items.Media{}, err
 		}
 		input.Record.SetID = &set
 	}
 	saved, err := s.Media.Ingest(ctx, browse.IngestKey(a.ID, record.ID), input)
 	if refused, ok := errors.AsType[media.ImportError](err); ok {
-		return store.Media{}, plugin.Refuse(refused.Status, refused.Message)
+		return items.Media{}, plugin.Refuse(refused.Status, refused.Message)
 	}
 	if err != nil {
 		return saved, err

@@ -83,7 +83,7 @@ func (s *service) handover(ctx context.Context, a accounts.Account, raw json.Raw
 	for _, job := range jobs {
 		allIDs = append(allIDs, job.ResultIDs...)
 	}
-	byID, err := s.Store.MediaByID(ctx, a.ID, allIDs)
+	byID, err := s.Store.Items.MediaByID(ctx, a.ID, allIDs)
 	if err != nil {
 		return nil, err
 	}

@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -68,8 +69,8 @@ func (p videoProvider) runParts(ctx context.Context, job store.Job, request map[
 				return err
 			}
 		}
-		if err := followVideo(ctx, p.client, p.interval, id, submit, reporter, reason, func(radiance.Video) (store.Media, error) {
-			return store.Media{}, nil
+		if err := followVideo(ctx, p.client, p.interval, id, submit, reporter, reason, func(radiance.Video) (items.Media, error) {
+			return items.Media{}, nil
 		}); err != nil {
 			return err
 		}

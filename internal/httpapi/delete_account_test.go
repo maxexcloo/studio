@@ -24,9 +24,9 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // rowsOf counts what each table holds of an account, but for the vectors and themes Taste may make meanwhile.
@@ -84,7 +84,7 @@ func TestDeleteUserErasesEverythingOfTheirs(t *testing.T) {
 	leaver, stayer, earlier := account("leaver"), account("stayer"), account("earlier")
 	file := func(owner int64, body string) string {
 		item, err := f.Files.Ingest(ctx, fmt.Sprintf("%d-%s", owner, body), media.Input{Body: io.NopCloser(strings.NewReader(body)),
-			Record: store.Media{AccountID: owner, Kind: "image", MIME: "image/png", Prompt: body, Model: "fixture", Verdict: "neutral", Width: 1, Height: 1}})
+			Record: items.Media{AccountID: owner, Kind: "image", MIME: "image/png", Prompt: body, Model: "fixture", Verdict: "neutral", Width: 1, Height: 1}})
 		if err != nil {
 			t.Fatal(err)
 		}

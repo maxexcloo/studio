@@ -21,7 +21,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -97,49 +97,49 @@ func Upload(input io.ReadCloser, owner int64, filename string, from provenance.O
 		name = strings.TrimSuffix(name, path.Ext(name)) + ".jpg"
 	}
 	title := name
-	if len(title) > store.MaxTitle {
-		title = strings.ToValidUTF8(title[:store.MaxTitle], "")
+	if len(title) > items.MaxTitle {
+		title = strings.ToValidUTF8(title[:items.MaxTitle], "")
 	}
 	var params []byte
 	if name != "" {
 		params, _ = json.Marshal(map[string]string{"fileName": name})
 	}
-	record := store.Media{AccountID: owner, Kind: kind, MIME: format, SourceMetadata: params, Title: title,
+	record := items.Media{AccountID: owner, Kind: kind, MIME: format, SourceMetadata: params, Title: title,
 		Width: width, Height: height, Origin: from.Kind, OriginRef: from.Ref, OriginDetail: from.Detail}
 	return Input{Record: record, Body: readCloser{Reader: body, Closer: input}}, nil
 }
 
 // Receive adds an uploaded or fetched image, video or audio file to the account's gallery.
-func (f *Files) Receive(ctx context.Context, body io.ReadCloser, account int64, filename string, from provenance.Origin) (store.Media, error) {
+func (f *Files) Receive(ctx context.Context, body io.ReadCloser, account int64, filename string, from provenance.Origin) (items.Media, error) {
 	input, err := Upload(body, account, filename, from)
 	if err != nil {
-		return store.Media{}, err
+		return items.Media{}, err
 	}
 	return f.Ingest(ctx, "", input)
 }
 
 // Ingest adds one item once per key; an empty key means the account and content, so the same upload or import is never added twice.
-func (f *Files) Ingest(ctx context.Context, key string, input Input) (store.Media, error) {
+func (f *Files) Ingest(ctx context.Context, key string, input Input) (items.Media, error) {
 	batch, err := f.NewBatch()
 	if err != nil {
 		input.Body.Close()
-		return store.Media{}, err
+		return items.Media{}, err
 	}
 	defer batch.Close()
 	if err := batch.Add(ctx, input); err != nil {
-		return store.Media{}, err
+		return items.Media{}, err
 	}
 	if err := batch.finish(ctx); err != nil {
-		return store.Media{}, err
+		return items.Media{}, err
 	}
 	item := batch.items[0]
 	f.mu.Lock()
-	if err := f.installPending(ctx, batch, []store.Media{item.record}); err != nil {
+	if err := f.installPending(ctx, batch, []items.Media{item.record}); err != nil {
 		f.mu.Unlock()
-		return store.Media{}, err
+		return items.Media{}, err
 	}
 	record := item.record
-	created, err := f.db.IngestMedia(ctx, cmp.Or(key, fmt.Sprintf("%d:%s", record.AccountID, path.Base(record.Path))), &record)
+	created, err := f.db.Items.IngestMedia(ctx, cmp.Or(key, fmt.Sprintf("%d:%s", record.AccountID, path.Base(record.Path))), &record)
 	if err != nil || !created {
 		_ = f.cleanBlob(context.WithoutCancel(ctx), item.record.Path)
 		f.mu.Unlock()
@@ -147,6 +147,6 @@ func (f *Files) Ingest(ctx context.Context, key string, input Input) (store.Medi
 	}
 	f.mu.Unlock()
 	f.queueDisplays(record)
-	store.MediaCreated.Publish(f.hub.Publish, record.AccountID, record)
+	items.MediaCreated.Publish(f.hub.Publish, record.AccountID, record)
 	return record, nil
 }

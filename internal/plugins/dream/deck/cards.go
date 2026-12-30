@@ -19,9 +19,9 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/projects"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // sourceGroups gathers card sources as the deck's Filters offer them.
@@ -662,14 +662,14 @@ func EmbedMedia(ctx context.Context, tx *sql.Tx, account int64, cards []wire.Car
 			ids = append(ids, j.IDs...)
 		}
 	}
-	found, err := store.MediaByID(ctx, tx, account, ids)
+	found, err := items.MediaByID(ctx, tx, account, ids)
 	if err != nil {
 		return err
 	}
 	var parents []int64
 	for i, c := range cards {
 		for j, job := range c.Jobs {
-			cards[i].Jobs[j].Media = make([]store.Media, 0, len(job.IDs))
+			cards[i].Jobs[j].Media = make([]items.Media, 0, len(job.IDs))
 			for _, id := range job.IDs {
 				if m, ok := found[id]; ok {
 					cards[i].Jobs[j].Media = append(cards[i].Jobs[j].Media, m)
@@ -681,7 +681,7 @@ func EmbedMedia(ctx context.Context, tx *sql.Tx, account int64, cards []wire.Car
 			parents = append(parents, *first.ParentID)
 		}
 	}
-	found, err = store.MediaByID(ctx, tx, account, parents)
+	found, err = items.MediaByID(ctx, tx, account, parents)
 	if err != nil {
 		return err
 	}
@@ -695,7 +695,7 @@ func EmbedMedia(ctx context.Context, tx *sql.Tx, account int64, cards []wire.Car
 	return nil
 }
 
-func firstMedia(c wire.Card) *store.Media {
+func firstMedia(c wire.Card) *items.Media {
 	for _, j := range c.Jobs {
 		if len(j.Media) > 0 {
 			return &j.Media[0]

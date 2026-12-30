@@ -95,7 +95,7 @@ func (s *service) asset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	m, err := s.Store.Media(ctx, account, itemID)
+	m, err := s.Store.Items.Media(ctx, account, itemID)
 	if err != nil {
 		http.NotFound(w, r)
 		return

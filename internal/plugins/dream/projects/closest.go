@@ -7,8 +7,8 @@ import (
 
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // CloseAlike is how alike two ideas are, by meaning, to be the same one.
@@ -38,7 +38,7 @@ func (s *Service) EmbedTexts(ctx context.Context, texts []string, background boo
 	}
 	out := make([][]float32, len(vectors))
 	for i, v := range vectors {
-		out[i] = store.Unit(v)
+		out[i] = items.Unit(v)
 	}
 	return out
 }
@@ -48,7 +48,7 @@ func Alikeness(a, b []float32) float64 {
 	if len(a) != len(b) {
 		return 0
 	}
-	return store.Dot(a, b)
+	return items.Dot(a, b)
 }
 
 func IdeaText(name, description string) string { return name + ": " + description }

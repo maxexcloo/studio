@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
@@ -198,7 +199,7 @@ func TestEachModifierChangesTheWrittenInstruction(t *testing.T) {
 		t.Fatal(err)
 	}
 	brief := func(modifiers ...Template) string {
-		b := motion.Brief{Model: "MiniMax H3", Prompting: models.Prompting{Format: h3.Sections, Cuts: true}, Audio: true, Seconds: 8, Theme: theme.Instruction, Opening: &store.Media{Kind: "image", Caption: "a cook at a stove"}}
+		b := motion.Brief{Model: "MiniMax H3", Prompting: models.Prompting{Format: h3.Sections, Cuts: true}, Audio: true, Seconds: 8, Theme: theme.Instruction, Opening: &items.Media{Kind: "image", Caption: "a cook at a stove"}}
 		b.Settle(theme.Decides())
 		for _, m := range modifiers {
 			b.Modifiers = append(b.Modifiers, m.Instruction)

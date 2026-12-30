@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 type timelineQuery struct {
@@ -95,10 +96,10 @@ func (a API) assistantStatus(ctx context.Context, account accounts.Account, _ pl
 
 type marksForm struct {
 	mediaID
-	store.MediaMarks
+	items.MediaMarks
 }
 
-func (a API) markMedia(ctx context.Context, account accounts.Account, in marksForm) (store.Media, error) {
+func (a API) markMedia(ctx context.Context, account accounts.Account, in marksForm) (items.Media, error) {
 	item, err := a.actions().Mark(ctx, account.ID, in.ID, in.MediaMarks)
 	return item, galleryError(err)
 }
@@ -115,7 +116,7 @@ type mediaSelection struct {
 // selected gives the selection's IDs; allowEmpty permits a query selection that matches nothing.
 func (a API) selected(ctx context.Context, owner int64, s mediaSelection, allowEmpty bool) ([]int64, error) {
 	if s.Query == "" {
-		if !store.ValidSelection(s.IDs) {
+		if !items.ValidSelection(s.IDs) {
 			return nil, galleryError(gallery.ErrSelection)
 		}
 		return s.IDs, nil
@@ -189,7 +190,7 @@ func (a API) collectionsHolding(ctx context.Context, account accounts.Account, i
 		id, _ := strconv.ParseInt(raw, 10, 64)
 		ids = append(ids, id)
 	}
-	if !store.ValidSelection(ids) {
+	if !items.ValidSelection(ids) {
 		return nil, galleryError(gallery.ErrSelection)
 	}
 	return a.DB.CollectionsHolding(ctx, account.ID, ids)

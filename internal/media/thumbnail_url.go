@@ -9,12 +9,12 @@ import (
 	"os/exec"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 var ErrLargeThumbnail = errors.New("thumbnail is too large")
 
-func (f *Files) ThumbnailURL(item store.Media, limit int64) (string, error) {
+func (f *Files) ThumbnailURL(item items.Media, limit int64) (string, error) {
 	file, err := f.Open(item, true)
 	if err != nil {
 		return "", err
@@ -32,17 +32,17 @@ func (f *Files) ThumbnailURL(item store.Media, limit int64) (string, error) {
 
 // ThumbnailJPEG is an item's thumbnail as ThumbnailURL's, in JPEG for a cloud model that reads no
 // WebP.
-func (f *Files) ThumbnailJPEG(ctx context.Context, item store.Media) (string, error) {
+func (f *Files) ThumbnailJPEG(ctx context.Context, item items.Media) (string, error) {
 	return f.jpegURL(ctx, item, true)
 }
 
 // PictureJPEG is an item's own picture as a JPEG data URL, its long edge at most edge, for a model
 // that must see more than a thumbnail shows.
-func (f *Files) PictureJPEG(ctx context.Context, item store.Media, edge int) (string, error) {
+func (f *Files) PictureJPEG(ctx context.Context, item items.Media, edge int) (string, error) {
 	return f.jpegURL(ctx, item, false, "-vf", fmt.Sprintf("scale=w='min(%d,iw)':h='min(%[1]d,ih)':force_original_aspect_ratio=decrease", edge))
 }
 
-func (f *Files) jpegURL(ctx context.Context, item store.Media, thumb bool, filter ...string) (string, error) {
+func (f *Files) jpegURL(ctx context.Context, item items.Media, thumb bool, filter ...string) (string, error) {
 	file, err := f.Open(item, thumb)
 	if err != nil {
 		return "", err
@@ -64,7 +64,7 @@ func webpURL(data []byte) string {
 }
 
 // LastFrameURL is the frame a clip ends on, which what continues it opens on.
-func (f *Files) LastFrameURL(ctx context.Context, item store.Media, limit int) (string, error) {
+func (f *Files) LastFrameURL(ctx context.Context, item items.Media, limit int) (string, error) {
 	data, err := f.Frame(ctx, item, -1)
 	if err != nil {
 		return "", err
@@ -77,7 +77,7 @@ func (f *Files) LastFrameURL(ctx context.Context, item store.Media, limit int) (
 
 // SampleFramesURL reads up to count evenly-spaced frames from a video as WebP data URLs, falling
 // back to its thumbnail when the clip has no duration or frame extraction fails.
-func (f *Files) SampleFramesURL(ctx context.Context, item store.Media, count, limit int) ([]string, error) {
+func (f *Files) SampleFramesURL(ctx context.Context, item items.Media, count, limit int) ([]string, error) {
 	if item.Kind == "video" && count > 1 && item.Duration > 0 {
 		n := count
 		if item.Duration <= 1.5 {

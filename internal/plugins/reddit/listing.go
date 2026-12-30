@@ -459,7 +459,7 @@ func (s *service) markImported(ctx context.Context, a accounts.Account, posts []
 			keys = append(keys, importKey(a, p.ID, i))
 		}
 	}
-	found, err := s.Store.IngestedMedia(ctx, a.ID, keys)
+	found, err := s.Store.Items.IngestedMedia(ctx, a.ID, keys)
 	if err != nil {
 		return err
 	}

@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // cleanSuffix names the copy of an original without the metadata in its file, made when it is first
@@ -22,7 +22,7 @@ const cleanSuffix = ".clean"
 var ErrNoClean = errors.New("Studio could not remove this file's metadata")
 
 // Clean opens an item's file without its metadata, and names the copy's MIME type.
-func (f *Files) Clean(ctx context.Context, item store.Media) (io.ReadSeekCloser, string, error) {
+func (f *Files) Clean(ctx context.Context, item items.Media) (io.ReadSeekCloser, string, error) {
 	file, err := f.Open(item, false)
 	if err != nil {
 		return nil, "", err

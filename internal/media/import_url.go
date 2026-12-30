@@ -10,7 +10,7 @@ import (
 	"path"
 
 	"github.com/maxexcloo/studio/internal/remote"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -69,25 +69,25 @@ func (l *limited) Read(p []byte) (int, error) {
 }
 
 // ImportURL fetches a public image or video into the account's gallery as an import.
-func (f *Files) ImportURL(ctx context.Context, account int64, raw string) (store.Media, error) {
+func (f *Files) ImportURL(ctx context.Context, account int64, raw string) (items.Media, error) {
 	u, err := remote.ImportURL(raw)
 	if err != nil {
-		return store.Media{}, ImportError{400, err.Error()}
+		return items.Media{}, ImportError{400, err.Error()}
 	}
 	body, filename, err := Fetch(ctx, f.Public, u.String())
 	if err != nil {
-		return store.Media{}, err
+		return items.Media{}, err
 	}
 	item, err := f.Receive(ctx, body, account, filename, provenance.Origin{Kind: "import", Ref: u.String(), Detail: u.Hostname()})
 	if refused, ok := errors.AsType[ImportError](err); ok {
-		return store.Media{}, refused
+		return items.Media{}, refused
 	}
 	if errors.Is(err, ErrMediaType) || errors.Is(err, ErrThumbnail) {
-		return store.Media{}, ImportError{422, "Studio could not import the media"}
+		return items.Media{}, ImportError{422, "Studio could not import the media"}
 	}
 	if err != nil {
 		slog.Error("import media URL", "error", err)
-		return store.Media{}, ImportError{500, "Studio could not import the media"}
+		return items.Media{}, ImportError{500, "Studio could not import the media"}
 	}
 	return item, nil
 }

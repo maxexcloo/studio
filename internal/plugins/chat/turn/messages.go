@@ -178,7 +178,7 @@ func (s *Service) userMessage(ctx context.Context, account int64, content string
 				return wire.Message{}, ErrImages
 			}
 		}
-		found, err := s.Store.MediaByID(ctx, account, images)
+		found, err := s.Store.Items.MediaByID(ctx, account, images)
 		if err != nil {
 			return wire.Message{}, err
 		}

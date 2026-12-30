@@ -138,7 +138,7 @@ func (s *Service) ContextOf(ctx context.Context, account, id int64) string {
 	if id == 0 {
 		return ""
 	}
-	item, err := s.Store.Media(ctx, account, id)
+	item, err := s.Store.Items.Media(ctx, account, id)
 	if err != nil {
 		if !errors.Is(err, sql.ErrNoRows) {
 			slog.Warn("Dream's writer could not read where an item came from", "media", id, "error", err)

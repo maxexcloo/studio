@@ -16,15 +16,16 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // Frame reads the frame a video shows `seconds` in as WebP. Negative seconds, or a time past the
 // last frame's start (the clip's last moments), read its last frame.
-func (f *Files) Frame(ctx context.Context, item store.Media, seconds float64) ([]byte, error) {
+func (f *Files) Frame(ctx context.Context, item items.Media, seconds float64) ([]byte, error) {
 	return f.frame(ctx, item, seconds, false)
 }
 
-func (f *Files) frame(ctx context.Context, item store.Media, seconds float64, lossless bool) ([]byte, error) {
+func (f *Files) frame(ctx context.Context, item items.Media, seconds float64, lossless bool) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 	source := f.original(item)
@@ -74,7 +75,7 @@ func (f *tempFile) Close() error {
 
 // GIF makes a looping GIF of a video's first 15 seconds at 12 frames per second, at most 480 pixels wide.
 // Closing the returned file removes its staging directory.
-func (f *Files) GIF(ctx context.Context, item store.Media) (io.ReadSeekCloser, error) {
+func (f *Files) GIF(ctx context.Context, item items.Media) (io.ReadSeekCloser, error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	source := f.original(item)
@@ -99,16 +100,16 @@ func (f *Files) GIF(ctx context.Context, item store.Media) (io.ReadSeekCloser, e
 }
 
 // SaveFrame adds one frame of a video to the gallery as an image that keeps the video's prompt.
-func (f *Files) SaveFrame(ctx context.Context, item store.Media, seconds float64) (store.Media, error) {
+func (f *Files) SaveFrame(ctx context.Context, item items.Media, seconds float64) (items.Media, error) {
 	return f.saveFrame(ctx, item, seconds, false, false)
 }
 
-func (f *Files) saveFrame(ctx context.Context, item store.Media, seconds float64, hidden, lossless bool) (store.Media, error) {
+func (f *Files) saveFrame(ctx context.Context, item items.Media, seconds float64, hidden, lossless bool) (items.Media, error) {
 	data, err := f.frame(ctx, item, seconds, lossless)
 	if err != nil || len(data) == 0 {
-		return store.Media{}, ErrFrame
+		return items.Media{}, ErrFrame
 	}
-	return f.Ingest(ctx, rand.Text(), Input{Body: io.NopCloser(bytes.NewReader(data)), Record: store.Media{
+	return f.Ingest(ctx, rand.Text(), Input{Body: io.NopCloser(bytes.NewReader(data)), Record: items.Media{
 		AccountID: item.AccountID, Kind: "image", MIME: "image/webp", Action: "frame",
 		Prompt: item.Prompt, Model: item.Model, Settings: item.Settings, SourceMetadata: item.SourceMetadata, ParentID: &item.ID,
 		Hidden: hidden,
@@ -117,22 +118,22 @@ func (f *Files) saveFrame(ctx context.Context, item store.Media, seconds float64
 
 // StartClip finds the clip a video job starts from: the index of a start reference that is one of
 // the account's videos, and the video, or -1 when the job starts from a picture or nothing.
-func (f *Files) StartClip(ctx context.Context, account int64, job store.Job) (int, store.Media, error) {
+func (f *Files) StartClip(ctx context.Context, account int64, job store.Job) (int, items.Media, error) {
 	if job.Kind != "video" {
-		return -1, store.Media{}, nil
+		return -1, items.Media{}, nil
 	}
 	for i, ref := range job.References {
 		if ref.Role != "" && ref.Role != "start" {
 			continue
 		}
-		clip, err := f.db.Media(ctx, account, ref.ID)
+		clip, err := f.db.Items.Media(ctx, account, ref.ID)
 		if errors.Is(err, sql.ErrNoRows) || err == nil && clip.Kind != "video" {
 			// The queue rejects a missing reference; a picture starts the video as it is.
-			return -1, store.Media{}, nil
+			return -1, items.Media{}, nil
 		}
 		return i, clip, err
 	}
-	return -1, store.Media{}, nil
+	return -1, items.Media{}, nil
 }
 
 // Extend continues a clip: a video job that starts from a clip starts instead from its last frame,
@@ -157,7 +158,7 @@ var ErrFrame = errors.New("Studio could not read this video frame")
 const MaxClip = 64 << 20
 
 // Clip reads a video's or audio file as it is, and whether it has sound.
-func (f *Files) Clip(ctx context.Context, item store.Media) ([]byte, bool, error) {
+func (f *Files) Clip(ctx context.Context, item items.Media) ([]byte, bool, error) {
 	path := f.original(item)
 	if info, err := os.Stat(path); err != nil {
 		return nil, false, err
@@ -176,7 +177,7 @@ var ErrFramePosition = errors.New("Invalid video frame position")
 var ErrNoVideo = errors.New("Frame is outside an available video")
 
 // CheckFrame checks that a frame position lies within an available video.
-func CheckFrame(item store.Media, seconds float64) error {
+func CheckFrame(item items.Media, seconds float64) error {
 	if seconds < 0 || seconds > 21600 || math.IsNaN(seconds) {
 		return ErrFramePosition
 	}
@@ -188,7 +189,7 @@ func CheckFrame(item store.Media, seconds float64) error {
 
 // PNG reads an image upright as PNG, shrunk to at most maxPixels when that is set. A PNG that
 // needs no shrinking is read as it is.
-func (f *Files) PNG(ctx context.Context, item store.Media, maxPixels int) ([]byte, error) {
+func (f *Files) PNG(ctx context.Context, item items.Media, maxPixels int) ([]byte, error) {
 	scale := 1.0
 	if pixels := item.Width * item.Height; maxPixels > 0 && pixels > maxPixels {
 		scale = math.Sqrt(float64(maxPixels) / float64(pixels))

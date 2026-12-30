@@ -23,6 +23,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/characters"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -122,11 +123,11 @@ func (s *Service) MakeJobs(ctx context.Context, a accounts.Account, c wire.Card,
 	if err != nil {
 		return nil, err
 	}
-	var source store.Media
+	var source items.Media
 	var made provenance.PromptHistory
 	if c.SourceID != nil {
-		if source, err = s.Store.Media(ctx, a.ID, *c.SourceID); err == nil {
-			made, err = s.Store.MediaPromptHistory(ctx, a.ID, source.ID)
+		if source, err = s.Store.Items.Media(ctx, a.ID, *c.SourceID); err == nil {
+			made, err = s.Store.Items.MediaPromptHistory(ctx, a.ID, source.ID)
 		}
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return nil, err
@@ -280,7 +281,7 @@ func (s *Service) CardSet(ctx context.Context, account, card int64) (int64, erro
 		if err := tx.QueryRowContext(ctx, "SELECT set_id FROM dream_cards WHERE id=? AND account_id=?", card, account).Scan(&set); err != nil || set != nil {
 			return err
 		}
-		created, err := store.NewSet(ctx, tx, account, "dream", true)
+		created, err := items.NewSet(ctx, tx, account, "dream", true)
 		if err == nil {
 			set = &created
 			_, err = tx.ExecContext(ctx, "UPDATE dream_cards SET set_id=? WHERE id=?", created, card)

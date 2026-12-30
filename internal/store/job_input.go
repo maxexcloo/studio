@@ -31,9 +31,9 @@ type JobInput struct {
 	UpscaleSize  string `json:"upscaleSize,omitempty"`
 	// UpscaleStrength is that upscale's strength, 0 to 1, on a model that takes one, else the account's.
 	UpscaleStrength *float64 `json:"upscaleStrength,omitempty"`
-	// Enhance names the Improve Prompt style the prompt is rewritten with, EnhanceGuides or "off".
+	// Enhance names the Improve Prompt style the prompt is rewritten with, settings.EnhanceGuides or "off".
 	Enhance string `json:"enhance,omitempty"`
-	// EnhanceAddOns are the Enhance add-ons (see AddOnGuides); unset takes the account's for a prompt
+	// EnhanceAddOns are the Enhance add-ons (see settings.AddOnGuides); unset takes the account's for a prompt
 	// typed in Studio, else Follow Guides alone.
 	EnhanceAddOns *[]string `json:"enhanceAddOns,omitempty"`
 	// Speed is the job's Speed for this run, empty for radiance.gpu-use's.

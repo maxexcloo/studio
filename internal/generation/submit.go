@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
@@ -50,7 +51,7 @@ func (in Submission) Job() (store.Job, int, error) {
 	if !ok || repeat < 1 || repeat > settings.MaxImageCount || strings.TrimSpace(in.Model) == "" ||
 		!slices.Contains([]string{"audio", "image", "video", "upscale"}, in.Kind) || !slices.Contains([]provenance.Provider{"", provenance.ProviderRadiance, provenance.ProviderCloud}, in.Provider) ||
 		!slices.Contains(provenance.Actions, in.Action) || in.Action != "" && in.ParentID == nil || len(in.Trail) > 64 || len(in.Run) > 64 ||
-		len(in.Title) > store.MaxTitle || in.Title != "" && in.Run == "" ||
+		len(in.Title) > items.MaxTitle || in.Title != "" && in.Run == "" ||
 		in.Fault != nil && (in.Action != "edit" || in.Trail != "" || utf8.RuneCountInString(*in.Fault) > maxFault) {
 		return store.Job{}, 0, ErrSubmission
 	}

@@ -9,12 +9,12 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/events"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // Delete removes an item, the upscaled copies it holds and their files for good.
 func (f *Files) Delete(ctx context.Context, account, id int64) error {
-	return f.remove(ctx, account, id, f.db.DeleteMedia)
+	return f.remove(ctx, account, id, f.db.Items.DeleteMedia)
 }
 
 // deleteBatch is how many items one write deletes, so a large selection never holds the database long.
@@ -43,12 +43,12 @@ func (f *Files) DeleteAll(ctx context.Context, account int64, ids []int64) map[i
 
 // removeEach deletes items in one write, giving those there were none of.
 func (f *Files) removeEach(ctx context.Context, account int64, ids []int64) (missing []int64, err error) {
-	items, err := f.db.MediaByID(ctx, account, ids)
+	listed, err := f.db.Items.MediaByID(ctx, account, ids)
 	if err != nil {
 		return nil, err
 	}
 	f.mu.Lock()
-	deleted, err := f.db.DeleteMediaAll(ctx, account, ids)
+	deleted, err := f.db.Items.DeleteMediaAll(ctx, account, ids)
 	if err != nil {
 		f.mu.Unlock()
 		return nil, err
@@ -60,13 +60,13 @@ func (f *Files) removeEach(ctx context.Context, account int64, ids []int64) (mis
 	gone := make(map[int64]bool, len(deleted))
 	for _, m := range deleted {
 		gone[m.ID] = true
-		store.MediaDeleted.Publish(f.hub.Publish, account, events.RemovedID{ID: m.ID})
+		items.MediaDeleted.Publish(f.hub.Publish, account, events.RemovedID{ID: m.ID})
 	}
 	parents := map[int64]bool{}
 	for _, id := range ids {
 		if !gone[id] {
 			missing = append(missing, id)
-		} else if item := items[id]; item.Action == "upscale" && item.ParentID != nil && !gone[*item.ParentID] && !parents[*item.ParentID] {
+		} else if item := listed[id]; item.Action == "upscale" && item.ParentID != nil && !gone[*item.ParentID] && !parents[*item.ParentID] {
 			parents[*item.ParentID] = true
 			f.showParent(ctx, account, item)
 		}
@@ -83,10 +83,10 @@ func (f *Files) cleanDeleted(ctx context.Context, path string) {
 
 // showParent tells pages of the image a deleted upscaled copy belonged to, which may now show another
 // copy, or none.
-func (f *Files) showParent(ctx context.Context, account int64, item store.Media) {
+func (f *Files) showParent(ctx context.Context, account int64, item items.Media) {
 	if item.Action == "upscale" && item.ParentID != nil {
-		if parent, err := f.db.Media(ctx, account, *item.ParentID); err == nil {
-			store.MediaUpdated.Publish(f.hub.Publish, account, parent)
+		if parent, err := f.db.Items.Media(ctx, account, *item.ParentID); err == nil {
+			items.MediaUpdated.Publish(f.hub.Publish, account, parent)
 		}
 	}
 }
@@ -94,16 +94,16 @@ func (f *Files) showParent(ctx context.Context, account int64, item store.Media)
 // Retire removes an item, the upscaled copies it holds and their files from view for good, keeping
 // what Dream and Taste learnt from them.
 func (f *Files) Retire(ctx context.Context, account, id int64) error {
-	return f.remove(ctx, account, id, f.db.RetireMedia)
+	return f.remove(ctx, account, id, f.db.Items.RetireMedia)
 }
 
 func (f *Files) remove(ctx context.Context, account, id int64, drop func(context.Context, int64, int64) ([]string, error)) error {
-	item, err := f.db.Media(ctx, account, id)
+	item, err := f.db.Items.Media(ctx, account, id)
 	if err != nil {
 		return err
 	}
 	f.mu.Lock()
-	copies, err := f.db.Upscales(ctx, account, id)
+	copies, err := f.db.Items.Upscales(ctx, account, id)
 	if err != nil {
 		f.mu.Unlock()
 		return err
@@ -117,9 +117,9 @@ func (f *Files) remove(ctx context.Context, account, id int64, drop func(context
 		f.cleanDeleted(ctx, path)
 	}
 	f.mu.Unlock()
-	store.MediaDeleted.Publish(f.hub.Publish, account, events.RemovedID{ID: id})
+	items.MediaDeleted.Publish(f.hub.Publish, account, events.RemovedID{ID: id})
 	for _, upscale := range copies {
-		store.MediaDeleted.Publish(f.hub.Publish, account, events.RemovedID{ID: upscale.ID})
+		items.MediaDeleted.Publish(f.hub.Publish, account, events.RemovedID{ID: upscale.ID})
 	}
 	f.showParent(ctx, account, item)
 	return nil
@@ -145,7 +145,7 @@ func (f *Files) reapBlobs(ctx context.Context) error {
 	cursor := ""
 	var failure error
 	for {
-		paths, err := f.db.PendingBlobs(ctx, cursor)
+		paths, err := f.db.Items.PendingBlobs(ctx, cursor)
 		if err != nil || len(paths) == 0 {
 			return errors.Join(failure, err)
 		}

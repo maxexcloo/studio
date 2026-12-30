@@ -340,7 +340,7 @@ func (s Service) ListModels(ctx context.Context, a accounts.Account, kind string
 	models = slices.DeleteFunc(append(models, cloud...), func(m ModelEntry) bool {
 		return withheld[m.ID] || m.Capabilities.Kind != "chat" && neverModel(never, facts, m.ID)
 	})
-	uses, err := s.Store.ModelUses(ctx, a.ID)
+	uses, err := s.Store.Items.ModelUses(ctx, a.ID)
 	if err != nil {
 		return nil, err
 	}

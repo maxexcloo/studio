@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -30,7 +31,7 @@ func (s *streamer) Run(ctx context.Context, job store.Job, reporter *queue.Repor
 		return ctx.Err()
 	}
 	data, _ := base64.StdEncoding.DecodeString(onePixel)
-	return reporter.Save(ctx, media.Input{Body: io.NopCloser(bytes.NewReader(data)), Record: store.Media{
+	return reporter.Save(ctx, media.Input{Body: io.NopCloser(bytes.NewReader(data)), Record: items.Media{
 		AccountID: job.AccountID, Kind: "image", MIME: "image/png", Width: 1, Height: 1}})
 }
 

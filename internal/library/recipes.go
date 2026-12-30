@@ -539,7 +539,7 @@ func (l library) recipesTool(ctx context.Context, a accounts.Account, raw json.R
 	case "save":
 		r := settings.Recipe{Name: args.Name, Kind: cmp.Or(args.Kind, "image"), Model: args.Model}
 		if args.ID != 0 {
-			item, err := l.Store.Media(ctx, a.ID, args.ID)
+			item, err := l.Store.Items.Media(ctx, a.ID, args.ID)
 			if err != nil {
 				return nil, plugin.Missing(err, "Gallery item not found")
 			}

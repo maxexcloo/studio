@@ -17,8 +17,8 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/events"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -44,9 +44,9 @@ func limitedFiles(t *testing.T) (*Files, accounts.Account, *events.Hub) {
 	return files, account, hub
 }
 
-func savePicture(t *testing.T, files *Files, account int64, body string) store.Media {
+func savePicture(t *testing.T, files *Files, account int64, body string) items.Media {
 	t.Helper()
-	item, err := files.Ingest(t.Context(), body, Input{Record: store.Media{AccountID: account, Kind: "image", MIME: "image/png"}, Body: io.NopCloser(strings.NewReader(body))})
+	item, err := files.Ingest(t.Context(), body, Input{Record: items.Media{AccountID: account, Kind: "image", MIME: "image/png"}, Body: io.NopCloser(strings.NewReader(body))})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,17 +125,17 @@ func TestDeleteAllTellsOfEachItem(t *testing.T) {
 	t.Parallel()
 	files, account, hub := limitedFiles(t)
 	ctx := t.Context()
-	var items []store.Media
+	var listed []items.Media
 	for i := range 5 {
-		items = append(items, savePicture(t, files, account.ID, fmt.Sprint("picture ", i)))
+		listed = append(listed, savePicture(t, files, account.ID, fmt.Sprint("picture ", i)))
 	}
 	// The second is the first's upscaled copy, and the fourth the third's, which shows it.
 	if err := files.db.Write(ctx, func(tx *sql.Tx) error {
 		for _, i := range []int{0, 2} {
-			if _, err := tx.Exec("UPDATE media SET parent_id=?, action='upscale', hidden=1 WHERE id=?", items[i].ID, items[i+1].ID); err != nil {
+			if _, err := tx.Exec("UPDATE media SET parent_id=?, action='upscale', hidden=1 WHERE id=?", listed[i].ID, listed[i+1].ID); err != nil {
 				return err
 			}
-			if _, err := tx.Exec("UPDATE media SET upscale_id=? WHERE id=?", items[i+1].ID, items[i].ID); err != nil {
+			if _, err := tx.Exec("UPDATE media SET upscale_id=? WHERE id=?", listed[i+1].ID, listed[i].ID); err != nil {
 				return err
 			}
 		}
@@ -144,26 +144,26 @@ func TestDeleteAllTellsOfEachItem(t *testing.T) {
 		t.Fatal(err)
 	}
 	var deleted, updated []int64
-	store.MediaDeleted.Observe(hub, func(_ int64, m events.RemovedID) { deleted = append(deleted, m.ID) })
-	store.MediaUpdated.Observe(hub, func(_ int64, m store.Media) { updated = append(updated, m.ID) })
-	failed := files.DeleteAll(ctx, account.ID, []int64{items[0].ID, items[1].ID, items[3].ID, 999})
+	items.MediaDeleted.Observe(hub, func(_ int64, m events.RemovedID) { deleted = append(deleted, m.ID) })
+	items.MediaUpdated.Observe(hub, func(_ int64, m items.Media) { updated = append(updated, m.ID) })
+	failed := files.DeleteAll(ctx, account.ID, []int64{listed[0].ID, listed[1].ID, listed[3].ID, 999})
 	if len(failed) != 1 || !errors.Is(failed[999], sql.ErrNoRows) {
 		t.Fatalf("failed: %v", failed)
 	}
 	slices.Sort(deleted)
-	if want := []int64{items[0].ID, items[1].ID, items[3].ID}; !slices.Equal(deleted, want) {
+	if want := []int64{listed[0].ID, listed[1].ID, listed[3].ID}; !slices.Equal(deleted, want) {
 		t.Errorf("told of %v deleted, want %v", deleted, want)
 	}
-	if want := []int64{items[2].ID}; !slices.Equal(updated, want) {
+	if want := []int64{listed[2].ID}; !slices.Equal(updated, want) {
 		t.Errorf("told of %v updated, want %v", updated, want)
 	}
-	for i, item := range items {
+	for i, item := range listed {
 		_, err := os.Stat(files.original(item))
 		if kept := i == 2 || i == 4; kept != (err == nil) {
 			t.Errorf("item %d's file kept: %v, want %v", i, err == nil, kept)
 		}
 	}
-	if left, err := files.db.Media(ctx, account.ID, items[2].ID); err != nil || left.UpscaleID != nil {
+	if left, err := files.db.Items.Media(ctx, account.ID, listed[2].ID); err != nil || left.UpscaleID != nil {
 		t.Errorf("the item that showed a deleted copy: %+v %v", left.UpscaleID, err)
 	}
 }

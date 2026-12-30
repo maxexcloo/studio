@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // Hidden is something an account hid from an outside source's listings: an item, the person who
@@ -150,16 +150,16 @@ func Judge(ctx context.Context, tx *sql.Tx, s Services, account int64, source, k
 
 // BringLike likes an item just imported when liked, a query for whether the account likes it on its
 // site, finds that it does; Taste counts the two as one.
-func BringLike(ctx context.Context, s Services, account int64, item store.Media, liked string, args ...any) (store.Media, error) {
+func BringLike(ctx context.Context, s Services, account int64, item items.Media, liked string, args ...any) (items.Media, error) {
 	var on bool
 	if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, "SELECT EXISTS ("+liked+")", args...).Scan(&on)
 	}); err != nil || !on {
 		return item, err
 	}
-	item, changed, err := s.Store.LikeImported(ctx, account, item.ID)
+	item, changed, err := s.Store.Items.LikeImported(ctx, account, item.ID)
 	if changed {
-		store.MediaVerdict.Publish(s.Publish, account, item)
+		items.MediaVerdict.Publish(s.Publish, account, item)
 	}
 	return item, err
 }

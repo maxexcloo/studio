@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
@@ -20,8 +21,8 @@ func TestDefaultSizeTakesAnEditsLastPictureShape(t *testing.T) {
 	t.Parallel()
 	f := newAffinityFixture(t)
 	ctx := t.Context()
-	picture := store.Media{AccountID: f.account.ID, Kind: "image", Path: "portrait.png", Width: 768, Height: 1024, MIME: "image/png"}
-	if _, err := f.q.db.IngestMedia(ctx, picture.Path, &picture); err != nil {
+	picture := items.Media{AccountID: f.account.ID, Kind: "image", Path: "portrait.png", Width: 768, Height: 1024, MIME: "image/png"}
+	if _, err := f.q.db.Items.IngestMedia(ctx, picture.Path, &picture); err != nil {
 		t.Fatal(err)
 	}
 	f.q.SetPrepare(func(_ context.Context, _ accounts.Account, _ *store.Job, params map[string]json.RawMessage) error {
@@ -70,9 +71,9 @@ func TestAnImageNeverRunsUnderItsModelsFewestPixels(t *testing.T) {
 	if _, err := f.q.db.Settings.PatchPreferences(ctx, f.account.ID, settings.Preferences{DraftBulkMin: &bulk}); err != nil {
 		t.Fatal(err)
 	}
-	picture := store.Media{AccountID: f.account.ID, Kind: "image", Path: "old.png", Width: 832, Height: 1248, MIME: "image/png", Model: "warm", Prompt: "a gum tree",
+	picture := items.Media{AccountID: f.account.ID, Kind: "image", Path: "old.png", Width: 832, Height: 1248, MIME: "image/png", Model: "warm", Prompt: "a gum tree",
 		Settings: provenance.Settings{Size: "832x1248"}}
-	if _, err := f.q.db.IngestMedia(ctx, picture.Path, &picture); err != nil {
+	if _, err := f.q.db.Items.IngestMedia(ctx, picture.Path, &picture); err != nil {
 		t.Fatal(err)
 	}
 	again, err := f.q.reuser.Job(ctx, picture, jobrequest.Reuse{})

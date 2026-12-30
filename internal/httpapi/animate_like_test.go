@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -35,7 +36,7 @@ func TestAnimatingAPictureLikesIt(t *testing.T) {
 	}
 	verdict := func(id int64) string {
 		t.Helper()
-		item, err := f.DB.Media(t.Context(), 1, id)
+		item, err := f.DB.Items.Media(t.Context(), 1, id)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -84,7 +85,7 @@ func TestAnimatingAPictureLikesIt(t *testing.T) {
 				t.Fatalf("%s left a %s picture %q", way.name, was, got)
 			}
 			if was != "star" {
-				var told store.Media
+				var told items.Media
 				if err := json.Unmarshal(apitest.EventOf(t, events, "media.verdict").Data, &told); err != nil || told.ID != item.ID || told.Verdict != "star" {
 					t.Fatalf("%s told pages %+v: %v", way.name, told, err)
 				}

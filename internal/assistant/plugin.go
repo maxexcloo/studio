@@ -7,8 +7,8 @@ import (
 
 	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 //go:embed migrations/*.sql
@@ -33,7 +33,7 @@ func (Plugin) Configure(deps plugin.Services, _ map[string]any) (plugin.Contribu
 		},
 		Migrations: migrations, Tools: s.tools(), Prepare: s.prepare, Expand: s.expand,
 		Offers:  domains.Offers{Writer: s},
-		Observe: map[string]func(int64, any){store.MediaCreated.Name(): s.PreloadNextSteps},
+		Observe: map[string]func(int64, any){items.MediaCreated.Name(): s.PreloadNextSteps},
 		Tasks:   []func(context.Context){s.Shutdown},
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/models", Handler: handle(200, s.ServeModels)},

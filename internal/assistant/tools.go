@@ -186,7 +186,7 @@ func (s *Service) animateTool(ctx context.Context, a accounts.Account, raw json.
 func (s *Service) clipModel(ctx context.Context, a accounts.Account, ids []int64) string {
 	model := ""
 	for i, id := range ids {
-		item, err := s.Store.Media(ctx, a.ID, id)
+		item, err := s.Store.Items.Media(ctx, a.ID, id)
 		if err != nil || item.Kind != "video" || item.Model == "" || i > 0 && item.Model != model {
 			return ""
 		}
@@ -224,7 +224,7 @@ func (s *Service) editTool(ctx context.Context, a accounts.Account, raw json.Raw
 	}
 	if args.Area != nil {
 		// Taste's rules read the model it runs on.
-		item, err := s.Store.Media(ctx, a.ID, args.ID)
+		item, err := s.Store.Items.Media(ctx, a.ID, args.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -275,7 +275,7 @@ func (s *Service) wantedAnimate(ctx context.Context, a accounts.Account, model s
 		return tools.WantedSettings(ctx, s.Services, a, model, provenance.Settings{LoRAs: loras}, card)
 	}
 	for _, id := range ids {
-		item, err := s.Store.Media(ctx, a.ID, id)
+		item, err := s.Store.Items.Media(ctx, a.ID, id)
 		if err != nil {
 			return err
 		}
@@ -291,7 +291,7 @@ func (s *Service) wantedAnimate(ctx context.Context, a accounts.Account, model s
 }
 
 func (s *Service) wantedItem(ctx context.Context, a accounts.Account, id int64, model string, imageEdit bool, loras *[]provenance.LoRA) error {
-	item, err := s.Store.Media(ctx, a.ID, id)
+	item, err := s.Store.Items.Media(ctx, a.ID, id)
 	if err != nil {
 		return err
 	}

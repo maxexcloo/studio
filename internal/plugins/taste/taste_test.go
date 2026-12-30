@@ -23,7 +23,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/taste/learnt"
 	"github.com/maxexcloo/studio/internal/plugins/taste/preferences"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 func TestTasteLearnsFromVerdictsAndResets(t *testing.T) {
@@ -69,10 +69,10 @@ func TestTasteLearnsFromVerdictsAndResets(t *testing.T) {
 		// With no model to group themes by, no work behind the test's own requests drops what Taste learnt.
 		services.Models.Embedding = ""
 	})
-	put := func(account int64, prompt string) store.Media {
+	put := func(account int64, prompt string) items.Media {
 		t.Helper()
 		item, err := f.Files.Ingest(t.Context(), "taste:"+prompt, media.Input{
-			Record: store.Media{AccountID: account, Kind: "image", MIME: "image/png", Prompt: prompt, Model: "fixture-image", SetID: apitest.NamedSet(t, f, account, "fixture-set")},
+			Record: items.Media{AccountID: account, Kind: "image", MIME: "image/png", Prompt: prompt, Model: "fixture-image", SetID: apitest.NamedSet(t, f, account, "fixture-set")},
 			Body:   io.NopCloser(strings.NewReader(prompt)),
 		})
 		if err != nil {
@@ -120,7 +120,7 @@ func TestTasteLearnsFromVerdictsAndResets(t *testing.T) {
 	}
 
 	// What Studio learnt is kept until an event says the account's taste changed.
-	if _, _, err := f.DB.Rate(t.Context(), 1, city.ID, new("star")); err != nil {
+	if _, _, err := f.DB.Items.Rate(t.Context(), 1, city.ID, new("star")); err != nil {
 		t.Fatal(err)
 	}
 	if e := explain(); e.Samples != 0 {
@@ -155,13 +155,13 @@ func TestTasteProfileSteersLearning(t *testing.T) {
 	like := func(account int64, prompt string) {
 		t.Helper()
 		item, err := f.Files.Ingest(t.Context(), "steer:"+prompt, media.Input{
-			Record: store.Media{AccountID: account, Kind: "image", MIME: "image/png", Prompt: prompt, Model: "fixture-image"},
+			Record: items.Media{AccountID: account, Kind: "image", MIME: "image/png", Prompt: prompt, Model: "fixture-image"},
 			Body:   io.NopCloser(strings.NewReader(prompt)),
 		})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, _, err := f.DB.Rate(t.Context(), account, item.ID, new("star")); err != nil {
+		if _, _, err := f.DB.Items.Rate(t.Context(), account, item.ID, new("star")); err != nil {
 			t.Fatal(err)
 		}
 	}

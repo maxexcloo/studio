@@ -27,6 +27,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
@@ -78,7 +79,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 		t.Fatalf("an MCP prompt should skip the default Enhance: %q %v", queued.Enhance, err)
 	}
 	done := apitest.ReadJSONBytes[store.Job](t, apitest.EventOf(t, events, "job.done").Data)
-	made, err := f.DB.Media(t.Context(), 1, done.Results[0].ID)
+	made, err := f.DB.Items.Media(t.Context(), 1, done.Results[0].ID)
 	if err != nil || done.ID != plain.Jobs[0].ID || made.Origin != "mcp" || made.OriginDetail != "LibreChat" ||
 		made.OriginRef != "lc1" || apitest.SetName(t, f, made.SetID) != "mcp:lc1:m1" {
 		t.Fatalf("tool-made media should have the MCP origin: %+v %v", made, err)
@@ -113,7 +114,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	if job, err := f.DB.Job(t.Context(), 1, framed.Jobs[0].ID); err != nil || len(job.References) != 2 || job.References[1].Role != "end" {
 		t.Fatalf("a video's last frame: %+v %v", job.References, err)
 	}
-	clip, err := f.Files.Ingest(t.Context(), "clip", media.Input{Record: store.Media{AccountID: 1, Kind: "video", MIME: "video/mp4",
+	clip, err := f.Files.Ingest(t.Context(), "clip", media.Input{Record: items.Media{AccountID: 1, Kind: "video", MIME: "video/mp4",
 		Width: 32, Height: 18, Duration: 1}, Body: io.NopCloser(strings.NewReader("clip"))})
 	if err != nil {
 		t.Fatal(err)
@@ -149,7 +150,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 		}
 	}
 
-	var uploaded struct{ Media store.Media }
+	var uploaded struct{ Media items.Media }
 	ok("upload", fmt.Sprintf(`{"content_base64":%q,"filename":"gum.png"}`, apitest.PNG), &uploaded)
 	if uploaded.Media.ID == 0 || uploaded.Media.Kind != "image" {
 		t.Fatalf("upload did not add an image: %+v", uploaded)
@@ -219,7 +220,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 		t.Fatalf("generate did not queue the song with its style: %+v, %v", job, err)
 	}
 	// A song goes only to a video model whose card takes one.
-	song, err := f.Files.Ingest(t.Context(), "song", media.Input{Record: store.Media{AccountID: 1, Kind: "audio", MIME: "audio/mpeg",
+	song, err := f.Files.Ingest(t.Context(), "song", media.Input{Record: items.Media{AccountID: 1, Kind: "audio", MIME: "audio/mpeg",
 		Duration: 1, Prompt: "song"}, Body: io.NopCloser(strings.NewReader("song fixture"))})
 	if err != nil {
 		t.Fatal(err)
@@ -259,7 +260,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	if len(acted) != 1 || acted[0].Media["issue"] != "Text: garbled" || acted[0].Media["mime"] != nil {
 		t.Fatalf("gallery report: %+v", acted)
 	}
-	var found struct{ Items []struct{ Media store.Media } }
+	var found struct{ Items []struct{ Media items.Media } }
 	ok("gallery", fmt.Sprintf(`{"action":"dislike","ids":[%d]}`, uploaded.Media.ID), &acted)
 	ok("search", `{"verdict":"disliked","origins":["upload"]}`, &found)
 	if len(found.Items) != 1 || found.Items[0].Media.ID != uploaded.Media.ID {
@@ -268,7 +269,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	ok("gallery", fmt.Sprintf(`{"action":"like","ids":[%d]}`, uploaded.Media.ID), &acted)
 	ok("gallery", fmt.Sprintf(`{"action":"dislike","ids":[%d]}`, uploaded.Media.ID), &acted)
 	ok("gallery", fmt.Sprintf(`{"action":"undo_rating","ids":[%d]}`, uploaded.Media.ID), &acted)
-	if item, err := f.DB.Media(t.Context(), 1, uploaded.Media.ID); err != nil || item.Verdict != "star" {
+	if item, err := f.DB.Items.Media(t.Context(), 1, uploaded.Media.ID); err != nil || item.Verdict != "star" {
 		t.Fatalf("undo_rating didn't put the like back: %+v, %v", item.Verdict, err)
 	}
 	ok("gallery", fmt.Sprintf(`{"action":"dislike","ids":[%d]}`, uploaded.Media.ID), &acted)
@@ -403,10 +404,10 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	if reply := call("judge_dream", `{"action":"undo","proposal":999}`); !reply.IsError {
 		t.Fatal("judge_dream undid a suggestion that doesn't exist")
 	}
-	var chatMade struct{ Items []struct{ Media store.Media } }
+	var chatMade struct{ Items []struct{ Media items.Media } }
 	ok("search", `{"origins":["mcp"]}`, &chatMade)
 	// An upload has no model, and a brief item no caption.
-	if len(chatMade.Items) == 0 || slices.ContainsFunc(chatMade.Items, func(i struct{ Media store.Media }) bool { return i.Media.Model == "" || i.Media.MIME != "" }) {
+	if len(chatMade.Items) == 0 || slices.ContainsFunc(chatMade.Items, func(i struct{ Media items.Media }) bool { return i.Media.Model == "" || i.Media.MIME != "" }) {
 		t.Fatalf("search by origin: %+v", chatMade)
 	}
 	var runs, none struct{ Items []struct{ ID int64 } }

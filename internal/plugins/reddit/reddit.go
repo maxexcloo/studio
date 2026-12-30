@@ -24,8 +24,8 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/remote"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -219,15 +219,15 @@ type importForm struct {
 }
 
 // importMedia saves one image or video of a post, as Redlib shows the post now.
-func (s *service) importMedia(ctx context.Context, a accounts.Account, in importForm) (store.Media, error) {
+func (s *service) importMedia(ctx context.Context, a accounts.Account, in importForm) (items.Media, error) {
 	if !postID.MatchString(in.ID) || in.Index < 0 || (in.Subreddit != "" && !community.MatchString(in.Subreddit)) {
-		return store.Media{}, plugin.ToolError{Message: "Choose one of the post's images or videos"}
+		return items.Media{}, plugin.ToolError{Message: "Choose one of the post's images or videos"}
 	}
 	shown, err := s.available(ctx, in.ID, in.Subreddit)
 	if err == nil && in.Index >= len(shown.Media) {
 		err = media.ImportError{Status: 400, Message: "Choose one of the post's images or videos"}
 	}
-	var item store.Media
+	var item items.Media
 	if err == nil {
 		item, err = s.ingest(ctx, a, *shown, in.Index, shown.Media[in.Index])
 	}
@@ -238,7 +238,7 @@ func (s *service) importMedia(ctx context.Context, a accounts.Account, in import
 }
 
 // ingest saves one image or video of a post to the account's Uploads, in the post's run.
-func (s *service) ingest(ctx context.Context, a accounts.Account, shown post, index int, each postMedia) (store.Media, error) {
+func (s *service) ingest(ctx context.Context, a accounts.Account, shown post, index int, each postMedia) (items.Media, error) {
 	source := "https://www.reddit.com/comments/" + shown.ID + "/"
 	from := provenance.Origin{Kind: "reddit", Ref: source, Detail: "r/" + shown.Subreddit}
 	// Redlib's MP4 of a Reddit video is its picture alone, so the video is rebuilt from its stream,
@@ -257,16 +257,16 @@ func (s *service) ingest(ctx context.Context, a accounts.Account, shown post, in
 		}
 	}
 	if err != nil {
-		return store.Media{}, err
+		return items.Media{}, err
 	}
-	set, err := s.Store.NamedSet(ctx, a.ID, "reddit", shown.ID)
+	set, err := s.Store.Items.NamedSet(ctx, a.ID, "reddit", shown.ID)
 	if err != nil {
 		input.Body.Close()
-		return store.Media{}, err
+		return items.Media{}, err
 	}
 	metadata, _ := json.Marshal(map[string]string{"source": source, "author": shown.Author, "subreddit": shown.Subreddit})
-	input.Record.Title, input.Record.SourceMetadata, input.Record.SetID = clampText(strings.TrimSpace(shown.Title), store.MaxTitle), metadata, &set
-	input.Record.Notes = clampText(strings.TrimSpace(each.Caption), store.MaxNotes)
+	input.Record.Title, input.Record.SourceMetadata, input.Record.SetID = clampText(strings.TrimSpace(shown.Title), items.MaxTitle), metadata, &set
+	input.Record.Notes = clampText(strings.TrimSpace(each.Caption), items.MaxNotes)
 	if shown.Metadata != nil && shown.Metadata.Prompt != "" {
 		input.FallbackMeta = shown.Metadata
 	}
@@ -320,7 +320,7 @@ func upload(body io.ReadCloser, a accounts.Account, kind string, from provenance
 var redditLink = regexp.MustCompile(`^/(?:(?:r/([A-Za-z0-9_]{2,21})|u(?:ser)?/[A-Za-z0-9_-]+)/)?(?:comments|gallery)/([a-z0-9]{1,16})(?:/|$)`)
 
 // importPost saves every image and video of the Reddit post a link names, for MCP's import.
-func (s *service) importPost(ctx context.Context, a accounts.Account, link string) ([]store.Media, bool, error) {
+func (s *service) importPost(ctx context.Context, a accounts.Account, link string) ([]items.Media, bool, error) {
 	u, err := url.Parse(link)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") {
 		return nil, false, nil
@@ -353,7 +353,7 @@ func (s *service) available(ctx context.Context, id, subreddit string) (*post, e
 
 // importAll saves every image and video of a post. One that fails doesn't stop the rest; the error
 // then says how many are missing.
-func (s *service) importAll(ctx context.Context, a accounts.Account, id, subreddit string) ([]store.Media, error) {
+func (s *service) importAll(ctx context.Context, a accounts.Account, id, subreddit string) ([]items.Media, error) {
 	shown, err := s.available(ctx, id, subreddit)
 	if err != nil {
 		return nil, err
@@ -361,7 +361,7 @@ func (s *service) importAll(ctx context.Context, a accounts.Account, id, subredd
 	if len(shown.Media) == 0 {
 		return nil, media.ImportError{Status: 422, Message: "That Reddit post has no images or videos"}
 	}
-	items := make([]store.Media, 0, len(shown.Media))
+	items := make([]items.Media, 0, len(shown.Media))
 	var failed error
 	for index, each := range shown.Media {
 		item, err := s.ingest(ctx, a, *shown, index, each)

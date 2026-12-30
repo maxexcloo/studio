@@ -13,7 +13,7 @@ import (
 	"os/exec"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // hashScale has ffmpeg shrink a picture to what a ThumbHash is worked out from.
@@ -65,7 +65,7 @@ func hashOf(picture io.Reader) (string, error) {
 // EnsureThumbhash makes, in the background, the ThumbHash of an item stored before Studio kept
 // them, once the first thumbnail request asks, so the request never waits for it. It skips the
 // work while two others are already making one.
-func (f *Files) EnsureThumbhash(ctx context.Context, item store.Media) {
+func (f *Files) EnsureThumbhash(ctx context.Context, item items.Media) {
 	if item.Thumbhash != "" {
 		return
 	}
@@ -79,7 +79,7 @@ func (f *Files) EnsureThumbhash(ctx context.Context, item store.Media) {
 		defer func() { <-f.hashing }()
 		defer cancel()
 		if hash, err := thumbHash(ctx, f.thumbPath(item.Path)); err == nil {
-			_ = f.db.SetThumbhash(ctx, item.Path, hash)
+			_ = f.db.Items.SetThumbhash(ctx, item.Path, hash)
 		}
 	}()
 }

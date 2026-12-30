@@ -130,7 +130,7 @@ func (s *Service) Clip(ctx context.Context, a accounts.Account, clip domains.Cli
 	if err != nil {
 		return "", "", Answer(err)
 	}
-	still, err := s.Store.Media(ctx, a.ID, clip.Still)
+	still, err := s.Store.Items.Media(ctx, a.ID, clip.Still)
 	if err != nil {
 		return "", "", err
 	}

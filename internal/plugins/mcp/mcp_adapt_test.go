@@ -19,6 +19,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // adapter stands before the fake Radiance: it answers the writer that adapts a prompt, by the guide it
@@ -117,7 +118,7 @@ func TestGenerateAdaptsAPromptToEachModelsGuide(t *testing.T) {
 				t.Fatalf("job failed: %s", ev.Data)
 			}
 			done := apitest.ReadJSONBytes[store.Job](t, ev.Data)
-			item := apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "GET", fmt.Sprint("/api/media/", done.Results[0].ID), "", nil, 200))
+			item := apitest.ReadJSON[items.Media](t, apitest.Request(t, f, "GET", fmt.Sprint("/api/media/", done.Results[0].ID), "", nil, 200))
 			for _, step := range item.History {
 				steps[done.Model] = append(steps[done.Model], strings.TrimSuffix(string(step.Step)+" "+step.Detail, " "))
 			}

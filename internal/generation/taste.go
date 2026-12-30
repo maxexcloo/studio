@@ -110,7 +110,7 @@ func (s Service) wantedReuse(ctx context.Context, a accounts.Account, ids []int6
 		return cards[m]
 	}
 	for _, id := range ids {
-		item, err := s.Store.Media(ctx, a.ID, id)
+		item, err := s.Store.Items.Media(ctx, a.ID, id)
 		if err != nil {
 			return err
 		}

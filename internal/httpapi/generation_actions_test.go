@@ -31,6 +31,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -50,9 +51,9 @@ func actionStudioAt(t *testing.T, url string) apitest.Fixture {
 			"taste": {Enabled: true}})
 }
 
-func generated(t *testing.T, f apitest.Fixture, prompt string) store.Media {
+func generated(t *testing.T, f apitest.Fixture, prompt string) items.Media {
 	t.Helper()
-	item, err := f.Files.Ingest(t.Context(), prompt, media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png",
+	item, err := f.Files.Ingest(t.Context(), prompt, media.Input{Record: items.Media{AccountID: 1, Kind: "image", MIME: "image/png",
 		Model: radiancefake.ImageModel, Prompt: prompt, Width: 64, Height: 64, Settings: provenance.SettingsOf([]byte(`{"seed":7,"size":"64x64","num_inference_steps":4}`), nil, nil)},
 		Body: io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(apitest.PNG)))})
 	if err != nil {
@@ -150,12 +151,12 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 		string(params["seconds"]) != `"5"` || !slices.Equal(apitest.ReferencesOf(t, f, queued.Jobs[0].ID), []provenance.Reference{{ID: item.ID, Role: "start"}}) {
 		t.Fatalf("Animate queued the wrong video: %+v %s", queued, params)
 	}
-	if animated := apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/media/%d", item.ID), "", nil, 200)); animated.Verdict != "star" {
+	if animated := apitest.ReadJSON[items.Media](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/media/%d", item.ID), "", nil, 200)); animated.Verdict != "star" {
 		t.Fatalf("animating an image should like it, got verdict %q", animated.Verdict)
 	}
 	// Animating via Composer (start-frame reference without parentId/action) should also like it.
 	apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"video","model":%q,"request":{"prompt":"the leaves stir","references":[{"id":%d,"role":"start"}]}}`, radiancefake.VideoModel, upload), nil, 202).Body.Close()
-	if animated := apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/media/%d", upload), "", nil, 200)); animated.Verdict != "star" {
+	if animated := apitest.ReadJSON[items.Media](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/media/%d", upload), "", nil, 200)); animated.Verdict != "star" {
 		t.Fatalf("animating via composer reference should like the image, got verdict %q", animated.Verdict)
 	}
 
@@ -206,7 +207,7 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 		t.Fatalf("Edit queued the wrong job: %+v %s", edited, params)
 	}
 	// A clip's edit runs on a video model that takes it as its reference clip.
-	ingested, err := f.Files.Ingest(t.Context(), "a creek", media.Input{Record: store.Media{AccountID: 1, Kind: "video", MIME: "video/mp4", Model: radiancefake.VideoModel, Prompt: "a creek", Width: 64, Height: 64},
+	ingested, err := f.Files.Ingest(t.Context(), "a creek", media.Input{Record: items.Media{AccountID: 1, Kind: "video", MIME: "video/mp4", Model: radiancefake.VideoModel, Prompt: "a creek", Width: 64, Height: 64},
 		Body: io.NopCloser(strings.NewReader("fixture clip"))})
 	if err != nil {
 		t.Fatal(err)
@@ -236,15 +237,15 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 	}
 
 	reportTarget := generated(t, f, "a eucalyptus")
-	reported := apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "POST", fmt.Sprintf("/api/media/%d/report", reportTarget.ID), `{"issue":"Hands: six fingers"}`, nil, 200))
+	reported := apitest.ReadJSON[items.Media](t, apitest.Request(t, f, "POST", fmt.Sprintf("/api/media/%d/report", reportTarget.ID), `{"issue":"Hands: six fingers"}`, nil, 200))
 	if reported.Verdict != "neutral" || reported.Review != "reviewed" || reported.Issue != "Hands: six fingers" {
 		t.Fatalf("the reported issue was not recorded on its own: %+v", reported)
 	}
-	starred := apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "PUT", fmt.Sprintf("/api/media/%d/verdict", reportTarget.ID), `{"verdict":"star"}`, nil, 200))
+	starred := apitest.ReadJSON[items.Media](t, apitest.Request(t, f, "PUT", fmt.Sprintf("/api/media/%d/verdict", reportTarget.ID), `{"verdict":"star"}`, nil, 200))
 	if starred.Issue != "Hands: six fingers" || starred.Verdict != "star" {
 		t.Fatalf("a star changed the report: %+v", starred)
 	}
-	if again := apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "POST", fmt.Sprintf("/api/media/%d/report", reportTarget.ID), `{"issue":"Face"}`, nil, 200)); again.Verdict != "neutral" {
+	if again := apitest.ReadJSON[items.Media](t, apitest.Request(t, f, "POST", fmt.Sprintf("/api/media/%d/report", reportTarget.ID), `{"issue":"Face"}`, nil, 200)); again.Verdict != "neutral" {
 		t.Fatalf("a report kept the like: %+v", again)
 	}
 }
@@ -333,7 +334,7 @@ func TestEveryRunLeadsWithItsLoRAsTriggerWordsAndAddsNegativesOnce(t *testing.T)
 		if err != nil {
 			t.Fatal(err)
 		}
-		item, err := f.DB.Media(t.Context(), 1, done.Results[0].ID)
+		item, err := f.DB.Items.Media(t.Context(), 1, done.Results[0].ID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -421,7 +422,7 @@ func TestPromptAssistantStylesMenusAndNextSteps(t *testing.T) {
 		t.Fatalf("edit next steps: %+v", edits)
 	}
 	next(`,"mode":"upscale"`, 400)
-	if _, err := f.DB.DeleteMedia(t.Context(), 1, item.ID); err != nil {
+	if _, err := f.DB.Items.DeleteMedia(t.Context(), 1, item.ID); err != nil {
 		t.Fatal(err)
 	}
 	next("", 404)
@@ -595,7 +596,7 @@ func TestNextStepsWorkFromTheItemAndTasteOnlyWhenSuggestionsUseIt(t *testing.T) 
 	f := apitest.PluginStudio(t, upstream.URL, map[string]plugin.Plugin{"chat": chat.Plugin{}, "taste": taste.Plugin{}},
 		map[string]config.Plugin{"chat": {Enabled: true}, "taste": {Enabled: true}})
 	item := generated(t, f, `fixture:reply {"steps":[{"label":"Bite","request":"Take a bite out of it."}]}`)
-	if _, err := f.DB.Describe(t.Context(), item.ID, "test", store.Description{Title: "Red Apple",
+	if _, err := f.DB.Items.Describe(t.Context(), item.ID, "test", items.Description{Title: "Red Apple",
 		Caption: "A small red apple on a white table.", Tags: []string{"red apple", "white table"}}); err != nil {
 		t.Fatal(err)
 	}
@@ -628,7 +629,7 @@ func TestNextStepsWorkFromTheItemAndTasteOnlyWhenSuggestionsUseIt(t *testing.T) 
 // chat model and a request running.
 type cloudSteps struct {
 	f     apitest.Fixture
-	item  store.Media
+	item  items.Media
 	ask   func(mode string, status int) (steps, motion []string)
 	local func() []string
 	busy  func()
@@ -878,7 +879,7 @@ func TestARunSaysWhenItsSourceIsDeleted(t *testing.T) {
 			t.Fatalf("the edit ended %s", job.Status)
 		}
 	}
-	if _, err := f.DB.DeleteMedia(t.Context(), 1, source.ID); err != nil {
+	if _, err := f.DB.Items.DeleteMedia(t.Context(), 1, source.ID); err != nil {
 		t.Fatal(err)
 	}
 	for name, r := range map[string]jobrequest.Reuse{"its own model": {}, "another model": {Model: radiancefake.InpaintModel}, "a recipe": {Recipe: true}} {

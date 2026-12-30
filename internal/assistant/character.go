@@ -49,7 +49,7 @@ func (s *Service) writeCharacter(ctx context.Context, a accounts.Account, input 
 			text = append(text, "Pictures of them are attached.")
 		}
 	default:
-		item, err := s.Store.Media(ctx, a.ID, ids[0])
+		item, err := s.Store.Items.Media(ctx, a.ID, ids[0])
 		if err != nil {
 			return Draft{}, err
 		}

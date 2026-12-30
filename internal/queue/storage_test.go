@@ -83,7 +83,7 @@ func TestAFinishedResultSurvivesAStorageFailure(t *testing.T) {
 	if got := fleet.models(); len(got) != 2 || len(q.Paused()) != 0 {
 		t.Fatalf("rendered %v with %d models paused, want each video once and none paused", got, len(q.Paused()))
 	}
-	item, err := q.Store().Media(t.Context(), a.ID, first.Results[0].ID)
+	item, err := q.Store().Items.Media(t.Context(), a.ID, first.Results[0].ID)
 	if err != nil {
 		t.Fatal(err)
 	}

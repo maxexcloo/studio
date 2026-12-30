@@ -54,7 +54,7 @@ func (s *Service) AddSource(ctx context.Context, a accounts.Account, in wire.Sou
 		return wire.Source{}, plugin.ToolError{Message: "Give a source's kind, where it came from, and its items or its LoRA or model"}
 	}
 	if len(in.Media) > 0 {
-		items, err := s.Store.VisibleMedia(ctx, a.ID, in.Media)
+		items, err := s.Store.Items.VisibleMedia(ctx, a.ID, in.Media)
 		if err != nil {
 			return wire.Source{}, plugin.Missing(err, "Item not found")
 		}

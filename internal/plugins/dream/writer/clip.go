@@ -19,8 +19,8 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // WriteClip fixes a video card's length and replaces its prompt with a motion prompt a chat model
@@ -97,11 +97,11 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 	if brief.Guides, err = library.GuideTexts(ctx, s.Store, a, radiance.Kin(models, in.Model)); err != nil {
 		slog.Warn("Dream's motion writer could not read the model's prompting guide", "model", in.Model, "error", err)
 	}
-	for id, frame := range map[int64]**store.Media{w.Opening: &brief.Opening, w.Closing: &brief.Closing} {
+	for id, frame := range map[int64]**items.Media{w.Opening: &brief.Opening, w.Closing: &brief.Closing} {
 		if id == 0 {
 			continue
 		}
-		item, err := s.Store.Media(ctx, a.ID, id)
+		item, err := s.Store.Items.Media(ctx, a.ID, id)
 		if err != nil {
 			slog.Warn("Dream's motion writer could not read the clip's picture; the clip keeps its prompt", "media", id, "error", err)
 			resetLong()
@@ -242,10 +242,10 @@ func (s *Service) WriteRemasterPrompt(ctx context.Context, a accounts.Account, c
 	capabilities, _ := library.Capabilities(ctx, s.Store, models)
 	brief := motion.Brief{Model: in.Model, Prompting: prompting, Audio: capabilities[in.Model].Audio, Guides: guides, Never: never, Explicit: a.Access.Features["uncensoredModels"]}
 	if len(in.References) > 0 {
-		brief.Opening = &store.Media{Kind: "image"}
+		brief.Opening = &items.Media{Kind: "image"}
 	}
 	if slices.Contains(in.Roles, "end") {
-		brief.Closing = &store.Media{Kind: "image"}
+		brief.Closing = &items.Media{Kind: "image"}
 	}
 	written, err := write(ctx, s, a, models, brief.Adapt(c.Prompt), brief.CheckAdapted)
 	if err != nil {

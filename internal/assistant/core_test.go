@@ -19,6 +19,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/storyboard"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 func TestMain(m *testing.M) { apitest.Main(m) }
@@ -60,7 +61,7 @@ func TestTheAssistantWorksWithChatOff(t *testing.T) {
 		t.Fatalf("the enhanced prompt: %q, %v", sent, err)
 	}
 
-	upload, err := f.Files.Ingest(t.Context(), "", media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png", Origin: "upload", Width: 1200, Height: 800},
+	upload, err := f.Files.Ingest(t.Context(), "", media.Input{Record: items.Media{AccountID: 1, Kind: "image", MIME: "image/png", Origin: "upload", Width: 1200, Height: 800},
 		Body: io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(apitest.PNG)))})
 	if err != nil {
 		t.Fatal(err)

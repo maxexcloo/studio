@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/characters"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -26,7 +26,7 @@ func (c *Card) WroteBy(writers *radiance.Writers) {
 
 // History is the steps that led to the prompt of a card's member before Taste finishes it: those of
 // the item whose prompt it runs or changes, else Dream's own idea, then what its writer made of it.
-func (c Card) History(in Inputs, member int, source store.Media, made provenance.PromptHistory, project, negative string) provenance.PromptHistory {
+func (c Card) History(in Inputs, member int, source items.Media, made provenance.PromptHistory, project, negative string) provenance.PromptHistory {
 	prompt := c.Prompt
 	if member < len(in.Prompts) {
 		prompt = in.Prompts[member]
@@ -126,7 +126,7 @@ type Card struct {
 	Kind        string `json:"kind"`
 	Status      string `json:"status"`
 	Prompt      string `json:"prompt"`
-	// Plain is the prompt as one line for people, as store.Media has it.
+	// Plain is the prompt as one line for people, as items.Media has it.
 	Plain      string              `json:"plain,omitempty"`
 	Reason     string              `json:"reason"`
 	Error      string              `json:"error,omitempty"`
@@ -144,7 +144,7 @@ type Card struct {
 	// Character is whom a character card holds, with the ID they were saved under once kept.
 	Character *characters.Character `json:"character,omitempty"`
 	// Parent is what the first result was made from, shown as its original.
-	Parent *store.Media `json:"parent,omitempty"`
+	Parent *items.Media `json:"parent,omitempty"`
 	// Clip is what a video card's motion writer is given while it is proposed.
 	Clip ClipWriting `json:"-"`
 }
@@ -181,7 +181,7 @@ type CardJob struct {
 	Status    string `json:"status"`
 	Progress  int    `json:"progress"`
 	// Media are the job's results in order.
-	Media []store.Media `json:"media"`
+	Media []items.Media `json:"media"`
 	IDs   []int64       `json:"-"`
 }
 

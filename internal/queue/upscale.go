@@ -10,6 +10,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -73,7 +74,7 @@ func (q *Queue) upscaleAfter(job store.Job) {
 
 // UpscaleIdle queues an upscale of item to size, as jobrequest.AfterSize reads it, as Dream's work under ref. It
 // reports false for an item already that large, or that no upscaler takes.
-func (q *Queue) UpscaleIdle(ctx context.Context, a accounts.Account, item store.Media, size, ref string) (bool, error) {
+func (q *Queue) UpscaleIdle(ctx context.Context, a accounts.Account, item items.Media, size, ref string) (bool, error) {
 	request, err := jobrequest.AfterSize(size)
 	if err != nil {
 		return false, err

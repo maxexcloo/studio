@@ -19,7 +19,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/civitai"
 	"github.com/maxexcloo/studio/internal/plugins/shares"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // itemBodies are valid bodies for the per-item routes that need one, so only the account can refuse them.
@@ -62,7 +62,7 @@ func TestAnotherAccountsWorkIsNotFound(t *testing.T) {
 		t.Fatal(err)
 	}
 	item, err := f.Files.Ingest(ctx, "owned", media.Input{Body: io.NopCloser(strings.NewReader("fixture picture")),
-		Record: store.Media{AccountID: other.ID, Kind: "image", MIME: "image/png", Prompt: "a private garden", Model: "fixture", Verdict: "neutral", Width: 1, Height: 1}})
+		Record: items.Media{AccountID: other.ID, Kind: "image", MIME: "image/png", Prompt: "a private garden", Model: "fixture", Verdict: "neutral", Width: 1, Height: 1}})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -11,8 +11,8 @@ import (
 
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 type referenceForm struct {
@@ -20,18 +20,18 @@ type referenceForm struct {
 	At      *float64 `json:"at,omitempty"`
 }
 
-func (a API) saveReference(ctx context.Context, account accounts.Account, in referenceForm) (store.Media, error) {
+func (a API) saveReference(ctx context.Context, account accounts.Account, in referenceForm) (items.Media, error) {
 	if in.At != nil {
 		item, err := a.saveFrame(ctx, account.ID, in.MediaID, *in.At)
 		if err != nil {
-			return store.Media{}, err
+			return items.Media{}, err
 		}
 		in.MediaID = item.ID
 	}
 	return a.addReference(ctx, account.ID, in.MediaID)
 }
 
-func (a API) addReference(ctx context.Context, account, id int64) (store.Media, error) {
+func (a API) addReference(ctx context.Context, account, id int64) (items.Media, error) {
 	item, err := a.actions().AddReference(ctx, account, id)
 	return item, galleryError(err)
 }
@@ -88,7 +88,7 @@ func (a API) frame(w http.ResponseWriter, r *http.Request, account accounts.Acco
 	http.ServeContent(w, r, "frame.webp", time.Time{}, bytes.NewReader(data))
 }
 
-func (a API) saveFrame(ctx context.Context, account, id int64, at float64) (store.Media, error) {
+func (a API) saveFrame(ctx context.Context, account, id int64, at float64) (items.Media, error) {
 	saved, err := a.actions().SaveFrame(ctx, account, id, &at)
 	return saved, galleryError(err)
 }
@@ -99,6 +99,6 @@ type frameForm struct {
 }
 
 // keepFrame saves a video frame to the gallery as an image (Save Frame as Image).
-func (a API) keepFrame(ctx context.Context, account accounts.Account, in frameForm) (store.Media, error) {
+func (a API) keepFrame(ctx context.Context, account accounts.Account, in frameForm) (items.Media, error) {
 	return a.saveFrame(ctx, account.ID, in.ID, in.At)
 }

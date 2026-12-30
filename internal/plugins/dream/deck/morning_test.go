@@ -15,7 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // Morning Picks leads with what looks like the likes, without near-duplicates, keeps its picks as
@@ -53,7 +53,7 @@ func TestMorningPicks(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if _, err := tx.ExecContext(ctx, "INSERT INTO media_vectors(media_id,account_id,model,vector) VALUES (?,?,'e',?)", media, a.ID, store.EncodeVector(vector)); err != nil {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO media_vectors(media_id,account_id,model,vector) VALUES (?,?,'e',?)", media, a.ID, items.EncodeVector(vector)); err != nil {
 			t.Fatal(err)
 		}
 		return card

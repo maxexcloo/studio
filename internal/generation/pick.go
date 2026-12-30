@@ -7,8 +7,8 @@ import (
 	"slices"
 
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
@@ -215,7 +215,7 @@ func firstFit(models []ModelEntry, proven map[string]bool) (string, bool) {
 
 // MaskModel is the image model a masked edit of an item runs on: the account's edit model where it
 // takes a mask, else the item's own, else the one Studio would pick among those that do.
-func (s Service) MaskModel(ctx context.Context, a accounts.Account, item store.Media) (string, error) {
+func (s Service) MaskModel(ctx context.Context, a accounts.Account, item items.Media) (string, error) {
 	s = s.Once(ctx, a)
 	entries, err := s.catalogue(ctx, a, "image")
 	if err != nil {

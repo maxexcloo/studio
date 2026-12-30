@@ -31,6 +31,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
@@ -49,12 +50,12 @@ func TestImportURL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	item := apitest.ReadJSON[store.Media](t, res)
+	item := apitest.ReadJSON[items.Media](t, res)
 	if res.StatusCode != 201 || item.Origin != "import" || item.OriginRef != "https://media.example/gum.png" || item.OriginDetail != "media.example" || item.Kind != "image" || item.Title != "gum.png" {
 		t.Fatalf("import returned %d: %+v", res.StatusCode, item)
 	}
 	raw, _ := base64.StdEncoding.DecodeString(apitest.PNG)
-	item = apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "GET", fmt.Sprint("/api/media/", item.ID), "", nil, 200))
+	item = apitest.ReadJSON[items.Media](t, apitest.Request(t, f, "GET", fmt.Sprint("/api/media/", item.ID), "", nil, 200))
 	if item.FileName != "gum.png" || item.FileSize != int64(len(raw)) {
 		t.Fatalf("file not described: %q, %d bytes", item.FileName, item.FileSize)
 	}
@@ -174,7 +175,7 @@ func TestGalleryUploadReviewAndExport(t *testing.T) {
 		t.Fatalf("upload returned %d: %s", res.StatusCode, data)
 	}
 	uploaded := apitest.ReadJSON[[]struct {
-		Media *store.Media
+		Media *items.Media
 		Error string
 	}](t, res)
 	if len(uploaded) != 1 || uploaded[0].Media == nil {
@@ -193,7 +194,7 @@ func TestGalleryUploadReviewAndExport(t *testing.T) {
 		t.Fatalf("Uploads' Origin filter should list the origins it holds, its own choice aside: %+v", facets.Origins)
 	}
 	itemPath := fmt.Sprint("/api/media/", item.ID)
-	marked := apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "PATCH", itemPath+"/marks",
+	marked := apitest.ReadJSON[items.Media](t, apitest.Request(t, f, "PATCH", itemPath+"/marks",
 		`{"viewed":true,"review":"reviewed"}`, nil, 200))
 	if marked.ViewedAt == nil || marked.Review != "reviewed" {
 		t.Fatalf("review marks not saved: %+v", marked)
@@ -201,15 +202,15 @@ func TestGalleryUploadReviewAndExport(t *testing.T) {
 	c := apitest.ReadJSON[store.Collection](t, apitest.Request(t, f, "POST", "/api/gallery/collections",
 		fmt.Sprintf(`{"name":"Fixture Collection","mediaIds":[%d]}`, item.ID), nil, 200))
 	filter := "?origin=upload&review=reviewed&collection=" + c.ID + "&viewed=true"
-	items := apitest.ReadJSON[apitest.Pages[store.Media]](t, apitest.Request(t, f, "GET", "/api/media"+filter, "", nil, 200))
-	if len(items.Items) != 1 || items.Items[0].ID != item.ID {
-		t.Fatalf("filter missed its item: %+v", items)
+	listed := apitest.ReadJSON[apitest.Pages[items.Media]](t, apitest.Request(t, f, "GET", "/api/media"+filter, "", nil, 200))
+	if len(listed.Items) != 1 || listed.Items[0].ID != item.ID {
+		t.Fatalf("filter missed its item: %+v", listed)
 	}
 	days := apitest.ReadJSON[[]store.GalleryPeriod](t, apitest.Request(t, f, "GET", "/api/gallery/timeline"+filter, "", nil, 200))
 	if len(days) != 1 || days[0].Items != 1 {
 		t.Fatalf("timeline ignored filters: %+v", days)
 	}
-	ref := apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "POST", "/api/reference-assets/from-gallery", fmt.Sprintf(`{"mediaId":%d}`, item.ID), nil, 201))
+	ref := apitest.ReadJSON[items.Media](t, apitest.Request(t, f, "POST", "/api/reference-assets/from-gallery", fmt.Sprintf(`{"mediaId":%d}`, item.ID), nil, 201))
 	if ref.ID != item.ID {
 		t.Fatal("reference changed the media identity")
 	}
@@ -475,7 +476,7 @@ func TestShareTargetOpensTheComposer(t *testing.T) {
 	if !ok {
 		t.Fatalf("share went to %q", shared)
 	}
-	if item := apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "GET", "/api/media/"+id, "", nil, 200)); item.Origin != "share" {
+	if item := apitest.ReadJSON[items.Media](t, apitest.Request(t, f, "GET", "/api/media/"+id, "", nil, 200)); item.Origin != "share" {
 		t.Fatalf("shared file not kept as a share: %+v", item)
 	}
 	if failed := share("notes.txt", strings.NewReader("not media")); !strings.HasPrefix(failed, "/create?shareFailed=") || failed == "/create?shareFailed=" {
@@ -540,7 +541,7 @@ func TestReferenceUploadAnswersPerFile(t *testing.T) {
 	}
 	uploaded := apitest.ReadJSON[[]struct {
 		Name  string
-		Media *store.Media
+		Media *items.Media
 		Error string
 	}](t, res)
 	if len(uploaded) != 3 || uploaded[0].Media == nil || uploaded[1].Media != nil || uploaded[2].Media == nil {
@@ -583,13 +584,13 @@ func TestUploadKeepsAudio(t *testing.T) {
 		t.Fatal(err)
 	}
 	uploaded := apitest.ReadJSON[[]struct {
-		Media *store.Media
+		Media *items.Media
 		Error string
 	}](t, res)
 	if len(uploaded) != 1 || uploaded[0].Media == nil || uploaded[0].Media.Kind != "audio" {
 		t.Fatalf("audio was not imported as audio: %+v", uploaded)
 	}
-	items := apitest.ReadJSON[apitest.Pages[store.Media]](t, apitest.Request(t, f, "GET", "/api/media?kind=audio&origin=upload", "", nil, 200))
+	items := apitest.ReadJSON[apitest.Pages[items.Media]](t, apitest.Request(t, f, "GET", "/api/media?kind=audio&origin=upload", "", nil, 200))
 	if len(items.Items) != 1 || items.Items[0].ID != uploaded[0].Media.ID {
 		t.Fatalf("kind=audio missed the upload: %+v", items)
 	}
@@ -626,9 +627,9 @@ func TestBulkMarkViewed(t *testing.T) {
 	if len(res) != 2 || res[0].Error != "" || res[1].Error != "" {
 		t.Fatalf("bulk viewed failed: %+v", res)
 	}
-	oldItem := apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "GET", fmt.Sprint("/api/media/", oldID), "", nil, 200))
-	midItem := apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "GET", fmt.Sprint("/api/media/", midID), "", nil, 200))
-	newItem := apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "GET", fmt.Sprint("/api/media/", newID), "", nil, 200))
+	oldItem := apitest.ReadJSON[items.Media](t, apitest.Request(t, f, "GET", fmt.Sprint("/api/media/", oldID), "", nil, 200))
+	midItem := apitest.ReadJSON[items.Media](t, apitest.Request(t, f, "GET", fmt.Sprint("/api/media/", midID), "", nil, 200))
+	newItem := apitest.ReadJSON[items.Media](t, apitest.Request(t, f, "GET", fmt.Sprint("/api/media/", newID), "", nil, 200))
 	if oldItem.ViewedAt == nil || oldItem.Review != "reviewed" || midItem.ViewedAt == nil || midItem.Review != "reviewed" {
 		t.Fatalf("older items were not marked viewed & reviewed: old=%+v mid=%+v", oldItem, midItem)
 	}
@@ -646,7 +647,7 @@ func TestBulkMarkViewed(t *testing.T) {
 	}
 	// Undo names the items in a query, whose length isn't limited as a list of IDs is.
 	apitest.Request(t, f, "POST", "/api/media/bulk", fmt.Sprintf(`{"action":"unviewed","query":"id=%d&id=%d"}`, oldID, midID), nil, 200)
-	oldItem = apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "GET", fmt.Sprint("/api/media/", oldID), "", nil, 200))
+	oldItem = apitest.ReadJSON[items.Media](t, apitest.Request(t, f, "GET", fmt.Sprint("/api/media/", oldID), "", nil, 200))
 	if oldItem.ViewedAt != nil || oldItem.Review != "pending" {
 		t.Fatalf("undone item should be unviewed & pending: %+v", oldItem)
 	}

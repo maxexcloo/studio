@@ -23,6 +23,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
 	"github.com/maxexcloo/studio/internal/tools"
@@ -269,13 +270,13 @@ func (s *Service) steerMotion(ctx context.Context, a accounts.Account, brief *mo
 }
 
 // combineContext merges automatic origin context with any explicit UI or user direction.
-func (s *Service) combineContext(ctx context.Context, account int64, item store.Media, explicit string) string {
+func (s *Service) combineContext(ctx context.Context, account int64, item items.Media, explicit string) string {
 	explicit = strings.TrimSpace(explicit)
 	origin := s.ItemContext(ctx, account, item)
 	// When an image was generated as the recreated opening frame of a reference video, feed the
 	// cached video description so Animate recreates the original clip's motion, camera and pacing.
 	if item.Kind == "image" && item.ParentID != nil {
-		if parent, err := s.Store.Media(ctx, account, *item.ParentID); err == nil && parent.Kind == "video" {
+		if parent, err := s.Store.Items.Media(ctx, account, *item.ParentID); err == nil && parent.Kind == "video" {
 			if desc, _, err := s.recreation(ctx, parent.ID, ""); err == nil && strings.TrimSpace(desc) != "" {
 				cue := "Recreate the motion, camera movement, pacing and mood of this reference clip:\n" + strings.TrimSpace(desc)
 				if origin == "" {
@@ -325,7 +326,7 @@ func (s *Service) recentMotions(ctx context.Context, account int64) []string {
 
 // openOn is ctx and the brief for a clip that opens on item, with its context and, for a writer that
 // reads images, its picture.
-func (s *Service) openOn(ctx context.Context, a accounts.Account, b animateBrief, item store.Media) (context.Context, animateBrief) {
+func (s *Service) openOn(ctx context.Context, a accounts.Account, b animateBrief, item items.Media) (context.Context, animateBrief) {
 	ctx = radiance.WithUncensored(s.named(radiance.WithJob(ctx, "motion"), a, b.writerModel), a.Access.Features["uncensoredModels"])
 	b.Opening = &item
 	b.Context = s.combineContext(ctx, a.ID, item, b.Context)
@@ -409,18 +410,18 @@ func (s *Service) wantedMotion(ctx context.Context, a accounts.Account, prompt s
 // in one batch. With run false it only writes the prompts for review.
 func (s *Service) Animate(ctx context.Context, a accounts.Account, input AnimateInput, run bool) (animateResult, error) {
 	result := animateResult{Prompts: []motionDraft{}, Jobs: []store.Job{}}
-	if !store.ValidSelection(input.IDs) || len(input.IDs) > jobrequest.MaxReuse || len(input.Prompt) > 16384 || len(input.Trail) > 64 ||
+	if !items.ValidSelection(input.IDs) || len(input.IDs) > jobrequest.MaxReuse || len(input.Prompt) > 16384 || len(input.Trail) > 64 ||
 		input.Prompt != "" && len(input.IDs) != 1 || input.Count < 0 || input.Count > settings.MaxImageCount {
 		return result, ErrInput
 	}
 	if input.Prompt == "" && !a.Access.Features["promptAssistant"] {
 		return result, accounts.FeatureError("promptAssistant")
 	}
-	found, err := s.Store.MediaByID(ctx, a.ID, input.IDs)
+	found, err := s.Store.Items.MediaByID(ctx, a.ID, input.IDs)
 	if err != nil {
 		return result, err
 	}
-	items := make([]store.Media, 0, len(input.IDs))
+	items := make([]items.Media, 0, len(input.IDs))
 	for _, id := range input.IDs {
 		item, ok := found[id]
 		if !ok {

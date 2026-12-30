@@ -6,7 +6,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // tasteWeight is taste's share of an idea's score against its distance from recent work and the ideas
@@ -49,7 +49,7 @@ func (c Compiler) comparing(ctx context.Context, texts []string, own int, reques
 // more than usual, 1 the same. It is false where they are told apart too little to use.
 func Alike(vectors [][]float32) (func(i, j int) float64, bool) {
 	usual := usually(vectors)
-	return func(i, j int) float64 { return max(0, (store.Dot(vectors[i], vectors[j])-usual)/(1-usual)) }, usual <= leastTold
+	return func(i, j int) float64 { return max(0, (items.Dot(vectors[i], vectors[j])-usual)/(1-usual)) }, usual <= leastTold
 }
 
 // leastTold is the average likeness past which an embedding model tells a set apart too little to use.
@@ -61,7 +61,7 @@ func usually(vectors [][]float32) float64 {
 	pairs := 0
 	for i := range vectors {
 		for j := range i {
-			sum += store.Dot(vectors[i], vectors[j])
+			sum += items.Dot(vectors[i], vectors[j])
 			pairs++
 		}
 	}

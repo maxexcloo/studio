@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
@@ -23,7 +24,7 @@ type clipProvider struct{ clip []byte }
 
 func (p *clipProvider) Run(ctx context.Context, job store.Job, reporter *queue.Reporter) error {
 	reporter.Submitted()
-	return reporter.Save(ctx, media.Input{Body: io.NopCloser(bytes.NewReader(p.clip)), Record: store.Media{
+	return reporter.Save(ctx, media.Input{Body: io.NopCloser(bytes.NewReader(p.clip)), Record: items.Media{
 		AccountID: job.AccountID, Kind: "video", MIME: "video/mp4", Width: 32, Height: 18, Duration: 1}})
 }
 
@@ -84,7 +85,7 @@ func TestExtensionJoinsItsClip(t *testing.T) {
 	if job.Status != "done" || len(job.Results) != 1 {
 		t.Fatalf("the extension is %s (%q) with %d results", job.Status, job.Error, len(job.Results))
 	}
-	joined, err := db.Media(t.Context(), account.ID, job.Results[0].ID)
+	joined, err := db.Items.Media(t.Context(), account.ID, job.Results[0].ID)
 	if err != nil {
 		t.Fatal(err)
 	}

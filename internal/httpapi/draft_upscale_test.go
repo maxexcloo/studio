@@ -23,11 +23,11 @@ func TestDraftThenUpscaleUpscalesWhatTheDraftMade(t *testing.T) {
 	if err := json.Unmarshal(apitest.EventOf(t, events, "job.done").Data, &job); err != nil || job.Kind != "upscale" || job.ParentID == nil || *job.ParentID != draft {
 		t.Fatalf("the draft's upscale: %+v %v", job, err)
 	}
-	original, err := f.DB.Media(t.Context(), 1, draft)
+	original, err := f.DB.Items.Media(t.Context(), 1, draft)
 	if err != nil || original.UpscaleID == nil || *original.UpscaleID != job.Results[0].ID {
 		t.Fatalf("the draft does not hold its upscale: %+v %v", original, err)
 	}
-	upscaled, err := f.DB.Media(t.Context(), 1, job.Results[0].ID)
+	upscaled, err := f.DB.Items.Media(t.Context(), 1, job.Results[0].ID)
 	if err != nil || upscaled.Width != 2*original.Width || fmt.Sprint(upscaled.Hidden) != "true" {
 		t.Fatalf("a 2x copy: %+v %v", upscaled, err)
 	}
@@ -46,11 +46,11 @@ func TestDraftThenUpscaleUsesTheChosenModelAndSize(t *testing.T) {
 	if err := json.Unmarshal(apitest.EventOf(t, events, "job.done").Data, &job); err != nil || job.Kind != "upscale" || job.Model != radiancefake.VideoRestorationModel {
 		t.Fatalf("the draft's upscale: %+v %v", job, err)
 	}
-	original, err := f.DB.Media(t.Context(), 1, draft)
+	original, err := f.DB.Items.Media(t.Context(), 1, draft)
 	if err != nil {
 		t.Fatal(err)
 	}
-	upscaled, err := f.DB.Media(t.Context(), 1, job.Results[0].ID)
+	upscaled, err := f.DB.Items.Media(t.Context(), 1, job.Results[0].ID)
 	if err != nil || upscaled.Width != 4*original.Width {
 		t.Fatalf("a 4x copy: %+v %v", upscaled, err)
 	}

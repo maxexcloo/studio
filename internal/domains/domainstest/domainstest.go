@@ -7,7 +7,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // Taste steers every account as Steers says, with what Knows says of models; the rest is off.
@@ -25,7 +25,7 @@ func (t Taste) Facts(context.Context) (taste.Facts, error) { return t.Knows, nil
 type Chats struct {
 	domains.NoChats
 	Kept   []domains.Conversation
-	Traces func(item, origin store.Media) []string
+	Traces func(item, origin items.Media) []string
 }
 
 func (c Chats) Conversations(_ context.Context, _ *sql.Tx, _ int64, ids []string) (kept []domains.Conversation, _ error) {
@@ -43,7 +43,7 @@ func (c Chats) RecentConversations(context.Context, *sql.Tx, int64, int64, int) 
 	return c.Kept, nil
 }
 
-func (c Chats) Origin(_ context.Context, _ int64, item, origin store.Media) []string {
+func (c Chats) Origin(_ context.Context, _ int64, item, origin items.Media) []string {
 	if c.Traces == nil {
 		return nil
 	}

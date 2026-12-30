@@ -59,7 +59,7 @@ func TestEveryTableIsErasedOrShared(t *testing.T) {
 	}
 }
 
-// Nothing erases an account that wasn't deleted through DeleteAccount, whatever its row says.
+// Nothing erases an account that wasn't deleted through accounts.DeleteAccount, whatever its row says.
 func TestOnlyANewlyDeletedAccountIsErased(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()

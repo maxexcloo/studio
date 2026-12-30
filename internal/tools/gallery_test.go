@@ -19,6 +19,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 func TestSearchFiltersByFamilies(t *testing.T) {
@@ -44,7 +45,7 @@ func TestSearchFiltersByFamilies(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := db.Write(t.Context(), func(tx *sql.Tx) error {
-		for _, m := range []store.Media{
+		for _, m := range []items.Media{
 			{Path: "a.png", Prompt: "one", Model: "sdxl-a", CreatedAt: 1000},
 			{Path: "b.png", Prompt: "two", Model: "flux-dev", CreatedAt: 2000},
 			{Path: "c.png", Prompt: "three", Model: "grok-imagine-image-2.0", CreatedAt: 3000},

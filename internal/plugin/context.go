@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 const (
@@ -45,7 +45,7 @@ func ChatLed(context string) bool {
 // ItemContext is what an item's writers are told of where it came from: its set and notes, and the
 // chat, Dream project or Iterate trail it and the items it was made from came from, nearest first
 // and back to the first of them. It is "" for an item that came from none.
-func (s Services) ItemContext(ctx context.Context, account int64, item store.Media) string {
+func (s Services) ItemContext(ctx context.Context, account int64, item items.Media) string {
 	var parts []string
 	add := func(lines ...string) {
 		for _, line := range lines {
@@ -61,7 +61,7 @@ func (s Services) ItemContext(ctx context.Context, account int64, item store.Med
 		return label + ": " + text
 	}
 	var title, notes string
-	var origins []store.Media
+	var origins []items.Media
 	last := item
 	for range contextLine {
 		if title == "" {
@@ -70,20 +70,20 @@ func (s Services) ItemContext(ctx context.Context, account int64, item store.Med
 		if notes == "" {
 			notes = labelled("Set notes", last.SetNotes)
 		}
-		if last.OriginRef != "" && len(origins) < contextOrigins && !slices.ContainsFunc(origins, func(m store.Media) bool { return m.Origin == last.Origin && m.OriginRef == last.OriginRef }) {
+		if last.OriginRef != "" && len(origins) < contextOrigins && !slices.ContainsFunc(origins, func(m items.Media) bool { return m.Origin == last.Origin && m.OriginRef == last.OriginRef }) {
 			origins = append(origins, last)
 		}
 		if last.ParentID == nil || *last.ParentID < 1 {
 			break
 		}
-		parent, err := s.Store.Media(ctx, account, *last.ParentID)
+		parent, err := s.Store.Items.Media(ctx, account, *last.ParentID)
 		if err != nil {
 			break
 		}
 		last = parent
 	}
 	if len(origins) == 0 {
-		origins = []store.Media{last}
+		origins = []items.Media{last}
 	}
 	add(title, notes, labelled("Item notes", item.Notes))
 	for _, origin := range origins {

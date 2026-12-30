@@ -19,7 +19,7 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // AIMetadata is what an image says about the tool that made it: Automatic1111 (and Forge) write a
@@ -838,7 +838,7 @@ func FileTitle(name string) string {
 
 // applyAIMetadata fills a media record's prompt, seed, negative prompt and source metadata from
 // meta when the record does not already hold a prompt.
-func applyAIMetadata(record *store.Media, meta AIMetadata) {
+func applyAIMetadata(record *items.Media, meta AIMetadata) {
 	if record.Prompt != "" || meta.Prompt == "" {
 		return
 	}
@@ -865,7 +865,7 @@ func applyAIMetadata(record *store.Media, meta AIMetadata) {
 
 // keepAIMetadata gives an image arriving without a prompt (an upload or import) the prompt,
 // negative prompt, model and seed its file names, so the gallery can recreate it.
-func keepAIMetadata(record *store.Media, path string) {
+func keepAIMetadata(record *items.Media, path string) {
 	if record.Kind != "image" || record.Prompt != "" {
 		return
 	}

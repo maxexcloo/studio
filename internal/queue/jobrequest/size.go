@@ -167,12 +167,12 @@ func (f Fitter) FrameVideo(ctx context.Context, account int64, job store.Job, pa
 	if len(job.References) == 0 || job.References[0].Role != "start" {
 		return
 	}
-	picture, err := f.db.Media(ctx, account, job.References[0].ID)
+	picture, err := f.db.Items.Media(ctx, account, job.References[0].ID)
 	if err != nil || picture.Width <= 0 || picture.Height <= 0 {
 		return
 	}
 	if job.Action == "extend" && job.ParentID != nil {
-		if clip, err := f.db.Media(ctx, account, *job.ParentID); err == nil && clip.Model == job.Model {
+		if clip, err := f.db.Items.Media(ctx, account, *job.ParentID); err == nil && clip.Model == job.Model {
 			if width, height := radiance.Size(clip.Settings.Size); width > 0 && height > 0 {
 				scale := float64(min(width, height)) / float64(min(picture.Width, picture.Height))
 				params["size"], _ = json.Marshal(fmt.Sprintf("%.0fx%.0f", float64(picture.Width)*scale, float64(picture.Height)*scale))
@@ -191,7 +191,7 @@ func (f Fitter) FrameEdit(ctx context.Context, account int64, job store.Job, par
 		return
 	}
 	width, height := radiance.Size(size)
-	picture, err := f.db.Media(ctx, account, job.References[len(job.References)-1].ID)
+	picture, err := f.db.Items.Media(ctx, account, job.References[len(job.References)-1].ID)
 	if err != nil || picture.Width <= 0 || picture.Height <= 0 || width <= 0 || height <= 0 {
 		return
 	}

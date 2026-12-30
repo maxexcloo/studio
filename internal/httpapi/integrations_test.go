@@ -30,6 +30,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/reddit"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 func TestMCPDiscoveryAndRevocableResultLinks(t *testing.T) {
@@ -37,7 +38,7 @@ func TestMCPDiscoveryAndRevocableResultLinks(t *testing.T) {
 	f := apitest.PluginStudio(t, "http://127.0.0.1:1",
 		map[string]plugin.Plugin{"mcp": mcp.Plugin{}, "chat": chat.Plugin{}, "library": library.Plugin{}},
 		map[string]config.Plugin{"mcp": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}}, "chat": {Enabled: true}})
-	item, err := f.Files.Ingest(t.Context(), "fixture", media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png",
+	item, err := f.Files.Ingest(t.Context(), "fixture", media.Input{Record: items.Media{AccountID: 1, Kind: "image", MIME: "image/png",
 		Title: "Gum Tree"}, Body: io.NopCloser(strings.NewReader("fixture media"))})
 	if err != nil {
 		t.Fatal(err)
@@ -223,7 +224,7 @@ func TestCloudReferencesReachGrok(t *testing.T) {
 	}
 	var pixel bytes.Buffer
 	_ = imagepng.Encode(&pixel, image.NewRGBA(image.Rect(0, 0, 2, 2)))
-	item, err := f.Files.Ingest(t.Context(), "grok-reference", media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png"},
+	item, err := f.Files.Ingest(t.Context(), "grok-reference", media.Input{Record: items.Media{AccountID: 1, Kind: "image", MIME: "image/png"},
 		Body: io.NopCloser(&pixel)})
 	if err != nil {
 		t.Fatal(err)
@@ -332,7 +333,7 @@ func TestCloudChatModelsAreListedWhileRadianceIsDown(t *testing.T) {
 func TestUpscalingSaysOnlyThatItIsUnavailable(t *testing.T) {
 	t.Parallel()
 	f := apitest.Studio(t, t.TempDir(), "http://127.0.0.1:1")
-	item, err := f.Files.Ingest(t.Context(), "upscale-source", media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png"},
+	item, err := f.Files.Ingest(t.Context(), "upscale-source", media.Input{Record: items.Media{AccountID: 1, Kind: "image", MIME: "image/png"},
 		Body: io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(apitest.PNG)))})
 	if err != nil {
 		t.Fatal(err)
@@ -481,9 +482,9 @@ func TestCivitaiReferenceAndRedditGalleryImport(t *testing.T) {
 	ev := apitest.Stream(t, f, "")
 	const gum = `{"index":0,"subreddit":"AustralianPlants"}`
 	apitest.Request(t, f, "POST", "/api/plugins/reddit/posts/po12/import", `{"index":0,"subreddit":"../x"}`, nil, 400).Body.Close()
-	first := apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "POST", "/api/plugins/reddit/posts/po12/import", gum, nil, 201))
+	first := apitest.ReadJSON[items.Media](t, apitest.Request(t, f, "POST", "/api/plugins/reddit/posts/po12/import", gum, nil, 201))
 	apitest.EventOf(t, ev, "media.created")
-	second := apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "POST", "/api/plugins/reddit/posts/po12/import", gum, nil, 201))
+	second := apitest.ReadJSON[items.Media](t, apitest.Request(t, f, "POST", "/api/plugins/reddit/posts/po12/import", gum, nil, 201))
 	if first.ID == 0 || first.ID != second.ID || second.Title != "Gum Tree" {
 		t.Fatalf("Reddit retry duplicated media: %+v %+v", first, second)
 	}

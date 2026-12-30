@@ -42,7 +42,7 @@ func (s *Service) UpscaleNext(ctx context.Context, a accounts.Account, state wir
 		return err
 	}
 	for _, media := range candidates {
-		item, err := s.Store.Media(ctx, a.ID, media)
+		item, err := s.Store.Items.Media(ctx, a.ID, media)
 		if err != nil {
 			continue
 		}

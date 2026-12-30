@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
@@ -94,10 +95,10 @@ func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
 		t.Fatalf("Studio sent %d refused upscales to Radiance", sent)
 	}
 
-	upscale := func() store.Media {
+	upscale := func() items.Media {
 		t.Helper()
 		apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{}}`, model, source), nil, 202).Body.Close()
-		result, err := f.DB.Media(t.Context(), 1, doneResult(t, events))
+		result, err := f.DB.Items.Media(t.Context(), 1, doneResult(t, events))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -105,7 +106,7 @@ func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
 	}
 	// A plain upscale doubles; 4x is the one other scale.
 	apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{"scale":4}}`, model, source), nil, 202).Body.Close()
-	fourfold, err := f.DB.Media(t.Context(), 1, doneResult(t, events))
+	fourfold, err := f.DB.Items.Media(t.Context(), 1, doneResult(t, events))
 	if err != nil || fourfold.Width != 256 || fourfold.Height != 192 {
 		t.Fatalf("4x copy: %+v %v", fourfold, err)
 	}
@@ -114,9 +115,9 @@ func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
 		first.ParentID == nil || *first.ParentID != source {
 		t.Fatalf("upscaled copy: %+v", first)
 	}
-	upscaled := func() store.Media {
+	upscaled := func() items.Media {
 		t.Helper()
-		return apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/media/%d", source), "", nil, 200))
+		return apitest.ReadJSON[items.Media](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/media/%d", source), "", nil, 200))
 	}
 	if item := upscaled(); item.UpscaleID == nil || *item.UpscaleID != first.ID {
 		t.Fatalf("source: %+v", item)
@@ -126,7 +127,7 @@ func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
 		t.Fatalf("a new upscale is not the latest: %+v %+v", item, second)
 	}
 	// Every upscale stays, listed newest first with its upscaler's name.
-	listed := apitest.ReadJSON[[]store.Upscale](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/media/%d/upscales", source), "", nil, 200))
+	listed := apitest.ReadJSON[[]items.Upscale](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/media/%d/upscales", source), "", nil, 200))
 	var got []string
 	for _, u := range listed {
 		got = append(got, fmt.Sprintf("%d %s %dx%d", u.ID, u.ModelName, u.Width, u.Height))
@@ -220,14 +221,14 @@ func TestUpscaleDoublesAVideoOnAModelThatUpscalesVideos(t *testing.T) {
 	apitest.Exec(t, f, "UPDATE media SET width = 32, height = 18, duration = 1 WHERE id = ?", clip)
 	apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{}}`, radiancefake.VideoRestorationModel, clip), nil, 202).Body.Close()
 	apitest.Progress(t, events, "25")
-	copy, err := f.DB.Media(t.Context(), 1, doneResult(t, events))
+	copy, err := f.DB.Items.Media(t.Context(), 1, doneResult(t, events))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !copy.Hidden || copy.Kind != "video" || copy.Width != 64 || copy.Height != 36 || copy.ParentID == nil || *copy.ParentID != clip {
 		t.Fatalf("upscaled copy: %+v", copy)
 	}
-	if item := apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/media/%d", clip), "", nil, 200)); item.UpscaleID == nil || *item.UpscaleID != copy.ID {
+	if item := apitest.ReadJSON[items.Media](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/media/%d", clip), "", nil, 200)); item.UpscaleID == nil || *item.UpscaleID != copy.ID {
 		t.Fatalf("source: %+v", item)
 	}
 }
@@ -335,7 +336,7 @@ func TestUpscaleSendsItsStrength(t *testing.T) {
 	run(source, `{"strength":0}`)
 	run(source, `{}`)
 	run(clip, `{"strength":0.65}`)
-	listed := apitest.ReadJSON[[]store.Upscale](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/media/%d/upscales", source), "", nil, 200))
+	listed := apitest.ReadJSON[[]items.Upscale](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/media/%d/upscales", source), "", nil, 200))
 	if len(listed) != 3 || listed[0].Strength != nil || listed[1].Strength == nil || *listed[1].Strength != 0 || listed[2].Strength == nil || *listed[2].Strength != .65 {
 		t.Fatalf("listed strengths: %+v", listed)
 	}

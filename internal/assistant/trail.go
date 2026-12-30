@@ -18,6 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -143,12 +144,12 @@ func (s *Service) trailJob(ctx context.Context, a accounts.Account, input TrailS
 		return job, err
 	}
 	if len(shown) == 0 && job.Characters == nil && input.SourceID != 0 {
-		if source, err := s.Store.Media(ctx, a.ID, input.SourceID); err == nil {
+		if source, err := s.Store.Items.Media(ctx, a.ID, input.SourceID); err == nil {
 			shown = source.Characters
 		}
 	}
 	job.Characters = append(job.Characters, shown...)
-	job.SetTitle = radiance.Truncate(cmp.Or(strings.TrimSpace(input.Title), input.Change, "Vary"), store.MaxTitle)
+	job.SetTitle = radiance.Truncate(cmp.Or(strings.TrimSpace(input.Title), input.Change, "Vary"), items.MaxTitle)
 	var request map[string]json.RawMessage
 	if err := json.Unmarshal(job.Request, &request); err != nil {
 		return job, err

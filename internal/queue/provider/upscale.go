@@ -26,6 +26,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // Upscale runs upscale jobs, an image's on Radiance's /v1/images/edits and a clip's on /v1/videos,
@@ -63,7 +64,7 @@ func (p *Upscale) Check(ctx context.Context, a accounts.Account, job store.Job, 
 	if job.ParentID == nil {
 		return failures.FieldError{Field: "parentId", Err: fmt.Errorf("%w: choose the image to upscale", failures.ErrInvalidJob)}
 	}
-	source, err := p.db.Media(ctx, a.ID, *job.ParentID)
+	source, err := p.db.Items.Media(ctx, a.ID, *job.ParentID)
 	// A Dream result stays hidden until it is judged, yet Upscale is on its card.
 	waiting := source.Origin == "dream" && source.Action != "upscale"
 	if errors.Is(err, sql.ErrNoRows) || err == nil && source.Hidden && !waiting {
@@ -130,7 +131,7 @@ func (p *Upscale) Check(ctx context.Context, a accounts.Account, job store.Job, 
 
 // upscaleScale is the factor Radiance restores at before resizing to width x height: the smallest of
 // 1, 2 and 4 that covers it, or 0 when none does.
-func upscaleScale(source store.Media, width, height int) int {
+func upscaleScale(source items.Media, width, height int) int {
 	for _, scale := range []int{1, 2, 4} {
 		if scale*source.Width >= width && scale*source.Height >= height {
 			return scale
@@ -141,7 +142,7 @@ func upscaleScale(source store.Media, width, height int) int {
 
 // upscaleSize is the size an upscale makes: the target long side at the source's aspect ratio,
 // or the source at its scale without one.
-func upscaleSize(source store.Media, request jobrequest.Upscale) (int, int) {
+func upscaleSize(source items.Media, request jobrequest.Upscale) (int, int) {
 	w, h, target := max(1, source.Width), max(1, source.Height), request.Target
 	switch {
 	case target == 0:
@@ -155,7 +156,7 @@ func upscaleSize(source store.Media, request jobrequest.Upscale) (int, int) {
 
 // upscaleFactor is how many times the source Radiance resizes to: the target over the long side,
 // or the scale without a target.
-func upscaleFactor(source store.Media, request jobrequest.Upscale) float64 {
+func upscaleFactor(source items.Media, request jobrequest.Upscale) float64 {
 	if request.Target == 0 {
 		return float64(request.Factor())
 	}
@@ -173,7 +174,7 @@ func (p *Upscale) Run(ctx context.Context, job store.Job, reporter *queue.Report
 	if job.ParentID == nil {
 		return failures.Permanent{Err: failures.Reason{Text: "The upscale has no source image"}}
 	}
-	source, err := p.db.Media(ctx, job.AccountID, *job.ParentID)
+	source, err := p.db.Items.Media(ctx, job.AccountID, *job.ParentID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return failures.Permanent{Err: failures.Reason{Text: "The upscale's source is no longer in the gallery", Err: err}}
@@ -211,7 +212,7 @@ func (p *Upscale) Run(ctx context.Context, job store.Job, reporter *queue.Report
 	if err != nil || format != "png" {
 		return errors.New("Radiance returned no PNG upscale")
 	}
-	return reporter.Save(ctx, media.Input{Body: io.NopCloser(bytes.NewReader(data)), Record: store.Media{
+	return reporter.Save(ctx, media.Input{Body: io.NopCloser(bytes.NewReader(data)), Record: items.Media{
 		AccountID: job.AccountID, Kind: "image", MIME: "image/png", Width: size.Width, Height: size.Height,
 		Prompt: source.Prompt, Model: source.Model, Settings: source.Settings,
 	}})
@@ -219,7 +220,7 @@ func (p *Upscale) Run(ctx context.Context, job store.Job, reporter *queue.Report
 
 // upscaleVideo queues a clip's upscale on Radiance, or follows the one already queued, as any video
 // job.
-func (p *Upscale) upscaleVideo(ctx context.Context, job store.Job, source store.Media, request jobrequest.Upscale, reporter *queue.Reporter) error {
+func (p *Upscale) upscaleVideo(ctx context.Context, job store.Job, source items.Media, request jobrequest.Upscale, reporter *queue.Reporter) error {
 	reason := fleet.HoldReason(p.client, p.db, job.Model)
 	submit := submitVideo(ctx, reporter, reason, func(ctx context.Context) (radiance.Video, error) {
 		clip, err := p.files.Open(source, false)
@@ -236,10 +237,10 @@ func (p *Upscale) upscaleVideo(ctx context.Context, job store.Job, source store.
 			return fmt.Errorf("Upscale failed: %w", err)
 		}
 	}
-	return followVideo(ctx, p.client, p.interval, id, submit, reporter, reason, func(video radiance.Video) (store.Media, error) {
+	return followVideo(ctx, p.client, p.interval, id, submit, reporter, reason, func(video radiance.Video) (items.Media, error) {
 		width, height := radiance.Size(video.Size)
 		duration, _ := strconv.ParseFloat(video.Seconds, 64)
-		return store.Media{
+		return items.Media{
 			AccountID: job.AccountID, Kind: "video", MIME: "video/mp4", Width: width, Height: height,
 			Duration: cmp.Or(duration, source.Duration), Prompt: source.Prompt, Model: source.Model, Settings: source.Settings,
 		}, nil
