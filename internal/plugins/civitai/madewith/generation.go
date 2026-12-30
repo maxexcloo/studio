@@ -1,6 +1,6 @@
-// Package provenance reads how an image or video on Civitai was made: the settings its post lists, whatever
+// Package madewith reads how an image or video on Civitai was made: the settings its post lists, whatever
 // tool wrote them, and what its own file adds. It asks nothing of Civitai or the store.
-package provenance
+package madewith
 
 import (
 	"cmp"

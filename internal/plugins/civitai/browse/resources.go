@@ -13,7 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/plugins/civitai/provenance"
+	"github.com/maxexcloo/studio/internal/plugins/civitai/madewith"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/site"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -60,7 +60,7 @@ func (s *Service) Resources(ctx context.Context, a store.Account, in ResourceRef
 		paths[id] = "/model-versions/" + id
 	}
 	for _, hash := range in.Hashes {
-		if !provenance.FileHash.MatchString(hash) {
+		if !madewith.FileHash.MatchString(hash) {
 			return resourceList{}, plugin.ToolError{Message: "Choose valid file hashes"}
 		}
 		if paths[hash] == "" {
@@ -82,7 +82,7 @@ func (s *Service) Resources(ctx context.Context, a store.Account, in ResourceRef
 		}
 		key := versionKey(v.Model.Type, v.Model.Name, v.ModelID, v.ModelVersion)
 		keys = append(keys, key)
-		if provenance.IsLora(v.Model.Type) {
+		if madewith.IsLora(v.Model.Type) {
 			versionIDs = append(versionIDs, v.ID)
 		}
 		items = append(items, usedResource{Ref: refs[i], ModelID: v.ModelID, VersionID: v.ID, Name: v.Model.Name,
@@ -98,13 +98,13 @@ func (s *Service) Resources(ctx context.Context, a store.Account, in ResourceRef
 		return resourceList{}, err
 	}
 	for i := range items {
-		if provenance.IsLora(items[i].Type) && byVersion[items[i].VersionID] != "" {
+		if madewith.IsLora(items[i].Type) && byVersion[items[i].VersionID] != "" {
 			items[i].Imported = true
 			items[i].LibraryID = byVersion[items[i].VersionID]
 			continue
 		}
 		items[i].Imported = imported[items[i].LibraryID]
-		if !items[i].Imported || !provenance.IsLora(items[i].Type) {
+		if !items[i].Imported || !madewith.IsLora(items[i].Type) {
 			items[i].LibraryID = ""
 		}
 	}
@@ -116,7 +116,7 @@ func (s *Service) Resources(ctx context.Context, a store.Account, in ResourceRef
 func (s *Service) describe(ctx context.Context, items []usedResource) {
 	var ids []string
 	for _, item := range items {
-		if provenance.IsLora(item.Type) {
+		if madewith.IsLora(item.Type) {
 			ids = append(ids, strconv.FormatInt(item.ModelID, 10))
 		}
 	}
@@ -131,7 +131,7 @@ func (s *Service) describe(ctx context.Context, items []usedResource) {
 			continue
 		}
 		for i := range items {
-			if provenance.IsLora(items[i].Type) && items[i].ModelID == m.ID {
+			if madewith.IsLora(items[i].Type) && items[i].ModelID == m.ID {
 				items[i].Description = Truncate(PlainText(m.Description), 1000)
 			}
 		}
@@ -160,14 +160,14 @@ func (s *Service) lookUp(ctx context.Context, refs []string, paths map[string]st
 // named is an item's resources with the names, versions and base models Civitai gives them, those that
 // prove to be one file as one, and whether Civitai answered for all it was asked. Those it can't name
 // stay as they are, and one the account may not see keeps only what the item says of it.
-func (s *Service) named(ctx context.Context, a store.Account, list []provenance.Resource) ([]provenance.Resource, bool) {
+func (s *Service) named(ctx context.Context, a store.Account, list []madewith.Resource) ([]madewith.Resource, bool) {
 	var refs []string
 	paths := map[string]string{}
 	for _, r := range list[:min(len(list), MaxResources)] {
 		if ref := strconv.FormatInt(r.VersionID, 10); r.VersionID > 0 && paths[ref] == "" {
 			refs = append(refs, ref)
 			paths[ref] = "/model-versions/" + ref
-		} else if r.VersionID == 0 && provenance.FileHash.MatchString(r.Hash) {
+		} else if r.VersionID == 0 && madewith.FileHash.MatchString(r.Hash) {
 			ref := strings.ToUpper(r.Hash)
 			if paths[ref] == "" {
 				refs = append(refs, ref)
@@ -203,7 +203,7 @@ func (s *Service) named(ctx context.Context, a store.Account, list []provenance.
 	// A checkpoint the post names by version alone is the file left without a version, one for one.
 	unpaired := map[int64]bool{}
 	for i, r := range out {
-		if provenance.IsCheckpoint(r.Type) && list[i].VersionID > 0 && list[i].Name == "" && list[i].Hash == "" {
+		if madewith.IsCheckpoint(r.Type) && list[i].VersionID > 0 && list[i].Name == "" && list[i].Hash == "" {
 			unpaired[r.VersionID] = true
 		}
 	}
@@ -212,8 +212,8 @@ func (s *Service) named(ctx context.Context, a store.Account, list []provenance.
 			delete(unpaired, r.VersionID)
 		}
 	}
-	out = slices.DeleteFunc(provenance.Merged(out), func(r provenance.Resource) bool {
-		if r.VersionID > 0 || !provenance.IsCheckpoint(r.Type) || len(unpaired) == 0 {
+	out = slices.DeleteFunc(madewith.Merged(out), func(r madewith.Resource) bool {
+		if r.VersionID > 0 || !madewith.IsCheckpoint(r.Type) || len(unpaired) == 0 {
 			return false
 		}
 		for id := range unpaired {

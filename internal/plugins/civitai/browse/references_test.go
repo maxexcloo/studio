@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/plugins/civitai/provenance"
+	"github.com/maxexcloo/studio/internal/plugins/civitai/madewith"
 )
 
 func TestInstallTargetsAndDescriptions(t *testing.T) {
@@ -62,7 +62,7 @@ func TestLoRAFilesTakeANameRadianceAccepts(t *testing.T) {
 	if LoraFile("x", ModelVersion{}) != "" || loraID("H3 Cinématique", version("x é.safetensors")) != "H3 Cinematique V2" {
 		t.Error("a version without a file has no name, and its Library key is the installed name")
 	}
-	if !provenance.IsLora("LORA") || !provenance.IsLora("LoCon") || !provenance.IsLora("DoRA") || provenance.IsLora("Checkpoint") {
+	if !madewith.IsLora("LORA") || !madewith.IsLora("LoCon") || !madewith.IsLora("DoRA") || madewith.IsLora("Checkpoint") {
 		t.Error("isLora should accept LORA, LoCon and DoRA")
 	}
 	// Prefer a clean .safetensors file over a .pt or flagged file even when another is marked primary.

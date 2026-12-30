@@ -1,6 +1,6 @@
 // Package wire holds what Chat stores and sends: its conversations and their messages, its events and what
-// its routes take. The browser's types are named for the directory a Go type is in, so this one is called
-// chat too, and every type a Chat route or event carries belongs here.
+// its routes take. Every type a Chat route or event carries belongs here. The browser names them all after
+// the plugin, whichever of its packages a type is in.
 package wire
 
 import (

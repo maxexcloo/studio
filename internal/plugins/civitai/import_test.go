@@ -14,8 +14,8 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/civitaitest"
+	"github.com/maxexcloo/studio/internal/plugins/civitai/madewith"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/migrations"
-	"github.com/maxexcloo/studio/internal/plugins/civitai/provenance"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/saves"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
@@ -73,7 +73,7 @@ func TestImportKeepsThePromptAndWhoPostedIt(t *testing.T) {
 	var params struct {
 		Source     string
 		ModelName  string `json:"model_name"`
-		Generation provenance.Generation
+		Generation madewith.Generation
 	}
 	_ = json.Unmarshal(saved.SourceMetadata, &params)
 	if saved.Prompt != "a heron in ink wash" || saved.Settings.Negative != "blurry" || saved.Origin != "civitai" ||

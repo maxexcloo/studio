@@ -13,7 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/browse"
-	"github.com/maxexcloo/studio/internal/plugins/civitai/provenance"
+	"github.com/maxexcloo/studio/internal/plugins/civitai/madewith"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/site"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -32,8 +32,8 @@ type SavedMedia struct {
 	Width  int `json:"width,omitempty"`
 	Height int `json:"height,omitempty"`
 	// Prompt is what it was generated from alone, without the tags a bookmark's own prompt adds.
-	Prompt    string                `json:"prompt,omitempty"`
-	Resources []provenance.Resource `json:"resources,omitempty"`
+	Prompt    string              `json:"prompt,omitempty"`
+	Resources []madewith.Resource `json:"resources,omitempty"`
 }
 
 func savedFrom(record browse.Item) *SavedMedia {
@@ -56,7 +56,7 @@ func (m *SavedMedia) tidy() *SavedMedia {
 	}
 	out.Prompt = browse.Truncate(out.Prompt, maxSavedPrompt)
 	out.Width, out.Height = max(out.Width, 0), max(out.Height, 0)
-	out.Resources = slices.DeleteFunc(slices.Clone(out.Resources), func(r provenance.Resource) bool {
+	out.Resources = slices.DeleteFunc(slices.Clone(out.Resources), func(r madewith.Resource) bool {
 		return len(r.Name)+len(r.Type)+len(r.Hash)+len(r.Version)+len(r.BaseModel) > maxSavedResource
 	})
 	out.Resources = out.Resources[:min(len(out.Resources), browse.MaxResources)]
@@ -181,7 +181,7 @@ func (s *Service) imported(ctx context.Context, a store.Account, id int64) (*Sav
 		return nil, err
 	}
 	var source struct {
-		Generation provenance.Generation `json:"generation"`
+		Generation madewith.Generation `json:"generation"`
 	}
 	_ = json.Unmarshal(item.SourceMetadata, &source)
 	return &SavedMedia{Kind: item.Kind, Width: item.Width, Height: item.Height, Prompt: item.Prompt, Resources: source.Generation.Resources}, nil
@@ -219,7 +219,7 @@ func (s *Service) installedLoRAs(ctx context.Context, a store.Account, m SavedMe
 		switch {
 		case r.VersionID > 0:
 			versions = append(versions, r.VersionID)
-		case provenance.FileHash.MatchString(r.Hash):
+		case madewith.FileHash.MatchString(r.Hash):
 			refs.Hashes = append(refs.Hashes, r.Hash)
 		}
 	}

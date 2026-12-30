@@ -10,7 +10,7 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/browse"
-	"github.com/maxexcloo/studio/internal/plugins/civitai/provenance"
+	"github.com/maxexcloo/studio/internal/plugins/civitai/madewith"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -37,7 +37,7 @@ func (s *Service) ImportMedia(ctx context.Context, a store.Account, in browse.Me
 	if err != nil {
 		return store.Media{}, plugin.Refuse(502, "Civitai did not return supported media")
 	}
-	var made provenance.Generation
+	var made madewith.Generation
 	from, _ := s.browse.MadeWith(ctx, a, record)
 	if from != nil {
 		made = *from

@@ -16,7 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/plugins/civitai/provenance"
+	"github.com/maxexcloo/studio/internal/plugins/civitai/madewith"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/site"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -101,7 +101,7 @@ func loraID(modelName string, v ModelVersion) string {
 
 // versionKey is the Library record that marks a version imported.
 func versionKey(modelType, modelName string, model int64, v ModelVersion) string {
-	if provenance.IsLora(modelType) {
+	if madewith.IsLora(modelType) {
 		return loraID(modelName, v)
 	}
 	return refID(model, v.ID)
@@ -123,11 +123,11 @@ func (s *Service) annotate(ctx context.Context, account store.Account, models []
 		for j := range m.Versions {
 			v := &m.Versions[j]
 			keys = append(keys, versionKey(m.Type, m.Name, m.ID, *v))
-			if provenance.IsLora(m.Type) && v.ID > 0 {
+			if madewith.IsLora(m.Type) && v.ID > 0 {
 				versionIDs = append(versionIDs, v.ID)
 			}
 			v.EarlyAccess = Early(*v)
-			if file := Weights(*v); file != nil && !v.EarlyAccess && (!provenance.IsLora(m.Type) || IsSafetensors(file)) {
+			if file := Weights(*v); file != nil && !v.EarlyAccess && (!madewith.IsLora(m.Type) || IsSafetensors(file)) {
 				file.Install = true
 			}
 			v.Images = slices.DeleteFunc(v.Images, func(image versionImage) bool {
@@ -156,16 +156,16 @@ func (s *Service) annotate(ctx context.Context, account store.Account, models []
 		for j := range m.Versions {
 			v := &m.Versions[j]
 			key := versionKey(m.Type, m.Name, m.ID, *v)
-			if provenance.IsLora(m.Type) && byVersion[v.ID] != "" {
+			if madewith.IsLora(m.Type) && byVersion[v.ID] != "" {
 				v.Imported = true
 				v.LibraryID = byVersion[v.ID]
 			} else {
 				v.Imported = imported[key]
-				if v.Imported && provenance.IsLora(m.Type) {
+				if v.Imported && madewith.IsLora(m.Type) {
 					v.LibraryID = key
 				}
 			}
-			m.Imported = m.Imported || provenance.IsLora(m.Type) && v.Imported
+			m.Imported = m.Imported || madewith.IsLora(m.Type) && v.Imported
 		}
 	}
 	return s.renamePlaces(ctx, account, models)
