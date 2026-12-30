@@ -12,7 +12,7 @@ type EventHandlers = {
 
 export type StudioPlugin = { events?: EventHandlers; id: string };
 
-/** What a plugin adds to the shell (`app/plugins.ts`), shown only while it runs. */
+/** What a plugin adds to the shell (`app/pages/plugins.ts`), shown only while it runs. */
 export type PluginUI = {
   id: string;
   /** Its page's tab; the owner's page order is the shell's. */

@@ -3,8 +3,7 @@ import { PenLine } from "lucide";
 import { Show } from "solid-js";
 
 import type { StoreMedia } from "../../../api/types.gen";
-import { GALLERIES, narrow, openNarrowed, type Kind } from "../../../app/gallery-state";
-import { originDetailOf, originOf } from "../../../app/origins";
+import { GALLERIES, narrow, openNarrowed, type Kind } from "../../../app/gallery/gallery-state";
 import { follow } from "../../../lib/history/link";
 import { hasPlugin, useMe } from "../../../queries/account/settings";
 import { runTitle } from "../../../queries/jobs/runs";
@@ -13,6 +12,7 @@ import { Icon } from "../../../ui/marks/icon";
 import { DetailLink, Row } from "../../../ui/rows/row";
 import { LongText } from "../../../ui/text/long-text";
 import { openRename } from "../../items/dialogs/dialogs";
+import { originDetailOf, originOf } from "../../items/facts/origins";
 import { chatOf } from "../../items/facts/stands-for";
 import { useOriginThread } from "./origin";
 

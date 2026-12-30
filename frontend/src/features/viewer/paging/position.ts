@@ -1,5 +1,5 @@
 import type { StoreMedia } from "../../../api/types.gen";
-import { choices, pile, transient, type Kind } from "../../../app/gallery-state";
+import { choices, pile, transient, type Kind } from "../../../app/gallery/gallery-state";
 import type { MediaFilter } from "../../../data/cache/queries";
 import { cachedMedia, useTimeline } from "../../../queries/media/media";
 import { filterOf, pileFilter } from "../../gallery/filters/filters";

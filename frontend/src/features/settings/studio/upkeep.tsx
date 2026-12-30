@@ -3,7 +3,6 @@ import { createSignal, Show } from "solid-js";
 
 import { api } from "../../../api/client";
 import type { GalleryStatus, GalleryTask, UpdaterStatus } from "../../../api/types.gen";
-import { confirmRestart } from "../../../app/restart";
 import { follow } from "../../../lib/history/link";
 import { dayLabel, timeLabel, whole } from "../../../lib/values/format";
 import { useAppSettings, useDeployment } from "../../../queries/account/settings";
@@ -21,6 +20,7 @@ import {
   useUpdateStatus,
   useUpkeep,
 } from "./queries";
+import { confirmRestart } from "./restart";
 
 /** What Catch Up has to run. */
 const left = (u: GalleryStatus) =>

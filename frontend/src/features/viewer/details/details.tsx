@@ -3,9 +3,9 @@ import { PenLine } from "lucide";
 import { Show } from "solid-js";
 
 import type { StoreMedia } from "../../../api/types.gen";
-import { usePageHere } from "../../../app/browse-entries";
-import { isLora, matchInstalledLora } from "../../../app/browse-prompt";
-import { GALLERIES, showFacet, showFiltered, type Kind } from "../../../app/gallery-state";
+import { usePageHere } from "../../../app/browse/browse-entries";
+import { isLora, matchInstalledLora } from "../../../app/browse/browse-prompt";
+import { GALLERIES, showFacet, showFiltered, type Kind } from "../../../app/gallery/gallery-state";
 import { named } from "../../../data/models/models";
 import { collate } from "../../../lib/lists/sort";
 import { isAdmin, useMe } from "../../../queries/account/settings";

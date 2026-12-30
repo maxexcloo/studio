@@ -1,7 +1,7 @@
 import { useLocation, useNavigate } from "@solidjs/router";
 
 import type { ChatMessage } from "../../api/types.gen";
-import { setHandover } from "../../app/handover";
+import { setHandover } from "../../app/openers/handover";
 import { SHORTCUTS } from "../../lib/keys/shortcut-keys";
 import { useShortcuts } from "../../lib/keys/shortcuts";
 import { wide } from "../../lib/screen/viewport";

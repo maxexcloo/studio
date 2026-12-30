@@ -4,10 +4,10 @@ import { useLocation, useNavigate } from "@solidjs/router";
 import { createEffect, createSignal, onCleanup } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
-import { setAwayNotice } from "../../app/away-notice";
-import { browsing, SOURCES } from "../../app/browsing";
-import { choices, GALLERIES, kindAt, transient, type Kind } from "../../app/gallery-state";
-import { layerTitle, page, TABS } from "../../app/pages";
+import { browsing, SOURCES } from "../../app/browse/browsing";
+import { choices, GALLERIES, kindAt, transient, type Kind } from "../../app/gallery/gallery-state";
+import { setAwayNotice } from "../../app/pages/away-notice";
+import { layerTitle, page, TABS } from "../../app/pages/pages";
 import type { Away } from "../../data/changes/away";
 import { desktop } from "../../lib/screen/viewport";
 import { count } from "../../lib/values/format";

@@ -2,8 +2,8 @@ import { useNavigate } from "@solidjs/router";
 import { ArrowLeft } from "lucide";
 import { createEffect, createSignal, Loading, onSettled, Show } from "solid-js";
 
-import { setHandover } from "../../app/handover";
-import { page, scrollers } from "../../app/pages";
+import { setHandover } from "../../app/openers/handover";
+import { page, scrollers } from "../../app/pages/pages";
 import { goingTop } from "../../lib/gestures/taps";
 import { leave } from "../../lib/history/back";
 import { leftAt, onLeave } from "../../lib/history/left";

@@ -4,11 +4,11 @@ import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js"
 
 import { coverUrl } from "../../../api/media";
 import type { LibraryEntry } from "../../../api/types.gen";
-import { useBrowseItems, usePageHere } from "../../../app/browse-entries";
-import { showFacet } from "../../../app/gallery-state";
-import { ROLES } from "../../../app/library-data";
-import { dataOf, loraLine, savedFacts } from "../../../app/library-data";
-import { editing, openEditor } from "../../../app/record-editor";
+import { useBrowseItems, usePageHere } from "../../../app/browse/browse-entries";
+import { showFacet } from "../../../app/gallery/gallery-state";
+import { ROLES } from "../../../app/library/library-data";
+import { dataOf, loraLine, savedFacts } from "../../../app/library/library-data";
+import { editing, openEditor } from "../../../app/openers/record-editor";
 import { kept } from "../../../lib/history/entry";
 import { matches } from "../../../lib/lists/search";
 import { byName, collate } from "../../../lib/lists/sort";

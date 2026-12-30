@@ -7,8 +7,8 @@ import type {
   StoreMedia,
   StudioRequest,
 } from "../../../api/types.gen";
-import { barPage } from "../../../app/pages";
-import { fresh, show, trail, trailSteps } from "../../../app/trails";
+import { fresh, show, trail, trailSteps } from "../../../app/openers/trails";
+import { barPage } from "../../../app/pages/pages";
 import type { Pages } from "../../../data/cache/lists";
 import { keys } from "../../../data/cache/queries";
 import { cachedJob, finished } from "../../../data/items/jobs";

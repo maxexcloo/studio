@@ -3,10 +3,9 @@ import { CircleAlert, CircleCheck } from "lucide";
 import { createSignal, createUniqueId, Show } from "solid-js";
 
 import type { HttpapiRadianceTestResult } from "../../api/types.gen";
-import { lockReason } from "../../app/locked";
-import { confirmRestart, movesTo } from "../../app/restart";
 import { settingsQueries } from "../../data/cache/settings";
 import { count } from "../../lib/values/format";
+import { lockReason } from "../../queries/account/locked";
 import { useAppSettings, useDeployment } from "../../queries/account/settings";
 import { noop } from "../../queries/client/client";
 import { useModels } from "../../queries/models/models";
@@ -18,6 +17,7 @@ import { Icon } from "../../ui/marks/icon";
 import { EnvCallout } from "../../ui/notices/env-callout";
 import { Group } from "../../ui/rows/group";
 import { Row } from "../../ui/rows/row";
+import { confirmRestart, movesTo } from "../settings/studio/restart";
 import { useConnectRadiance, useTestRadiance } from "./queries";
 import { Step, type StepProps } from "./step";
 

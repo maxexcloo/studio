@@ -1,6 +1,6 @@
 import { Show } from "solid-js";
 
-import type { RecordData } from "../../../app/library-data";
+import type { RecordData } from "../../../app/library/library-data";
 import { firstReady } from "../../../data/models/models";
 import { useCloudModels, useMediaModels } from "../../../queries/models/models";
 import { useWorkDefaults } from "../../../queries/models/work";

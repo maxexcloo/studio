@@ -11,8 +11,8 @@ import {
 } from "lucide";
 
 import type { CivitaiItem, CivitaiModel as Model, CivitaiModelVersion } from "../../api/types.gen";
-import { stripLoraTags } from "../../app/browse-prompt";
-import { civitaiPage } from "../../app/civitai-link";
+import { stripLoraTags } from "../../app/browse/browse-prompt";
+import { civitaiPage } from "../../app/browse/civitai-link";
 import { queryClient } from "../../queries/client/client";
 import { Icon } from "../../ui/marks/icon";
 import type { MenuItem } from "../../ui/menus/menu";

@@ -1,7 +1,7 @@
 import { createEffect, createMemo, createSignal } from "solid-js";
 
-import { choices, galleryPage, transient, type Kind } from "../../app/gallery-state";
-import { page } from "../../app/pages";
+import { choices, galleryPage, transient, type Kind } from "../../app/gallery/gallery-state";
+import { page } from "../../app/pages/pages";
 import { usePreferences, useSavePreferences } from "../../queries/account/settings";
 import { useMediaList } from "../../queries/media/media";
 import { activeCount } from "./filters/filters";

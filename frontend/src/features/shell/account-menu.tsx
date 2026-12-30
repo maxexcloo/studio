@@ -11,8 +11,8 @@ import {
 } from "lucide";
 import { Loading } from "solid-js";
 
-import { openInstall } from "../../app/sheets";
-import { useSaveTheme } from "../../app/theme-sync";
+import { openInstall } from "../../app/pages/sheets";
+import { useSaveTheme } from "../../app/pages/theme-sync";
 import { desktop, standalone, touchOnly } from "../../lib/screen/viewport";
 import { hasPlugin, isAdmin, signOut, useDeployment, useMe } from "../../queries/account/settings";
 import { MODES, PRESETS, theme } from "../../theme/presets";

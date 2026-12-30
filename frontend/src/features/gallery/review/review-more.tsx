@@ -2,7 +2,7 @@ import { CheckCheck, Eye } from "lucide";
 import { Show } from "solid-js";
 
 import { api } from "../../../api/client";
-import { galleryPage, narrowedWithEntry, type Kind } from "../../../app/gallery-state";
+import { galleryPage, narrowedWithEntry, type Kind } from "../../../app/gallery/gallery-state";
 import { keys } from "../../../data/cache/queries";
 import { noop, queryClient } from "../../../queries/client/client";
 import { useBulk } from "../../../queries/media/media";

@@ -13,10 +13,10 @@ import { createMemo, createSignal, For, Show, untrack } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { StoreCharacter } from "../../api/types.gen";
-import { openCharacter } from "../../app/characters";
-import { useAskChat } from "../../app/handover";
-import { openNewProject, plainDraft } from "../../app/new-project";
-import { setDrafting } from "../../app/storyboard-draft";
+import { openCharacter } from "../../app/openers/characters";
+import { useAskChat } from "../../app/openers/handover";
+import { openNewProject, plainDraft } from "../../app/openers/new-project";
+import { setDrafting } from "../../app/openers/storyboard-draft";
 import { kept } from "../../lib/history/entry";
 import { matches } from "../../lib/lists/search";
 import { byName } from "../../lib/lists/sort";

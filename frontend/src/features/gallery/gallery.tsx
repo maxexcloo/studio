@@ -1,7 +1,6 @@
 import { createEffect, createMemo, createSignal, Loading, Show } from "solid-js";
 
-import { awayNotice } from "../../app/away-notice";
-import { hasView, VIEWS } from "../../app/gallery-link";
+import { hasView, VIEWS } from "../../app/gallery/gallery-link";
 import {
   byDay,
   choices,
@@ -12,10 +11,11 @@ import {
   unfilteredReview,
   galleryPage,
   type Kind,
-} from "../../app/gallery-state";
-import { Guard } from "../../app/guard";
-import { page, scrollers } from "../../app/pages";
-import { clearSelection, selecting, setSelecting } from "../../app/selected";
+} from "../../app/gallery/gallery-state";
+import { clearSelection, selecting, setSelecting } from "../../app/gallery/selected";
+import { awayNotice } from "../../app/pages/away-notice";
+import { Guard } from "../../app/pages/guard";
+import { page, scrollers } from "../../app/pages/pages";
 import { scrollTop } from "../../lib/gestures/taps";
 import { useDismiss } from "../../lib/history/back";
 import { desktop } from "../../lib/screen/viewport";

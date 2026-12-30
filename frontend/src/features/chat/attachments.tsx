@@ -3,7 +3,7 @@ import { createSignal, For, onCleanup, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { ChatFile, ChatMessage } from "../../api/types.gen";
-import { useOpenViewer } from "../../app/viewer-link";
+import { useOpenViewer } from "../../app/viewer/viewer-link";
 import { follow } from "../../lib/history/link";
 import { useUpload } from "../../queries/media/media";
 import { Button } from "../../ui/buttons/button";

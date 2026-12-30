@@ -6,7 +6,7 @@ import { QueryObserver } from "@tanstack/solid-query";
 import { createEffect, createRoot, untrack } from "solid-js";
 
 import type { AssistantRecreation, StoreMedia } from "../../../api/types.gen";
-import { useOpenComposer } from "../../../app/over";
+import { useOpenComposer } from "../../../app/viewer/over";
 import { modelWait } from "../../../data/models/model-wait";
 import { firstReady } from "../../../data/models/models";
 import { assistantQueries, type Recreation } from "../../../data/prompts/assistant";

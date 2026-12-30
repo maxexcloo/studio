@@ -1,7 +1,7 @@
 import { Show } from "solid-js";
 
-import { useItemChoices } from "../../../app/item-choices";
-import { edgeLabel } from "../../../app/upscale-sizes";
+import { useItemChoices } from "../../../app/items/item-choices";
+import { edgeLabel } from "../../../app/items/upscale-sizes";
 import { byName } from "../../../lib/lists/sort";
 import { ready } from "../../../queries/client/client";
 // Upscale after a run: the switch and the upscale's model, size and strength, kept on the draft.

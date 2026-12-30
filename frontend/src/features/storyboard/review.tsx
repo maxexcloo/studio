@@ -3,9 +3,9 @@ import { createMemo, createSignal, Show } from "solid-js";
 
 import { displayUrl, fileUrl, placeholderUrl } from "../../api/media";
 import type { StoreMedia, StoryboardShot, StoryboardStoryboard } from "../../api/types.gen";
-import { openReport } from "../../app/report";
-import { useOpenViewer } from "../../app/viewer-link";
-import { warmImages } from "../../app/warm-images";
+import { openReport } from "../../app/openers/report";
+import { warmImages } from "../../app/pages/warm-images";
+import { useOpenViewer } from "../../app/viewer/viewer-link";
 import { onAccountReset } from "../../lib/saved/account-reset";
 import { duration } from "../../lib/values/format";
 import { isAdmin, useMe } from "../../queries/account/settings";

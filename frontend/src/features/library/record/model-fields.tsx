@@ -1,6 +1,6 @@
 import { For, Match, Show, Switch } from "solid-js";
 
-import { type RecordData } from "../../../app/library-data";
+import { type RecordData } from "../../../app/library/library-data";
 import { desktop } from "../../../lib/screen/viewport";
 import { useModels } from "../../../queries/models/models";
 import { Select } from "../../../ui/fields/select";

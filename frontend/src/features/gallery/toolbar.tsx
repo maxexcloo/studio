@@ -13,9 +13,9 @@ import {
   setColumns,
   sortsWhere,
   useTypedSearch,
-} from "../../app/gallery-state";
-import { TABS } from "../../app/pages";
-import { selecting, setSelecting } from "../../app/selected";
+} from "../../app/gallery/gallery-state";
+import { selecting, setSelecting } from "../../app/gallery/selected";
+import { TABS } from "../../app/pages/pages";
 import { desktop } from "../../lib/screen/viewport";
 import { usePageCounts } from "../../queries/media/media";
 import { Toolbar as ToolbarShell } from "../../ui/bars/toolbar";

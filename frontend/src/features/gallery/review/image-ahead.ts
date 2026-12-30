@@ -1,6 +1,6 @@
 import { displayUrl, posterUrl } from "../../../api/media";
 import type { StoreMedia } from "../../../api/types.gen";
-import { slowLink } from "../../../app/warm";
+import { slowLink } from "../../../app/pages/warm";
 import { desktop } from "../../../lib/screen/viewport";
 
 // Images held decoded, oldest first: bounded tighter on phones to avoid iOS WebContent memory pressure.

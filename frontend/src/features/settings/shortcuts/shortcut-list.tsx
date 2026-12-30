@@ -1,6 +1,6 @@
 import { For } from "solid-js";
 
-import { pluginList } from "../../../app/plugins";
+import { pluginList } from "../../../app/pages/plugins";
 import { SHORTCUTS } from "../../../lib/keys/shortcut-keys";
 import { type Key, listedKeys } from "../../../lib/keys/shortcuts";
 import { hasPlugin, useMe } from "../../../queries/account/settings";

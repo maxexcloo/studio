@@ -1,8 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
-import { loraLine } from "../../../app/library-data";
-import { CheckInLibrary } from "../../../app/unreviewed";
+import { loraLine } from "../../../app/library/library-data";
 import { byName, collate } from "../../../lib/lists/sort";
 import { persisted } from "../../../lib/saved/persisted";
 import { useLoraTitle, type Lora as LibraryLora } from "../../../queries/library/library";
@@ -15,6 +14,7 @@ import { Empty, LoadingState } from "../../../ui/marks/empty";
 import { type SortChoice, SortMenu } from "../../../ui/menus/sort-menu";
 import { pickerKeys } from "../../../ui/pickers/grouped-picker";
 import { SCROLLS } from "../../../ui/pickers/picker-columns";
+import { CheckInLibrary } from "../../models/unreviewed";
 import { editing, useCurrent } from "../draft/current";
 import { draft } from "../draft/draft";
 import { LoraChoice } from "./lora-choice";

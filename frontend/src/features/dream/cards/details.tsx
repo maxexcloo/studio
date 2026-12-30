@@ -3,8 +3,8 @@ import { For, Show } from "solid-js";
 
 import { thumbUrl } from "../../../api/media";
 import type { DreamCard, DreamProject, StoreCharacter, StoreMedia } from "../../../api/types.gen";
-import { openCharacter } from "../../../app/characters";
-import { useOpenViewer } from "../../../app/viewer-link";
+import { openCharacter } from "../../../app/openers/characters";
+import { useOpenViewer } from "../../../app/viewer/viewer-link";
 import { follow } from "../../../lib/history/link";
 import { hasPlugin, useMe } from "../../../queries/account/settings";
 import { useLoraTitles } from "../../../queries/library/library";

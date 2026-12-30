@@ -5,7 +5,7 @@ import type { LibraryEntry } from "../../../api/types.gen";
 const copy = vi.fn();
 vi.mock("@solidjs/router", () => ({ useNavigate: () => () => {} }));
 vi.mock("@tanstack/solid-query", () => ({}));
-vi.mock("../../../app/record-editor", () => ({}));
+vi.mock("../../../app/openers/record-editor", () => ({}));
 vi.mock("../../../ui/notices/clipboard", () => ({ copy }));
 vi.mock("../../../ui/notices/undo", () => ({}));
 vi.mock("../../../queries/library/library", () => ({

@@ -1,6 +1,6 @@
 import { lazy, Loading, Show } from "solid-js";
 
-import { reported, reporting, setReporting } from "../../../app/report";
+import { reported, reporting, setReporting } from "../../../app/openers/report";
 import { UpscaleCompare } from "./upscale";
 
 const ItemDialogs = lazy(() =>

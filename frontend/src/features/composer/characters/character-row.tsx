@@ -2,8 +2,8 @@
 import { UserRound, UserRoundPlus } from "lucide";
 
 import type { StoreCharacter } from "../../../api/types.gen";
-import { openCharacter } from "../../../app/characters";
-import { useOpenComposer } from "../../../app/over";
+import { openCharacter } from "../../../app/openers/characters";
+import { useOpenComposer } from "../../../app/viewer/over";
 import { awaiting, ready } from "../../../queries/client/client";
 import { useCharacters } from "../../../queries/media/characters";
 import { Icon } from "../../../ui/marks/icon";

@@ -21,10 +21,10 @@ import {
   type StoreMedia,
   type StoreRecipe,
 } from "../../../api/types.gen";
-import type { Kind } from "../../../app/gallery-state";
-import { useItemChoices } from "../../../app/item-choices";
-import { useReviewFirst } from "../../../app/review-first";
-import { allows, templateGroups } from "../../../app/template-menu";
+import type { Kind } from "../../../app/gallery/gallery-state";
+import { useItemChoices } from "../../../app/items/item-choices";
+import { useReviewFirst } from "../../../app/items/review-first";
+import { allows, templateGroups } from "../../../app/library/template-menu";
 import { canRun } from "../../../data/models/models";
 import { SHORTCUTS } from "../../../lib/keys/shortcut-keys";
 import { keyHint } from "../../../lib/keys/shortcuts";

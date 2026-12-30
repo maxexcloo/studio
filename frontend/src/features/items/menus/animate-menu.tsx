@@ -1,9 +1,9 @@
 import { Clapperboard, FileCog, PenLine, SlidersHorizontal, Timer } from "lucide";
 
 import type { AssistantAnimateInputInput, StoreMedia } from "../../../api/types.gen";
-import { useItemChoices } from "../../../app/item-choices";
-import { useReviewFirst } from "../../../app/review-first";
-import { joining, suits, templateGroups, toggled } from "../../../app/template-menu";
+import { useItemChoices } from "../../../app/items/item-choices";
+import { useReviewFirst } from "../../../app/items/review-first";
+import { joining, suits, templateGroups, toggled } from "../../../app/library/template-menu";
 import { ready } from "../../../queries/client/client";
 import { useTemplates } from "../../../queries/library/library";
 import { offered, useMediaModels } from "../../../queries/models/models";

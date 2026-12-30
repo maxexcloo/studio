@@ -29,7 +29,7 @@ const naming = (path: string) => [
 
 /** A file under `src`, one it may name and one it may not. */
 const cases = {
-  "feature-layers": ["features/gallery/toolbar.tsx", "../../app/pages", "../viewer/viewer"],
+  "feature-layers": ["features/gallery/toolbar.tsx", "../../app/pages/pages", "../viewer/viewer"],
   "feature-parts": [
     "features/chat/tool.tsx",
     "../composer/draft/draft",
@@ -110,13 +110,13 @@ test("what sits beneath the features imports one way", () => {
   expect(of("lib/history/link.ts", "ui/notices/toast")).toBe(false);
   expect(of("data/changes/sync.ts", "queries/client/client")).toBe(false);
   expect(of("queries/client/client.ts", "data/changes/sync")).toBe(true);
-  expect(of("queries/client/client.ts", "app/pages")).toBe(false);
-  expect(of("app/pages.ts", "queries/client/client")).toBe(true);
-  expect(of("app/pages.ts", "features/dream/dream")).toBe(false);
+  expect(of("queries/client/client.ts", "app/pages/pages")).toBe(false);
+  expect(of("app/pages/pages.ts", "queries/client/client")).toBe(true);
+  expect(of("app/pages/pages.ts", "features/dream/dream")).toBe(false);
   expect(of("features/dream/dream.tsx", "lib/history/link")).toBe(true);
   expect(of("unlisted/part.ts", "lib/history/link")).toBe(false);
   expect(of("main.tsx", "features/shell/app")).toBe(true);
-  expect(of("app/pages.ts", "main")).toBe(false);
+  expect(of("app/pages/pages.ts", "main")).toBe(false);
   // A checkout under a folder named `src` reads the same.
   expect(of("ui/rows/fold.tsx", "lib/screen/motion", "/home/src/studio")).toBe(true);
   expect(of("ui/rows/fold.tsx", "queries/client/client", "/home/src/studio")).toBe(false);

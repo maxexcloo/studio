@@ -1,5 +1,5 @@
 import { DEFAULT_ADD_ONS, DEFAULT_ENHANCE, type LibraryTemplate } from "../../../api/types.gen";
-import { firstLine, recordLine } from "../../../app/record-line";
+import { firstLine, recordLine } from "../../../app/library/record-line";
 import { sortedBy } from "../../../lib/lists/sort";
 import { usePreferences } from "../../../queries/account/settings";
 import { useTemplates } from "../../../queries/library/library";

@@ -1,5 +1,6 @@
 import { flush } from "solid-js";
 
+import { iteratePath, listing as listingTrail, trail } from "../../app/openers/trails";
 import {
   indicator,
   leaving,
@@ -8,8 +9,7 @@ import {
   setLanded,
   setLeaving,
   type Page,
-} from "../../app/pages";
-import { iteratePath, listing as listingTrail, trail } from "../../app/trails";
+} from "../../app/pages/pages";
 import { pan } from "../../lib/gestures/drag";
 import { CONTROLS, EDGE, freeScroll, OVERLAYS, pointIndicator } from "../../lib/gestures/page-pan";
 import { strip } from "../../lib/gestures/strip";

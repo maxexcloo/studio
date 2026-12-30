@@ -2,12 +2,12 @@ import { createSignal } from "solid-js";
 
 import { api, StudioError } from "../../api/client";
 import type { StorePreferences } from "../../api/types.gen";
-import { savedChatPrefs, saveChatPrefs } from "../../app/chat-prefs";
 import { keys } from "../../data/cache/queries";
 import { accountKey } from "../../lib/saved/account";
 import { onAccountReset } from "../../lib/saved/account-reset";
 import { patchCached } from "../../queries/account/settings";
 import { queryClient } from "../../queries/client/client";
+import { savedChatPrefs, saveChatPrefs } from "../models/chat-prefs";
 import { chatKeys, type Thread } from "./cache";
 import { sent } from "./sending";
 

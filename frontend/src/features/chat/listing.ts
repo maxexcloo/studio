@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/solid-query";
 import { createEffect, createMemo, createSignal } from "solid-js";
 
 import type { ChatMessage, StoreJob } from "../../api/types.gen";
-import { isViewer, listing, setListing } from "../../app/viewer-link";
+import { isViewer, listing, setListing } from "../../app/viewer/viewer-link";
 import { queryClient, ready } from "../../queries/client/client";
 import { same, useJobs } from "../../queries/jobs/job-batch";
 import { loadBackTo } from "./cache";

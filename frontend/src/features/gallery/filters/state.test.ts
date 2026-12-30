@@ -20,7 +20,7 @@ vi.stubGlobal("location", { pathname: "/images" });
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => {} }));
 vi.stubGlobal("navigator", { platform: "", userAgent: "" });
 
-const s = await import("../../../app/gallery-state");
+const s = await import("../../../app/gallery/gallery-state");
 const { listFilter, openView } = await import("./filters");
 const go = () => {};
 const jump = { day: "2026-12-01", from: 1, until: 2 };

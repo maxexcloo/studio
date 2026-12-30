@@ -1,7 +1,5 @@
 import { untrack } from "solid-js";
 
-import { chatPrefs } from "../../app/chat-prefs";
-import { presetSubtitle } from "../../app/chat-presets";
 import { byName } from "../../lib/lists/sort";
 import {
   type ChatModel,
@@ -13,6 +11,8 @@ import { answered, offered, unanswered } from "../../queries/models/models";
 import { familyOrder } from "../../ui/menus/menu-items";
 import { GroupedPicker } from "../../ui/pickers/grouped-picker";
 import { Choice } from "../../ui/pickers/picker-chip";
+import { chatPrefs } from "./chat-prefs";
+import { presetSubtitle } from "./chat-presets";
 
 /** Chat models to pick from: a search, the current and recent models, then families A–Z, Other and
  * Cloud, each by name with its presets among them. Picking a preset gives its ID. */

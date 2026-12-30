@@ -1,7 +1,7 @@
 import { Maximize2, Play } from "lucide";
 import { createSignal, onCleanup, onSettled, Show, untrack } from "solid-js";
 
-import { viewing } from "../../app/browsing";
+import { viewing } from "../../app/browse/browsing";
 import { saveSound, sound } from "../../lib/playback/sound";
 import { Icon } from "../../ui/marks/icon";
 import { LoadingSign, useLoading } from "../../ui/marks/loading-sign";

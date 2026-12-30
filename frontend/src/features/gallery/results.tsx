@@ -24,10 +24,10 @@ import {
   type Kind,
   type Transient,
   galleryPage,
-} from "../../app/gallery-state";
-import { landed, page, TABS } from "../../app/pages";
-import { selecting } from "../../app/selected";
-import { Review } from "../../app/slots";
+} from "../../app/gallery/gallery-state";
+import { selecting } from "../../app/gallery/selected";
+import { landed, page, TABS } from "../../app/pages/pages";
+import { Review } from "../../app/pages/slots";
 import { queries } from "../../data/cache/queries";
 import { useBack } from "../../lib/history/back";
 import { leftAt, onLeave } from "../../lib/history/left";

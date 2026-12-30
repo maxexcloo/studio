@@ -1,4 +1,4 @@
-// The features, and `src/lib`, `src/ui`, `src/data` and `src/queries` beneath them, divided into folders, each with the one job it does. An
+// The features, and the other folders of `src` beneath them, divided into folders, each with the one job it does. An
 // area's folders go from lowest to highest: each imports only from those before it, and `.`, the
 // files beside them, puts them together. `open` is a folder's front door, the modules the rest of
 // Studio may import, and `events` the plugin catalogue (`src/data/plugins/catalogue.ts`); all else
@@ -191,7 +191,7 @@ export const PARTS: Record<string, Record<string, Part>> = {
     },
     account: {
       job: "The account signed in: who it is, its settings and what it may use, its event stream, and what administrators read for all.",
-      open: ["admin", "events", "mcp", "settings"],
+      open: ["admin", "events", "locked", "mcp", "settings"],
     },
     models: {
       job: "Models as screens list them, what new work starts with, and the text models the assistant writes with.",
@@ -214,10 +214,73 @@ export const PARTS: Record<string, Record<string, Part>> = {
       open: ["library"],
     },
   },
+  app: {
+    pages: {
+      job: "Studio's pages as every feature knows them: their order and tabs, the slots the shell fills, reading ahead, recovering when one fails to load, and the account's theme.",
+      open: [
+        "away-notice",
+        "guard",
+        "pages",
+        "plugins",
+        "sheets",
+        "slots",
+        "theme-sync",
+        "warm",
+        "warm-images",
+      ],
+    },
+    gallery: {
+      job: "What the gallery is set to show and what is selected in it, for whatever opens, narrows or acts on it.",
+      open: ["gallery-link", "gallery-state", "selected"],
+    },
+    browse: {
+      job: "Which outside site is open over a page, the addresses that open one, and a browsed prompt made ready for Studio.",
+      open: ["browse-entries", "browse-prompt", "browsing", "civitai-link", "site-marks"],
+    },
+    viewer: {
+      job: "Opening the viewer and the composer over a page, and the strip of thumbnails under one.",
+      open: ["over", "strip-row", "viewer-link"],
+    },
+    items: {
+      job: "What an item's menus act with: the counts, models and sizes chosen for it, and how long a job has left.",
+      open: ["item-choices", "item-models", "job-time", "review-first", "upscale-sizes"],
+    },
+    // What a record is, and the rows menus show templates in; never the list, form or requests of a
+    // page, which the Library keeps. A module only one feature uses belongs in that feature.
+    library: {
+      job: "What a Library record holds and how a list words it, and templates in the folders every menu shows them under.",
+      open: ["library-data", "record-line", "template-menu"],
+    },
+    // A module here says what is open or handed over, and opens it. The screen, its form and its requests stay
+    // with the feature that owns them, and so does an opener no other feature calls.
+    openers: {
+      job: "Opening something that belongs to a feature higher up: a character, New Project, a record, Report, a storyboard, an Iterate session, a chat or Suggestions.",
+      open: [
+        "characters",
+        "handover",
+        "new-project",
+        "record-editor",
+        "report",
+        "storyboard-draft",
+        "suggestions-button",
+        "trails",
+      ],
+    },
+  },
   models: {
     ".": {
       job: "Media and chat models as every screen lists and picks them, and what a model's card allows.",
-      open: ["chat-model-list", "model-list", "model-select", "profile"],
+      open: [
+        "chat-model-list",
+        "chat-model-lists",
+        "chat-prefs",
+        "chat-presets",
+        "lora-base",
+        "model-list",
+        "model-select",
+        "profile",
+        "unreviewed",
+      ],
     },
   },
   composer: {
@@ -269,7 +332,7 @@ export const PARTS: Record<string, Record<string, Part>> = {
   items: {
     facts: {
       job: "What an item's settings, sizes and times read as, and what its tile stands for.",
-      open: ["facts", "stands-for"],
+      open: ["facts", "origins", "stands-for"],
     },
     send: {
       job: "Takes an item elsewhere: a copy, file or link, a Dream project, Iterate, or the gallery narrowed to it.",
@@ -438,7 +501,7 @@ export const PARTS: Record<string, Record<string, Part>> = {
     },
     studio: {
       job: "Studio itself: its plugins, the services it reaches, its upkeep, its release and the notice that it needs a restart.",
-      open: ["queries", "restart-banner"],
+      open: ["queries", "restart", "restart-banner"],
     },
     shortcuts: {
       job: "Every surface's keyboard shortcuts, as Settings and the ? sheet list them.",

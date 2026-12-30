@@ -2,7 +2,7 @@ import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 
 import type { StoreMedia } from "../../../api/types.gen";
-import { page, type Page } from "../../../app/pages";
+import { page, type Page } from "../../../app/pages/pages";
 import { isAdmin, useMe } from "../../../queries/account/settings";
 import { reportError } from "../../../queries/client/client";
 import { useLoraTitles } from "../../../queries/library/library";

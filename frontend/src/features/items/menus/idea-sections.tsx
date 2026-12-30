@@ -1,6 +1,6 @@
 import { Layers, Palette, ScanText, Sparkles } from "lucide";
 
-import type { useReviewFirst } from "../../../app/review-first";
+import type { useReviewFirst } from "../../../app/items/review-first";
 import { Icon } from "../../../ui/marks/icon";
 import type { MenuItem } from "../../../ui/menus/menu";
 import { byLabel, group } from "../../../ui/menus/menu-items";

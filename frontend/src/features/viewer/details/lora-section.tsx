@@ -1,7 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { For, Show } from "solid-js";
 
-import { dataOf } from "../../../app/library-data";
+import { dataOf } from "../../../app/library/library-data";
 import { follow } from "../../../lib/history/link";
 import { isAdmin, useMe } from "../../../queries/account/settings";
 import { ready } from "../../../queries/client/client";

@@ -1,8 +1,8 @@
 import { createEffect } from "solid-js";
 
-import { ROLES, type Role } from "../../app/characters";
-import { useItemChoices } from "../../app/item-choices";
-import { automaticEditor } from "../../app/item-models";
+import { useItemChoices } from "../../app/items/item-choices";
+import { automaticEditor } from "../../app/items/item-models";
+import { ROLES, type Role } from "../../app/openers/characters";
 import { canRun, firstReady } from "../../data/models/models";
 import { reportError } from "../../queries/client/client";
 import { useJobs } from "../../queries/jobs/job-batch";

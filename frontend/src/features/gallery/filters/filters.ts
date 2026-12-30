@@ -23,7 +23,7 @@ import {
   type Length,
   type Scope,
   type Transient,
-} from "../../../app/gallery-state";
+} from "../../../app/gallery/gallery-state";
 import type { MediaFilter } from "../../../data/cache/queries";
 import { chatOf, comparisonOf, ofChats } from "../../items/facts/stands-for";
 

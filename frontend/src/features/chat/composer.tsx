@@ -4,20 +4,7 @@ import { createEffect, createSignal, For, Loading, onCleanup, Show, untrack } fr
 
 import { StudioError } from "../../api/client";
 import type { ChatConversation, StoreChatPreset } from "../../api/types.gen";
-import { chatPrefs, saveChatPrefs } from "../../app/chat-prefs";
-import {
-  activePreset,
-  type Extras,
-  extrasOf,
-  mergePresets,
-  offeredPresets,
-  type Preset,
-  presetId,
-  type Setup,
-  setupOf,
-  withPreset,
-} from "../../app/chat-presets";
-import { handover, setHandover } from "../../app/handover";
+import { handover, setHandover } from "../../app/openers/handover";
 import { desktop, touchOnly } from "../../lib/screen/viewport";
 import { connection } from "../../queries/account/events";
 import { useMcpServers } from "../../queries/account/mcp";
@@ -36,6 +23,19 @@ import { Icon } from "../../ui/marks/icon";
 import { toast } from "../../ui/notices/toast";
 import { Fold, useFolding } from "../../ui/rows/fold";
 import { CharactersChip } from "../composer/characters/character-chip";
+import { chatPrefs, saveChatPrefs } from "../models/chat-prefs";
+import {
+  activePreset,
+  type Extras,
+  extrasOf,
+  mergePresets,
+  offeredPresets,
+  type Preset,
+  presetId,
+  type Setup,
+  setupOf,
+  withPreset,
+} from "../models/chat-presets";
 import { AttachChip } from "./attach";
 import { type Attachment, Attachments, useAttachments } from "./attachments";
 import { askEdit, draftPicked, pickDraft } from "./current";

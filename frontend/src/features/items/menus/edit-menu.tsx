@@ -13,9 +13,9 @@ import {
 } from "lucide";
 
 import type { LibraryTemplate, StoreMedia } from "../../../api/types.gen";
-import { useItemChoices } from "../../../app/item-choices";
-import { useReviewFirst } from "../../../app/review-first";
-import { allows, templateGroups } from "../../../app/template-menu";
+import { useItemChoices } from "../../../app/items/item-choices";
+import { useReviewFirst } from "../../../app/items/review-first";
+import { allows, templateGroups } from "../../../app/library/template-menu";
 import { firstReady } from "../../../data/models/models";
 import { SHORTCUTS } from "../../../lib/keys/shortcut-keys";
 import { keyHint } from "../../../lib/keys/shortcuts";

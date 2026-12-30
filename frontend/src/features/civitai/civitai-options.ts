@@ -2,7 +2,7 @@ import { Box, Film, Image } from "lucide";
 import { createSignal } from "solid-js";
 
 import type { CivitaiMediaStats } from "../../api/types.gen";
-import { places } from "../../app/browsing";
+import { places } from "../../app/browse/browsing";
 import { persisted } from "../../lib/saved/persisted";
 import type { Columns } from "../../lib/screen/columns";
 import { desktop } from "../../lib/screen/viewport";

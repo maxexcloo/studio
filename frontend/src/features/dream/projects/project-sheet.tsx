@@ -4,9 +4,9 @@ import { For, Loading, Show } from "solid-js";
 
 import { coverUrl, thumbUrl } from "../../../api/media";
 import type { DreamProject } from "../../../api/types.gen";
-import { Guard } from "../../../app/guard";
-import { SuggestionsButton } from "../../../app/suggestions-button";
-import { useOpenViewer } from "../../../app/viewer-link";
+import { SuggestionsButton } from "../../../app/openers/suggestions-button";
+import { Guard } from "../../../app/pages/guard";
+import { useOpenViewer } from "../../../app/viewer/viewer-link";
 import { leave } from "../../../lib/history/back";
 import { follow } from "../../../lib/history/link";
 import { desktop } from "../../../lib/screen/viewport";

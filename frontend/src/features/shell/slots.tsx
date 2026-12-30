@@ -1,6 +1,6 @@
 import { type ComponentProps, lazy, Loading } from "solid-js";
 
-import { fillSlots, type ReferencePreview } from "../../app/slots";
+import { fillSlots, type ReferencePreview } from "../../app/pages/slots";
 import { Bar } from "./top-bar";
 
 const Preview = lazy(() =>

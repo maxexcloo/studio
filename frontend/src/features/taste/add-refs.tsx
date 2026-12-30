@@ -2,8 +2,8 @@ import { Plus } from "lucide";
 import { createSignal, Show } from "solid-js";
 
 import type { TasteRef } from "../../api/types.gen";
-import { ROLES } from "../../app/library-data";
-import { dataOf } from "../../app/library-data";
+import { ROLES } from "../../app/library/library-data";
+import { dataOf } from "../../app/library/library-data";
 import { sortedBy } from "../../lib/lists/sort";
 import { hasPlugin, useMe } from "../../queries/account/settings";
 import { useLibraryItems } from "../../queries/library/library";

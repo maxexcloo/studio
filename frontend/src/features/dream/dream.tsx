@@ -2,7 +2,7 @@ import { useNavigate } from "@solidjs/router";
 import { Ellipsis, Lightbulb, Settings, Sunrise } from "lucide";
 import { createEffect, createSignal, Loading, onCleanup, Show } from "solid-js";
 
-import { page, resets, scrollers } from "../../app/pages";
+import { page, resets, scrollers } from "../../app/pages/pages";
 import { desktop } from "../../lib/screen/viewport";
 import { documentScroller, scrollWithWindow } from "../../lib/scroll/document-scroll";
 import { count } from "../../lib/values/format";

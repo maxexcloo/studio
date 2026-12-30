@@ -1,6 +1,6 @@
 import { Show } from "solid-js";
 
-import { useSaveTheme } from "../../../app/theme-sync";
+import { useSaveTheme } from "../../../app/pages/theme-sync";
 import { desktop } from "../../../lib/screen/viewport";
 import {
   ACCENTS,

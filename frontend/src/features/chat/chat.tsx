@@ -2,8 +2,8 @@ import { useLocation, useNavigate } from "@solidjs/router";
 import { createEffect, createMemo, Errored, Loading, Show } from "solid-js";
 
 import { StudioError } from "../../api/client";
-import { handover } from "../../app/handover";
-import { page, pagePlace, scrollers } from "../../app/pages";
+import { handover } from "../../app/openers/handover";
+import { page, pagePlace, scrollers } from "../../app/pages/pages";
 import { desktop, wide } from "../../lib/screen/viewport";
 import { documentScroller, scrollWithWindow } from "../../lib/scroll/document-scroll";
 import { refetchFailed } from "../../queries/client/client";

@@ -4,7 +4,7 @@ import { Show } from "solid-js";
 
 import { api } from "../../../api/client";
 import type { StoreCollection } from "../../../api/types.gen";
-import { hasView, IMPORTED_VIEWS, isImportedView, VIEWS } from "../../../app/gallery-link";
+import { hasView, IMPORTED_VIEWS, isImportedView, VIEWS } from "../../../app/gallery/gallery-link";
 import {
   choices,
   choose,
@@ -15,7 +15,7 @@ import {
   viewIsOrigin,
   type Kind,
   type Scope,
-} from "../../../app/gallery-state";
+} from "../../../app/gallery/gallery-state";
 import { sortedBy } from "../../../lib/lists/sort";
 import { desktop } from "../../../lib/screen/viewport";
 import {

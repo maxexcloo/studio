@@ -3,7 +3,7 @@ import { afterAll, beforeEach, expect, test, vi } from "vitest";
 const { events } = vi.hoisted(() => ({
   events: [] as [string, (payload: never) => void][],
 }));
-vi.mock("../../../app/gallery-state", () => ({
+vi.mock("../../../app/gallery/gallery-state", () => ({
   perKind: (make: () => unknown) => ({ image: make(), discards: make() }),
 }));
 vi.mock("../../../queries/account/events", () => ({
@@ -37,7 +37,7 @@ const range = (from: number, count: number) => Array.from({ length: count }, (_,
 const load = async () => {
   Object.assign(globalThis, { window: globalThis });
   const { createRoot, flush } = await import("solid-js");
-  const state = await import("../../../app/selected");
+  const state = await import("../../../app/gallery/selected");
   const { useBulkRun } = await import("./bulk-run");
   const { notice } = await import("../../../ui/notices/toast");
   const select = (ids: number[]) => (state.setSelection("image", ids), flush());

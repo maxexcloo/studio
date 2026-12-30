@@ -12,8 +12,8 @@ import type {
   DreamProposal,
   LibraryTemplate,
 } from "../../../api/types.gen";
-import type { Written } from "../../../app/new-project";
-import { looseTemplates, templateFolders } from "../../../app/template-menu";
+import { looseTemplates, templateFolders } from "../../../app/library/template-menu";
+import type { Written } from "../../../app/openers/new-project";
 import { reportError } from "../../../queries/client/client";
 import { useTemplates } from "../../../queries/library/library";
 import { useWrites } from "../../../queries/plugins/projects";

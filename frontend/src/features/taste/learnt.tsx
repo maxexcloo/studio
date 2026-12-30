@@ -3,7 +3,7 @@ import { Ban, Check, Trash2 } from "lucide";
 import { createMemo, Show } from "solid-js";
 
 import type { StudioResponse, TasteProfile, TasteRef } from "../../api/types.gen";
-import { ThumbStrip } from "../../app/strip-row";
+import { ThumbStrip } from "../../app/viewer/strip-row";
 import { DISLIKE, Icon, LIKE } from "../../ui/marks/icon";
 import { Menu, MoreButton } from "../../ui/menus/menu";
 import { Group, Preview } from "../../ui/rows/group";

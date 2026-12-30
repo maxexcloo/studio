@@ -2,8 +2,7 @@ import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 
 import { placeholderOf, thumbUrl } from "../../../api/media";
 import type { StoreMedia } from "../../../api/types.gen";
-import { originOf } from "../../../app/origins";
-import { useOpenViewer } from "../../../app/viewer-link";
+import { useOpenViewer } from "../../../app/viewer/viewer-link";
 import { named } from "../../../data/models/models";
 import { follow } from "../../../lib/history/link";
 import { reducedMotion } from "../../../lib/screen/motion";
@@ -12,6 +11,7 @@ import { cachedMedia, useDerived, useItems, useVersions } from "../../../queries
 import { DetailSection as Section } from "../../../ui/rows/detail-section";
 import { Row } from "../../../ui/rows/row";
 import { plainModelName, referencesOf } from "../../items/facts/facts";
+import { originOf } from "../../items/facts/origins";
 import { change } from "./lineage-change";
 import { OriginRows } from "./origin-rows";
 

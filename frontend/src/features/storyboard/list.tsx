@@ -3,7 +3,7 @@ import { Plus } from "lucide";
 import { createMemo, For, Show } from "solid-js";
 
 import { coverUrl } from "../../api/media";
-import { drafting, setDrafting } from "../../app/storyboard-draft";
+import { drafting, setDrafting } from "../../app/openers/storyboard-draft";
 import { kept } from "../../lib/history/entry";
 import { matches } from "../../lib/lists/search";
 import { ago } from "../../lib/values/format";

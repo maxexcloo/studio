@@ -5,7 +5,7 @@ import type {
   StoreCharacter,
   StoreJobInputInput,
 } from "../../api/types.gen";
-import { isLora, matchInstalledLora, stripLoraTags } from "../../app/browse-prompt";
+import { isLora, matchInstalledLora, stripLoraTags } from "../../app/browse/browse-prompt";
 // What cloning a Civitai item runs here: which of its LoRAs its model takes, and Studio's request.
 import { askAssistant } from "../../queries/models/assistant";
 import type { MediaModel } from "../../queries/models/models";

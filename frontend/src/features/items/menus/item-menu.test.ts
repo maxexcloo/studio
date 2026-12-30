@@ -6,8 +6,8 @@ let making: number | undefined;
 let linked = false;
 const downloadGif = vi.fn(),
   download = vi.fn();
-vi.mock("../../../app/report", () => ({ openReport: () => {} }));
-vi.mock("../../../app/handover", () => ({ useAskChat: () => () => {} }));
+vi.mock("../../../app/openers/report", () => ({ openReport: () => {} }));
+vi.mock("../../../app/openers/handover", () => ({ useAskChat: () => () => {} }));
 vi.mock("../../../lib/keys/shortcut-keys", () => ({ SHORTCUTS: {} }));
 vi.mock("../../../lib/keys/shortcuts", () => ({ RATING_KEYS: {} }));
 vi.mock("../../../queries/client/client", () => ({}));

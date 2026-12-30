@@ -2,7 +2,7 @@ import { ChevronDown } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { StoreFacetValue } from "../../../api/types.gen";
-import { choices, choose, type Facet, type Scope } from "../../../app/gallery-state";
+import { choices, choose, type Facet, type Scope } from "../../../app/gallery/gallery-state";
 import { createSearch } from "../../../lib/lists/search";
 import { collate, sortedBy } from "../../../lib/lists/sort";
 import { ready } from "../../../queries/client/client";

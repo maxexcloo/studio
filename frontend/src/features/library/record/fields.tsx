@@ -1,8 +1,8 @@
 import { createSignal, For, Match, Show, Switch, untrack } from "solid-js";
 
 import type { LibraryTemplateGroup } from "../../../api/types.gen";
-import { ROLES } from "../../../app/library-data";
-import { type RecordData } from "../../../app/library-data";
+import { ROLES } from "../../../app/library/library-data";
+import { type RecordData } from "../../../app/library/library-data";
 import { loraStrength } from "../../../data/models/models";
 import { hasPlugin, useMe } from "../../../queries/account/settings";
 import { useModels } from "../../../queries/models/models";

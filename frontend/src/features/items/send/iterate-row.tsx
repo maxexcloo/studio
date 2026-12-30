@@ -2,8 +2,8 @@
 import { useNavigate } from "@solidjs/router";
 import { IterationCw } from "lucide";
 
-import { setBrowsing } from "../../../app/browsing";
-import { newTrailPath } from "../../../app/trails";
+import { setBrowsing } from "../../../app/browse/browsing";
+import { newTrailPath } from "../../../app/openers/trails";
 import { Icon } from "../../../ui/marks/icon";
 import type { MenuItem } from "../../../ui/menus/menu";
 

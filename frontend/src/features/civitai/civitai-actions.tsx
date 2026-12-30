@@ -11,13 +11,12 @@ import type {
   CivitaiUsedResource,
   StoreMedia,
 } from "../../api/types.gen";
-import { leftText, matchInstalledLora, stripLoraTags } from "../../app/browse-prompt";
-import { setBrowsing } from "../../app/browsing";
-import { narrow, openNarrowed } from "../../app/gallery-state";
-import { dataOf } from "../../app/library-data";
-import { loraBase } from "../../app/lora-base";
-import { useOpenComposer } from "../../app/over";
-import { openEditor } from "../../app/record-editor";
+import { leftText, matchInstalledLora, stripLoraTags } from "../../app/browse/browse-prompt";
+import { setBrowsing } from "../../app/browse/browsing";
+import { narrow, openNarrowed } from "../../app/gallery/gallery-state";
+import { dataOf } from "../../app/library/library-data";
+import { openEditor } from "../../app/openers/record-editor";
+import { useOpenComposer } from "../../app/viewer/over";
 import { queries } from "../../data/cache/queries";
 import { useDeployment, isAdmin, useMe } from "../../queries/account/settings";
 import { queryClient, ready } from "../../queries/client/client";
@@ -33,6 +32,7 @@ import { updateDraft, usePrompt as promptDraft } from "../composer/draft/draft";
 import { useLoraInComposer, useLoraKind } from "../composer/draft/library-record";
 import { useAddToProject, type ToAdd } from "../items/send/add-to-project";
 import { useIterateRow } from "../items/send/iterate-row";
+import { loraBase } from "../models/lora-base";
 import type { Mine } from "./civitai-mine";
 import { installable } from "./civitai-options";
 import { mediaName } from "./civitai-tiles";

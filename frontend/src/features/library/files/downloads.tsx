@@ -3,7 +3,7 @@ import { Upload } from "lucide";
 import { createSignal, createUniqueId, Show, untrack } from "solid-js";
 
 import { MAX_LINK } from "../../../api/types.gen";
-import { civitaiLink, civitaiVersion } from "../../../app/civitai-link";
+import { civitaiLink, civitaiVersion } from "../../../app/browse/civitai-link";
 import { createSearch } from "../../../lib/lists/search";
 import { bytes } from "../../../lib/values/format";
 import { hasPlugin, useMe } from "../../../queries/account/settings";

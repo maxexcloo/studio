@@ -2,7 +2,7 @@ import { ArrowUpRight, Ellipsis, Info, RotateCcw, Trophy, Volume2, VolumeX } fro
 import { createSignal, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
-import { useOpenViewer } from "../../app/viewer-link";
+import { useOpenViewer } from "../../app/viewer/viewer-link";
 import { saveSound, sound } from "../../lib/playback/sound";
 import { ready } from "../../queries/client/client";
 import { usePreviews, useQueueJobs } from "../../queries/jobs/jobs";

@@ -1,10 +1,10 @@
 import type { StoreFacetValue } from "../../../api/types.gen";
-import { choices, viewIsOrigin, type Facet, type Scope } from "../../../app/gallery-state";
-import { originName } from "../../../app/origins";
+import { choices, viewIsOrigin, type Facet, type Scope } from "../../../app/gallery/gallery-state";
 import { ready } from "../../../queries/client/client";
 import { useCharacters } from "../../../queries/media/characters";
 import { useFacets } from "../../../queries/media/media";
 import { useFamilyName, useModelNameOrId } from "../../../queries/models/models";
+import { originName } from "../../items/facts/origins";
 import { listFilter, STORED } from "./filters";
 
 /** The facets' titles, in the filters' A–Z order. */

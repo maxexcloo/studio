@@ -3,8 +3,8 @@ import { createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { StoryboardShot, StoryboardStoryboard } from "../../api/types.gen";
-import { useAskChat } from "../../app/handover";
-import { useOpenViewer } from "../../app/viewer-link";
+import { useAskChat } from "../../app/openers/handover";
+import { useOpenViewer } from "../../app/viewer/viewer-link";
 import { useAppNavigate } from "../../lib/history/navigate";
 import { desktop } from "../../lib/screen/viewport";
 import { duration } from "../../lib/values/format";

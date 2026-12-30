@@ -1,7 +1,7 @@
 import { useNavigate } from "@solidjs/router";
 import { ArrowUpRight, FolderKanban, Plus } from "lucide";
 
-import { openNewProject, plainDraft, type Written } from "../../app/new-project";
+import { openNewProject, plainDraft, type Written } from "../../app/openers/new-project";
 import { hasPlugin, useMe } from "../../queries/account/settings";
 import { queryClient } from "../../queries/client/client";
 import {

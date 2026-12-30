@@ -4,8 +4,8 @@ import { createEffect, createMemo, createSignal, For, onSettled, Show } from "so
 
 import { displayUrl } from "../../../api/media";
 import type { StoreMedia } from "../../../api/types.gen";
-import { openReport } from "../../../app/report";
-import { useOpenViewer } from "../../../app/viewer-link";
+import { openReport } from "../../../app/openers/report";
+import { useOpenViewer } from "../../../app/viewer/viewer-link";
 import { useRating } from "../../../queries/media/media";
 import { CardFace, Still } from "../../../ui/deck/deck-card";
 import { Clip } from "../../../ui/deck/deck-clip";

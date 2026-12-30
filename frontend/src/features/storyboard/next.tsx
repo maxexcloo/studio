@@ -1,7 +1,7 @@
 import { Match, Switch } from "solid-js";
 
 import type { StoryboardStoryboard } from "../../api/types.gen";
-import { useOpenViewer } from "../../app/viewer-link";
+import { useOpenViewer } from "../../app/viewer/viewer-link";
 import { noop } from "../../queries/client/client";
 import { Button } from "../../ui/buttons/button";
 import { useMakeStills, useMakeVideo } from "./queries";

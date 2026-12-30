@@ -1,9 +1,9 @@
 import { createEffect, createMemo, onCleanup, Show } from "solid-js";
 
 import type { DreamCard, DreamFeedbackInput, StoreMedia } from "../../../api/types.gen";
-import { ROLES } from "../../../app/characters";
-import { page } from "../../../app/pages";
-import { setKeeping } from "../../../app/viewer-link";
+import { ROLES } from "../../../app/openers/characters";
+import { page } from "../../../app/pages/pages";
+import { setKeeping } from "../../../app/viewer/viewer-link";
 import { named } from "../../../data/models/models";
 import { useLoraTitles } from "../../../queries/library/library";
 import { useMarks } from "../../../queries/media/media";

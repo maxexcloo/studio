@@ -1,6 +1,6 @@
 import { lazy, Loading, Show } from "solid-js";
 
-import { asked } from "../../app/characters";
+import { asked } from "../../app/openers/characters";
 
 const Wizard = lazy(() => import("./wizard"));
 

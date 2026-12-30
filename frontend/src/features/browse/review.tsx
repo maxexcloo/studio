@@ -10,7 +10,7 @@ import {
   Switch,
 } from "solid-js";
 
-import { warmImages } from "../../app/warm-images";
+import { warmImages } from "../../app/pages/warm-images";
 import { desktop } from "../../lib/screen/viewport";
 import { Button } from "../../ui/buttons/button";
 import { DeckActions } from "../../ui/deck/deck-actions";

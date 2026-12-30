@@ -2,7 +2,7 @@ import { Layers } from "lucide";
 import { createSignal } from "solid-js";
 
 import type { StoreLoRA, StoreMedia } from "../../../api/types.gen";
-import { type Menu, useItemChoices } from "../../../app/item-choices";
+import { type Menu, useItemChoices } from "../../../app/items/item-choices";
 import { collate } from "../../../lib/lists/sort";
 import { ready } from "../../../queries/client/client";
 import { useLoras, useLoraTitle } from "../../../queries/library/library";

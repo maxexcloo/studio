@@ -2,10 +2,10 @@ import type { JSX } from "@solidjs/web";
 import { ClipboardPaste, FileUp, FolderUp, Link } from "lucide";
 
 import { api } from "../../api/client";
-import { sourceOf, useBrowseItems } from "../../app/browse-entries";
-import { openLink } from "../../app/browsing";
-import { hasView } from "../../app/gallery-link";
-import { choose, setTransient, type Kind } from "../../app/gallery-state";
+import { sourceOf, useBrowseItems } from "../../app/browse/browse-entries";
+import { openLink } from "../../app/browse/browsing";
+import { hasView } from "../../app/gallery/gallery-link";
+import { choose, setTransient, type Kind } from "../../app/gallery/gallery-state";
 import { hasPlugin, useMe } from "../../queries/account/settings";
 import { noop } from "../../queries/client/client";
 import { useImportUrl, useUpload } from "../../queries/media/media";
