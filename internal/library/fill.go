@@ -515,7 +515,6 @@ func (l library) applyBase(ctx context.Context, e Entry) {
 	if e.Kind != "loras" || e.Owner != 0 || l.Agent == nil || json.Unmarshal(e.Data, &data) != nil || data.Base == "" {
 		return
 	}
-	defer l.filesChanged()
 	_, err := l.Agent.PatchLoRAMetadata(ctx, e.ID+".safetensors", map[string]any{"base_model": data.Base})
 	if missing, ok := errors.AsType[*agent.Error](err); err != nil && (!ok || missing.Status != http.StatusNotFound) {
 		slog.Warn("Studio could not write a LoRA's base model to its metadata", "lora", e.ID, "error", err)
