@@ -13,8 +13,8 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/settings"
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
@@ -23,19 +23,19 @@ var presetsChanged = events.Of[struct{}]("chat.presets.changed")
 const errPresets = plugin.InputError("Give each preset its own name of up to 60 characters and a chat's settings, with a temperature of 0 to 2 and a top P above 0 to 1, for up to 50 presets")
 
 // Shared are the presets offered to everyone that the account may use.
-func (s *Service) Shared(ctx context.Context, a accounts.Account, _ plugin.None) ([]store.ChatPreset, error) {
-	presets, _, err := s.Store.SharedPresets(ctx)
-	return store.ShownPresets(a, presets), err
+func (s *Service) Shared(ctx context.Context, a accounts.Account, _ plugin.None) ([]settings.ChatPreset, error) {
+	presets, _, err := s.Store.Settings.SharedPresets(ctx)
+	return settings.ShownPresets(a, presets), err
 }
 
 // Save saves a preset over the one it names, or else over any of its own name.
-func (s *Service) Save(ctx context.Context, a accounts.Account, in wire.PresetForm) ([]store.ChatPreset, error) {
+func (s *Service) Save(ctx context.Context, a accounts.Account, in wire.PresetForm) ([]settings.ChatPreset, error) {
 	in.Saved = cmp.Or(in.Saved, in.Name)
 	if in.Uncensored && !a.Access.Features["uncensoredModels"] {
 		return nil, accounts.FeatureError("uncensoredModels")
 	}
-	return s.changePresets(ctx, a, func(presets []store.ChatPreset) ([]store.ChatPreset, error) {
-		i := slices.IndexFunc(presets, store.ChatPreset{Name: in.Saved}.Named)
+	return s.changePresets(ctx, a, func(presets []settings.ChatPreset) ([]settings.ChatPreset, error) {
+		i := slices.IndexFunc(presets, settings.ChatPreset{Name: in.Saved}.Named)
 		if i < 0 {
 			presets = append(presets, in.ChatPreset)
 		} else {
@@ -45,9 +45,9 @@ func (s *Service) Save(ctx context.Context, a accounts.Account, in wire.PresetFo
 	}, in.Saved, in.Name)
 }
 
-func (s *Service) Delete(ctx context.Context, a accounts.Account, in wire.SavedPreset) ([]store.ChatPreset, error) {
-	return s.changePresets(ctx, a, func(presets []store.ChatPreset) ([]store.ChatPreset, error) {
-		i := slices.IndexFunc(presets, store.ChatPreset{Name: in.Saved}.Named)
+func (s *Service) Delete(ctx context.Context, a accounts.Account, in wire.SavedPreset) ([]settings.ChatPreset, error) {
+	return s.changePresets(ctx, a, func(presets []settings.ChatPreset) ([]settings.ChatPreset, error) {
+		i := slices.IndexFunc(presets, settings.ChatPreset{Name: in.Saved}.Named)
 		if i < 0 {
 			return nil, plugin.Refuse(http.StatusNotFound, "Preset not found")
 		}
@@ -57,27 +57,27 @@ func (s *Service) Delete(ctx context.Context, a accounts.Account, in wire.SavedP
 
 // changePresets saves an administrator's change to the shared presets and tells every account. The
 // change touches the presets named, which the administrator must be able to see.
-func (s *Service) changePresets(ctx context.Context, a accounts.Account, change func([]store.ChatPreset) ([]store.ChatPreset, error), names ...string) ([]store.ChatPreset, error) {
+func (s *Service) changePresets(ctx context.Context, a accounts.Account, change func([]settings.ChatPreset) ([]settings.ChatPreset, error), names ...string) ([]settings.ChatPreset, error) {
 	if a.Role != accounts.Administrator {
 		return nil, accounts.ErrForbidden
 	}
-	presets, version, err := s.Store.SharedPresets(ctx)
+	presets, version, err := s.Store.Settings.SharedPresets(ctx)
 	if err != nil {
 		return nil, err
 	}
 	for _, p := range presets {
-		if len(store.ShownPresets(a, []store.ChatPreset{p})) == 0 && slices.ContainsFunc(names, func(name string) bool { return p.Named(store.ChatPreset{Name: name}) }) {
-			return nil, plugin.ConflictError(store.ErrPresetHidden.Error())
+		if len(settings.ShownPresets(a, []settings.ChatPreset{p})) == 0 && slices.ContainsFunc(names, func(name string) bool { return p.Named(settings.ChatPreset{Name: name}) }) {
+			return nil, plugin.ConflictError(settings.ErrPresetHidden.Error())
 		}
 	}
 	if presets, err = change(presets); err != nil {
 		return nil, err
 	}
-	if !store.PresetsValid(presets) {
+	if !settings.PresetsValid(presets) {
 		return nil, errPresets
 	}
-	err = s.Store.SaveSetting(ctx, a.ID, store.PresetsKey, presets, &version)
-	if errors.Is(err, store.ErrStale) {
+	err = s.Store.Settings.SaveSetting(ctx, a.ID, settings.PresetsKey, presets, &version)
+	if errors.Is(err, settings.ErrStale) {
 		return nil, plugin.ConflictError(err.Error())
 	}
 	if err != nil {
@@ -90,25 +90,25 @@ func (s *Service) changePresets(ctx context.Context, a accounts.Account, change 
 	for _, id := range accounts {
 		presetsChanged.Publish(s.Publish, id, struct{}{})
 	}
-	return store.ShownPresets(a, presets), nil
+	return settings.ShownPresets(a, presets), nil
 }
 
 // presetList is what chat_presets answers: the account's own presets and those offered to everyone.
 type presetList struct {
-	Own      []store.ChatPreset `json:"own"`
-	Everyone []store.ChatPreset `json:"everyone"`
+	Own      []settings.ChatPreset `json:"own"`
+	Everyone []settings.ChatPreset `json:"everyone"`
 }
 
 // listed is the presets with the ID that names each in place of a text model.
-func (l presetList) listed() map[string][]store.OfferedPreset {
-	of := func(presets []store.ChatPreset, everyone bool) []store.OfferedPreset {
-		out := []store.OfferedPreset{}
+func (l presetList) listed() map[string][]settings.OfferedPreset {
+	of := func(presets []settings.ChatPreset, everyone bool) []settings.OfferedPreset {
+		out := []settings.OfferedPreset{}
 		for _, p := range presets {
-			out = append(out, store.OfferedPreset{ID: p.ID(everyone), Everyone: everyone, ChatPreset: p})
+			out = append(out, settings.OfferedPreset{ID: p.ID(everyone), Everyone: everyone, ChatPreset: p})
 		}
 		return out
 	}
-	return map[string][]store.OfferedPreset{"own": of(l.Own, false), "everyone": of(l.Everyone, true)}
+	return map[string][]settings.OfferedPreset{"own": of(l.Own, false), "everyone": of(l.Everyone, true)}
 }
 
 // call lists chat presets, and saves or deletes the account's own or, for an administrator,
@@ -140,11 +140,11 @@ func (s *Service) call(ctx context.Context, a accounts.Account, raw json.RawMess
 	if err != nil {
 		return nil, err
 	}
-	named := store.ChatPreset{Name: args.Name}.Named
+	named := settings.ChatPreset{Name: args.Name}.Named
 	if args.Action == "list" {
-		for _, presets := range []*[]store.ChatPreset{&list.Own, &list.Everyone} {
+		for _, presets := range []*[]settings.ChatPreset{&list.Own, &list.Everyone} {
 			if args.Name != "" {
-				*presets = slices.DeleteFunc(*presets, func(p store.ChatPreset) bool { return !named(p) })
+				*presets = slices.DeleteFunc(*presets, func(p settings.ChatPreset) bool { return !named(p) })
 				continue
 			}
 			for i := range *presets {
@@ -172,7 +172,7 @@ func (s *Service) call(ctx context.Context, a accounts.Account, raw json.RawMess
 		}
 		return map[string]any{"deleted": args.Name}, err
 	}
-	preset := store.ChatPreset{Name: args.Name}
+	preset := settings.ChatPreset{Name: args.Name}
 	if at >= 0 {
 		preset = saved[at]
 	}
@@ -230,8 +230,8 @@ func set[T any](field, value *T) {
 }
 
 func (s *Service) presetLists(ctx context.Context, a accounts.Account) (presetList, error) {
-	list := presetList{Own: []store.ChatPreset{}}
-	prefs, err := s.Store.Preferences(ctx, a.ID)
+	list := presetList{Own: []settings.ChatPreset{}}
+	prefs, err := s.Store.Settings.Preferences(ctx, a.ID)
 	if err != nil {
 		return list, err
 	}
@@ -243,18 +243,18 @@ func (s *Service) presetLists(ctx context.Context, a accounts.Account) (presetLi
 }
 
 // saveOwn saves the account's own presets as Settings does.
-func (s *Service) saveOwn(ctx context.Context, a accounts.Account, presets []store.ChatPreset) error {
-	if !store.PresetsValid(presets) {
+func (s *Service) saveOwn(ctx context.Context, a accounts.Account, presets []settings.ChatPreset) error {
+	if !settings.PresetsValid(presets) {
 		return errPresets
 	}
-	patch := store.Preferences{ChatPresets: &presets}
-	prefs, err := s.Store.PatchPreferences(ctx, a.ID, patch)
-	if errors.Is(err, store.ErrPreferences) || errors.Is(err, store.ErrPresetHidden) {
+	patch := settings.Preferences{ChatPresets: &presets}
+	prefs, err := s.Store.Settings.PatchPreferences(ctx, a.ID, patch)
+	if errors.Is(err, settings.ErrPreferences) || errors.Is(err, settings.ErrPresetHidden) {
 		return plugin.ToolError{Message: err.Error()}
 	}
 	if err != nil {
 		return err
 	}
-	store.PreferencesPatched.Publish(s.Publish, a.ID, prefs.Only(patch))
+	settings.PreferencesPatched.Publish(s.Publish, a.ID, prefs.Only(patch))
 	return nil
 }

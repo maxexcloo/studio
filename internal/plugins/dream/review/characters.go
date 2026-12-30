@@ -14,7 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream/deck"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/characters"
 )
 
 // decideCharacter records a character card's verdict: a like or an accept saves them, with the
@@ -53,7 +53,7 @@ func (s *Service) decideCharacter(ctx context.Context, tx *sql.Tx, account int64
 		choice, out.kept = "keep", ids
 		saved := *cards[0].Character
 		if vote.CharacterID != 0 {
-			mine, err := store.CharactersByID(ctx, tx, account, []int64{vote.CharacterID})
+			mine, err := characters.CharactersByID(ctx, tx, account, []int64{vote.CharacterID})
 			if err != nil {
 				return out, err
 			}
@@ -66,12 +66,12 @@ func (s *Service) decideCharacter(ctx context.Context, tx *sql.Tx, account int64
 			saved.ID = 0
 			name := saved.Name
 			for n := 2; ; n++ {
-				added, err := store.PutCharacter(ctx, tx, account, saved)
+				added, err := characters.PutCharacter(ctx, tx, account, saved)
 				if err == nil {
 					saved = added
 					break
 				}
-				if !errors.Is(err, store.ErrCharacterName) {
+				if !errors.Is(err, characters.ErrCharacterName) {
 					return out, err
 				}
 				saved.Name = fmt.Sprintf("%s %d", name, n)
@@ -114,7 +114,7 @@ func (s *Service) unsaveCharacter(ctx context.Context, tx *sql.Tx, account int64
 		return 0, err
 	}
 	saved := *in.Character.Saved
-	mine, err := store.CharactersByID(ctx, tx, account, []int64{saved.ID})
+	mine, err := characters.CharactersByID(ctx, tx, account, []int64{saved.ID})
 	if err != nil {
 		return 0, err
 	}

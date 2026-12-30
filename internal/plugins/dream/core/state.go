@@ -93,7 +93,7 @@ func (s *Service) ReadState(ctx context.Context, tx *sql.Tx, account accounts.Ac
 	}
 	// Settings › Models are read outside tx, so only once its snapshot has started; they are then
 	// never older than the Dream settings read with them.
-	if a.Work, _, err = s.Store.Work(ctx); err != nil {
+	if a.Work, _, err = s.Store.Settings.Work(ctx); err != nil {
 		return a, err
 	}
 	if a.OwnLimits, err = readAllocation(ctx, tx, account.ID); err != nil {

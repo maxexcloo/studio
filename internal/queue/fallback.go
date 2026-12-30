@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // FallbackAsked is a person asking to make a failed cloud job again locally (RunLocally).
@@ -72,18 +73,18 @@ func (q *Queue) fallback(ctx context.Context, a accounts.Account, job store.Job,
 // ownModels are the default models for a job, the account's over Studio's, an edit's first, each after
 // its uncensored version where the account prefers those.
 func (q *Queue) ownModels(ctx context.Context, a accounts.Account, job store.Job) []string {
-	prefs, err := q.db.Preferences(ctx, a.ID)
+	prefs, err := q.db.Settings.Preferences(ctx, a.ID)
 	if err != nil {
 		return nil
 	}
-	work, _, err := q.db.Work(ctx)
+	work, _, err := q.db.Settings.Work(ctx)
 	if err != nil {
 		return nil
 	}
-	if work, err = q.db.ShownWork(ctx, a, work); err != nil {
+	if work, err = q.db.Settings.ShownWork(ctx, a, work); err != nil {
 		return nil
 	}
-	versions, err := q.db.UncensoredVersions(ctx, a)
+	versions, err := q.db.Settings.UncensoredVersions(ctx, a)
 	if err != nil {
 		return nil
 	}
@@ -98,7 +99,7 @@ func (q *Queue) ownModels(ctx context.Context, a accounts.Account, job store.Job
 	var out []string
 	for _, model := range chosen {
 		// One that names a class, Fast where blank, is Studio's model for it, else left to the closest working one.
-		if model = cmp.Or(model, store.SpeedFast); store.IsSpeed(model) {
+		if model = cmp.Or(model, settings.SpeedFast); settings.IsSpeed(model) {
 			model = work.OfSpeed(job.Kind, model)
 		}
 		if version := versions[model]; version != "" {

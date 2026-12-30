@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // Role is what a model is wanted for.
@@ -60,7 +61,7 @@ type Resolution struct {
 // preset's ID. The model is empty where the role has none and nothing to stand in.
 func (s Service) ResolveModel(ctx context.Context, a accounts.Account, role Role, explicit string) (Resolution, error) {
 	s = s.Once(ctx, a)
-	if explicit != "" && !store.IsSpeed(explicit) {
+	if explicit != "" && !settings.IsSpeed(explicit) {
 		return Resolution{Model: explicit, Reason: store.ReasonNamed}, nil
 	}
 	switch role {
@@ -86,7 +87,7 @@ func (s Service) ResolveModel(ctx context.Context, a accounts.Account, role Role
 		if err != nil || len(options.Engines) == 0 {
 			return Resolution{}, err
 		}
-		prefs, err := s.Store.Preferences(ctx, a.ID)
+		prefs, err := s.Store.Settings.Preferences(ctx, a.ID)
 		out := Resolution{Model: options.Engines[0].ID, Reason: store.ReasonReady}
 		if prefs.UpscaleEngine != nil && *prefs.UpscaleEngine == out.Model {
 			out.Reason = store.ReasonAccount
@@ -117,7 +118,7 @@ func (s Service) Resolved(ctx context.Context, a accounts.Account) (map[string]R
 // StudioText is the text model the account's work would take with none of its own chosen, which
 // Settings names beside Default.
 func (s Service) StudioText(ctx context.Context, a accounts.Account) (string, error) {
-	defaults, err := s.defaultsOver(ctx, a, store.Preferences{})
+	defaults, err := s.defaultsOver(ctx, a, settings.Preferences{})
 	if err != nil {
 		return "", err
 	}
@@ -154,7 +155,7 @@ func (s Service) SpeedModels(ctx context.Context, a accounts.Account) (map[strin
 // EditModel is the account's own Edit Model, which an edit that names no model runs on in place of
 // its picture's; empty where the account chose none.
 func (s Service) EditModel(ctx context.Context, a accounts.Account) (string, error) {
-	prefs, err := s.Store.Preferences(ctx, a.ID)
+	prefs, err := s.Store.Settings.Preferences(ctx, a.ID)
 	if err != nil || prefs.EditModel == nil || *prefs.EditModel == "" {
 		return "", err
 	}
@@ -186,14 +187,14 @@ func (s Service) resolveMedia(ctx context.Context, a accounts.Account, role Role
 	if err != nil {
 		return Resolution{}, err
 	}
-	model, switched, err := s.pickDefault(ctx, a, kind, cmp.Or(class, defaults.of(kind), store.SpeedFast), defaults)
+	model, switched, err := s.pickDefault(ctx, a, kind, cmp.Or(class, defaults.of(kind), settings.SpeedFast), defaults)
 	return Resolution{model, defaults.why(kind, model), switched}, err
 }
 
 // pickDefault is the model a kind's default comes to: the one it names, or a class's, giving way to
 // the other class's where it has none that fits, as an edit's may, then to Studio's own pick.
 func (s Service) pickDefault(ctx context.Context, a accounts.Account, kind, chosen string, defaults defaultModels) (string, bool, error) {
-	if !store.IsSpeed(chosen) {
+	if !settings.IsSpeed(chosen) {
 		return s.pickFrom(ctx, a, kind, chosen)
 	}
 	for _, speed := range slices.Concat([]string{chosen}, capability.Speeds) {
@@ -260,16 +261,16 @@ func (s Service) resolveVision(ctx context.Context, a accounts.Account) (Resolut
 // uncensored version where the account prefers those and it runs. edits is the same for edits, where
 // an image model stands only if it edits, and edit the Edit menu's own choice.
 type defaultModels struct {
-	store.WorkDefaults
-	edits store.WorkDefaults
+	settings.WorkDefaults
+	edits settings.WorkDefaults
 	edit  string
-	own   store.WorkOverrides
+	own   settings.WorkOverrides
 	// versions are the uncensored versions that may stand in, by the version.
 	versions map[string]bool
 }
 
 // of is the model chosen for a kind: image, edit (the Edit menu's own choice, else the image
-// default), video or chat. It may name a class (store.IsSpeed).
+// default), video or chat. It may name a class (settings.IsSpeed).
 func (d defaultModels) of(kind string) string {
 	switch kind {
 	case "image":
@@ -303,7 +304,7 @@ func (d defaultModels) why(kind, model string) store.ModelReason {
 		return store.ReasonAccount
 	case d.versions[model]:
 		return store.ReasonUncensored
-	case kind == "chat" && model == d.TextModel, d.ofSpeed(kind, store.SpeedFast) == model, d.ofSpeed(kind, store.SpeedQuality) == model:
+	case kind == "chat" && model == d.TextModel, d.ofSpeed(kind, settings.SpeedFast) == model, d.ofSpeed(kind, settings.SpeedQuality) == model:
 		return store.ReasonDefault
 	}
 	return store.ReasonReady
@@ -315,9 +316,9 @@ func (d defaultModels) roles(output, model string) (roles []string) {
 	for _, kind := range []string{"image", "edit", "video", "chat"} {
 		chosen := d.of(kind)
 		if chosen == "" && kind != "chat" {
-			chosen = store.SpeedFast
+			chosen = settings.SpeedFast
 		}
-		if chosen == model || store.IsSpeed(chosen) && d.ofSpeed(kind, chosen) == model {
+		if chosen == model || settings.IsSpeed(chosen) && d.ofSpeed(kind, chosen) == model {
 			roles = append(roles, kind)
 		}
 	}
@@ -334,16 +335,16 @@ func (s Service) defaults(ctx context.Context, a accounts.Account) (defaultModel
 }
 
 // defaultsOver is defaults with prefs the account's own.
-func (s Service) defaultsOver(ctx context.Context, a accounts.Account, prefs store.Preferences) (defaultModels, error) {
-	work, _, err := s.Store.Work(ctx)
+func (s Service) defaultsOver(ctx context.Context, a accounts.Account, prefs settings.Preferences) (defaultModels, error) {
+	work, _, err := s.Store.Settings.Work(ctx)
 	if err != nil {
 		return defaultModels{}, err
 	}
-	versions, err := s.Store.UncensoredVersions(ctx, a)
+	versions, err := s.Store.Settings.UncensoredVersions(ctx, a)
 	if err != nil {
 		return defaultModels{}, err
 	}
-	if work, err = s.Store.ShownWork(ctx, a, work); err != nil {
+	if work, err = s.Store.Settings.ShownWork(ctx, a, work); err != nil {
 		return defaultModels{}, err
 	}
 	work = work.For(prefs)
@@ -364,7 +365,7 @@ func (s Service) defaultsOver(ctx context.Context, a accounts.Account, prefs sto
 	}
 	out := defaultModels{WorkDefaults: work.Prefer(versions, runs), edits: work.Prefer(versions, edits), own: prefs.WorkOverrides, versions: map[string]bool{}}
 	if prefs.EditModel != nil {
-		out.edit = store.WorkDefaults{ImageModel: *prefs.EditModel}.Prefer(versions, edits).ImageModel
+		out.edit = settings.WorkDefaults{ImageModel: *prefs.EditModel}.Prefer(versions, edits).ImageModel
 	}
 	for _, version := range versions {
 		out.versions[version] = true

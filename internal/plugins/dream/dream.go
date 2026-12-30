@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 type Plugin struct{}
@@ -62,7 +63,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		Observe: map[string]func(int64, any){plugin.ChatDeleted.Name(): s.projects.ChatDeleted, store.JobDone.Name(): s.worker.JobFinished, store.JobFailed.Name(): s.worker.JobFinished, store.JobCancelled.Name(): s.worker.JobFinished,
 			plugin.SavesChanged.Name(): s.worker.SavesChanged,
 			store.MediaDeleted.Name():  func(account int64, _ any) { s.Signal(account) }, store.MediaVerdict.Name(): func(account int64, _ any) { s.Signal(account) },
-			store.MediaMarked.Name(): s.proposals.ObserveMark, store.MediaEmbedded.Name(): func(account int64, _ any) { s.Signal(account) }, store.WorkSaved.Name(): func(account int64, _ any) {
+			store.MediaMarked.Name(): s.proposals.ObserveMark, store.MediaEmbedded.Name(): func(account int64, _ any) { s.Signal(account) }, settings.WorkSaved.Name(): func(account int64, _ any) {
 				s.Signal(account)
 				s.Quality.Signal(account)
 			}},

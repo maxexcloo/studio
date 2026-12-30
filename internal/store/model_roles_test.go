@@ -26,19 +26,19 @@ func TestModelSettingsBecomeRoles(t *testing.T) {
 		"assistant.model": "", "assistant.away-model": "", "plugins.dream.writer-model": "",
 	} {
 		var got string
-		if _, err := db.Setting(ctx, key, &got); err != nil || got != want {
+		if _, err := db.Settings.Setting(ctx, key, &got); err != nil || got != want {
 			t.Errorf("%s is %q, want %q: %v", key, got, want, err)
 		}
 	}
 	var dreams []string
-	if _, err := db.Setting(ctx, "plugins.dream.models", &dreams); err != nil || len(dreams) != 1 {
+	if _, err := db.Settings.Setting(ctx, "plugins.dream.models", &dreams); err != nil || len(dreams) != 1 {
 		t.Errorf("Dream's list went before Library read it: %v, %v", dreams, err)
 	}
 	var versions []struct{ Kind, Model, Version string }
-	if _, err := db.Setting(ctx, "model-versions", &versions); err != nil || len(versions) != 2 {
+	if _, err := db.Settings.Setting(ctx, "model-versions", &versions); err != nil || len(versions) != 2 {
 		t.Errorf("versions are %+v: %v", versions, err)
 	}
-	if work, _, err := db.Work(ctx); err != nil || work.ImageCount != 4 || work.VideoSeconds != 8 {
+	if work, _, err := db.Settings.Work(ctx); err != nil || work.ImageCount != 4 || work.VideoSeconds != 8 {
 		t.Errorf("work is %+v: %v", work, err)
 	}
 	for id, want := range map[int64]string{

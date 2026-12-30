@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // presetActions is what chat_presets does.
@@ -21,9 +21,9 @@ func (s *Service) Tool() plugin.Tool {
 "everyone":{"type":"boolean","description":"save and delete: a preset offered to everyone, for administrators, instead of the user's own."},
 "model":{"type":"string","description":"save: the chat model; a new preset needs one."},
 "fallback_model":{"type":"string","description":"save: the chat model that answers, set up the same, where the preset's own fails or refuses; empty for none."},
-"thinking":{`+plugin.Enum(store.Thinkings...)+`,"description":"save: how long the model thinks; empty for low on a cloud model and a local one's default."},
+"thinking":{`+plugin.Enum(settings.Thinkings...)+`,"description":"save: how long the model thinks; empty for low on a cloud model and a local one's default."},
 "instructions":{"type":"string","description":"save: standing instructions, in the user's words."},
-"variety":{`+plugin.Enum(store.Varieties...)+`,"description":"save: how varied replies are; empty for the default."},
+"variety":{`+plugin.Enum(settings.Varieties...)+`,"description":"save: how varied replies are; empty for the default."},
 "temperature":{"type":"number","minimum":0,"maximum":2,"description":"save: the sampling temperature; left out, the model's or the task's own."},
 "top_p":{"type":"number","exclusiveMinimum":0,"maximum":1,"description":"save: nucleus sampling's share; left out, the model's own."},
 "clear":{"type":"array","items":{`+plugin.Enum(clearable...)+`},"description":"save: sampling to go back to leaving unset."},

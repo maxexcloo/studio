@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // A cloud request carries its preset's setup, and a preset's own fallback goes before the model's
@@ -33,7 +33,7 @@ func TestPresetSetsUpACloudRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	temperature, topP := 0.0, 0.9
-	preset := store.ChatPreset{Model: "cloud/writer", Instructions: "Be brief.", Thinking: "high", Temperature: &temperature, TopP: &topP}
+	preset := settings.ChatPreset{Model: "cloud/writer", Instructions: "Be brief.", Thinking: "high", Temperature: &temperature, TopP: &topP}
 	backed := preset
 	backed.FallbackModel = "cloud/spare"
 	allowed := radiance.WithUncensored(t.Context(), true)

@@ -57,7 +57,7 @@ func (o UpscaleOptions) Engine(video bool, scale int) (UpscaleEngine, bool) {
 // UpscaleOptionsFrom lists the upscalers among models, the account's catalogue, with the standard
 // upscale targets.
 func UpscaleOptionsFrom(ctx context.Context, db *store.Store, a accounts.Account, models []radiance.Model) (UpscaleOptions, error) {
-	preferences, err := db.Preferences(ctx, a.ID)
+	preferences, err := db.Settings.Preferences(ctx, a.ID)
 	if err != nil {
 		return UpscaleOptions{}, err
 	}

@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // An MCP client changes the preferences meant for it, manages users and groups as Settings does and
@@ -71,7 +72,7 @@ func TestMCPPreferencesAccountsAndConversationQueue(t *testing.T) {
 			t.Fatalf("%s %s should be refused: %+v", tool, refused, reply)
 		}
 	}
-	var work store.WorkOverrides
+	var work settings.WorkOverrides
 	call("accounts", fmt.Sprintf(`{"action":"set_work","account":%d,"work":{"imageCount":3}}`, other.ID), &work)
 	if work.ImageCount == nil || *work.ImageCount != 3 {
 		t.Fatalf("set_work should set the account's own count: %+v", work)

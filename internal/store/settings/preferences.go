@@ -1,4 +1,4 @@
-package store
+package settings
 
 import (
 	"context"
@@ -8,11 +8,9 @@ import (
 	"reflect"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/store/accounts"
-	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -402,7 +400,7 @@ func choice[T interface {
 func (s *Store) Preferences(ctx context.Context, account int64) (Preferences, error) {
 	var raw string
 	var out Preferences
-	err := s.ReadDB.QueryRowContext(ctx, `SELECT value FROM account_preferences WHERE account_id=?`, account).Scan(&raw)
+	err := s.db.ReadDB.QueryRowContext(ctx, `SELECT value FROM account_preferences WHERE account_id=?`, account).Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {
 		return out, nil
 	}
@@ -412,7 +410,7 @@ func (s *Store) Preferences(ctx context.Context, account int64) (Preferences, er
 	if err != nil || !slices.ContainsFunc(deref(out.ChatPresets), uncensored) && !out.prefersUncensored() {
 		return out, err
 	}
-	a, err := s.Accounts.EnabledAccount(ctx, account)
+	a, err := s.accounts.EnabledAccount(ctx, account)
 	// An account turned off keeps its settings but has no access.
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return out, err
@@ -480,7 +478,7 @@ func (s *Store) AccountWork(ctx context.Context, admin, account int64) (AccountW
 	if err != nil {
 		return AccountWork{}, err
 	}
-	a, err := s.Accounts.EnabledAccount(ctx, account)
+	a, err := s.accounts.EnabledAccount(ctx, account)
 	// An account turned off keeps its settings but has no access.
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return AccountWork{}, err
@@ -498,7 +496,7 @@ func (s *Store) PatchAccountWork(ctx context.Context, admin, account int64, patc
 
 // adminOf refuses an actor who isn't an administrator and an account that doesn't exist.
 func (s *Store) adminOf(ctx context.Context, admin, account int64) error {
-	return s.Read(ctx, func(tx *sql.Tx) error {
+	return s.db.Read(ctx, func(tx *sql.Tx) error {
 		if err := accounts.RequireAdmin(ctx, tx, admin); err != nil {
 			return err
 		}
@@ -514,7 +512,7 @@ func (s *Store) PatchPreferences(ctx context.Context, account int64, patch Prefe
 	if patch.Appearance != nil && *patch.Appearance == (Appearance{}) {
 		patch.Appearance = nil
 	}
-	err := s.Write(ctx, func(tx *sql.Tx) error {
+	err := s.db.Write(ctx, func(tx *sql.Tx) error {
 		if patch.prefersUncensored() {
 			a, err := accounts.FetchAccount(ctx, tx, account)
 			if err != nil {
@@ -558,63 +556,6 @@ func (s *Store) ResetPreferences(ctx context.Context, account int64) (Preference
 	if err != nil {
 		return Preferences{}, err
 	}
-	_, err = s.WriteDB.ExecContext(ctx, `UPDATE account_preferences SET value=? WHERE account_id=?`, string(raw), account)
+	_, err = s.db.WriteDB.ExecContext(ctx, `UPDATE account_preferences SET value=? WHERE account_id=?`, string(raw), account)
 	return kept, err
-}
-
-type PromptRecord struct {
-	ID int64 `json:"id"`
-	// Field is the prompt ("prompt") or the negative prompt ("negative").
-	Field  string `json:"field"`
-	Prompt string `json:"prompt"`
-	Model  string `json:"model"`
-	// Kind is the kind of work whose Recent holds it: image, video or audio.
-	Kind      string `json:"kind"`
-	UpdatedAt int64  `json:"updatedAt"`
-	Pinned    bool   `json:"pinned"`
-	Uses      int    `json:"uses"`
-}
-
-const promptColumns = "id,field,prompt,model,kind,updated_at,pinned,uses"
-
-func scanPrompt(row interface{ Scan(...any) error }) (PromptRecord, error) {
-	var r PromptRecord
-	err := row.Scan(&r.ID, &r.Field, &r.Prompt, &r.Model, &r.Kind, &r.UpdatedAt, &r.Pinned, &r.Uses)
-	return r, err
-}
-
-func (s *Store) Prompts(ctx context.Context, account int64, field, kind, q string) ([]PromptRecord, error) {
-	rows, err := s.ReadDB.QueryContext(ctx, `SELECT `+promptColumns+` FROM prompt_history
-		WHERE account_id=? AND field=? AND kind=? AND instr(lower(prompt),lower(?))>0 ORDER BY pinned DESC,updated_at DESC,id DESC LIMIT 100`, account, field, kind, q)
-	if err != nil {
-		return nil, err
-	}
-	return database.Collect(rows, func(rows *sql.Rows) (PromptRecord, error) { return scanPrompt(rows) })
-}
-
-// RecordedPrompt reads the history row a submitted job's prompt left, if the account keeps one.
-func (s *Store) RecordedPrompt(ctx context.Context, account int64, kind, prompt string) (PromptRecord, error) {
-	return scanPrompt(s.ReadDB.QueryRowContext(ctx, `SELECT `+promptColumns+` FROM prompt_history
-		WHERE account_id=? AND field='prompt' AND kind=? AND lower(trim(prompt))=lower(trim(?))`, account, kind, prompt))
-}
-
-// LikePrompt likes a prompt in a kind's Recent, recording it first if no run of that kind has used it yet.
-func (s *Store) LikePrompt(ctx context.Context, account int64, field, kind, prompt string) (PromptRecord, error) {
-	return scanPrompt(s.WriteDB.QueryRowContext(ctx, `INSERT INTO prompt_history(account_id,field,prompt,model,kind,updated_at,pinned)
-		VALUES(?,?,trim(?),'',?,?,1) ON CONFLICT(account_id,field,kind,lower(trim(prompt))) DO UPDATE SET pinned=1
-		RETURNING `+promptColumns, account, field, prompt, kind, time.Now().UnixMilli()))
-}
-
-func (s *Store) PinPrompt(ctx context.Context, account, id int64, pinned bool) (PromptRecord, error) {
-	return scanPrompt(s.WriteDB.QueryRowContext(ctx, `UPDATE prompt_history SET pinned=? WHERE account_id=? AND id=?
-		RETURNING `+promptColumns, pinned, account, id))
-}
-
-func (s *Store) ForgetPrompt(ctx context.Context, account, id int64) error {
-	return s.WriteDB.QueryRowContext(ctx, `DELETE FROM prompt_history WHERE account_id=? AND id=? RETURNING id`, account, id).Scan(&id)
-}
-
-func (s *Store) ClearPrompts(ctx context.Context, account int64, field, kind string) error {
-	_, err := s.WriteDB.ExecContext(ctx, `DELETE FROM prompt_history WHERE account_id=? AND field=? AND kind=? AND pinned=0`, account, field, kind)
-	return err
 }

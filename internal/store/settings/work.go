@@ -1,4 +1,4 @@
-package store
+package settings
 
 import (
 	"context"
@@ -71,7 +71,7 @@ func (s *Store) ShownWork(ctx context.Context, a accounts.Account, w WorkDefault
 	if a.Access.Features["uncensoredModels"] {
 		return w, nil
 	}
-	restricted, err := s.Models.RestrictedModels(ctx)
+	restricted, err := s.models.RestrictedModels(ctx)
 	if err != nil {
 		return WorkDefaults{}, err
 	}
@@ -97,10 +97,10 @@ func (s *Store) SaveWork(ctx context.Context, a accounts.Account, work WorkDefau
 
 // PublishWork tells every account of changed defaults, each as it may see them.
 func (s *Store) PublishWork(ctx context.Context, publish func(int64, string, any) error, saved SavedWork) error {
-	ids, err := s.Accounts.AccessRecipients(ctx, 0, "*")
+	ids, err := s.accounts.AccessRecipients(ctx, 0, "*")
 	for _, id := range ids {
 		// An account that can't be read has no access, so it is sent none of the uncensored models.
-		a, _ := s.Accounts.EnabledAccount(ctx, id)
+		a, _ := s.accounts.EnabledAccount(ctx, id)
 		work, werr := s.ShownWork(ctx, a, saved.Work)
 		if werr != nil {
 			return werr
@@ -123,7 +123,7 @@ var ErrWorkDefaults = fmt.Errorf("Choose an image count of 0 to %d and a video l
 func (s *Store) Work(ctx context.Context) (WorkDefaults, int64, error) {
 	var saved savedWork
 	version, err := s.Setting(ctx, "work", &saved)
-	models, _ := s.Models.Roles()
+	models, _ := s.models.Roles()
 	return WorkDefaults{
 		ImageModelFast: models.ImageFast, ImageModelQuality: models.ImageQuality,
 		VideoModelFast: models.VideoFast, VideoModelQuality: models.VideoQuality,
@@ -221,7 +221,7 @@ func (s *Store) UncensoredVersions(ctx context.Context, a accounts.Account) (map
 	if err != nil || !prefs.prefersUncensored() {
 		return nil, err
 	}
-	rows, err := s.ReadDB.QueryContext(ctx, `SELECT m.id,m.data->>'$.uncensoredVersion' FROM library_items m
+	rows, err := s.db.ReadDB.QueryContext(ctx, `SELECT m.id,m.data->>'$.uncensoredVersion' FROM library_items m
 		WHERE m.owner_id=0 AND m.kind='models' AND m.data->>'$.uncensoredVersion'<>'' AND NOT EXISTS (SELECT 1 FROM library_items v
 			WHERE v.owner_id=0 AND v.kind='models' AND v.id=m.data->>'$.uncensoredVersion' AND v.data->>'$.enabled'=0)`)
 	if err != nil {

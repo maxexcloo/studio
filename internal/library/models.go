@@ -16,7 +16,7 @@ import (
 )
 
 // versionKey is a model record's Uncensored Version: the model that stands in for it where an account
-// prefers uncensored ones (store.UncensoredVersions).
+// prefers uncensored ones (settings.UncensoredVersions).
 const versionKey = "uncensoredVersion"
 
 // hideVersion takes a model record's Uncensored Version out of what an account without Uncensored

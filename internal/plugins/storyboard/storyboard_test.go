@@ -15,7 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
 	"github.com/maxexcloo/studio/internal/plugins/storyboard"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/characters"
 )
 
 const boards = "/api/plugins/storyboard/storyboards"
@@ -92,7 +92,7 @@ func TestAStoryboardIsWrittenEditedAndKept(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	f := studio(t, dir)
-	mara, err := f.DB.SaveCharacter(t.Context(), 1, store.Character{Name: "Mara", Appearance: "a tall woman with silver hair"})
+	mara, err := f.DB.Characters.SaveCharacter(t.Context(), 1, characters.Character{Name: "Mara", Appearance: "a tall woman with silver hair"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +130,7 @@ func TestAStoryboardIsWrittenEditedAndKept(t *testing.T) {
 	}
 
 	// A deleted character leaves its shots.
-	if err := f.DB.DeleteCharacter(t.Context(), 1, mara.ID); err != nil {
+	if err := f.DB.Characters.DeleteCharacter(t.Context(), 1, mara.ID); err != nil {
 		t.Fatal(err)
 	}
 	again := studio(t, dir)
@@ -165,7 +165,7 @@ func TestAStoryboardBelongsToItsAccount(t *testing.T) {
 func TestMCPPlansAStoryboard(t *testing.T) {
 	t.Parallel()
 	f := studio(t, t.TempDir())
-	if _, err := f.DB.SaveCharacter(t.Context(), 1, store.Character{Name: "Mara", Appearance: "a tall woman"}); err != nil {
+	if _, err := f.DB.Characters.SaveCharacter(t.Context(), 1, characters.Character{Name: "Mara", Appearance: "a tall woman"}); err != nil {
 		t.Fatal(err)
 	}
 	token := apitest.ReadJSON[struct{ Token string }](t, apitest.Request(t, f, "POST", "/api/plugins/mcp/tokens", `{"label":"Agent"}`, nil, 201))

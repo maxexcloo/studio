@@ -10,6 +10,7 @@ import (
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 func TestABatchShowsEveryPreviewAndProgressesTogether(t *testing.T) {
@@ -60,7 +61,7 @@ func TestARunBeyondTheCardsBatchSplitsAsOneJob(t *testing.T) {
 	if err != nil || len(done.Results) != count {
 		t.Fatalf("one job should keep all %d results: %d, %v", count, len(done.Results), err)
 	}
-	apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(run, radiancefake.ImageModel, store.MaxImageCount+1), nil, 400).Body.Close()
+	apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(run, radiancefake.ImageModel, settings.MaxImageCount+1), nil, 400).Body.Close()
 }
 
 func TestEachItemOfARunTakesItsOwnWildcards(t *testing.T) {
@@ -98,5 +99,5 @@ func TestEachItemOfARunTakesItsOwnWildcards(t *testing.T) {
 	if clip := submit("video", radiancefake.VideoModel, `{"prompt":"{a gum tree|a gum tree}"}`); clip.Prompt != "a gum tree" {
 		t.Fatalf("the video's prompt: %q", clip.Prompt)
 	}
-	apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"image","model":%q,"request":{"prompt":"{a|b}","count":%d}}`, radiancefake.ImageModel, store.MaxImageCount+1), nil, 400).Body.Close()
+	apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"image","model":%q,"request":{"prompt":"{a|b}","count":%d}}`, radiancefake.ImageModel, settings.MaxImageCount+1), nil, 400).Body.Close()
 }

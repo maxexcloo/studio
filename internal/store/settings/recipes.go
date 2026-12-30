@@ -1,4 +1,4 @@
-package store
+package settings
 
 import (
 	"context"
@@ -59,7 +59,7 @@ func ReadRecipes(ctx context.Context, tx *sql.Tx, account int64) ([]Recipe, erro
 
 // Recipes are the account's recipes by name.
 func (s *Store) Recipes(ctx context.Context, account int64) (list []Recipe, err error) {
-	return list, s.Read(ctx, func(tx *sql.Tx) (err error) {
+	return list, s.db.Read(ctx, func(tx *sql.Tx) (err error) {
 		list, err = ReadRecipes(ctx, tx, account)
 		return err
 	})
@@ -75,7 +75,7 @@ func (s *Store) SaveRecipe(ctx context.Context, account int64, r Recipe) (Recipe
 	if err != nil {
 		return r, err
 	}
-	return r, s.Write(ctx, func(tx *sql.Tx) error {
+	return r, s.db.Write(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO recipes(account_id,name,kind,model,settings) VALUES (?,?,?,?,?)
 			ON CONFLICT(account_id,name) DO UPDATE SET name=excluded.name,kind=excluded.kind,model=excluded.model,settings=excluded.settings`,
 			account, r.Name, r.Kind, r.Model, string(raw)); err != nil {
@@ -93,5 +93,5 @@ func (s *Store) SaveRecipe(ctx context.Context, account int64, r Recipe) (Recipe
 }
 
 func (s *Store) DeleteRecipe(ctx context.Context, account int64, name string) error {
-	return s.WriteDB.QueryRowContext(ctx, "DELETE FROM recipes WHERE account_id=? AND name=? RETURNING name", account, strings.TrimSpace(name)).Scan(&name)
+	return s.db.WriteDB.QueryRowContext(ctx, "DELETE FROM recipes WHERE account_id=? AND name=? RETURNING name", account, strings.TrimSpace(name)).Scan(&name)
 }

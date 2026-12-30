@@ -1,4 +1,4 @@
-package store
+package settings_test
 
 import (
 	"encoding/json"
@@ -6,6 +6,10 @@ import (
 	"maps"
 	"strings"
 	"testing"
+
+	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/settings"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 // Every saved LoRA stack becomes a recipe of its LoRAs alone, whatever its name, strengths, LoRAs
@@ -45,7 +49,7 @@ func TestStacksBecomeRecipes(t *testing.T) {
 		}
 		statements = append(statements, recipe(4, name))
 	}
-	db, err := Open(ctx, databaseBefore(t, "153", statements...))
+	db, err := store.Open(ctx, testsqlite.DatabaseBefore(t, "153", statements...))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +67,7 @@ func TestStacksBecomeRecipes(t *testing.T) {
 		2: {"Ink": `{"loras":[{"name":"theirs","strength":1}]}`},
 		3: {},
 	} {
-		saved, err := db.Recipes(ctx, account)
+		saved, err := db.Settings.Recipes(ctx, account)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -75,7 +79,7 @@ func TestStacksBecomeRecipes(t *testing.T) {
 			}
 			raw, _ := json.Marshal(r.Settings)
 			got[r.Name] = string(raw)
-			if _, err := db.SaveRecipe(ctx, account, r); err != nil {
+			if _, err := db.Settings.SaveRecipe(ctx, account, r); err != nil {
 				t.Errorf("%q can't be saved again: %v", r.Name, err)
 			}
 		}
@@ -84,19 +88,19 @@ func TestStacksBecomeRecipes(t *testing.T) {
 		}
 	}
 	// An account at both old limits keeps everything and can still change what it has.
-	full, err := db.Recipes(ctx, 4)
-	if err != nil || len(full) != MaxRecipes {
+	full, err := db.Settings.Recipes(ctx, 4)
+	if err != nil || len(full) != settings.MaxRecipes {
 		t.Fatalf("a full account kept %d: %v", len(full), err)
 	}
-	if _, err := db.SaveRecipe(ctx, 4, full[0]); err != nil {
+	if _, err := db.Settings.SaveRecipe(ctx, 4, full[0]); err != nil {
 		t.Error(err)
 	}
 	var value string
 	if err := db.ReadDB.QueryRowContext(ctx, "SELECT value FROM account_preferences WHERE account_id=1").Scan(&value); err != nil || value != `{"chatDraft":"kept"}` {
 		t.Errorf("preferences are %s: %v", value, err)
 	}
-	for _, bad := range []Recipe{{Name: "Empty"}, {Name: "No Model", Kind: "image"}, {Name: "No Kind", Model: "flux"}} {
-		if _, err := db.SaveRecipe(ctx, 2, bad); err == nil {
+	for _, bad := range []settings.Recipe{{Name: "Empty"}, {Name: "No Model", Kind: "image"}, {Name: "No Kind", Model: "flux"}} {
+		if _, err := db.Settings.SaveRecipe(ctx, 2, bad); err == nil {
 			t.Errorf("saved %+v", bad)
 		}
 	}

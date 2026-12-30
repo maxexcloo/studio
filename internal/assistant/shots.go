@@ -10,8 +10,8 @@ import (
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/settings"
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
@@ -90,7 +90,7 @@ func (s *Service) writeShots(ctx context.Context, a accounts.Account, brief doma
 func (s *Service) shotModels(ctx context.Context, a accounts.Account, brief domains.ShotBrief) (string, error) {
 	models := s.known(ctx, a)
 	named := func(kind, choice string) string {
-		if choice != "" && !store.IsSpeed(choice) {
+		if choice != "" && !settings.IsSpeed(choice) {
 			return choice
 		}
 		r, err := tools.ResolveModel(ctx, s.Services, a, tools.Role(kind), choice)

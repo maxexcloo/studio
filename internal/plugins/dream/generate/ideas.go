@@ -14,8 +14,8 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/projects"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/plugins/dream/writer"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 var (
@@ -248,12 +248,12 @@ func (b builder) projectIdea(p wire.Project) (wire.Card, error) {
 
 // recipes are the project's recipes that make this kind now: on one of its models, with every LoRA
 // there to load. Without one the project's ideas run as they would without recipes.
-func (b builder) recipes(p wire.Project, models []string) ([]store.Recipe, error) {
+func (b builder) recipes(p wire.Project, models []string) ([]settings.Recipe, error) {
 	if len(p.Constraints.Recipes) == 0 {
 		return nil, nil
 	}
-	saved, err := store.ReadRecipes(b.ctx, b.tx, b.account.ID)
-	return slices.DeleteFunc(saved, func(r store.Recipe) bool {
+	saved, err := settings.ReadRecipes(b.ctx, b.tx, b.account.ID)
+	return slices.DeleteFunc(saved, func(r settings.Recipe) bool {
 		return r.Kind != b.kind || !slices.Contains(models, r.Model) ||
 			!slices.ContainsFunc(p.Constraints.Recipes, func(name string) bool { return strings.EqualFold(name, r.Name) }) ||
 			slices.ContainsFunc(r.Settings.LoRAs, func(l provenance.LoRA) bool { return !slices.Contains(b.listed[r.Model], l.Name) })
@@ -261,7 +261,7 @@ func (b builder) recipes(p wire.Project, models []string) ([]store.Recipe, error
 }
 
 // recipeParams are a recipe's settings as a card's request fields.
-func recipeParams(r store.Recipe, provider provenance.Provider) map[string]any {
+func recipeParams(r settings.Recipe, provider provenance.Provider) map[string]any {
 	params := map[string]any{}
 	raw, _ := json.Marshal(r.Settings.Fields(r.Kind, provider))
 	_ = json.Unmarshal(raw, &params)

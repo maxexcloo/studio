@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/models"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // Uncensored is what Chat's parts share where the cloud lists a writer and its uncensored version, with the
@@ -61,7 +62,7 @@ func Uncensored(t *testing.T, access, on bool, fail func(model string) error) (*
 	s.Store.Models.SetRoles(models.Roles{Text: "cloud/writer"})
 	Versioned(t, s.Store, "cloud/writer-uncensored")
 	if on {
-		if _, err := s.Store.PatchPreferences(t.Context(), a.ID, store.Preferences{WorkOverrides: store.WorkOverrides{PreferUncensored: &on}}); err != nil {
+		if _, err := s.Store.Settings.PatchPreferences(t.Context(), a.ID, settings.Preferences{WorkOverrides: settings.WorkOverrides{PreferUncensored: &on}}); err != nil {
 			t.Fatal(err)
 		}
 	}

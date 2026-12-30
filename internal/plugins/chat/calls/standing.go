@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // standingTool saves a chat's standing instructions. It belongs to the conversation, so Chat
@@ -24,7 +24,7 @@ func (s *Service) keepInstructions(ctx context.Context, account int64, id string
 		return map[string]string{"error": "Send the instructions as a string"}, nil
 	}
 	instructions := strings.TrimSpace(args.Instructions)
-	if len(instructions) > store.MaxChatInstructions {
+	if len(instructions) > settings.MaxChatInstructions {
 		return map[string]string{"error": "Keep the instructions shorter"}, nil
 	}
 	if err := s.conversations.SetInstructions(ctx, account, id, instructions); err != nil {

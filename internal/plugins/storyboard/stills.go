@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/tools"
 )
@@ -123,7 +124,7 @@ func (p *picture) id() *int64 {
 }
 
 // wanted is what a shot asks of a model, with the characters of cast that are in it.
-func (t shot) wanted(cast []store.Character) tools.Shot {
+func (t shot) wanted(cast []characters.Character) tools.Shot {
 	out := tools.Shot{Prompt: words(t.Prompt, t.Camera), History: t.history, Seconds: t.Seconds}
 	for _, c := range cast {
 		if slices.ContainsFunc(t.Characters, func(p person) bool { return p.ID == c.ID }) {
@@ -134,7 +135,7 @@ func (t shot) wanted(cast []store.Character) tools.Shot {
 }
 
 // withCast reads a storyboard and the characters in its shots.
-func (s *service) withCast(ctx context.Context, a accounts.Account, id int64) (board storyboard, cast []store.Character, err error) {
+func (s *service) withCast(ctx context.Context, a accounts.Account, id int64) (board storyboard, cast []characters.Character, err error) {
 	err = s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
 		if board, err = read(ctx, tx, a.ID, id); err != nil {
 			return err
@@ -145,7 +146,7 @@ func (s *service) withCast(ctx context.Context, a accounts.Account, id int64) (b
 				ids = append(ids, c.ID)
 			}
 		}
-		cast, err = store.CharactersByID(ctx, tx, a.ID, ids)
+		cast, err = characters.CharactersByID(ctx, tx, a.ID, ids)
 		return err
 	})
 	return board, cast, plugin.Missing(err, notFound)

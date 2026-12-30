@@ -78,7 +78,7 @@ var (
 	_ queue.FallbackProvider = provider{}
 )
 
-type settings struct {
+type options struct {
 	URL        string           `yaml:"url" doc:"OpenAI-compatible gateway for cloud images and videos." example:"https://cloud-gateway.example.org" app:"true" required:"true"`
 	KeyEnv     string           `yaml:"api-key-env" doc:"Environment variable holding the media gateway API key." example:"STUDIO_CLOUD_API_KEY"`
 	Hosts      []string         `yaml:"media-hosts" doc:"Extra hostnames Studio may download cloud media from. Grok's are always allowed." example:"[media.example.org]" app:"true"`
@@ -88,10 +88,10 @@ type settings struct {
 	Chat       *chatGateway     `yaml:"chat" doc:"Optional OpenAI-compatible gateway for cloud text and embeddings."`
 }
 
-func (Plugin) Settings() any { return &settings{} }
+func (Plugin) Settings() any { return &options{} }
 
 func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Contribution, error) {
-	var cfg settings
+	var cfg options
 	if err := config.Decode(values, &cfg); err != nil {
 		return plugin.Contribution{}, err
 	}

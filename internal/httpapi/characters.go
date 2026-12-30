@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -21,15 +22,15 @@ type characterID struct {
 	ID int64 `json:"-" path:"id" label:"character"`
 }
 
-func (a API) characters(ctx context.Context, account accounts.Account, _ plugin.None) ([]store.Character, error) {
-	characters, err := a.DB.Characters(ctx, account.ID)
+func (a API) characters(ctx context.Context, account accounts.Account, _ plugin.None) ([]characters.Character, error) {
+	characters, err := a.DB.Characters.All(ctx, account.ID)
 	return characters, itemError(err)
 }
 
 func (a API) deleteCharacter(ctx context.Context, account accounts.Account, in characterID) (plugin.None, error) {
-	err := a.DB.DeleteCharacter(ctx, account.ID, in.ID)
+	err := a.DB.Characters.DeleteCharacter(ctx, account.ID, in.ID)
 	if err == nil {
-		store.CharacterDeleted.Publish(a.Events.Publish, account.ID, events.RemovedID{ID: in.ID})
+		characters.CharacterDeleted.Publish(a.Events.Publish, account.ID, events.RemovedID{ID: in.ID})
 	}
 	return plugin.None{}, itemError(err)
 }
@@ -50,24 +51,24 @@ type characterForm struct {
 	characterFields
 }
 
-func (a API) createCharacter(ctx context.Context, account accounts.Account, in characterFields) (store.Character, error) {
+func (a API) createCharacter(ctx context.Context, account accounts.Account, in characterFields) (characters.Character, error) {
 	return a.saveCharacter(ctx, account, characterForm{characterFields: in})
 }
 
-func (a API) saveCharacter(ctx context.Context, account accounts.Account, in characterForm) (store.Character, error) {
+func (a API) saveCharacter(ctx context.Context, account accounts.Account, in characterForm) (characters.Character, error) {
 	in.Name, in.Appearance = strings.TrimSpace(in.Name), strings.TrimSpace(in.Appearance)
 	if in.Name == "" || utf8.RuneCountInString(in.Name) > 80 || in.Appearance == "" || len(in.Appearance) > 2000 {
-		return store.Character{}, plugin.ToolError{Message: "Provide a name and an appearance within 2,000 characters"}
+		return characters.Character{}, plugin.ToolError{Message: "Provide a name and an appearance within 2,000 characters"}
 	}
-	saved, err := a.DB.SaveCharacter(ctx, account.ID, store.Character{ID: in.ID, Name: in.Name, Appearance: in.Appearance, Face: in.Face, Body: in.Body, Scene: in.Scene,
+	saved, err := a.DB.Characters.SaveCharacter(ctx, account.ID, characters.Character{ID: in.ID, Name: in.Name, Appearance: in.Appearance, Face: in.Face, Body: in.Body, Scene: in.Scene,
 		Angle: in.Angle, Expressions: in.Expressions, Turnaround: in.Turnaround})
 	switch {
-	case errors.Is(err, store.ErrCharacterName):
+	case errors.Is(err, characters.ErrCharacterName):
 		err = plugin.ConflictError(err.Error())
-	case errors.Is(err, store.ErrCharacterPicture):
+	case errors.Is(err, characters.ErrCharacterPicture):
 		err = plugin.InputError(err.Error())
 	case err == nil:
-		store.CharacterSaved.Publish(a.Events.Publish, account.ID, saved)
+		characters.CharacterSaved.Publish(a.Events.Publish, account.ID, saved)
 	}
 	return saved, itemError(err)
 }
@@ -94,7 +95,7 @@ func (a API) createCharacterPicture(ctx context.Context, account accounts.Accoun
 	if err != nil {
 		return store.Job{}, itemError(err)
 	}
-	character := store.Character{ID: in.ID, Appearance: in.Appearance, Face: in.Face, Body: in.Body}
+	character := characters.Character{ID: in.ID, Appearance: in.Appearance, Face: in.Face, Body: in.Body}
 	job, known := jobrequest.CharacterPicture(character, in.Role, in.Source, in.Provider, in.Model, caps)
 	if !ok || !known || caps.Kind != "image" || len(in.Run) > 64 || len(in.Name) > store.MaxTitle ||
 		!slices.Contains([]provenance.Provider{"", provenance.ProviderRadiance, provenance.ProviderCloud}, in.Provider) {

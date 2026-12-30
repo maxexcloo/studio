@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 type AccountProvider interface {
@@ -262,7 +263,7 @@ func (q *Queue) prepare(ctx context.Context, a accounts.Account, job store.Job, 
 	q.fitter.FrameVideo(ctx, a.ID, job, params)
 	// Radiance makes its own default count unless told.
 	if _, set := params["n"]; !set && job.Route() == "image" {
-		count, err := q.db.ImageCount(ctx, a.ID)
+		count, err := q.db.Settings.ImageCount(ctx, a.ID)
 		if err != nil {
 			return job, err
 		}
@@ -270,8 +271,8 @@ func (q *Queue) prepare(ctx context.Context, a accounts.Account, job store.Job, 
 	}
 	if job.Route() == "image" {
 		var count int
-		if json.Unmarshal(params["n"], &count) != nil || count < 1 || count > store.MaxImageCount {
-			return job, failures.FieldError{Field: "request.n", Err: fmt.Errorf("%w: choose 1 to %d images", failures.ErrInvalidJob, store.MaxImageCount)}
+		if json.Unmarshal(params["n"], &count) != nil || count < 1 || count > settings.MaxImageCount {
+			return job, failures.FieldError{Field: "request.n", Err: fmt.Errorf("%w: choose 1 to %d images", failures.ErrInvalidJob, settings.MaxImageCount)}
 		}
 	}
 	if job.UpscaleAfter != nil {

@@ -16,38 +16,39 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
-func (a API) preferences(ctx context.Context, account accounts.Account, _ plugin.None) (store.Preferences, error) {
-	return a.DB.Preferences(ctx, account.ID)
+func (a API) preferences(ctx context.Context, account accounts.Account, _ plugin.None) (settings.Preferences, error) {
+	return a.DB.Settings.Preferences(ctx, account.ID)
 }
 
 type preferencesEdit struct {
-	store.Preferences
+	settings.Preferences
 	// ChatRead is taken and dropped: pages opened before Chat kept what was read still send it.
 	ChatRead json.RawMessage `json:"chatRead,omitempty"`
 }
 
-func (a API) editPreferences(ctx context.Context, account accounts.Account, in preferencesEdit) (store.Preferences, error) {
-	prefs, err := a.DB.PatchPreferences(ctx, account.ID, in.Preferences)
-	if errors.Is(err, store.ErrPreferences) || errors.Is(err, store.ErrPresetHidden) {
-		return store.Preferences{}, plugin.ToolError{Message: err.Error()}
+func (a API) editPreferences(ctx context.Context, account accounts.Account, in preferencesEdit) (settings.Preferences, error) {
+	prefs, err := a.DB.Settings.PatchPreferences(ctx, account.ID, in.Preferences)
+	if errors.Is(err, settings.ErrPreferences) || errors.Is(err, settings.ErrPresetHidden) {
+		return settings.Preferences{}, plugin.ToolError{Message: err.Error()}
 	}
 	if err != nil {
-		return store.Preferences{}, err
+		return settings.Preferences{}, err
 	}
-	if changed := prefs.Only(in.Preferences); changed != (store.Preferences{}) {
-		store.PreferencesPatched.Publish(a.Events.Publish, account.ID, changed)
+	if changed := prefs.Only(in.Preferences); changed != (settings.Preferences{}) {
+		settings.PreferencesPatched.Publish(a.Events.Publish, account.ID, changed)
 	}
 	return prefs, nil
 }
 
-func (a API) resetPreferences(ctx context.Context, account accounts.Account, _ plugin.None) (store.Preferences, error) {
-	prefs, err := a.DB.ResetPreferences(ctx, account.ID)
+func (a API) resetPreferences(ctx context.Context, account accounts.Account, _ plugin.None) (settings.Preferences, error) {
+	prefs, err := a.DB.Settings.ResetPreferences(ctx, account.ID)
 	if err != nil {
-		return store.Preferences{}, err
+		return settings.Preferences{}, err
 	}
-	store.PreferencesChanged.Publish(a.Events.Publish, account.ID, prefs)
+	settings.PreferencesChanged.Publish(a.Events.Publish, account.ID, prefs)
 	return prefs, nil
 }
 
@@ -202,7 +203,7 @@ func (a API) deploymentSettings(ctx context.Context, account accounts.Account, _
 		return deployment{}, err
 	}
 	if setup && !a.Settings.File.Has("radiance.url") && !config.HasEnv("radiance.url") {
-		stored, err := a.DB.Settings(ctx)
+		stored, err := a.DB.Settings.All(ctx)
 		if err != nil {
 			return deployment{}, err
 		}

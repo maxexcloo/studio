@@ -1,12 +1,16 @@
-package store
+package settings_test
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/maxexcloo/studio/internal/store/settings"
+)
 
 func TestWorkDefaultsForAccount(t *testing.T) {
 	t.Parallel()
 	own, blank, count := "mine", "", 4
-	got := WorkDefaults{ImageModel: "a", TextModel: "t", ImageCount: 1, VideoSeconds: 8}.
-		For(Preferences{WorkOverrides: WorkOverrides{ImageModel: &own, TextModel: &blank, ImageCount: &count}})
+	got := settings.WorkDefaults{ImageModel: "a", TextModel: "t", ImageCount: 1, VideoSeconds: 8}.
+		For(settings.Preferences{WorkOverrides: settings.WorkOverrides{ImageModel: &own, TextModel: &blank, ImageCount: &count}})
 	if got.ImageModel != "mine" || got.TextModel != "t" || got.ImageCount != 4 || got.VideoSeconds != 8 {
 		t.Fatalf("got %+v", got)
 	}
@@ -17,11 +21,11 @@ func TestWorkDefaultsForAccount(t *testing.T) {
 func TestUncensoredVersionsTakeTheirModelsPlace(t *testing.T) {
 	t.Parallel()
 	own := "mine"
-	work := WorkDefaults{ImageModelFast: "a", ImageModelQuality: "b", VideoModelFast: "v", TextModel: "t"}.
-		For(Preferences{WorkOverrides: WorkOverrides{ImageModel: &own}})
+	work := settings.WorkDefaults{ImageModelFast: "a", ImageModelQuality: "b", VideoModelFast: "v", TextModel: "t"}.
+		For(settings.Preferences{WorkOverrides: settings.WorkOverrides{ImageModel: &own}})
 	versions := map[string]string{"a": "a-open", "v": "gone", "t": "t-open"}
 	got := work.Prefer(versions, func(_, model string) bool { return model != "gone" })
-	if want := (WorkDefaults{ImageModel: "mine", ImageModelFast: "a-open", ImageModelQuality: "b", VideoModelFast: "v", TextModel: "t-open"}); got != want {
+	if want := (settings.WorkDefaults{ImageModel: "mine", ImageModelFast: "a-open", ImageModelQuality: "b", VideoModelFast: "v", TextModel: "t-open"}); got != want {
 		t.Errorf("got %+v, want %+v", got, want)
 	}
 	if got := work.Prefer(nil, func(string, string) bool { return true }); got != work {

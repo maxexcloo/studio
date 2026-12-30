@@ -7,6 +7,7 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -18,7 +19,7 @@ const characterSources = 2
 // model with these capabilities: an edit of the pictures there are of them where the model takes
 // any, else a picture from their appearance alone. Source is the picture they started from, 0 for
 // none. It is false for an unknown role.
-func CharacterPicture(c store.Character, role string, source int64, provider provenance.Provider, model string, caps capability.Set) (store.Job, bool) {
+func CharacterPicture(c characters.Character, role string, source int64, provider provenance.Provider, model string, caps capability.Set) (store.Job, bool) {
 	i := slices.IndexFunc(prompts.Cards.Cards, func(card prompts.Card) bool { return card.Role == role })
 	if i < 0 {
 		return store.Job{}, false
@@ -57,7 +58,7 @@ func CharacterPicture(c store.Character, role string, source int64, provider pro
 // characterReferences are the pictures of a character one of theirs is made from: their face, their
 // body, then the one they started from, which leads for the face. A picture is made from itself only
 // where it is the only one.
-func characterReferences(c store.Character, role string, source int64) []int64 {
+func characterReferences(c characters.Character, role string, source int64) []int64 {
 	known := []int64{c.Face, c.Body, source}
 	if role == "face" {
 		known = []int64{source, c.Face, c.Body}

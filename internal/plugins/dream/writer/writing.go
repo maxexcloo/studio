@@ -21,8 +21,8 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/characters"
 )
 
 // Writing is what a new idea's writer is given. Template is the card's drafted prompt, which the
@@ -54,7 +54,7 @@ type Writing struct {
 	// Saved are the saved characters, whom a taste idea's people are unlike.
 	Saved []string
 	// Characters are the saved characters a project's idea shows people from.
-	Characters []store.Character
+	Characters []characters.Character
 	// Recent are the account's latest idea prompts, which the written one must not repeat.
 	Recent []string
 	// Disliked are the titles of what they lately passed on, which the idea is chosen apart from; the
