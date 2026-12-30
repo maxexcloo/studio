@@ -2,7 +2,6 @@ import { Plus } from "lucide";
 import { createSignal, For, untrack } from "solid-js";
 
 import type { CivitaiSavedMediaInput } from "../../api/types.gen";
-import { undoable } from "../../lib/undo";
 import { ready } from "../../queries/client";
 import { Button } from "../../ui/button";
 import { Checkbox } from "../../ui/checkbox";
@@ -10,6 +9,7 @@ import { askText, taken } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import { byLabel } from "../../ui/menu-items";
 import { TextArea, TextField } from "../../ui/text-field";
+import { undoable } from "../../ui/undo";
 import { collectionRows, removedFrom } from "../browse/offer";
 import {
   useCivitaiBookmark,

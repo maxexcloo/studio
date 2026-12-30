@@ -15,7 +15,6 @@ import {
 import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 
 import type { StoreAdminAccount, StoreOwnerStats } from "../../../api/types.gen";
-import { copy } from "../../../lib/clipboard";
 import { bytes, count, long } from "../../../lib/format";
 import { persisted } from "../../../lib/persisted";
 import { matches } from "../../../lib/search";
@@ -23,6 +22,7 @@ import { collate, sortedBy } from "../../../lib/sort";
 import { useAdmin, useAdminChange, useOwners } from "../../../queries/admin";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
+import { copy } from "../../../ui/clipboard";
 import { Confirm } from "../../../ui/confirm";
 import { Empty } from "../../../ui/empty";
 import { Group, RecordRow } from "../../../ui/group";

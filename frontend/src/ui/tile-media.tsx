@@ -1,10 +1,10 @@
 import { ImageOff } from "lucide";
 import { createEffect, createSignal, onCleanup, Show, untrack } from "solid-js";
 
+import { reducedMotion } from "../lib/motion";
 import { playWhileSeen, releaseVideo } from "../lib/play";
 import { attached } from "../lib/ref";
 import { scrolling } from "../lib/scrolling";
-import { reducedMotion } from "../theme/motion";
 import { Icon } from "./icon";
 
 const RETRIES = 3;

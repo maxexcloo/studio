@@ -1,8 +1,8 @@
 import type { JSX } from "@solidjs/web";
 import { Loading, Show } from "solid-js";
 
+import { useThemeSync } from "../../app/theme-sync";
 import { useMe, usePreferences } from "../../queries/settings";
-import { useThemeSync } from "../../theme/account";
 import { LoadingState } from "../../ui/empty";
 
 /**

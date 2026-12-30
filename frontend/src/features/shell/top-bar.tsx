@@ -14,6 +14,7 @@ import {
   showAll,
   transient,
 } from "../../app/gallery-state";
+import { setHandover } from "../../app/handover";
 import {
   indicator,
   page,
@@ -26,15 +27,14 @@ import {
   usePages,
 } from "../../app/pages";
 import { iteratePath } from "../../app/trails";
-import { setHandover } from "../../lib/handover";
 import { follow } from "../../lib/link";
+import { reducedMotion } from "../../lib/motion";
 import { withKeys } from "../../lib/shortcuts";
 import { scrollsOnStatusTap } from "../../lib/status-tap";
 import { tapToTop } from "../../lib/taps";
 import { desktop, touchOnly, wide } from "../../lib/viewport";
 import { useDreamCount } from "../../queries/dream";
 import { hasPlugin, useMe } from "../../queries/settings";
-import { reducedMotion } from "../../theme/motion";
 import { CivitaiLogo, CivitaiMark, Mark, RedditLogo, RedditMark } from "../../ui/brand-marks";
 import { Button, CountBadge } from "../../ui/button";
 import { Icon } from "../../ui/icon";

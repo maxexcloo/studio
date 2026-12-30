@@ -2,7 +2,7 @@ import type { JSX } from "@solidjs/web";
 import { ChevronDown } from "lucide";
 import { createSignal, Show, untrack } from "solid-js";
 
-import { fluid } from "../theme/motion";
+import { fluid } from "../lib/motion";
 import { CopyButton } from "./copy-button";
 import { Reveal } from "./group";
 import { Icon } from "./icon";

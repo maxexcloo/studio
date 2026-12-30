@@ -14,10 +14,10 @@ import {
   scrollWithWindow,
 } from "../../lib/document-scroll";
 import { follow } from "../../lib/link";
+import { fadeIn, reducedMotion } from "../../lib/motion";
 import { onScrollFrame } from "../../lib/scroll-frame";
 import { desktop, wide } from "../../lib/viewport";
 import { cachedMedia } from "../../queries/media";
-import { fadeIn, reducedMotion } from "../../theme/motion";
 import { Button } from "../../ui/button";
 import { ContextMenu } from "../../ui/context-menu";
 import { Empty, LoadingState } from "../../ui/empty";

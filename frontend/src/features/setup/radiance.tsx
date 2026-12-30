@@ -3,10 +3,10 @@ import { CircleAlert, CircleCheck } from "lucide";
 import { createSignal, createUniqueId, Show } from "solid-js";
 
 import type { HttpapiRadianceTestResult } from "../../api/types.gen";
+import { lockReason } from "../../app/locked";
 import { confirmRestart, movesTo } from "../../app/restart";
 import { settingsQueries } from "../../data/core";
 import { count } from "../../lib/format";
-import { lockReason } from "../../lib/locked";
 import { noop } from "../../queries/client";
 import { useModels } from "../../queries/models";
 import { useAppSettings, useDeployment } from "../../queries/settings";

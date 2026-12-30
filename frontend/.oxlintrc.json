@@ -120,17 +120,6 @@
     {
       "files": ["src/ui/**"],
       "rules": {
-        "eslint/no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "group": ["**/features/**"],
-                "message": "src/ui never imports src/features."
-              }
-            ]
-          }
-        ],
         "studio/keyed-derived-for": "error"
       }
     },

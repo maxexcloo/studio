@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/solid-query";
 import { ListOrdered } from "lucide";
 import { createSignal, Errored, lazy, Loading, Show } from "solid-js";
 
+import { Guard } from "../../app/guard";
 import { setWantedJob, stale, summary, UNHEALTHY } from "../../app/job-time";
 import { downloadsQuery, transferring } from "../../data/cache/library-keys";
 import { ready } from "../../queries/client";
@@ -13,7 +14,6 @@ import { isAdmin, useDeployment, useMe } from "../../queries/settings";
 import { uploads } from "../../queries/uploads";
 import { Button, CountBadge } from "../../ui/button";
 import { LoadingState } from "../../ui/empty";
-import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { Popup } from "../../ui/popup";
 import { ProgressRing } from "../../ui/progress";

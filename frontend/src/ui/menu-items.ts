@@ -1,6 +1,8 @@
 import type { JSX } from "@solidjs/web";
 import { createMemo, onSettled } from "solid-js";
 
+// The one thing `src/ui` names of the API: a selection's rows hand whole items to what runs on them.
+// oxlint-disable-next-line studio/feature-layers
 import type { StoreMedia } from "../api/types.gen";
 import { collate } from "../lib/sort";
 import type { MenuItem } from "./menu";

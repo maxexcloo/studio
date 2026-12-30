@@ -11,8 +11,8 @@ import {
   untrack,
 } from "solid-js";
 
+import { lockReason } from "../../app/locked";
 import { settingsQueries } from "../../data/core";
-import { lockReason } from "../../lib/locked";
 import { GPU_USES } from "../../lib/speed";
 import { useHoldDream } from "../../queries/admin";
 import {

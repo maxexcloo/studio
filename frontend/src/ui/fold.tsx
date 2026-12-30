@@ -1,7 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, deep } from "solid-js";
 
-import { FOLDING, motionScale, reducedMotion } from "../theme/motion";
+import { FOLDING, motionScale, reducedMotion } from "../lib/motion";
 
 /**
  * A part of a composer that opens and shuts by its height (`.fold`). It stays mounted, so what it

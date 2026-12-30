@@ -3,12 +3,12 @@ import { ArrowUp, AudioLines, Film, Image } from "lucide";
 import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 
 import { GALLERIES } from "../../app/gallery-state";
+import { glide, reducedMotion } from "../../lib/motion";
 import { useFirstFrame } from "../../lib/reveal";
 import { keyName } from "../../lib/shortcuts";
 import { desktop, touchOnly } from "../../lib/viewport";
 import { useMediaModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
-import { glide, reducedMotion } from "../../theme/motion";
 import { Button } from "../../ui/button";
 import { ClampedText } from "../../ui/clamped-text";
 import { Icon } from "../../ui/icon";

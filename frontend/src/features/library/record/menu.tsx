@@ -16,8 +16,6 @@ import {
 import type { LibraryEntry } from "../../../api/types.gen";
 import { dataOf } from "../../../app/library-data";
 import { openEditor } from "../../../app/record-editor";
-import { copy } from "../../../lib/clipboard";
-import { undoable } from "../../../lib/undo";
 import {
   loadedIds,
   type LibraryKind,
@@ -26,10 +24,12 @@ import {
   useSaveItem,
   wordsOf,
 } from "../../../queries/library";
+import { copy } from "../../../ui/clipboard";
 import { confirmAction } from "../../../ui/dialogs";
 import { Icon } from "../../../ui/icon";
 import type { MenuItem } from "../../../ui/menu";
 import { byLabel, copyMenu, group, menuSection } from "../../../ui/menu-items";
+import { undoable } from "../../../ui/undo";
 import { usable, useLoraInComposer } from "../../composer/draft/library-record";
 import { ABOUT } from "../../items/menus/about";
 import { save as saveFile } from "../../items/send/share";

@@ -13,10 +13,10 @@ import { iteratePath, listing as listingTrail, trail } from "../../app/trails";
 import { returning } from "../../lib/back";
 import { holdFixed, keepPlace, placeOf, restoreNow } from "../../lib/document-scroll";
 import { pan } from "../../lib/drag";
+import { fadeIn } from "../../lib/motion";
 import { CONTROLS, EDGE, freeScroll, OVERLAYS, pointIndicator } from "../../lib/page-pan";
 import { strip } from "../../lib/strip";
 import { desktop, touchOnly } from "../../lib/viewport";
-import { fadeIn } from "../../theme/motion";
 import { chatAtList, shown as shownChat } from "../chat/current";
 
 /** Fast touchstart check with zero style/layout reads. */

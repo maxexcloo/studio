@@ -9,8 +9,8 @@ afterAll(() => void vi.resetModules());
 vi.mock("@solidjs/router", () => ({ useNavigate: () => () => {} }));
 vi.mock("@tanstack/solid-query", () => ({}));
 vi.mock("../../../app/record-editor", () => ({}));
-vi.mock("../../../lib/clipboard", () => ({ copy }));
-vi.mock("../../../lib/undo", () => ({}));
+vi.mock("../../../ui/clipboard", () => ({ copy }));
+vi.mock("../../../ui/undo", () => ({}));
 vi.mock("../../../queries/library", () => ({
   useDeleteItem: () => ({}),
   useMarkReviewed: () => ({}),
