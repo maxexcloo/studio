@@ -14,8 +14,6 @@ import {
   showAll,
   SORTS,
   transient,
-  viewIsOrigin,
-  viewIsRating,
   type Choices,
   type DateRange,
   type Facet,
@@ -26,6 +24,7 @@ import {
 } from "../../../app/gallery/gallery-state";
 import type { MediaFilter } from "../../../data/cache/queries";
 import { chatOf, comparisonOf, ofChats } from "../../items/facts/stands-for";
+import { viewIsOrigin, viewIsRating } from "./defaults";
 
 export const RANGES: Record<Exclude<DateRange, "">, { label: string; days: number }> = {
   today: { label: "Past Day", days: 1 },

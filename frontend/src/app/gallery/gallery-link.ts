@@ -17,11 +17,6 @@ export const VIEWS = [
   ["uploads", "Uploads"],
 ] as const;
 
-/** Items brought in from outside Studio: Imported, Uploads, then external sources. */
-export const IMPORTED_VIEWS = ["imported", "uploads", "civitai", "reddit"] as const;
-export const isImportedView = (view: string) =>
-  (IMPORTED_VIEWS as readonly string[]).includes(view);
-
 /**
  * Whether a gallery has a view: chats, comparisons, Dream, Civitai and Reddit need their plugin,
  * and none makes audio; Audio drops Review and always offers Uploads alongside Imported, while

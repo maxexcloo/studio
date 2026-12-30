@@ -1,11 +1,12 @@
 import { lazy } from "solid-js";
 
-import { choices, transient, unfilteredReview, type Kind } from "../../app/gallery/gallery-state";
+import { choices, transient, type Kind } from "../../app/gallery/gallery-state";
 import { trail, trails, trailSteps } from "../../app/openers/trails";
 import type { Page } from "../../app/pages/pages";
 import { queries } from "../../data/cache/queries";
 import { queryClient } from "../../queries/client/client";
 import { timelineQuery } from "../../queries/media/media";
+import { unfilteredReview } from "../gallery/filters/defaults";
 import { filterOf } from "../gallery/filters/filters";
 import { PLUGINS } from "./plugins";
 

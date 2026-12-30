@@ -21,6 +21,7 @@ vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => {} 
 vi.stubGlobal("navigator", { platform: "", userAgent: "" });
 
 const s = await import("../../../app/gallery/gallery-state");
+const { clearFilters } = await import("./defaults");
 const { listFilter, openView } = await import("./filters");
 const go = () => {};
 const jump = { day: "2026-12-01", from: 1, until: 2 };
@@ -38,7 +39,7 @@ beforeEach(() => {
   steps(
     () => s.setTransient("image", {}),
     () => s.choose("image", { view: "review" }),
-    () => s.clearFilters("image"),
+    () => clearFilters("image"),
     () => s.showAll("image"),
   );
 });

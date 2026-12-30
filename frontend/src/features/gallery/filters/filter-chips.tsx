@@ -5,12 +5,10 @@ import {
   arrived,
   choices,
   choose,
-  clearFilters,
   setTransient,
   SIMILAR,
   transient,
   unnarrow,
-  viewIsOrigin,
   type Facet,
   type Scope,
 } from "../../../app/gallery/gallery-state";
@@ -23,6 +21,7 @@ import { ActiveFilters, FilterChip } from "../../../ui/filters/active-filters";
 import { RATINGS } from "../../../ui/filters/filter-popup";
 import { Icon } from "../../../ui/marks/icon";
 import type { MenuItem } from "../../../ui/menus/menu";
+import { clearFilters, viewIsOrigin } from "./defaults";
 import { TITLES, useFacetName, useShownFacets } from "./facets";
 import { COMPARISONS, LENGTHS, RANGES, ratingOf, VIEWED } from "./filters";
 import { joined } from "./joined";

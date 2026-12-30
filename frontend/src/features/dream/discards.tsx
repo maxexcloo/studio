@@ -2,15 +2,7 @@ import { Check, SquareCheck, SquareCheckBig, Trash2, X } from "lucide";
 import { createEffect, createMemo, createSignal, Loading, onCleanup, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
-import {
-  choices,
-  choose,
-  clearFilters,
-  columnsOf,
-  filtersChanged,
-  setColumns,
-  useTypedSearch,
-} from "../../app/gallery/gallery-state";
+import { choices, choose } from "../../app/gallery/gallery-state";
 import {
   clearSelection,
   selecting,
@@ -36,10 +28,13 @@ import { Empty, LoadingState } from "../../ui/marks/empty";
 import { Icon } from "../../ui/marks/icon";
 import { Menu, MoreButton } from "../../ui/menus/menu";
 import { More } from "../../ui/pages/load-more";
+import { clearFilters, filtersChanged } from "../gallery/filters/defaults";
 import { FilterChips } from "../gallery/filters/filter-chips";
 import { FilterBody } from "../gallery/filters/filter-preload";
 import { listFilter, narrowed } from "../gallery/filters/filters";
+import { useTypedSearch } from "../gallery/filters/typed-search";
 import { Grid } from "../gallery/grid/grid";
+import { columnsOf, setColumns } from "../gallery/layout/columns";
 import { CLOSE, type Cell } from "../gallery/layout/layout";
 import { galleryShow } from "../gallery/views/display-rows";
 import { DisplayMenu } from "../gallery/views/view-menu";
