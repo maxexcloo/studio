@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import { chunkFailed, mayReload, mustReset } from "./register.ts";
 import { isShellClient, strategy } from "./routing.ts";
@@ -9,6 +9,8 @@ const request = (path: string, mode: RequestMode = "cors", method = "GET") => ({
   mode,
   url: origin + path,
 });
+
+vi.mock("../lib/account.ts", () => ({ reload: () => {} }));
 
 test("navigations use the shell, hashed assets the cache and everything else the network", () => {
   expect(strategy(request("/gallery/12", "navigate"), origin)).toBe("navigation");

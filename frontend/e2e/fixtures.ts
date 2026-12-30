@@ -58,6 +58,25 @@ export async function open(page: Page, path: string) {
 }
 
 /**
+ * Holds the first request for the code file named `name`, so a test can drop the connection while it
+ * loads: `asked` settles once the page wants it and `lose` fails it. Asked for again, it loads.
+ */
+export async function losesCode(page: Page, name: string) {
+  const asked = Promise.withResolvers<void>();
+  const lost = Promise.withResolvers<void>();
+  await page.route(
+    new RegExp(`/assets/${name}-[^/]*\\.js$`),
+    async (route) => {
+      asked.resolve();
+      await lost.promise;
+      await route.abort("internetdisconnected");
+    },
+    { times: 1 },
+  );
+  return { asked: asked.promise, lose: () => lost.resolve() };
+}
+
+/**
  * Waits for the page's fonts and the images in view, which load after the landmarks that show it
  * rendered. Lazy images hidden on pages mounted ahead, or out of view, may never load, nor may those
  * a popup's or dialog's scroller clips.

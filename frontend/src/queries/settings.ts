@@ -16,7 +16,7 @@ import {
   settingsKeys,
   settingsQueries,
 } from "../data/core";
-import { adopt } from "../lib/account";
+import { adopt, wasSignedIn } from "../lib/account";
 import { appPath } from "../lib/link";
 import { noop, optimistic, queryClient, reportError, shared } from "./client";
 
@@ -50,7 +50,7 @@ export const toSignIn = (proxy = false) => {
   if (here.startsWith(`/${SIGN_IN}`)) return;
   // Single sign-on ending at the root says how it went, which Sign In shows rather than starting over.
   const outcome = new URLSearchParams(location.search).get(SIGN_IN);
-  const ended = queryClient.getQueryData(keys.me) ? `${SIGN_IN}=ended&` : "";
+  const ended = wasSignedIn() ? `${SIGN_IN}=ended&` : "";
   location.replace(
     `/${SIGN_IN}?${outcome ? `${SIGN_IN}=${outcome}` : `${ended}next=${encodeURIComponent(here)}`}`,
   );

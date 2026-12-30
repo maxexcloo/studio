@@ -1,4 +1,4 @@
-import { expect, open, test } from "./fixtures";
+import { expect, losesCode, open, test } from "./fixtures";
 
 // Studio runs single-user here, so a signed-out or unreachable account is the one response it
 // can't produce: these mock it.
@@ -71,6 +71,29 @@ test("A session that ends in an open tab waits at Sign In, and Studio opened afr
   // The page leaves for the provider before it has loaded.
   await page.goto("/videos", { waitUntil: "commit" });
   await expect(page.getByRole("heading", { name: "Provider", exact: true })).toBeVisible();
+});
+
+test("A session that ends as the connection drops code still loading waits at Sign In too @shared", async ({
+  context,
+  page,
+}) => {
+  await page.route("**/api/sign-in", (route) =>
+    route.fulfill({ json: { mode: "oidc", setUp: false } }),
+  );
+  const loading = await losesCode(page, "item-dialogs");
+  const stream = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/events");
+  await open(page, "/videos");
+  await stream;
+  await loading.asked;
+  for (const path of ["**/api/me", "**/api/events?*"])
+    await page.route(path, (route) =>
+      route.fulfill({ status: 401, json: { title: "Sign in to Studio" } }),
+    );
+  await context.setOffline(true);
+  loading.lose();
+  await context.setOffline(false);
+  await expect(page).toHaveURL(/\/sign-in\?sign-in=ended&next=%2Fvideos$/);
+  await expect(page.getByRole("link", { name: "Sign In", exact: true })).toBeVisible();
 });
 
 test("A Sign Out that fails says so and leaves the page as it was @shared", async ({ page }) => {
