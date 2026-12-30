@@ -6,7 +6,7 @@ import { reorder } from "../../lib/reorder";
 import { fetchItem } from "../../queries/media";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
-import { ICON_PILL, ROUND } from "../../ui/tile-corners";
+import { SQUARE } from "../../ui/tile-corners";
 import {
   draft,
   droppedId,
@@ -159,14 +159,18 @@ export function Slots(props: {
                       class="size-full object-cover"
                     />
                   </button>
-                  <span class={`${ICON_PILL} absolute top-1 left-1`}>{i() + 1}</span>
+                  <span
+                    class={`${SQUARE} absolute top-1 left-1 text-xs leading-4 font-medium tabular-nums`}
+                  >
+                    {i() + 1}
+                  </span>
                   {/* A phone's slot has room for one control at touch size, whose menu also removes. */}
                   <button
                     type="button"
                     aria-label={`Remove ${role}`}
                     title={`Remove ${role}`}
                     onClick={() => remove(i())}
-                    class={`${ROUND} absolute top-1 right-1 pointer-coarse:hidden`}
+                    class={`${SQUARE} absolute top-1 right-1 pointer-coarse:hidden`}
                   >
                     <Icon of={X} />
                   </button>
@@ -178,7 +182,7 @@ export function Slots(props: {
                       title={`${muted(id()) ? "Unmute" : "Mute"} ${role}`}
                       onClick={() => mute(id())}
                       class={[
-                        ROUND,
+                        SQUARE,
                         "absolute bottom-1 left-1 pointer-coarse:pointer-events-none",
                         { "pointer-coarse:hidden": !muted(id()) },
                       ]}
@@ -197,7 +201,7 @@ export function Slots(props: {
                         title={`More for ${role}`}
                         class="absolute right-0 bottom-0 grid place-items-end p-1 pointer-coarse:size-11"
                       >
-                        <span class={ROUND}>
+                        <span class={SQUARE}>
                           <Icon of={Ellipsis} />
                         </span>
                       </button>
