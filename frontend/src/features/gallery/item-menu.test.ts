@@ -22,7 +22,7 @@ vi.mock("../../queries/settings", () => ({ hasPlugin: () => false, useMe: () => 
 vi.mock("../../ui/empty", () => ({ Spinner: () => "spinner" }));
 vi.mock("../../ui/icon", () => ({ DISLIKE: [], Icon: () => "icon", LIKE: [] }));
 vi.mock("../../ui/menu", () => ({ newTab: () => [] }));
-vi.mock("../composer/character-row", () => ({
+vi.mock("../composer/characters/character-row", () => ({
   useCharacterRow: () => () => ({ label: "Character" }),
 }));
 vi.mock("./action-menus", () => {

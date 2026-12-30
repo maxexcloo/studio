@@ -7,10 +7,10 @@ import { ErrorMessage } from "../../ui/error-message";
 import { Group } from "../../ui/group";
 import { Row } from "../../ui/row";
 import { TextArea } from "../../ui/text-field";
-import { composer, draft, switchKind, updateDraft } from "../composer/draft";
-import { ModelSelect } from "../composer/model-select";
-import { error, useGenerate } from "../composer/submit";
+import { composer, draft, switchKind, updateDraft } from "../composer/draft/draft";
+import { error, useGenerate } from "../composer/submit/submit";
 import { NothingYet } from "../gallery/nothing-yet";
+import { ModelSelect } from "../models/model-select";
 import { Step, type StepProps } from "./step";
 
 const SAMPLE = "A lighthouse on a rocky headland at dusk, warm light in its windows, calm sea";

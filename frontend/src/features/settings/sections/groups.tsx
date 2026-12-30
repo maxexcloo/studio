@@ -28,7 +28,7 @@ import { Stats } from "../../../ui/stat-table";
 import { SwitchRow } from "../../../ui/switch";
 import { TextField } from "../../../ui/text-field";
 import { Toolbar } from "../../../ui/toolbar";
-import { Dot } from "../../composer/model-list";
+import { Dot } from "../../models/model-list";
 import { modelGroups } from "./model-groups";
 
 /** The features a group can grant here: none whose plugin is off. */

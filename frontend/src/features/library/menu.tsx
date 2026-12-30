@@ -30,7 +30,7 @@ import { confirmAction } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { byLabel, copyMenu, group, menuSection } from "../../ui/menu-items";
-import { usable, useLoraInComposer } from "../composer/library-record";
+import { usable, useLoraInComposer } from "../composer/draft/library-record";
 import { ABOUT } from "../gallery/about";
 import { save as saveFile } from "../gallery/share";
 import { blank } from "./editor";

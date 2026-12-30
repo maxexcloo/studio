@@ -30,7 +30,7 @@ import { Icon } from "../../ui/icon";
 import { focus } from "../../ui/overlay";
 import { TextArea } from "../../ui/text-field";
 import { toast } from "../../ui/toast";
-import { CharactersChip } from "../composer/character-chip";
+import { CharactersChip } from "../composer/characters/character-chip";
 import { AttachChip } from "./attach";
 import { type Attachment, Attachments, useAttachments } from "./attachments";
 import { askEdit, draftPicked, pickDraft } from "./current";

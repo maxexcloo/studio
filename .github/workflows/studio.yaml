@@ -71,7 +71,7 @@ jobs:
               auth) specs+=" share sign-in" ;;
               browse | civitai | reddit) specs+=" browse" ;;
               cloud) specs+=" cloud-models" ;;
-              composer) specs+=" animate-length audio composer dock-failure rerun-models" ;;
+              composer | models) specs+=" animate-length audio composer dock-failure rerun-models" ;;
               dream) specs+=" deck dream" ;;
               gallery) specs+=" gallery review tile-thumbs video-seen" ;;
               library) specs+=" library workflows" ;;

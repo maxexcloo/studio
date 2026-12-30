@@ -7,15 +7,15 @@ import { createSearch } from "../../lib/search";
 import { LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { PickerChip } from "../../ui/picker-chip";
-import { referenceFailed, referenceOf } from "../composer/draft";
+import { referenceFailed, referenceOf } from "../composer/draft/draft";
 import {
   fresh,
   listOf,
   type PickerFilter,
   PickerBar,
   PICTURE_TYPES,
-} from "../composer/reference-filters";
-import { Grid } from "../composer/reference-grid";
+} from "../composer/references/reference-filters";
+import { Grid } from "../composer/references/reference-grid";
 import { type Attachment, textTypes } from "./attachments";
 
 /**

@@ -15,7 +15,7 @@ import { Select } from "../../ui/select";
 import { Sheet } from "../../ui/sheet";
 import { SwitchRow } from "../../ui/switch";
 import { toast } from "../../ui/toast";
-import { ModelSelect } from "../composer/model-select";
+import { ModelSelect } from "../models/model-select";
 import { cloning, isModel, refsOf, setCloning, useInstalls, withMade } from "./civitai-actions";
 import type { Mine } from "./civitai-mine";
 import { cloneLoras, cloneRequest, recast, type CloneLora } from "./clone-plan";

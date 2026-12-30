@@ -1,5 +1,5 @@
 import type { DreamCast, DreamConstraints } from "../../api/types.gen";
-import { askedSize } from "../composer/profile";
+import { askedSize } from "../models/profile";
 
 /** The shapes a project may keep to. */
 export const ASPECTS: Record<string, string> = {

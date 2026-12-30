@@ -15,7 +15,7 @@ vi.stubGlobal("localStorage", {
 vi.stubGlobal("addEventListener", () => {});
 vi.stubGlobal("window", { addEventListener() {}, removeEventListener() {}, setTimeout: () => 0 });
 
-const { draft, shelf, undoDraft, updateDraft } = await import("../composer/draft");
+const { draft, shelf, undoDraft, updateDraft } = await import("../composer/draft/draft");
 const { comparisonDraft } = await import("./draft");
 
 test("comparisonDraft keeps a LoRA comparison axis", () => {

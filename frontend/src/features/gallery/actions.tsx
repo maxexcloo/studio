@@ -30,7 +30,7 @@ import { Spinner } from "../../ui/empty";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { newTab, type MenuItem } from "../../ui/menu";
 import { copyMenu, menuSection } from "../../ui/menu-items";
-import { useCharacterRow } from "../composer/character-row";
+import { useCharacterRow } from "../composer/characters/character-row";
 import { ABOUT } from "./about";
 import { useItemMenus } from "./action-menus";
 import { galleryToAdd, useAddToProject } from "./add-to-project";

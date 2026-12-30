@@ -27,7 +27,7 @@ import { SelectionBar, Tick } from "../../ui/selection-bar";
 import { SidebarList } from "../../ui/sidebar";
 import { SortMenu } from "../../ui/sort-menu";
 import { SearchField } from "../../ui/text-field";
-import { pending } from "../composer/trail";
+import { pending } from "../composer/prompt/trail";
 import { useDiscard } from "./discard";
 import type { Trail } from "./steps";
 

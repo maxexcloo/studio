@@ -23,7 +23,7 @@ import { PickerChip } from "../../ui/picker-chip";
 import { Segmented } from "../../ui/segmented";
 import { SwitchRow } from "../../ui/switch";
 import { TextField } from "../../ui/text-field";
-import { askedSize, dimensions, ASPECTS as SHAPES, tiers } from "../composer/profile";
+import { askedSize, dimensions, ASPECTS as SHAPES, tiers } from "../models/profile";
 import { ASPECTS, RANGES, type LimitNames } from "./limits";
 
 const KINDS = ["image", "video"] as const;

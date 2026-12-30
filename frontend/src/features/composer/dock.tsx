@@ -35,6 +35,16 @@ import { Fold } from "../../ui/fold";
 import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { TextArea } from "../../ui/text-field";
+import { clipSlots, slots } from "../models/profile";
+import {
+  AssistStatus,
+  changePrompt,
+  EditStatus,
+  PromptTools,
+  sendKey,
+  useEnterSends,
+} from "./assistant/prompt-tools";
+import { CurrentModel, readCurrent, useCurrent } from "./draft/current";
 import {
   addReference,
   addVoices,
@@ -47,29 +57,20 @@ import {
   switchKind,
   updateDraft,
   type Kind,
-} from "./draft";
+} from "./draft/draft";
+import { useSharedImage } from "./draft/share";
+import { undoKey } from "./draft/undo";
 import { ComposerDrawer, ModelsGuard, ModelsLoading } from "./drawer";
-import { ModelChip } from "./model-chip";
-import { clipSlots, slots } from "./profile";
-import {
-  AssistStatus,
-  changePrompt,
-  EditStatus,
-  PromptTools,
-  sendKey,
-  useEnterSends,
-} from "./prompt-tools";
-import { undoProposal } from "./proposal";
-import { recentKey, RecentChip } from "./recent";
-import { Send } from "./send";
-import { useSharedImage } from "./share";
-import { CurrentModel, readCurrent, useCurrent, usePromptText } from "./submit";
-import { iterating } from "./trail";
-import { undoKey } from "./undo";
-import { WriterChip } from "./writer";
+import { undoProposal } from "./prompt/proposal";
+import { recentKey, RecentChip } from "./prompt/recent";
+import { iterating } from "./prompt/trail";
+import { WriterChip } from "./prompt/writer";
+import { ModelChip } from "./settings/model-chip";
+import { Send } from "./submit/send";
+import { usePromptText } from "./submit/submit";
 
 const Panel = lazy(() => import("./panel"));
-const MaskDialog = lazy(() => import("./mask-dialog"));
+const MaskDialog = lazy(() => import("./mask/mask-dialog"));
 const preloadPanel = () => void Panel.preload();
 
 /** Layers above the dock (popovers, menus, sheets) and a notification's action don't count as leaving it. */

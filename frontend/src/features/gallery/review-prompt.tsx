@@ -4,7 +4,7 @@ import { createSignal, lazy, Loading, Show } from "solid-js";
 
 import type { StoreJobInputInput } from "../../api/types.gen";
 import type { MenuItem } from "../../ui/menu";
-import type { PromptSteps, StepMade } from "../composer/prompt-steps";
+import type { PromptSteps, StepMade } from "../composer/draft/prompt-steps";
 
 /** What the assistant wrote: a prompt, or several distinct ones where the person asked for them. */
 export type Written = {

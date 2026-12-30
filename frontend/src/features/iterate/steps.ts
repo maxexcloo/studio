@@ -7,7 +7,7 @@ import { trailSteps } from "../../app/trails";
 import { queries } from "../../data/core";
 import { useQueueJobs } from "../../queries/jobs";
 import { useItem } from "../../queries/media";
-import { pending, seedOf } from "../composer/trail";
+import { pending, seedOf } from "../composer/prompt/trail";
 import { holdJobs, joinSteps, underWay } from "./join";
 
 /** A trail as its list shows it, named by its first step. */

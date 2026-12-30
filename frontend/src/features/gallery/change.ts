@@ -2,7 +2,7 @@ import { api } from "../../api/client";
 import type { StoreMedia } from "../../api/types.gen";
 import { askAssistant } from "../../queries/composer";
 import { toast } from "../../ui/toast";
-import { askedFor, shortened } from "../composer/prompt-steps";
+import { askedFor, shortened } from "../composer/draft/prompt-steps";
 import type { Written } from "./review-prompt";
 
 /** A change to ask the assistant for: the person's words or a change template, with its name for the Prompt History. */

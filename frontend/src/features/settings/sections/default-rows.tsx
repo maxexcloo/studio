@@ -14,7 +14,7 @@ import { SPEEDS } from "../../../ui/menu-items";
 import { Row } from "../../../ui/row";
 import { Select } from "../../../ui/select";
 import { SwitchRow } from "../../../ui/switch";
-import { ModelSelect } from "../../composer/model-select";
+import { ModelSelect } from "../../models/model-select";
 
 const COUNTS = [0, 1, 2, 3, 4, 8, 16, 32, MAX_IMAGE_COUNT];
 const SECONDS = [0, 5, 8, 10, 15];

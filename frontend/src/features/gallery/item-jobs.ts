@@ -34,7 +34,7 @@ import { chooseModels, chooseRows } from "../../ui/dialogs";
 import type { MenuItem } from "../../ui/menu";
 import { type Batch, byHeading, each, forSeveral } from "../../ui/menu-items";
 import { toast } from "../../ui/toast";
-import { type PromptSteps, shortened } from "../composer/prompt-steps";
+import { type PromptSteps, shortened } from "../composer/draft/prompt-steps";
 import { plain, recipeRequest, rerunRequest, takesSource } from "./rerun";
 import { itemContext } from "./suggestions";
 

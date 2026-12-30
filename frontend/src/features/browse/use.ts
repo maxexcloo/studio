@@ -10,8 +10,8 @@ import {
   editPicture,
   recreate,
   referenceFailed,
-} from "../composer/draft";
-import { useRecreateWithAI } from "../composer/write-recreation";
+} from "../composer/draft/draft";
+import { useRecreateWithAI } from "../composer/prompt/write-recreation";
 
 export type Use = "import" | "animate" | "edit" | "recreate" | "reference";
 export const USES: { use: Use; label: string; icon: IconNode }[] = [
