@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // Every way a person animates a picture likes it once, whatever it was rated, telling open pages and
@@ -110,7 +111,7 @@ func TestAnimatingAPictureLikesIt(t *testing.T) {
 
 	item := generated(t, f, "a dreamt gum tree")
 	if err := f.Queue.AdmitBatch(t.Context(), account, []store.Job{{Kind: "video", Model: radiancefake.VideoModel, Request: []byte(`{"prompt":"wind"}`),
-		ParentID: &item.ID, Action: "animate", Origin: "dream", References: []store.Reference{{ID: item.ID, Role: "start"}}}}, nil); err != nil {
+		ParentID: &item.ID, Action: "animate", Origin: "dream", References: []provenance.Reference{{ID: item.ID, Role: "start"}}}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := verdict(item.ID); got != "neutral" {

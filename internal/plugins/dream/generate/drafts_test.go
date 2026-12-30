@@ -12,7 +12,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/plugins/dream/writer"
 	"github.com/maxexcloo/studio/internal/queue/capability"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // With Draft First, pictures animate on a quick model a fuller one could remake, and a liked draft is
@@ -21,7 +21,7 @@ func TestDraftFirstRemakesALikedDraftOnce(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamtest.DreamStore(t)
-	b := builder{ctx: ctx, account: a, kind: "video", provider: store.ProviderRadiance, models: []string{"quick", "full", "words"},
+	b := builder{ctx: ctx, account: a, kind: "video", provider: provenance.ProviderRadiance, models: []string{"quick", "full", "words"},
 		names: map[string]string{"full": "Full"}, settings: wire.Personal{DraftFirst: true}, kindCount: 1,
 		shapes: map[string]requests.Shape{"quick": {Rank: 0, Width: 832, Height: 480, Quick: true}, "full": {Rank: 2, Width: 832, Height: 480},
 			"words": {Rank: 2, Width: 832, Height: 480}}}
@@ -108,7 +108,7 @@ func TestDraftFirstContinuesTheClipsItWontRemake(t *testing.T) {
 			db, a := dreamtest.DreamStore(t)
 			var start capability.Set
 			start.StartFrame = true
-			b := builder{ctx: ctx, account: a, kind: "video", provider: store.ProviderRadiance, models: []string{"quick", "full"}, kindCount: 1,
+			b := builder{ctx: ctx, account: a, kind: "video", provider: provenance.ProviderRadiance, models: []string{"quick", "full"}, kindCount: 1,
 				settings: wire.Personal{DraftFirst: true, TargetLength: core.AutoLength}, cards: map[string]capability.Set{"quick": start, "full": start},
 				shapes: map[string]requests.Shape{"quick": {Width: 832, Height: 480, Quick: true}, "full": {Rank: 2, Width: 832, Height: 480}}}
 			exec := func(query string, args ...any) {

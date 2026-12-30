@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -45,7 +46,7 @@ func TestRetryingAVideoKeepsItsPicturesRating(t *testing.T) {
 	if err := png.Encode(&data, image.NewGray(image.Rect(0, 0, 8, 8))); err != nil {
 		t.Fatal(err)
 	}
-	picture, err := files.Receive(ctx, io.NopCloser(&data), account.ID, "gum.png", store.Origin{})
+	picture, err := files.Receive(ctx, io.NopCloser(&data), account.ID, "gum.png", provenance.Origin{})
 	if err != nil {
 		t.Fatal(err)
 	}

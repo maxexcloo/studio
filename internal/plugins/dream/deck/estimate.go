@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 type EstimateQuery struct {
@@ -45,7 +46,7 @@ func (s *Service) Estimate(ctx context.Context, a store.Account, in EstimateQuer
 	var work float64
 	for kind, limit := range limits {
 		// The cloud's work takes none of the cards' time.
-		if limit == 0 || !s.Runs(ctx, kind, store.ProviderRadiance) {
+		if limit == 0 || !s.Runs(ctx, kind, provenance.ProviderRadiance) {
 			continue
 		}
 		seconds, err := s.RunSeconds(ctx, kind)
@@ -66,7 +67,7 @@ func (s *Service) Estimate(ctx context.Context, a store.Account, in EstimateQuer
 		share = min(1, spanOf(hours).Seconds()/work)
 	}
 	makes := func(kind string) int {
-		if !s.Runs(ctx, kind, store.ProviderRadiance) {
+		if !s.Runs(ctx, kind, provenance.ProviderRadiance) {
 			return limits[kind]
 		}
 		return int(math.Round(share * float64(limits[kind])))

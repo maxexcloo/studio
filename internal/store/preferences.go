@@ -12,6 +12,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // PreferencesPatched carries only the settings a change set (Preferences.Only), so a switch or a last
@@ -375,8 +376,8 @@ func (p ChatPreset) samples() bool {
 }
 
 // lorasValid reports whether LoRAs are as many as a run takes, each named and at a strength it takes.
-func lorasValid(loras []LoRA) bool {
-	return len(loras) <= 8 && !slices.ContainsFunc(loras, func(l LoRA) bool {
+func lorasValid(loras []provenance.LoRA) bool {
+	return len(loras) <= 8 && !slices.ContainsFunc(loras, func(l provenance.LoRA) bool {
 		return l.Name == "" || len(l.Name) > 256 || l.Strength < -16 || l.Strength > 16
 	})
 }

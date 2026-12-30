@@ -11,13 +11,14 @@ import (
 
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // Submission is a job as a person submits it, with its settings already chosen: a kind, a provider
 // (Radiance when blank), a model and a request, with what it does to its parent.
 type Submission struct {
 	Kind     string
-	Provider store.Provider
+	Provider provenance.Provider
 	Model    string
 	Request  store.JobInput
 	ParentID *int64
@@ -41,12 +42,12 @@ func (in Submission) Job() (store.Job, int, error) {
 	speed, ok := store.SpeedOf(in.Request.Speed)
 	in.Request.Speed = speed
 	repeat := 1
-	if count := in.Request.Count; count != nil && in.Kind == "image" && in.Provider == store.ProviderCloud {
+	if count := in.Request.Count; count != nil && in.Kind == "image" && in.Provider == provenance.ProviderCloud {
 		repeat, in.Request.Count = int(*count), nil
 	}
 	if !ok || repeat < 1 || repeat > store.MaxImageCount || strings.TrimSpace(in.Model) == "" ||
-		!slices.Contains([]string{"audio", "image", "video", "upscale"}, in.Kind) || !slices.Contains([]store.Provider{"", store.ProviderRadiance, store.ProviderCloud}, in.Provider) ||
-		!slices.Contains(store.Actions, in.Action) || in.Action != "" && in.ParentID == nil || len(in.Trail) > 64 || len(in.Run) > 64 ||
+		!slices.Contains([]string{"audio", "image", "video", "upscale"}, in.Kind) || !slices.Contains([]provenance.Provider{"", provenance.ProviderRadiance, provenance.ProviderCloud}, in.Provider) ||
+		!slices.Contains(provenance.Actions, in.Action) || in.Action != "" && in.ParentID == nil || len(in.Trail) > 64 || len(in.Run) > 64 ||
 		len(in.Title) > store.MaxTitle || in.Title != "" && in.Run == "" ||
 		in.Fault != nil && (in.Action != "edit" || in.Trail != "" || utf8.RuneCountInString(*in.Fault) > maxFault) {
 		return store.Job{}, 0, ErrSubmission
@@ -55,7 +56,7 @@ func (in Submission) Job() (store.Job, int, error) {
 	job.Model, job.ParentID, job.Action, job.OriginRef = in.Model, in.ParentID, in.Action, in.Trail
 	job.Run, job.SetTitle = in.Run, in.Title
 	if in.Fault != nil {
-		job.OriginDetail = store.FixDetail(strings.TrimSpace(*in.Fault))
+		job.OriginDetail = provenance.FixDetail(strings.TrimSpace(*in.Fault))
 	}
 	return job, repeat, nil
 }

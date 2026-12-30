@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // variation builds a comparison's variants from one base run that changes along one axis:
@@ -20,7 +20,7 @@ type variation struct {
 	LoRA   string            `json:"lora,omitempty"`
 }
 
-func (v variation) variants(provider func(kind, model string) store.Provider) ([]variantInput, error) {
+func (v variation) variants(provider func(kind, model string) provenance.Provider) ([]variantInput, error) {
 	if len(v.Values) < 2 || v.Axis == "strength" && v.LoRA == "" {
 		return nil, errInput
 	}
@@ -84,10 +84,10 @@ func (v variation) variants(provider func(kind, model string) store.Provider) ([
 }
 
 // withStrength sets one LoRA's strength, adding it when absent.
-func withStrength(loras []store.LoRA, name string, strength float64) []store.LoRA {
-	i := slices.IndexFunc(loras, func(l store.LoRA) bool { return l.Name == name })
+func withStrength(loras []provenance.LoRA, name string, strength float64) []provenance.LoRA {
+	i := slices.IndexFunc(loras, func(l provenance.LoRA) bool { return l.Name == name })
 	if i < 0 {
-		return append(loras, store.LoRA{Name: name, Strength: strength})
+		return append(loras, provenance.LoRA{Name: name, Strength: strength})
 	}
 	loras[i].Strength = strength
 	return loras

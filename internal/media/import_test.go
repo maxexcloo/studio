@@ -14,6 +14,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -54,14 +55,14 @@ func TestReceiveMeasuresJPEGWithLargeMetadata(t *testing.T) {
 		t.Fatal("fixture should defeat the sniffing buffer")
 	}
 
-	item, err := files.Receive(ctx, io.NopCloser(bytes.NewReader(raw)), account.ID, "big.png", store.Origin{})
+	item, err := files.Receive(ctx, io.NopCloser(bytes.NewReader(raw)), account.ID, "big.png", provenance.Origin{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if item.Width != 7 || item.Height != 5 {
 		t.Fatalf("size = %d×%d, want 7×5", item.Width, item.Height)
 	}
-	again, err := files.Receive(ctx, io.NopCloser(bytes.NewReader(raw)), account.ID, "big.png", store.Origin{})
+	again, err := files.Receive(ctx, io.NopCloser(bytes.NewReader(raw)), account.ID, "big.png", provenance.Origin{})
 	if err != nil || again.ID != item.ID {
 		t.Fatalf("the same upload again = %d, %v; want item %d", again.ID, err, item.ID)
 	}
@@ -85,7 +86,7 @@ func TestUploadAndFileNameRejectUnsafeNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, unsafe := range []string{"..", "foo/..", `foo\..`, ".", "/", " .. "} {
-		in, err := Upload(io.NopCloser(bytes.NewReader(sample.Bytes())), 1, unsafe, store.Origin{})
+		in, err := Upload(io.NopCloser(bytes.NewReader(sample.Bytes())), 1, unsafe, provenance.Origin{})
 		if err != nil {
 			t.Fatalf("Upload(%q) error = %v", unsafe, err)
 		}

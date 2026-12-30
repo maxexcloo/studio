@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // Admission reads a job's prompt, what it is made straight from and the message that asked for it,
@@ -65,7 +66,7 @@ func TestSexualWorkNamingAMinorIsRefused(t *testing.T) {
 		refused bool
 	}{
 		"prompt":           {store.Job{Request: []byte(`{"prompt":"a teen, wearing lingerie"}`)}, "", true},
-		"cloud":            {store.Job{Kind: "image", Provider: store.ProviderCloud, Request: []byte(`{"prompt":"a teen, wearing lingerie"}`)}, "", true},
+		"cloud":            {store.Job{Kind: "image", Provider: provenance.ProviderCloud, Request: []byte(`{"prompt":"a teen, wearing lingerie"}`)}, "", true},
 		"instructions":     {store.Job{Request: []byte(`{"prompt":"wearing lingerie","instructions":"sung by a teen"}`)}, "", true},
 		"source's prompt":  {store.Job{Request: []byte(lingerie), Action: "edit", ParentID: young}, "", true},
 		"source's caption": {store.Job{Request: []byte(lingerie), Action: "animate", ParentID: captioned}, "", true},

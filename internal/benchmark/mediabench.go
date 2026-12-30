@@ -16,6 +16,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // mediaBenchVersion changes with the prompts or criteria, as results compare only within one.
@@ -99,7 +100,7 @@ func (r *Runner) mediaBench(ctx context.Context, run Run) error {
 		}
 	}
 	release()
-	result := store.BenchmarkDetails{Benchmark: store.Benchmark{Suite: store.SuiteMediaBench, Model: run.Model, Provider: store.ProviderRadiance,
+	result := store.BenchmarkDetails{Benchmark: store.Benchmark{Suite: store.SuiteMediaBench, Model: run.Model, Provider: provenance.ProviderRadiance,
 		Version: mediaBenchVersion, Setup: setup(outputs[0].size, fleet.TP),
 		Metrics: store.BenchmarkMetrics{Seconds: store.Mean(seconds), PerSecond: store.Mean(perSecond)}}}
 	if fleet.LoadSeconds > 0 {

@@ -10,6 +10,7 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
@@ -48,7 +49,7 @@ func (s *Service) GenerationModels(ctx context.Context, account int64, video boo
 		if picked.id == "" {
 			continue
 		}
-		if s.Queue.ProviderOf(picked.kind, picked.id) == store.ProviderCloud &&
+		if s.Queue.ProviderOf(picked.kind, picked.id) == provenance.ProviderCloud &&
 			(!a.Access.Features["cloudModels"] || s.Cloud == nil || s.Cloud.Generation == nil) {
 			continue
 		}

@@ -30,7 +30,7 @@ func TestArchiveUnratedTakesOnlyUntouchedResultsAndARatingBringsThemBack(t *test
 	plain := add(Media{})
 	star := "star"
 	liked := add(Media{})
-	if _, err := db.Verdict(ctx, owner.ID, liked, &star); err != nil {
+	if _, _, err := db.Rate(ctx, owner.ID, liked, &star); err != nil {
 		t.Fatal(err)
 	}
 	collected := add(Media{})
@@ -78,7 +78,7 @@ func TestArchiveUnratedTakesOnlyUntouchedResultsAndARatingBringsThemBack(t *test
 	if listed(GalleryFilter{})[plain] || !listed(GalleryFilter{Review: "archived"})[plain] {
 		t.Fatal("an archived item should list only in Archived")
 	}
-	if item, err := db.Verdict(ctx, owner.ID, plain, &star); err != nil || item.Review != "reviewed" || !listed(GalleryFilter{})[plain] {
+	if item, _, err := db.Rate(ctx, owner.ID, plain, &star); err != nil || item.Review != "reviewed" || !listed(GalleryFilter{})[plain] {
 		t.Fatalf("rating an archived item should bring it back: %+v, %v", item, err)
 	}
 }

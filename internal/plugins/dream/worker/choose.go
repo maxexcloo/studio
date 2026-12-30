@@ -16,27 +16,28 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // chooseKind picks the first kind, in order, that may make a card now, with its models: past the
 // idle delay, within today's allowance, with models Radiance offers that the person allows and
 // that aren't resting. With none, it records why Dream waits, unless Dream is writing ahead.
-func (s *Service) chooseKind(ctx context.Context, v snapshot, kinds []string, where func(string) store.Provider, held bool, cloudResets time.Time,
-	ahead bool, r *core.RadianceModels, now time.Time) (kind string, provider store.Provider, selected []string, lean *learn.Leaning, err error) {
+func (s *Service) chooseKind(ctx context.Context, v snapshot, kinds []string, where func(string) provenance.Provider, held bool, cloudResets time.Time,
+	ahead bool, r *core.RadianceModels, now time.Time) (kind string, provider provenance.Provider, selected []string, lean *learn.Leaning, err error) {
 	id, state := r.Account.ID, v.state
 	var until, rested time.Time
 	var resets time.Time
 	var unavailable, yielding bool
 	limit := "Daily Limit Reached"
 	for _, candidate := range kinds {
-		if due := v.idleDue(s.Settings.Idle(), now); !due.IsZero() && where(candidate) != store.ProviderCloud {
+		if due := v.idleDue(s.Settings.Idle(), now); !due.IsZero() && where(candidate) != provenance.ProviderCloud {
 			if until.IsZero() || due.Before(until) {
 				until = due
 			}
 			continue
 		}
 		full := v.allowance[candidate].Available() == 0
-		if full || where(candidate) == store.ProviderCloud && held {
+		if full || where(candidate) == provenance.ProviderCloud && held {
 			due, reached := tomorrow(now), "Daily Limit Reached"
 			if !full {
 				due, reached = cmp.Or(cloudResets, now.Add(time.Hour)), cloudLimit
@@ -52,11 +53,11 @@ func (s *Service) chooseKind(ctx context.Context, v snapshot, kinds []string, wh
 		if selected, err = r.Selectable(ctx, s.Service, candidate, provider); err != nil {
 			return "", "", nil, nil, errors.Join(core.ErrRetry, s.transition(ctx, id, state.Version, core.Offline, "Waiting for Models", time.Time{}))
 		}
-		if len(selected) == 0 && provider == store.ProviderRadiance && !held && s.Runs(ctx, candidate, store.ProviderCloud) {
-			provider, selected = store.ProviderCloud, s.ModelsFor(ctx, candidate, store.ProviderCloud)
+		if len(selected) == 0 && provider == provenance.ProviderRadiance && !held && s.Runs(ctx, candidate, provenance.ProviderCloud) {
+			provider, selected = provenance.ProviderCloud, s.ModelsFor(ctx, candidate, provenance.ProviderCloud)
 		}
 		if len(selected) == 0 {
-			yielding = yielding || v.othersBusy && provider == store.ProviderRadiance
+			yielding = yielding || v.othersBusy && provider == provenance.ProviderRadiance
 			unavailable = true
 			continue
 		}

@@ -3,6 +3,8 @@ package store
 import (
 	"encoding/json"
 	"testing"
+
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // A change and a character's words join the prompt where its format takes them, and the history ends
@@ -14,10 +16,10 @@ func TestAJobsWordsAndHistoryAgree(t *testing.T) {
 		in         JobInput
 		want, last string
 	}{
-		"plain": {JobInput{Prompt: "a boat", History: PromptHistory{{Step: StepTyped, Prompt: "a boat"}}}, "a boat", "a boat"},
-		"changed": {JobInput{Prompt: "a boat", Change: "at dusk", History: PromptHistory{{Step: StepTyped, Prompt: "a boat"}, {Step: StepFixed, Prompt: "a boat"}}},
+		"plain": {JobInput{Prompt: "a boat", History: provenance.PromptHistory{{Step: provenance.StepTyped, Prompt: "a boat"}}}, "a boat", "a boat"},
+		"changed": {JobInput{Prompt: "a boat", Change: "at dusk", History: provenance.PromptHistory{{Step: provenance.StepTyped, Prompt: "a boat"}, {Step: provenance.StepFixed, Prompt: "a boat"}}},
 			"a boat, at dusk", "a boat, at dusk"},
-		"led": {JobInput{Prompt: "Mara, a tall woman\n\n" + clip, History: PromptHistory{{Step: StepCharacters, Prompt: "Mara, a tall woman\n\n" + clip}}},
+		"led": {JobInput{Prompt: "Mara, a tall woman\n\n" + clip, History: provenance.PromptHistory{{Step: provenance.StepCharacters, Prompt: "Mara, a tall woman\n\n" + clip}}},
 			"integrated_multimodal_description: [Shot 1] Mara, a tall woman. She walks.\n\noverall_soundscape: Waves.",
 			"integrated_multimodal_description: [Shot 1] Mara, a tall woman. She walks.\n\noverall_soundscape: Waves."},
 	} {

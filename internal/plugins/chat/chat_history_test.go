@@ -8,7 +8,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // A picture a chat makes names the model that wrote its prompt: the chat's own where the call gave
@@ -76,7 +76,7 @@ func TestAChatsPicturesKeepWhoWroteTheirPrompts(t *testing.T) {
 				if last, _ := h.Words(); !slices.Contains(pictures, last) {
 					t.Errorf("job %d ended at %q", id, last)
 				}
-				if h[0].Step == store.StepTyped {
+				if h[0].Step == provenance.StepTyped {
 					t.Errorf("job %d says a person typed it", id)
 				}
 			}

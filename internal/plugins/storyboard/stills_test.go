@@ -8,6 +8,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // drawn waits for every still asked for to be made or to fail.
@@ -143,17 +144,17 @@ func TestAStillKeepsHowItsPromptCameAbout(t *testing.T) {
 	send(t, f, "PATCH", fmt.Sprintf("%s/shots/%d", path, written.Shots[0].ID), fmt.Sprintf(`{"prompt":"Mara waves from the pier","characters":[%d]}`, mara.ID), 200)
 	send(t, f, "POST", path+"/stills", `{}`, 200)
 	b := drawn(t, f, path)
-	for i, want := range [][]store.PromptStepKind{
-		{store.StepIdea, store.StepWritten, store.StepEdited, store.StepCharacters},
-		{store.StepIdea, store.StepWritten},
+	for i, want := range [][]provenance.PromptStepKind{
+		{provenance.StepIdea, provenance.StepWritten, provenance.StepEdited, provenance.StepCharacters},
+		{provenance.StepIdea, provenance.StepWritten},
 	} {
 		history, err := f.DB.MediaPromptHistory(t.Context(), 1, b.Shots[i].Still.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
-		var got []store.PromptStepKind
+		var got []provenance.PromptStepKind
 		for _, step := range history {
-			if step.Step != store.StepSent {
+			if step.Step != provenance.StepSent {
 				got = append(got, step.Step)
 			}
 		}

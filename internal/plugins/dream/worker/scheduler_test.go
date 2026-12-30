@@ -25,6 +25,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -371,7 +372,7 @@ func TestAdmissionYieldsToWorkAskedForWhileDreamPrepared(t *testing.T) {
 	resident := map[string]bool{radiancefake.ImageModel: true}
 	admits := func(model string) error {
 		return db.Read(ctx, func(tx *sql.Tx) error {
-			return yields(ctx, tx, store.ProviderRadiance, []store.Job{{Model: model}}, resident)
+			return yields(ctx, tx, provenance.ProviderRadiance, []store.Job{{Model: model}}, resident)
 		})
 	}
 	ask := func(account int64) {

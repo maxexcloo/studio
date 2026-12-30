@@ -11,6 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 func TestDefaultSizeTakesAnEditsLastPictureShape(t *testing.T) {
@@ -27,7 +28,7 @@ func TestDefaultSizeTakesAnEditsLastPictureShape(t *testing.T) {
 		}
 		return nil
 	})
-	sizeOf := func(request string, references ...store.Reference) string {
+	sizeOf := func(request string, references ...provenance.Reference) string {
 		job, err := f.q.Prepare(ctx, f.account, store.Job{Kind: "image", Model: "warm", Request: []byte(request), References: references})
 		if err != nil {
 			t.Fatal(err)
@@ -38,7 +39,7 @@ func TestDefaultSizeTakesAnEditsLastPictureShape(t *testing.T) {
 		}
 		return got.Size
 	}
-	edit := store.Reference{ID: picture.ID}
+	edit := provenance.Reference{ID: picture.ID}
 	if got := sizeOf(`{"prompt":"a gum tree"}`, edit); got != "880x1168" {
 		t.Errorf("an edit's default size is %s", got)
 	}
@@ -68,7 +69,7 @@ func TestAnImageNeverRunsUnderItsModelsFewestPixels(t *testing.T) {
 		t.Fatal(err)
 	}
 	picture := store.Media{AccountID: f.account.ID, Kind: "image", Path: "old.png", Width: 832, Height: 1248, MIME: "image/png", Model: "warm", Prompt: "a gum tree",
-		Settings: store.Settings{Size: "832x1248"}}
+		Settings: provenance.Settings{Size: "832x1248"}}
 	if _, err := f.q.db.IngestMedia(ctx, picture.Path, &picture); err != nil {
 		t.Fatal(err)
 	}

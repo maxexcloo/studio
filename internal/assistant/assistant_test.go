@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 func TestAskChangeRewritesRelativePhrases(t *testing.T) {
@@ -187,7 +188,7 @@ func TestVaryWritesDistinctPrompts(t *testing.T) {
 				t.Fatalf("variations = %q", draft.Variations)
 			}
 			steps := draft.VariationSteps[0]
-			if len(steps) != 2 || steps[0].Step != store.StepIdea || steps[0].Prompt != "a red coat" || !strings.Contains(steps[0].Detail, "1 nearly copied another") || steps[1].Step != store.StepVaried {
+			if len(steps) != 2 || steps[0].Step != provenance.StepIdea || steps[0].Prompt != "a red coat" || !strings.Contains(steps[0].Detail, "1 nearly copied another") || steps[1].Step != provenance.StepVaried {
 				t.Errorf("steps = %+v", steps)
 			}
 			messages := asked()[0]
@@ -232,7 +233,7 @@ func TestAskChangeVariesOnlyWhenAsked(t *testing.T) {
 	}
 	for _, mode := range []ChangeAction{ActionRecreate, ActionEdit} {
 		varied, asked := ask(mode, "vary outfits", `{"vary":true,"prompt":"a woman","seed":7}`)
-		if len(varied.Variations) != 4 || len(varied.VariationSteps) != 4 || varied.VariationSteps[0][0].Step != store.StepIdea || varied.Patch["prompt"] != nil || string(varied.Patch["seed"]) != "7" || len(varied.Ignored) > 0 {
+		if len(varied.Variations) != 4 || len(varied.VariationSteps) != 4 || varied.VariationSteps[0][0].Step != provenance.StepIdea || varied.Patch["prompt"] != nil || string(varied.Patch["seed"]) != "7" || len(varied.Ignored) > 0 {
 			t.Fatalf("%s: vary outfits gave %+v", mode, varied)
 		}
 		if !strings.Contains(asked[1][1].Content, "The request: vary outfits") || strings.Contains(asked[2][0].Content, prompts.Edit) != (mode == ActionEdit) {

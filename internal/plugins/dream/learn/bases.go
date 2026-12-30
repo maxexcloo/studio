@@ -16,6 +16,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // Base is an image a comparison, revisit, series or clip starts from, or a clip a comparison does.
@@ -165,9 +166,9 @@ func BasesIn(ctx context.Context, tx *sql.Tx, account int64, kind, source string
 	}
 	rows, err := tx.QueryContext(ctx, `WITH worked(id,job,at) AS (
 			SELECT j.parent_id,j.id,j.created_at FROM jobs j WHERE j.account_id=?1 AND j.parent_id IS NOT NULL AND j.kind!='upscale' AND j.action NOT IN ('upscale','frame')
-				AND j.status NOT IN ('failed','cancelled') AND NOT `+store.UpgradeJobSQL+`
+				AND j.status NOT IN ('failed','cancelled') AND NOT `+provenance.UpgradeJobSQL+`
 			UNION SELECT r.media_id,j.id,j.created_at FROM jobs j JOIN job_references r ON r.job_id=j.id WHERE j.account_id=?1 AND r.media_id IS NOT NULL
-				AND j.status NOT IN ('failed','cancelled') AND NOT `+store.UpgradeJobSQL+`),
+				AND j.status NOT IN ('failed','cancelled') AND NOT `+provenance.UpgradeJobSQL+`),
 		used(id,at) AS (
 			SELECT id,at FROM worked WHERE NOT EXISTS(SELECT 1 FROM dream_jobs d JOIN dream_cards c ON c.id=d.card_id WHERE d.job_id=worked.job AND c.source_id=worked.id)
 			UNION ALL SELECT parent_id,created_at FROM media WHERE account_id=?1 AND job_id IS NULL AND parent_id IS NOT NULL AND action NOT IN ('upscale','frame')
@@ -301,10 +302,10 @@ func BaseOf(ctx context.Context, tx *sql.Tx, account, id int64, kind string) (Ba
 
 // RequestOf reads an item's settings as the request fields of a local job of the kind.
 func RequestOf(settings []byte, kind string) map[string]any {
-	var s store.Settings
+	var s provenance.Settings
 	_ = json.Unmarshal(settings, &s)
 	out := map[string]any{}
-	for key, raw := range s.Fields(kind, store.ProviderRadiance) {
+	for key, raw := range s.Fields(kind, provenance.ProviderRadiance) {
 		var value any
 		_ = json.Unmarshal(raw, &value)
 		out[key] = value

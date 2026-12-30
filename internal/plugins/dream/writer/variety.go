@@ -10,6 +10,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // besideIdeas is how many of Dream's latest ideas new ones are kept apart from.
@@ -49,7 +50,7 @@ func (s *Service) ideasBrief(ctx context.Context, a store.Account, kind string, 
 }
 
 // Moments are n ideas that make a liked prompt anew, by goal and within its project's brief.
-func (s *Service) Moments(ctx context.Context, a store.Account, models []radiance.Model, w Writing, goal string, n int) ([]store.PromptStep, error) {
+func (s *Service) Moments(ctx context.Context, a store.Account, models []radiance.Model, w Writing, goal string, n int) ([]provenance.PromptStep, error) {
 	b, err := s.ideasBrief(ctx, a, w.Kind, w.Excluded)
 	if err != nil {
 		return nil, err
@@ -59,7 +60,7 @@ func (s *Service) Moments(ctx context.Context, a store.Account, models []radianc
 }
 
 // choose is n ideas for a brief as steps of Prompt History, failing where fewer could be used.
-func (s *Service) choose(ctx context.Context, a store.Account, models []radiance.Model, b ideas.Brief, n int) ([]store.PromptStep, error) {
+func (s *Service) choose(ctx context.Context, a store.Account, models []radiance.Model, b ideas.Brief, n int) ([]provenance.PromptStep, error) {
 	plan, err := s.compiler(a, models).Choose(ctx, b, n)
 	if err != nil {
 		return nil, err
@@ -68,7 +69,7 @@ func (s *Service) choose(ctx context.Context, a store.Account, models []radiance
 		slog.Warn("Dream's writer named too few usable ideas", "wanted", n, "usable", len(plan.Ideas))
 		return nil, radiance.ErrUnusable
 	}
-	steps := make([]store.PromptStep, n)
+	steps := make([]provenance.PromptStep, n)
 	for i := range steps {
 		steps[i] = plan.Step(i)
 	}

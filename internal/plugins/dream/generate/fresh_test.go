@@ -16,7 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/requests"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/queue/capability"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // What Taste never wants rules out an image by its caption or tags as by its prompt.
@@ -69,7 +69,7 @@ func TestClipsOfOnePictureAreRemadeOnce(t *testing.T) {
 			}
 			g.Card("video", c.source, c.status, map[string]any{"source_id": first, "created_at": at})
 			g.Read(func(ctx context.Context, tx *sql.Tx) error {
-				b := builder{tx: tx, ctx: ctx, account: g.A, kind: "video", provider: store.ProviderRadiance, models: []string{"full"},
+				b := builder{tx: tx, ctx: ctx, account: g.A, kind: "video", provider: provenance.ProviderRadiance, models: []string{"full"},
 					cards: map[string]capability.Set{"full": {StartFrame: true}}, shapes: map[string]requests.Shape{"m": {Width: 832, Height: 480}, "full": {Rank: 2, Width: 832, Height: 480}}}
 				again, _, err := b.remake(true, second)
 				if (again.SourceID != nil) != c.remastered {
@@ -96,7 +96,7 @@ func TestADraftIsRemadeBesideItsLovePair(t *testing.T) {
 	g.Choose(g.Card("video", "animate", "decided", map[string]any{"decided_at": time.Now().UnixMilli()}), clip, "like")
 	g.Card("video", "love", "pending", map[string]any{"source_id": clip})
 	g.Read(func(ctx context.Context, tx *sql.Tx) error {
-		b := builder{tx: tx, ctx: ctx, account: g.A, kind: "video", provider: store.ProviderRadiance, models: []string{"full"}, settings: wire.Personal{DraftFirst: true},
+		b := builder{tx: tx, ctx: ctx, account: g.A, kind: "video", provider: provenance.ProviderRadiance, models: []string{"full"}, settings: wire.Personal{DraftFirst: true},
 			cards: map[string]capability.Set{"full": {StartFrame: true}}, shapes: map[string]requests.Shape{"m": {Width: 832, Height: 480, Quick: true}, "full": {Rank: 2, Width: 832, Height: 480}}}
 		c, _, err := b.remake(false, 0)
 		if c.SourceID == nil {
@@ -114,7 +114,7 @@ func TestContinuationsTakeTurns(t *testing.T) {
 	g.Choose(g.Card("video", "animate", "decided", map[string]any{"decided_at": time.Now().UnixMilli()}), clip, "keep")
 	continued := func() (yes bool) {
 		g.Read(func(ctx context.Context, tx *sql.Tx) error {
-			b := builder{tx: tx, ctx: ctx, account: g.A, kind: "video", provider: store.ProviderRadiance, models: []string{"m"},
+			b := builder{tx: tx, ctx: ctx, account: g.A, kind: "video", provider: provenance.ProviderRadiance, models: []string{"m"},
 				settings: wire.Personal{TargetLength: core.AutoLength}, cards: map[string]capability.Set{"m": {StartFrame: true}}}
 			c, err := b.pacedContinuation()
 			yes = c.SourceID != nil
