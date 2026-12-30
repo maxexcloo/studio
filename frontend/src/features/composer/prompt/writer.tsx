@@ -4,6 +4,7 @@ import { createEffect, onCleanup } from "solid-js";
 import { persisted } from "../../../lib/persisted";
 import { useChatModels } from "../../../queries/assistant";
 import { useAssistantModel } from "../../../queries/composer";
+import { unanswered } from "../../../queries/models";
 import { Icon } from "../../../ui/icon";
 import { PickerChip } from "../../../ui/picker-chip";
 import { ChatModelList } from "../../models/chat-model-list";
@@ -21,8 +22,10 @@ export function WriterChip(props: { bare?: boolean }) {
   const standard = useAssistantModel();
   const listed = (id: string) =>
     models.isSuccess ? models.data.find((m) => m.id === id) : undefined;
-  // A model picked earlier that is no longer listed gives way to Studio's.
-  const picked = () => (models.isSuccess && !listed(prefs.writer) ? "" : prefs.writer);
+  // A model picked earlier that is no longer listed gives way to Studio's, unless Radiance isn't
+  // answering, when it may only be out of reach.
+  const picked = () =>
+    models.isSuccess && !unanswered(models) && !listed(prefs.writer) ? "" : prefs.writer;
   const model = () => picked() || standard();
   mounted++;
   createEffect(model, (id) => void setWriter(id));

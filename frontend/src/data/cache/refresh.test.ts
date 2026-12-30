@@ -4,6 +4,7 @@ import { expect, test, vi } from "vitest";
 import { StudioError } from "../../api/client.ts";
 import type { StoreMedia } from "../../api/types.gen.ts";
 import { ids, job, media, pages, queueState } from "../fixtures.ts";
+import { assistantQueries } from "./assistant.ts";
 import { applyEvent } from "./events.ts";
 import {
   type Pages,
@@ -182,6 +183,8 @@ test("in-flight beside refetches are not matched by queriesUnder prefix indexing
 });
 
 test("the models are read again for as long as Radiance isn't answering, another failure twice", () => {
+  // The text models are read the same way.
+  expect(assistantQueries.models().retry).toBe(queries.models().retry);
   const retry = queries.models().retry as (failures: number, error: Error) => boolean;
   const failed = (status: number) => new StudioError("GET /api/models", status, "");
   expect([424, 502, 503, 504].map((status) => retry(50, failed(status)))).not.toContain(false);

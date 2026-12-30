@@ -9,7 +9,7 @@ import { leftAt, onLeave } from "../../lib/left";
 import { onScrollFrame } from "../../lib/scroll-frame";
 import { goingTop } from "../../lib/taps";
 import { desktop } from "../../lib/viewport";
-import { useChatModels } from "../../queries/assistant";
+import { unavailableModels, useChatModels } from "../../queries/assistant";
 import { queryClient, reportError } from "../../queries/client";
 import { fadeIn, motionScale, reducedMotion } from "../../theme/motion";
 import { Button } from "../../ui/button";
@@ -36,11 +36,8 @@ export function Thread(props: { id: string }) {
   const chat = useChat(() => props.id);
   const models = useChatModels();
   const noModels = () =>
-    models.isError
-      ? "Chat models are unavailable."
-      : models.isSuccess && models.data.length === 0
-        ? "No Text Models"
-        : undefined;
+    unavailableModels(models) ??
+    (models.isSuccess && models.data.length === 0 ? "No Text Models" : undefined);
   const conversation = () => (chat.isSuccess ? chat.data.conversation : undefined);
   const [unread, dismiss] = useUnread(
     () => props.id,
@@ -439,6 +436,7 @@ export function Thread(props: { id: string }) {
           <Composer
             id={props.id}
             conversation={conversation()}
+            noModels={noModels()}
             onFailure={setFailure}
             onSend={sent}
           />

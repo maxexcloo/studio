@@ -6,7 +6,7 @@ import { useDismiss } from "../../lib/back";
 import { persisted } from "../../lib/persisted";
 import { createSearch } from "../../lib/search";
 import { useChatFamily, useChatModels } from "../../queries/assistant";
-import { queryClient } from "../../queries/client";
+import { queryClient, ready } from "../../queries/client";
 import { Button } from "../../ui/button";
 import { LoadingState } from "../../ui/empty";
 import { FilterFacets, ModelChoices } from "../../ui/filter-facets";
@@ -59,9 +59,9 @@ export function ChatList() {
     family = useChatFamily();
   const chatModels = () => {
     const used = new Set(facets()?.models ?? []);
-    return (models.data ?? [])
-      .filter((m) => !m.member && (used.has(m.id) || (shown.model && m.id === shown.model)))
-      .map((m) => ({ ...m, family: family(m) }));
+    return (ready(models) ?? []).filter(
+      (m) => !m.member && (used.has(m.id) || (shown.model && m.id === shown.model)),
+    );
   };
   const showMedia = () => !!facets()?.hasMedia || shown.media;
   const showModels = () => chatModels().length > 1 || !!shown.model;
@@ -73,12 +73,11 @@ export function ChatList() {
     <SidebarList
       label="Chats"
       place="chat:list"
-      onRefresh={() =>
-        Promise.all([
-          queryClient.invalidateQueries({ queryKey: ["plugin", "chat"] }),
-          queryClient.invalidateQueries({ queryKey: assistantKeys.models }),
-        ])
-      }
+      onRefresh={() => {
+        // Read for as long as Radiance isn't answering, which the pull doesn't wait for.
+        void queryClient.invalidateQueries({ queryKey: assistantKeys.models });
+        return queryClient.invalidateQueries({ queryKey: ["plugin", "chat"] });
+      }}
       search={
         <SearchField
           class="min-w-0 flex-1"
@@ -117,7 +116,7 @@ export function ChatList() {
           <Show when={showModels()}>
             <ModelChoices
               value={shown.model}
-              models={chatModels()}
+              models={chatModels().map((m) => ({ ...m, family: family(m) }))}
               onChange={(model) => setShown({ model })}
             />
           </Show>

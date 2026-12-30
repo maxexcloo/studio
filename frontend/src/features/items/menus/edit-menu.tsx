@@ -20,7 +20,7 @@ import { firstReady } from "../../../data/models";
 import { SHORTCUTS } from "../../../lib/shortcut-keys";
 import { keyHint } from "../../../lib/shortcuts";
 import { useReadsImages } from "../../../queries/assistant";
-import { noop } from "../../../queries/client";
+import { noop, ready } from "../../../queries/client";
 import { useSaveFrame, useVideoEdit } from "../../../queries/edits";
 import { offered, useMediaModels, useModelName } from "../../../queries/models";
 import { askText } from "../../../ui/dialogs";
@@ -210,7 +210,7 @@ export function useEditMenu(ctx: {
             hint: ctx.options.keys === "viewer" ? keyHint(SHORTCUTS.Viewer.edit.keys) : undefined,
             onSelect: () => ctx.editInComposer(m),
           },
-          ...(masker && ctx.writing() && reads.data
+          ...(masker && ctx.writing() && ready(reads)
             ? [
                 {
                   label: "Fix This…",

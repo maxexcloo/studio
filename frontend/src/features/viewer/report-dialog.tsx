@@ -4,7 +4,7 @@ import { createEffect, createSignal, Show } from "solid-js";
 import type { StoreMedia } from "../../api/types.gen";
 import { collate } from "../../lib/sort";
 import { useReadsImages } from "../../queries/assistant";
-import { closeThen, noop } from "../../queries/client";
+import { closeThen, noop, ready } from "../../queries/client";
 import { useInspect, useRating } from "../../queries/media";
 import { useMediaModels } from "../../queries/models";
 import { Button } from "../../ui/button";
@@ -170,7 +170,7 @@ export default function Report(props: { item: StoreMedia; open: boolean; onClose
             placeholder="Describe the issue"
           />
         </Show>
-        <Show when={reads.data && props.item.kind === "image"}>
+        <Show when={ready(reads) && props.item.kind === "image"}>
           <div class="flex items-center gap-2 rounded-lg bg-default px-3 py-2 text-sm">
             <Show
               when={inspect.data}

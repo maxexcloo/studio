@@ -2,6 +2,7 @@ import { QueryClient, QueryObserver } from "@tanstack/query-core";
 import { expect, test, vi } from "vitest";
 
 import type { StudioEvent } from "../../api/types.gen.ts";
+import { createQueryClient } from "../sync.ts";
 import { applyAssistantEvent, assistantKeys, assistantQueries } from "./assistant.ts";
 
 test("next steps written in the background fill the item's menu for their mode", () => {
@@ -84,4 +85,46 @@ test("a trail step waits for its event, and a gap in the events leaves it unknow
   expect(lost).toEqual([]);
   await client.invalidateQueries();
   await vi.waitFor(() => expect(lost.at(-1)?.error?.message).toMatch(/lost touch/));
+});
+
+test("the cloud's text models show while Radiance is away, and it is asked again until it answers", async () => {
+  vi.useFakeTimers();
+  const client = createQueryClient(() => {});
+  const list = (unavailable: boolean, ...ids: string[]) => ({
+    automatic: "",
+    data: ids.map((id) => ({ id })),
+    default: "",
+    unavailable,
+    vision: false,
+  });
+  const cloud = list(true, "cloud/glm");
+  const whole = list(false, "local", "cloud/glm");
+  let answer: object = cloud;
+  const fetched = vi.fn(async () => Response.json(answer));
+  vi.stubGlobal("fetch", fetched);
+  const read = () => new QueryObserver(client, assistantQueries.models()).subscribe(() => {});
+  let stop = read();
+  const held = () => client.getQueryData(assistantKeys.models);
+  const failing = () => client.getQueryState(assistantKeys.models)!.fetchFailureCount > 0;
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(held()).toEqual(cloud);
+  expect(failing()).toBe(true);
+  expect(fetched.mock.calls.length).toBeGreaterThan(3);
+  // Its last reader gone, as when the page changes, the next one takes the waiting up again.
+  stop();
+  stop = read();
+  answer = whole;
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(held()).toEqual(whole);
+  expect(failing()).toBe(false);
+  // Away again, a whole list already held stays.
+  answer = cloud;
+  void client.invalidateQueries({ queryKey: assistantKeys.models });
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(held()).toEqual(whole);
+  expect(failing()).toBe(true);
+  stop();
+  client.clear();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
 });

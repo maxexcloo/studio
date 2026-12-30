@@ -62,13 +62,15 @@ export type Failure = { chat: string; message: string; retry: () => void };
 export function Composer(props: {
   id: string;
   conversation?: ChatConversation;
+  /** Why models are missing, where some are. */
+  noModels?: string;
   onFailure: (f?: Failure) => void;
   onSend: () => void;
 }) {
   // A new chat's picked model is its own: the next one starts on the text model again.
   const [freshModel, setFreshModel] = createSignal<string>();
   const {
-    models,
+    known,
     model,
     preset: standard,
     readsImages,
@@ -247,11 +249,20 @@ export function Composer(props: {
   /** The chat Studio refused to make, put right once its address has gone. */
   let refused: { id: string; items: Attachment[]; failure: Failure } | undefined;
 
+  /** Why nothing can be sent for want of a model. */
+  const noModel = () =>
+    model()
+      ? undefined
+      : known().length
+        ? "Choose a model to send this."
+        : (props.noModels ?? "Loading Models");
   const send = async (steer = false) => {
     const content = text().trim(),
       items = readable(),
       using = model();
-    if ((!content && !items.length) || !using || uploading() || making() === props.id) return;
+    if ((!content && !items.length) || uploading() || making() === props.id) return;
+    const blocked = noModel();
+    if (blocked) return void toast.error(blocked);
     const message: Outgoing = {
       content:
         content +
@@ -539,9 +550,7 @@ export function Composer(props: {
               onVariety={(variety) =>
                 props.conversation ? change({ variety }) : setFreshVariety(variety)
               }
-              presets={offeredPresets(presets(), offered(models.data ?? [], model())).map(
-                (p) => p.preset,
-              )}
+              presets={offeredPresets(presets(), offered(known(), model())).map((p) => p.preset)}
               preset={preset()}
               onPreset={applyPreset}
               setup={setup}
@@ -559,6 +568,7 @@ export function Composer(props: {
             <Button
               type="submit"
               label="Send"
+              title={noModel()}
               disabled={
                 (!text().trim() && !readable().length) ||
                 !model() ||
