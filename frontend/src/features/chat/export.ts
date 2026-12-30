@@ -1,10 +1,10 @@
 import type { ChatConversation, StoreMedia } from "../../api/types.gen";
 import { assistantQueries } from "../../data/prompts/assistant";
 import { queryClient } from "../../queries/client/client";
-import { readWhole } from "./cache";
+import { toolOutcome } from "./answers/tools";
 import { askedBy } from "./call";
-import { chatResults } from "./queries";
-import { toolOutcome } from "./tools";
+import { readWhole } from "./conversation/cache";
+import { chatResults } from "./conversation/queries";
 
 const PAGES: Record<string, string> = { image: "images", video: "videos", audio: "audio" };
 const link = (m: Pick<StoreMedia, "id" | "kind">) =>

@@ -71,6 +71,7 @@ jobs:
               activity) specs+=" activity downloads" ;;
               auth) specs+=" share sign-in" ;;
               browse | civitai | reddit) specs+=" browse" ;;
+              chat) specs+=" chat interlinks other-account review-run" ;;
               cloud) specs+=" cloud-models" ;;
               composer) specs+=" activity animate-length audio composer dock-failure iterate recipes rerun-models" ;;
               dream) specs+=" deck dream review settings" ;;
@@ -83,7 +84,7 @@ jobs:
               shell) specs+=" away history layout-width page top-tap" ;;
               taste) specs+=" dream-suggestions taste" ;;
               viewer) specs+=" animate-length audio fix-this mask-paint motion prompt-history rerun-models upscale video-menus viewer" ;;
-              characters | chat | compare | iterate | setup | storyboard | *.spec) specs+=" $name" ;;
+              characters | compare | iterate | setup | storyboard | *.spec) specs+=" $name" ;;
               *) specs=; break ;;
             esac
           done < <(sed -nE '

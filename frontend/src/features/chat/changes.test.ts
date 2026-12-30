@@ -1,7 +1,7 @@
 import { afterAll, expect, test, vi } from "vitest";
 
 import type { ChatConversation, ChatMessage } from "../../api/types.gen.ts";
-import type { Thread } from "./cache.ts";
+import type { Thread } from "./conversation/cache.ts";
 
 // Nothing here follows Studio's events, whose stream would open as the module loads.
 vi.mock("../../queries/account/events", () => ({ connection: () => "live", onEvent: () => {} }));
@@ -15,22 +15,27 @@ Object.assign(globalThis, { window: globalThis });
 const none = () => {};
 
 const load = async () => {
-  const [solid, query, client, cache, queries, events, registry] = await Promise.all([
-    import("solid-js"),
-    import("@tanstack/solid-query"),
-    import("../../queries/client/client"),
-    import("./cache.ts"),
-    import("./queries"),
-    import("./events.ts"),
-    import("../../data/plugins/registry.ts"),
-  ]);
+  const [solid, query, client, cache, messages, queries, send, events, registry] =
+    await Promise.all([
+      import("solid-js"),
+      import("@tanstack/solid-query"),
+      import("../../queries/client/client"),
+      import("./conversation/cache.ts"),
+      import("./conversation/messages"),
+      import("./conversation/queries"),
+      import("./conversation/send"),
+      import("./events.ts"),
+      import("../../data/plugins/registry.ts"),
+    ]);
   const handlers = registry.createRegistry([events.default]);
   return {
     ...solid,
     QueryClientProvider: query.QueryClientProvider,
     ...client,
     ...cache,
+    ...messages,
     ...queries,
+    ...send,
     emit: (type: string, payload: unknown) =>
       handlers.handle(client.queryClient, { payload, type } as Parameters<
         typeof handlers.handle

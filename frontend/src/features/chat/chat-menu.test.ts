@@ -34,12 +34,12 @@ vi.mock("../../ui/menus/menu", () => ({ newTab: () => [{ label: "Open in New Tab
 vi.mock("../../ui/bars/selection-bar", () => ({}));
 vi.mock("../../ui/notices/toast", () => ({}));
 vi.mock("../items/send/show-results", () => ({}));
-vi.mock("./current", () => ({}));
+vi.mock("./conversation/current", () => ({}));
 vi.mock("./export", () => ({}));
 vi.mock("./menu-open", () => ({}));
 vi.mock("./project-menu", () => ({}));
-vi.mock("./queries", () => ({}));
-vi.mock("./unread", () => ({}));
+vi.mock("./conversation/queries", () => ({}));
+vi.mock("./unread/unread", () => ({}));
 
 const { chatMenu } = await import("./rows");
 const { sectionsOf } = await import("../../ui/menus/menu-rows.fixture");

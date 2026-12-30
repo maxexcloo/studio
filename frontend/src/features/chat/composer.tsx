@@ -38,24 +38,17 @@ import {
   withPreset,
 } from "../models/chat-presets";
 import { AttachChip } from "./attach";
-import { type Attachment, Attachments, useAttachments } from "./attachments";
-import { askEdit, draftPicked, pickDraft } from "./current";
-import { messagesOf } from "./keys";
+import { Attachments } from "./attachments";
+import { askEdit, draftPicked, pickDraft } from "./conversation/asked";
+import { useStop } from "./conversation/messages";
+import { messagesOf } from "./conversation/queries";
+import { type ChatChange, useUpdateChat } from "./conversation/queries";
+import { forgetChat, type Outgoing, sendMessage, startChat, titleFrom } from "./conversation/send";
 import { ChatModelChip, useChatModel } from "./model-chip";
-import {
-  type ChatChange,
-  forgetChat,
-  type Outgoing,
-  sendMessage,
-  startChat,
-  titleFrom,
-  useSaveSharedPreset,
-  useSharedPresets,
-  useStop,
-  useUpdateChat,
-} from "./queries";
+import { useSaveSharedPreset, useSharedPresets } from "./preset-queries";
 import { ChatSettingsChip } from "./settings-chip";
 import { ToolsChip } from "./tools-chip";
+import { type Attachment, useAttachments } from "./unsent/attachments";
 import {
   forgetUnsent,
   isUnsaved,
@@ -66,7 +59,7 @@ import {
   saveUnsent,
   setPutBack,
   unsentText,
-} from "./unsent";
+} from "./unsent/unsent";
 
 /** A failed send, shown in the chat it was sent from ("new" for one that never started). */
 export type Failure = { chat: string; message: string; retry: () => void };

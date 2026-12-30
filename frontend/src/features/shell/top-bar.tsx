@@ -42,7 +42,7 @@ import { Mark } from "../../ui/marks/studio-mark";
 import { Menu, type MenuItem } from "../../ui/menus/menu";
 import { NoticeSlot } from "../../ui/notices/notice-slot";
 import { Activity } from "../activity/activity";
-import { chatAtList, shown as shownChat } from "../chat/current";
+import { chatAtList, shown as shownChat } from "../chat/conversation/current";
 import { useDreamCount } from "../dream/queries/deck";
 import { filtersChanged } from "../gallery/filters/defaults";
 import { AccountMenu } from "./account-menu";

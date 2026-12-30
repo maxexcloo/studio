@@ -10,18 +10,11 @@ import { refetchFailed } from "../../queries/client/client";
 import { Button } from "../../ui/buttons/button";
 import { Confirm } from "../../ui/dialogs/confirm";
 import { Empty, LoadingState } from "../../ui/marks/empty";
-import {
-  chatAtList,
-  current,
-  deleting,
-  setChatAtList,
-  setCurrent,
-  setDeleting,
-  setShown,
-} from "./current";
+import { deleting, setDeleting } from "./conversation/asked";
+import { chatAtList, current, setChatAtList, setCurrent, setShown } from "./conversation/current";
+import { useDeleteChats } from "./conversation/queries";
 import { ChatKeys } from "./keys";
 import { ChatList } from "./list";
-import { useDeleteChats } from "./queries";
 import { finished } from "./rows";
 import { Thread } from "./thread";
 

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import type { ChatMessage } from "../../api/types.gen.ts";
+import type { ChatMessage } from "../../../api/types.gen.ts";
 import {
   atVersion,
   deletedWith,

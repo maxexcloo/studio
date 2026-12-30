@@ -1,6 +1,6 @@
-import { count } from "../../lib/values/format";
-import { isRecord } from "../../lib/values/is-record";
-import { SPEEDS } from "../../ui/menus/menu-items";
+import { count } from "../../../lib/values/format";
+import { isRecord } from "../../../lib/values/is-record";
+import { SPEEDS } from "../../../ui/menus/menu-items";
 import {
   civitaiInfo,
   clip,

@@ -17,7 +17,7 @@ vi.stubGlobal("window", {
 const request = vi.fn(async (_url: string, _init: RequestInit) => Response.json({}));
 vi.stubGlobal("fetch", request);
 
-const { accountKey } = await import("../../lib/saved/account");
+const { accountKey } = await import("../../../lib/saved/account");
 const { isUnsaved, keepUnsent, noteUnsent, saveUnsent, unsentText } = await import("./unsent");
 const stored = () => JSON.parse(storage.get(accountKey("chat"))!);
 const sentTexts = () =>

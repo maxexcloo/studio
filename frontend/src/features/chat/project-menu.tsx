@@ -14,7 +14,7 @@ import {
 import { Icon } from "../../ui/marks/icon";
 import type { MenuItem } from "../../ui/menus/menu";
 import { choice } from "../../ui/menus/menu-items";
-import { readWhole } from "./cache";
+import { readWhole } from "./conversation/cache";
 
 /** A new project's brief from what was asked for in a chat, its latest requests first. */
 async function briefOf(chat: string): Promise<Written> {

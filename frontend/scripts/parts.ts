@@ -425,6 +425,31 @@ export const PARTS: Record<string, Record<string, Part>> = {
       open: ["viewer"],
     },
   },
+  chat: {
+    // A chat itself, as every part of Chat reads and changes it. What one part alone asks of Studio or
+    // shows stays with that part: a call's requests with the calls, presets with a chat's setup, how
+    // far a chat was read with `unread`. Nothing here draws, and nothing is here for want of a place.
+    conversation: {
+      job: "A chat as the browser holds it: its cache and reads, each change shown at once and put back if refused, messages being sent, how long a reply thought, which chat is open, and what one part of Chat asks of another.",
+      open: ["current"],
+    },
+    answers: {
+      job: "What a tool's answer reads as: the items and jobs in it, its title, links and rows. No components.",
+      open: [],
+    },
+    unread: {
+      job: "How far each chat was read, on any of the account's devices, and saving it.",
+      open: [],
+    },
+    unsent: {
+      job: "What is written and not yet sent: each chat's text, kept until it is sent or the account has it, and a message's attachments.",
+      open: [],
+    },
+    ".": {
+      job: "Chat's screens, still to be divided, with its keys; and what it loads ahead and does with its events.",
+      open: ["events", "plugin", "preset-form", "preset-queries"],
+    },
+  },
   dream: {
     queries: {
       job: "What Dream's pages ask of Studio: the deck's cards, counts, verdicts and discards, Dream's state and settings, and its projects.",

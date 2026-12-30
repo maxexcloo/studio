@@ -17,7 +17,7 @@ import { returning } from "../../lib/history/back";
 import { fadeIn } from "../../lib/screen/motion";
 import { desktop, touchOnly } from "../../lib/screen/viewport";
 import { holdFixed, keepPlace, placeOf, restoreNow } from "../../lib/scroll/document-scroll";
-import { chatAtList, shown as shownChat } from "../chat/current";
+import { chatAtList, shown as shownChat } from "../chat/conversation/current";
 
 /** Fast touchstart check with zero style/layout reads. */
 const freeQuick = (target: Element) =>

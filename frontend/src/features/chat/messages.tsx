@@ -24,29 +24,22 @@ import { useItemActions } from "../items/menus/actions";
 import { ChatModelList } from "../models/chat-model-list";
 import { Sent } from "./attachments";
 import { Failed, Mine, Reply, Said, Thinking } from "./bubbles";
-import { loadOlder } from "./cache";
 import {
   deletingMessage,
   regeneratingMessage,
   setDeletingMessage,
   setRegeneratingMessage,
-} from "./current";
+} from "./conversation/asked";
+import { loadOlder } from "./conversation/cache";
+import { useDeleteMessage, useRegenerate, useSteer } from "./conversation/messages";
+import { useChat, useDraft, useUpdateChat } from "./conversation/queries";
+import { isSending, rowOf } from "./conversation/sending";
+import { thoughts, thoughtSecs } from "./conversation/thoughts";
 import { useChatListing } from "./listing";
 import { madeRuns } from "./made";
 import { useChatModel } from "./model-chip";
-import {
-  thoughts,
-  thoughtSecs,
-  useChat,
-  useDeleteMessage,
-  useDraft,
-  useRegenerate,
-  useSteer,
-  useUpdateChat,
-} from "./queries";
 import { replyViews, sameView } from "./replies";
 import { estimated, Row, useNearRows } from "./row-window";
-import { isSending, rowOf } from "./sending";
 
 const kindOf = (media: number) => cachedMedia(media)?.kind;
 

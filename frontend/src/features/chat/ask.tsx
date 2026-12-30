@@ -6,10 +6,11 @@ import type { AssistantArea, RadianceChatCall } from "../../api/types.gen";
 import { Button } from "../../ui/buttons/button";
 import { Icon } from "../../ui/marks/icon";
 import { Markdown } from "../../ui/text/markdown";
+import { toolLine, toolTitle } from "./answers/tools";
 import { callArea } from "./call";
-import { pickDraft } from "./current";
-import { sendMessage, useAllowCall, useChatTools } from "./queries";
-import { toolLine, toolTitle } from "./tools";
+import { useAllowCall, useChatTools } from "./call-queries";
+import { pickDraft } from "./conversation/asked";
+import { sendMessage } from "./conversation/send";
 
 /** Chat's own tools, which show as part of the thread rather than as calls. */
 export const thread = new Set(["ask", "plan"]);
