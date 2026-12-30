@@ -3,13 +3,7 @@ import { Download, ExternalLink, Images, Layers, Plus, Rss, User, type IconNode 
 import { createMemo, createSignal, flush } from "solid-js";
 
 import type { MediaAIMetadata, StoreMedia } from "../../api/types.gen";
-import {
-  isLora,
-  leftText,
-  matchInstalledLora,
-  matchMetadataLoras,
-  stripLoraTags,
-} from "../../app/browse-prompt";
+import { isLora, leftText, matchInstalledLora, stripLoraTags } from "../../app/browse-prompt";
 import { setBrowsing } from "../../app/browsing";
 import { narrow, openNarrowed } from "../../app/gallery-state";
 import { useOpenComposer } from "../../app/over";
@@ -53,6 +47,7 @@ import {
   useRedditUnsave,
   useSaveFeeds,
 } from "./queries";
+import { recipeFor } from "./recipe";
 import { allImported, imported, noteImported, open } from "./reddit-state";
 import { memberLabel, memberPath, postPath, redditUrl, type Member } from "./redlib";
 
@@ -274,29 +269,18 @@ export function useReddit() {
         })),
       ),
   });
-  /** Maps extracted metadata LoRAs onto installed Studio LoRAs and a compatible model, where available. */
-  const recipeOf = (m?: MediaAIMetadata) => {
-    const matched = matchMetadataLoras(m?.resources, ready(loras));
-    if (!matched.length) return undefined;
-    const first = matched[0]!;
-    const model = ready(models)?.find(
-      (x) =>
-        (first.family && x.family === first.family) ||
-        (first.base && x.loraBases?.includes(first.base)),
-    )?.id;
-    return {
-      ...(model && { model }),
-      loras: matched.map(({ name, strength, enabled }) => ({ name, strength, enabled })),
-    };
-  };
+  /** A post's recipe for an item of `kind`, on this Studio's models and LoRAs. */
+  const recipeOf = (m: MediaAIMetadata | undefined, kind: string) =>
+    recipeFor(m, kind, ready(loras), ready(models));
   /** Says which of its LoRAs recreating a post goes without; a post names no version to install. */
-  const tell = (m?: MediaAIMetadata) => {
+  const tell = (m: MediaAIMetadata | undefined, unfit: number) => {
     const have = ready(loras);
     const left =
       have &&
       leftText(
         (m?.resources ?? []).filter((r) => isLora(r.type) && !matchInstalledLora(r.name, have))
           .length,
+        unfit,
       );
     if (left) toast(left);
   };
@@ -306,9 +290,12 @@ export function useReddit() {
       const prompt = stripLoraTags(item.prompt || (p.metadata?.prompt ?? ""));
       used({ ...item, prompt }, how);
       if (how === "recreate") {
-        const made = recipeOf(p.metadata);
-        if (made) updateDraft(made);
-        if (prompt) tell(p.metadata);
+        const { made, unfit } = recipeOf(p.metadata, item.kind);
+        // One without a prompt has its recreation written, which brings its own model and LoRAs.
+        if (prompt) {
+          if (made) updateDraft(made);
+          tell(p.metadata, unfit);
+        }
       }
     }, failed);
   const usePrompt = (
@@ -319,10 +306,10 @@ export function useReddit() {
     if (source && source.post.media?.[source.index] && !imported(source.post, source.index))
       void take(source.post, source.index).catch(() => {});
     promptDraft(kind, stripLoraTags(m.prompt ?? ""), m.negative ?? "", m.seed ?? "");
-    const made = recipeOf(m);
+    const { made, unfit } = recipeOf(m, kind);
     if (made) updateDraft(made);
     openComposer();
-    tell(m);
+    tell(m, unfit);
   };
 
   /** The menu's rows that put a subreddit in a feed. */
@@ -422,19 +409,21 @@ export function useReddit() {
             // Animate, Edit and Recreate open the gallery's own choices; a post that shares its picture's prompt recreates from it.
             ...((wanted === "animate" || wanted === "edit" || wanted === "recreate") && {
               items: () => {
-                const made = wanted === "recreate" ? recipeOf(p.metadata) : undefined;
+                const own = kind === "video" ? "video" : "image";
+                const recipe = wanted === "recreate" ? recipeOf(p.metadata, own) : undefined;
+                const made = recipe?.made;
                 return make(
                   wanted,
                   {
-                    kind: kind === "video" ? "video" : "image",
+                    kind: own,
                     prompt: stripLoraTags(p.metadata?.prompt ?? ""),
                     width: media[index]?.width,
                     height: media[index]?.height,
                     model: made?.model,
-                    loras: made?.loras?.map(({ name, strength }) => ({ name, strength })),
+                    loras: made?.loras.map(({ name, strength }) => ({ name, strength })),
                   },
                   () => take(p, index),
-                  wanted === "recreate" ? () => tell(p.metadata) : undefined,
+                  recipe && (() => tell(p.metadata, recipe.unfit)),
                 );
               },
             }),
