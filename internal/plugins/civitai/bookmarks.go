@@ -83,6 +83,8 @@ type bookmarkEdit struct {
 	Lists *[]int64 `json:"lists,omitempty"`
 	// Prompt is what an image or video was made from, which teaches Taste once it is saved.
 	Prompt string `json:"prompt,omitempty"`
+	// Media is the image or video as the screen shows it; left out, Civitai is asked.
+	Media *savedMedia `json:"media,omitempty"`
 }
 
 type bookmarkChange struct {
@@ -98,14 +100,20 @@ func (s *service) changeBookmarks(ctx context.Context, a store.Account, input bo
 	if len(input.Items) > maxIDs {
 		return plugin.None{}, plugin.ToolError{Message: "Change at most 200 bookmarks at a time"}
 	}
-	for _, item := range input.Items {
+	for i, item := range input.Items {
 		if (item.Kind != "model" && item.Kind != "media") || item.ID < 1 || (item.Note != nil && len(*item.Note) > maxNote) {
 			return plugin.None{}, plugin.ToolError{Message: "Choose Civitai models or media, with notes up to 2,000 characters"}
 		}
+		if input.Items[i].Media = item.Media.tidy(); item.Kind != "media" {
+			input.Items[i].Media = nil
+		}
 	}
 	mediaChanged := false
+	var liked []bookmarkEdit
+	var unliked []plugin.Save
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		now := time.Now().UnixMilli()
+		liked, unliked = nil, nil
 		for i, item := range input.Items {
 			if item.Kind == "media" {
 				mediaChanged = true
@@ -118,6 +126,7 @@ func (s *service) changeBookmarks(ctx context.Context, a store.Account, input bo
 					if err := plugin.Judge(ctx, tx, s.Services, a.ID, "civitai", item.Kind, strconv.FormatInt(item.ID, 10), "", false); err != nil {
 						return err
 					}
+					unliked = append(unliked, plugin.Save{Key: strconv.FormatInt(item.ID, 10)})
 				}
 				continue
 			}
@@ -127,8 +136,15 @@ func (s *service) changeBookmarks(ctx context.Context, a store.Account, input bo
 				}
 			}
 			// A batch keeps its order, the first the newest.
-			if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO civitai_bookmarks(account_id,kind,id,saved_at) VALUES (?,?,?,?)`,
-				a.ID, item.Kind, item.ID, now-int64(i)); err != nil {
+			added, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO civitai_bookmarks(account_id,kind,id,saved_at) VALUES (?,?,?,?)`,
+				a.ID, item.Kind, item.ID, now-int64(i))
+			if err != nil {
+				return err
+			}
+			if n, _ := added.RowsAffected(); n > 0 && item.Kind == "media" {
+				liked = append(liked, item)
+			}
+			if err := keepMedia(ctx, tx, a.ID, item.ID, item.Media); err != nil {
 				return err
 			}
 			if item.Note != nil {
@@ -168,6 +184,10 @@ func (s *service) changeBookmarks(ctx context.Context, a store.Account, input bo
 	if mediaChanged && s.On("taste") {
 		plugin.TasteChanged.Publish(s.Publish, a.ID, plugin.TasteChange{Action: "asks"})
 	}
+	if len(unliked) > 0 {
+		plugin.SavesChanged.Publish(s.Publish, a.ID, plugin.Saves{Site: "civitai", Items: unliked, Removed: true})
+	}
+	s.shareLiked(ctx, a, liked)
 	return plugin.None{}, nil
 }
 

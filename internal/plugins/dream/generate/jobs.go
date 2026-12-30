@@ -42,7 +42,8 @@ func (s *Service) MakeJobs(ctx context.Context, a store.Account, c wire.Card, mo
 	title := in.Title
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		var err error
-		if c.SourceID != nil {
+		// A saved card's writer titles it, as its source's title is whatever it was posted under.
+		if c.SourceID != nil && c.Source != "saved" {
 			var named string
 			if err = tx.QueryRowContext(ctx, "SELECT title FROM media WHERE account_id = ? AND id = ?", a.ID, *c.SourceID).Scan(&named); err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return err

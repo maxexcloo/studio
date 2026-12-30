@@ -61,12 +61,29 @@ type Inputs struct {
 	Characters []int64 `json:"characters,omitempty"`
 	// Character is whom a character card holds.
 	Character *CharacterInput `json:"character,omitempty"`
+	// Saved is the outside item a saved card is made from.
+	Saved *SavedInput `json:"saved,omitempty"`
 	// Ideas are those chosen for the card, as steps of Prompt History: one, or one for each of Prompts.
 	Ideas []store.PromptStep `json:"ideas,omitempty"`
 	// Guides name the prompting guides its prompt was written to, or each of Prompts.
 	Guides []string `json:"guides,omitempty"`
 	// Writer is the text model that wrote the card's prompt, or its sides' where it has Prompts.
 	Writer string `json:"writer,omitempty"`
+}
+
+// SavedInput is an item the person saved on an outside site, which Dream makes something of without
+// showing any model the item itself.
+type SavedInput struct {
+	Site string `json:"site"`
+	Key  string `json:"key"`
+	// Kind is what was saved, image or video, which its card makes too.
+	Kind string `json:"kind"`
+	// Recreate keeps close to the item; without it the item only inspires something new.
+	Recreate bool `json:"recreate,omitempty"`
+	// Seen is what a vision model saw in its still, where nothing says what it shows, and Looked whether
+	// one was asked, so a card is never looked at twice.
+	Seen   string `json:"seen,omitempty"`
+	Looked bool   `json:"looked,omitempty"`
 }
 
 // Side is one variant of a comparison: same idea and seed, one setting changed.

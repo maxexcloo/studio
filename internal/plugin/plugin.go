@@ -92,6 +92,8 @@ type Services struct {
 	// Installs is filled in when a plugin that installs from its site loads; its functions stay
 	// nil otherwise.
 	Installs *Installs
+	// Saves reads what an account saved from each outside site whose plugin is on, by site.
+	Saves map[string]SavedReader
 	// Servers is filled in when the MCP plugin loads; its function stays nil otherwise.
 	Servers *Servers
 	// Ideas keeps what the ideas every surface comes up with are steered and compared by (Compiler).
@@ -254,6 +256,8 @@ type Contribution struct {
 	Posts    *Posts
 	Installs *Installs
 	Servers  *Servers
+	// Saved reads what an account saved from the plugin's site, for Services.Saves under its ID.
+	Saved SavedReader
 }
 
 // Connection is an outside service Studio reaches: its name, where it is, what uses it (a row's label), the settings that
@@ -372,6 +376,9 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 		if part.Servers != nil {
 			*services.Servers = *part.Servers
 		}
+		if part.Saved != nil {
+			services.Saves[id] = part.Saved
+		}
 		if part.Migrations != nil {
 			migrations = append(migrations, store.PluginMigrations{Plugin: id, Source: part.Migrations})
 		}
@@ -442,6 +449,7 @@ func isCore(p Plugin) bool {
 func (s *Services) share(registered map[string]Plugin, configs map[string]config.Plugin) {
 	s.Core = &domains.Core{}
 	s.Cloud, s.Posts, s.Servers, s.Installs = &Cloud{}, &Posts{}, &Servers{}, &Installs{}
+	s.Saves = map[string]SavedReader{}
 	s.Enabled = func(id string) bool { return configs[id].Enabled || isCore(registered[id]) }
 }
 

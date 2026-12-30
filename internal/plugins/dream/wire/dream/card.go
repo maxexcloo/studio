@@ -113,7 +113,7 @@ type Card struct {
 	// Members is how many results the card holds: a comparison has two or three sides, a set a series.
 	Members int `json:"members"`
 	// Source names where the idea came from (explore, taste, project, steer, comparison, series,
-	// revisit, change, remaster, animate, extend, love or character); a comparison's Question is what it asks,
+	// revisit, change, remaster, animate, extend, love, character or saved); a comparison's Question is what it asks,
 	// Axis the setting its sides vary and Subject what they show.
 	Source string `json:"source"`
 	// SourceGroup is where the card came from as the deck's Filters offer it: a key of sourceGroups.

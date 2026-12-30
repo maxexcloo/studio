@@ -3288,6 +3288,7 @@ export interface StudioEventMap {
   "assistant.next-steps": AssistantNextStepsWritten;
   "assistant.recreation": AssistantRecreation;
   "assistant.trail-step": AssistantTrailStepWritten;
+  "browse.saved": PluginSaves;
   "character.deleted": StoreRemovedID;
   "character.saved": StoreCharacter;
   "chat.conversation.changed": ChatConversation;
@@ -3382,6 +3383,7 @@ export const STUDIO_EVENT_NAMES = [
   "assistant.next-steps",
   "assistant.recreation",
   "assistant.trail-step",
+  "browse.saved",
   "character.deleted",
   "character.saved",
   "chat.conversation.changed",
@@ -3653,7 +3655,7 @@ export type CivitaiBookmark = { "id": number; "kind": string; "lists": Array<num
 
 export type CivitaiBookmarkChangeInput = { "add"?: number; "from"?: number; "items": Array<CivitaiBookmarkEditInput> | null; "remove"?: boolean; };
 
-export type CivitaiBookmarkEditInput = { "id": number; "kind": string; "lists"?: Array<number> | null; "note"?: string | null; "prompt"?: string; };
+export type CivitaiBookmarkEditInput = { "id": number; "kind": string; "lists"?: Array<number> | null; "media"?: CivitaiSavedMediaInput | null; "note"?: string | null; "prompt"?: string; };
 
 export type CivitaiBookmarkList = { "id": number; "name": string; };
 
@@ -3703,6 +3705,8 @@ export type CivitaiPlaceList = { "items": Array<CivitaiSavedPlace> | null; };
 
 export type CivitaiResource = { "baseModel"?: string; "hash"?: string; "modelId"?: number; "name"?: string; "type"?: string; "version"?: string; "versionId"?: number; "weight"?: number; };
 
+export type CivitaiResourceInput = { "baseModel"?: string; "hash"?: string; "modelId"?: number; "name"?: string; "type"?: string; "version"?: string; "versionId"?: number; "weight"?: number; };
+
 export type CivitaiResourceList = { "items": Array<CivitaiUsedResource> | null; };
 
 export type CivitaiRunFormInput = { "kind": string; "loras": Array<CivitaiRunLoraInput> | null; "media"?: number; "model": string; "request": StoreJobInputInput; };
@@ -3710,6 +3714,8 @@ export type CivitaiRunFormInput = { "kind": string; "loras": Array<CivitaiRunLor
 export type CivitaiRunList = { "items": Array<CivitaiWaitingRun> | null; };
 
 export type CivitaiRunLoraInput = { "strength": number; "triggers"?: Array<string> | null; "version": number; };
+
+export type CivitaiSavedMediaInput = { "height"?: number; "kind": string; "prompt"?: string; "resources"?: Array<CivitaiResourceInput> | null; "url": string; "width"?: number; };
 
 export type CivitaiSavedPlace = { "key": string; "kind": string; "name": string; };
 
@@ -4224,6 +4230,10 @@ export type PluginHiddenList = { "items": Array<PluginHidden> | null; };
 export type PluginHideChange = { "action": string; "key": string; "kind": string; };
 
 export type PluginHideFormInput = { "name": string; "prompt"?: string; "thumbnail"?: string; };
+
+export type PluginSave = { "key": string; "kind"?: string; "mediaId"?: number; };
+
+export type PluginSaves = { "items": Array<PluginSave> | null; "removed"?: boolean; "site": string; };
 
 export type PluginSettingChangeInput = { "value": JSONValue; };
 

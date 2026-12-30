@@ -33,13 +33,7 @@ func (s *Service) fromBrowsing(ctx context.Context, a store.Account, names, take
 		if err != nil {
 			return err
 		}
-		var learn []string
-		if state.Settings.LearnCivitai && s.Enabled("civitai") {
-			learn = append(learn, "civitai")
-		}
-		if state.Settings.LearnReddit && s.Enabled("reddit") {
-			learn = append(learn, "reddit")
-		}
+		learn := s.SavedSites(state.Settings)
 		if len(learn) == 0 {
 			return nil
 		}

@@ -97,7 +97,7 @@ func Retaken(sources, since string) string {
 		WHERE c.account_id=?1 AND c.kind='video' AND c.source IN (` + sources + `) AND c.status NOT IN ('withdrawn','failed') AND c.created_at>=` + since + ` AND picture IS NOT NULL)`
 }
 
-// likedStanding is the standing of an item the person liked; others are kept, collected and made,
+// likedStanding is the standing of an item the person liked; others are kept, collected, made and saved,
 // each as a card's reason says it.
 const likedStanding = "liked"
 
@@ -122,7 +122,7 @@ const BasePool = 160
 // those never used go before any that was, and those by how often they were (use_count), then by how
 // long ago. The unused go by how the person took them: liked, then accepted from Dream or put in a
 // collection, then those they made in the composer or Chat and still have a day later, or starred
-// from outside Studio. Only liked clips start work.
+// from outside Studio, or brought from one of sites, those Dream learns from. Only liked clips start work.
 //
 // Nothing hidden, deleted, disliked or passed is offered, nor anything without a prompt or a caption
 // to check against Taste. An item isn't used by the same source twice within a week; an image is
@@ -130,12 +130,12 @@ const BasePool = 160
 // with references come only where `referenced` allows them, and those from outside only for an
 // animation or a revisit, which need neither their model nor their settings. A like's own takes
 // (love) come with every like, so they are no use.
-func LikedBases(ctx context.Context, tx *sql.Tx, account int64, kind, source string, limit int, referenced bool) ([]Base, error) {
-	return BasesIn(ctx, tx, account, kind, source, limit, referenced, nil)
+func LikedBases(ctx context.Context, tx *sql.Tx, account int64, kind, source string, limit int, referenced bool, sites ...string) ([]Base, error) {
+	return BasesIn(ctx, tx, account, kind, source, limit, referenced, nil, sites...)
 }
 
 // BasesIn are LikedBases, of those made in chats alone where it names any.
-func BasesIn(ctx context.Context, tx *sql.Tx, account int64, kind, source string, limit int, referenced bool, chats []string) ([]Base, error) {
+func BasesIn(ctx context.Context, tx *sql.Tx, account int64, kind, source string, limit int, referenced bool, chats []string, sites ...string) ([]Base, error) {
 	now := time.Now()
 	since := now.Add(-7 * 24 * time.Hour).UnixMilli()
 	pool := limit
@@ -149,13 +149,17 @@ func BasesIn(ctx context.Context, tx *sql.Tx, account int64, kind, source string
 	case kind == "video":
 		allowed = `coalesce(` + OpeningOf("m.job_id") + ` NOT IN ` + Retaken("'love','comparison','remaster'", strconv.FormatInt(now.Add(-RetakeRest).UnixMilli(), 10)) + `,1)`
 	}
-	args := []any{account, source, since, pool, referenced, kind, now.Add(-24 * time.Hour).UnixMilli()}
+	saved, err := json.Marshal(append([]string{}, sites...))
+	if err != nil {
+		return nil, err
+	}
+	args := []any{account, source, since, pool, referenced, kind, now.Add(-24 * time.Hour).UnixMilli(), string(saved)}
 	if len(chats) > 0 {
 		list, err := json.Marshal(chats)
 		if err != nil {
 			return nil, err
 		}
-		allowed += " AND m.origin='chat' AND m.origin_ref IN (SELECT value FROM json_each(?8))"
+		allowed += " AND m.origin='chat' AND m.origin_ref IN (SELECT value FROM json_each(?9))"
 		args = append(args, string(list))
 	}
 	rows, err := tx.QueryContext(ctx, `WITH worked(id,job,at) AS (
@@ -166,11 +170,12 @@ func BasesIn(ctx context.Context, tx *sql.Tx, account int64, kind, source string
 		used(id,at) AS (
 			SELECT id,at FROM worked WHERE NOT EXISTS(SELECT 1 FROM dream_jobs d JOIN dream_cards c ON c.id=d.card_id WHERE d.job_id=worked.job AND c.source_id=worked.id)
 			UNION ALL SELECT parent_id,created_at FROM media WHERE account_id=?1 AND job_id IS NULL AND parent_id IS NOT NULL AND action NOT IN ('upscale','frame')
-			UNION ALL SELECT source_id,created_at FROM dream_cards WHERE account_id=?1 AND source_id IS NOT NULL AND source!='love' AND status NOT IN ('withdrawn','failed')),
+			UNION ALL SELECT source_id,created_at FROM dream_cards WHERE account_id=?1 AND source_id IS NOT NULL AND source NOT IN ('love','saved') AND status NOT IN ('withdrawn','failed')),
 		usage AS MATERIALIZED (SELECT id,count(*) AS use_count,max(at) AS last_used_at FROM used GROUP BY id),
 		found AS (SELECT m.id,coalesce(u.use_count,0) AS use_count,coalesce(u.last_used_at,0) AS last_used_at,
 				m.origin IN ('upload','share','import','civitai','reddit') AS outside,
 				CASE WHEN m.verdict='star' OR EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice='like') THEN 'liked'
+					WHEN m.origin IN (SELECT value FROM json_each(?8)) THEN 'saved'
 					WHEN m.origin IN ('upload','share','import','civitai','reddit') THEN ''
 					WHEN EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice='keep') THEN 'kept'
 					WHEN EXISTS(SELECT 1 FROM gallery_collection_media g WHERE g.media_id=m.id) THEN 'collected'

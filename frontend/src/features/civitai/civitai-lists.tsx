@@ -1,6 +1,7 @@
 import { Plus } from "lucide";
 import { createSignal, For, untrack } from "solid-js";
 
+import type { CivitaiSavedMediaInput } from "../../api/types.gen";
 import { undoable } from "../../lib/undo";
 import { ready } from "../../queries/client";
 import { Button } from "../../ui/button";
@@ -17,9 +18,18 @@ import {
   type CivitaiBookmarkChange,
 } from "./queries";
 
-/** Something to like: a model, or an image or video, whose prompt teaches Taste once liked. */
-export type Ref = { kind: "model" | "media"; id: number; name: string; prompt?: string };
-const edit = ({ kind, id, prompt }: Ref) => ({ kind, id, prompt });
+/**
+ * Something to like: a model, or an image or video, whose prompt teaches Taste once liked and which
+ * Studio keeps as shown.
+ */
+export type Ref = {
+  kind: "model" | "media";
+  id: number;
+  name: string;
+  prompt?: string;
+  media?: CivitaiSavedMediaInput;
+};
+const edit = ({ kind, id, prompt, media }: Ref) => ({ kind, id, prompt, media });
 
 /** What the account likes, and liking, unliking and collecting more. */
 export function useSaved() {
@@ -38,7 +48,7 @@ export function useSaved() {
     if (!liked(refs)) return list(refs, {});
     const had = refs.map((r) => {
       const b = of(r)!;
-      return { kind: r.kind, id: r.id, note: b.note ?? "", lists: [...(b.lists ?? [])] };
+      return { ...edit(r), note: b.note ?? "", lists: [...(b.lists ?? [])] };
     });
     void change.mutate({ items: refs.map(edit), remove: true }).catch(() => {});
     undoable(

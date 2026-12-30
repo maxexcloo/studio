@@ -114,6 +114,7 @@ const SOURCES: Record<string, string> = {
   ideas: "New Ideas",
   likes: "From Your Likes",
   projects: "Projects",
+  saves: "From Your Saves",
 };
 
 const LENGTH_ORDER = ["short", "medium", "long", "extended"] as const;

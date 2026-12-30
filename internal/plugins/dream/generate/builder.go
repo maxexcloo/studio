@@ -116,6 +116,14 @@ func (b builder) usable(bases []learn.Base) []learn.Base {
 	return bases
 }
 
+// savedSites are the outside sites whose imports may start new work without a like.
+func (b builder) savedSites() []string {
+	if b.s == nil {
+		return nil
+	}
+	return b.s.SavedSites(b.settings)
+}
+
 // finish fills in what every card has, before it's written.
 func (b builder) finish(c *wire.Card) {
 	c.Kind, c.CreatedAt = b.kind, time.Now().UnixMilli()
@@ -213,7 +221,7 @@ func (b builder) basis() (string, error) {
 	}
 	// A new concept or a project's idea lists liked prompts its writer only saw.
 	rows, err := b.tx.QueryContext(b.ctx, `SELECT coalesce(c.inputs->>'$.likes[0]',m.prompt) AS basis,count(*),max(c.id) FROM dream_cards c LEFT JOIN media m ON m.id=c.source_id
-		WHERE c.account_id=? AND c.source NOT IN ('explore','project','character','love') AND c.status NOT IN ('withdrawn','failed') AND basis IS NOT NULL GROUP BY basis`, b.account.ID)
+		WHERE c.account_id=? AND c.source NOT IN ('explore','project','character','love','saved') AND c.status NOT IN ('withdrawn','failed') AND basis IS NOT NULL GROUP BY basis`, b.account.ID)
 	if err != nil {
 		return "", err
 	}

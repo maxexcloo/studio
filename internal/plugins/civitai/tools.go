@@ -285,13 +285,17 @@ func (s *service) saveTool(ctx context.Context, a store.Account, raw json.RawMes
 		if len(args.IDs) == 0 || len(args.IDs) > maxIDs {
 			return nil, plugin.ToolError{Message: "Choose 1 to 200 models or media in ids"}
 		}
-		var prompts map[int64]string
+		// A tool's like keeps what the item shows, as the screens' do.
+		var shown map[int64]*savedMedia
 		if args.Action == "like" && args.Kind == "media" {
-			prompts = s.mediaPrompts(ctx, a, args.IDs)
+			shown = s.savedMedia(ctx, a, args.IDs)
 		}
 		items := make([]bookmarkEdit, len(args.IDs))
 		for i, id := range args.IDs {
-			items[i] = bookmarkEdit{Kind: args.Kind, ID: id, Note: args.Note, Prompt: prompts[id]}
+			items[i] = bookmarkEdit{Kind: args.Kind, ID: id, Note: args.Note, Media: shown[id]}
+			if shown[id] != nil {
+				items[i].Prompt = shown[id].Prompt
+			}
 		}
 		return s.changeBookmarks(ctx, a, bookmarkChange{items, args.Action == "unlike", args.Add, args.From})
 	case "create_list":
@@ -410,33 +414,13 @@ func (s *service) installTool(ctx context.Context, a store.Account, raw json.Raw
 	return s.install(ctx, a, installation{Version: args.Version, Replaces: args.Replaces})
 }
 
-// mediaPrompts fetches what Civitai images or videos were made from in batches via getByIDs.
-func (s *service) mediaPrompts(ctx context.Context, a store.Account, ids []int64) map[int64]string {
-	out := map[int64]string{}
-	if len(ids) == 0 {
-		return out
-	}
-	rawIDs := make([]string, len(ids))
-	for i, id := range ids {
-		rawIDs[i] = strconv.FormatInt(id, 10)
-	}
-	levels, _ := ratingLevels("", a)
-	records, err := s.getByIDs(ctx, "/images", mediaQuery(url.Values{}, levels), rawIDs)
-	if err != nil {
-		return out
-	}
-	for _, record := range s.readItems(records, "", levels) {
-		if record.Generation != nil && record.Generation.Prompt != "" {
-			out[record.ID] = record.Generation.Prompt
-		}
-	}
-	return out
-}
-
 // mediaPrompt is what a Civitai image or video was made from, which the screen sends with a bookmark
 // so Taste learns from it, or "" when Civitai doesn't say.
 func (s *service) mediaPrompt(ctx context.Context, a store.Account, id int64) string {
-	return s.mediaPrompts(ctx, a, []int64{id})[id]
+	if m := s.savedMedia(ctx, a, []int64{id})[id]; m != nil {
+		return m.Prompt
+	}
+	return ""
 }
 
 // lookMedia is a Civitai image or video inspected with vision.

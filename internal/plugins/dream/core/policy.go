@@ -165,7 +165,7 @@ func Category(source string) string {
 		return "comparison"
 	case "revisit", "series", "remaster", "extend", "change":
 		return "existing"
-	case "love", "character":
+	case "love", "character", "saved":
 		return ""
 	}
 	return "new"

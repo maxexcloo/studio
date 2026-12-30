@@ -99,12 +99,15 @@ func (s *service) tools() map[string]plugin.Tool {
 		sourceAbout = "add_source: what was added. Import a " + strings.Join(outsideSites, " or ") + " picture, video or post first and give its media; install a LoRA or model first and give its ID."
 	}
 	sources := []string{"ideas", "likes"}
-	sourceDesc := "cards: only those from new ideas, from liked results, projects or characters."
+	sourceDesc := "cards: only those from new ideas, from liked results, projects, characters or what they saved elsewhere."
 	if s.Enabled("compare") {
 		sources = append(sources, "comparisons")
-		sourceDesc = "cards: only those from new ideas, from liked results, comparisons, projects or characters."
+		sourceDesc = "cards: only those from new ideas, from liked results, comparisons, projects, characters or what they saved elsewhere."
 	}
 	sources = append(sources, "projects", "characters")
+	if len(outsideSites) > 0 {
+		sources = append(sources, "saves")
+	}
 	return map[string]plugin.Tool{
 		"dream": {Title: "Dream", Call: s.dreamTool(readActions...), InputSchema: plugin.Schema(`
 "action":{`+plugin.Enum(readActions...)+`,"description":"Read Dream's state, the deck's cards, Morning Picks (the best new cards since the last ones, what Dream learnt and models that earned no likes), the suggestions waiting (inbox) or the discarded results (with the reason where Dream set one aside itself), or, for administrators, about how many items fit in Dream's daily hours."},

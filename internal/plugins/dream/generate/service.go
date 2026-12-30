@@ -1,6 +1,8 @@
 package generate
 
 import (
+	"sync"
+
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	"github.com/maxexcloo/studio/internal/plugins/dream/quality"
@@ -13,6 +15,8 @@ type Service struct {
 	learn   *learn.Service
 	quality *quality.Service
 	writer  *writer.Service
+	// looking holds the saved cards a vision model is yet to look at.
+	looking sync.Map
 }
 
 func New(c *core.Service) *Service {

@@ -155,7 +155,7 @@ func (b builder) existing() (wire.Card, error) {
 			return c, err
 		}
 	}
-	bases, err := learn.LikedBases(b.ctx, b.tx, b.account.ID, "image", "revisit", 20, true)
+	bases, err := learn.LikedBases(b.ctx, b.tx, b.account.ID, "image", "revisit", 20, true, b.savedSites()...)
 	if bases = b.usable(bases); err != nil || len(bases) == 0 {
 		return wire.Card{}, err
 	}

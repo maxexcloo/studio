@@ -60,6 +60,11 @@ func PromptLoras(prompt string) []AIResource {
 	return tidyResources(out)
 }
 
+// WithoutLoras is a prompt without its LoRA calls, which only the tool that wrote them reads.
+func WithoutLoras(prompt string) string {
+	return strings.TrimSpace(promptLora.ReplaceAllString(prompt, ""))
+}
+
 func tidyResources(list []AIResource) []AIResource {
 	slices.SortStableFunc(list, func(a, b AIResource) int { return cmp.Compare(a.Name, b.Name) })
 	return slices.CompactFunc(list, func(a, b AIResource) bool { return a.Name == b.Name })

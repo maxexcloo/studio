@@ -116,7 +116,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	migrations, _ := fs.Sub(contents, "migrations")
 	return plugin.Contribution{Migrations: migrations, Connections: []plugin.Connection{{Name: "Reddit", URL: cfg.Redlib, Uses: "Posts & Imports",
 		Settings: []string{"plugins.reddit.redlib-url", "plugins.reddit.redlib-link-url"}, Health: s.health}},
-		Posts: &plugin.Posts{Import: s.importPost}, Tools: s.tools(), Routes: []plugin.Route{
+		Posts: &plugin.Posts{Import: s.importPost}, Saved: s.saved, Tools: s.tools(), Routes: []plugin.Route{
 			{Method: "GET", Path: "/feeds", Handler: plugin.Handle(s.listFeeds)}, {Method: "PUT", Path: "/feeds", Handler: plugin.Handle(s.saveFeeds)},
 			{Method: "GET", Path: "/listing", Handler: plugin.Handle(s.listing)},
 			{Method: "GET", Path: "/metadata", Handler: plugin.Raw[mediaQuery, postMetadata]("json", s.metadata)},
@@ -272,6 +272,7 @@ func (s *service) ingest(ctx context.Context, a store.Account, shown post, index
 	if err != nil {
 		return item, err
 	}
+	plugin.SavesChanged.Publish(s.Publish, a.ID, plugin.Saves{Site: "reddit", Items: []plugin.Save{{Key: shown.ID, Kind: item.Kind, MediaID: item.ID}}})
 	return plugin.BringLike(ctx, s.Services, a.ID, item, "SELECT 1 FROM reddit_bookmarks WHERE account_id=? AND kind='post' AND id=?", a.ID, shown.ID)
 }
 
