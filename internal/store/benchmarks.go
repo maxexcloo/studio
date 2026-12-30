@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // Suite is a benchmark Studio keeps results of: BetterBench measures speed, microBenchmark and
@@ -37,8 +38,8 @@ type Benchmark struct {
 	Suite Suite  `json:"suite"`
 	Model string `json:"model"`
 	// ModelName is the model as people read it, which the API fills in.
-	ModelName string   `json:"modelName"`
-	Provider  Provider `json:"provider"`
+	ModelName string              `json:"modelName"`
+	Provider  provenance.Provider `json:"provider"`
 	// Version is the benchmark tool's.
 	Version string `json:"version,omitempty"`
 	// Reasoning is on or off where the run set it.

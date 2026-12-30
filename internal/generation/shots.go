@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // Shot is one picture to make of characters, or with a Still one clip that starts from it.
@@ -19,7 +20,7 @@ type Shot struct {
 	Prompt     string
 	Characters []store.Character
 	// History is the steps that led to the prompt, empty where they aren't known.
-	History store.PromptHistory
+	History provenance.PromptHistory
 	Still   int64
 	Seconds int
 }
@@ -48,8 +49,8 @@ func (s Service) Shots(ctx context.Context, a store.Account, model, aspect strin
 	picked := map[string]pick{}
 	type take struct {
 		on       pick
-		settings store.Settings
-		history  store.PromptHistory
+		settings provenance.Settings
+		history  provenance.PromptHistory
 		prompt   string
 	}
 	takes := make([]take, len(shots))
@@ -82,7 +83,7 @@ func (s Service) Shots(ctx context.Context, a store.Account, model, aspect strin
 		if err != nil {
 			return nil, err
 		}
-		settings := store.Settings{Size: size}
+		settings := provenance.Settings{Size: size}
 		provider := s.Queue.ProviderOf(kind, on.model)
 		if kind == "video" {
 			if on.card.Kind != "" && !on.card.StartFrame {
@@ -93,8 +94,8 @@ func (s Service) Shots(ctx context.Context, a store.Account, model, aspect strin
 					on.model, int(float64(max(l.MaxFrames, l.MaxLongFrames))/l.FPS)))
 			}
 			seconds := float64(shot.Seconds)
-			settings.Seconds, settings.References = &seconds, []store.Reference{{ID: shot.Still, Role: "start"}}
-		} else if provider != store.ProviderCloud {
+			settings.Seconds, settings.References = &seconds, []provenance.Reference{{ID: shot.Still, Role: "start"}}
+		} else if provider != provenance.ProviderCloud {
 			// Radiance makes its own default count unless told.
 			one := int64(1)
 			settings.Count = &one
@@ -110,7 +111,7 @@ func (s Service) Shots(ctx context.Context, a store.Account, model, aspect strin
 			history = prompthistory.Beginning(ctx, shot.Prompt, "")
 		}
 		if len(names) > 0 {
-			history = history.With(store.PromptStep{Step: store.StepCharacters, Detail: strings.Join(names, ", "), Prompt: prompt})
+			history = history.With(provenance.PromptStep{Step: provenance.StepCharacters, Detail: strings.Join(names, ", "), Prompt: prompt})
 		}
 		takes[i] = take{on, settings, history, prompt}
 	}
@@ -125,7 +126,7 @@ func (s Service) Shots(ctx context.Context, a store.Account, model, aspect strin
 				t := &takes[i]
 				prompt, writer, err := s.Writer().Clip(ctx, a, domains.ClipBrief{Prompt: t.prompt, Model: t.on.model, Still: shots[i].Still, Seconds: shots[i].Seconds})
 				if errs[i] = err; err == nil && prompt != t.prompt {
-					t.prompt, t.history = prompt, t.history.With(store.PromptStep{Step: store.StepAdapted, Model: writer, Prompt: prompt})
+					t.prompt, t.history = prompt, t.history.With(provenance.PromptStep{Step: provenance.StepAdapted, Model: writer, Prompt: prompt})
 				}
 			})
 		}
@@ -173,7 +174,7 @@ func (s Service) shotModel(ctx context.Context, a store.Account, entries []Model
 			output = "image"
 		}
 		id := modelID(entries, named)
-		if s.Queue.ProviderOf(output, id) == store.ProviderCloud {
+		if s.Queue.ProviderOf(output, id) == provenance.ProviderCloud {
 			return id, false, nil
 		}
 		return id, false, s.served(ctx, a, entries, output, []string{id})

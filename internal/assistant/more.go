@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // MoreInput asks for new results like one item (scope image) or like its whole set (scope set),
@@ -100,10 +101,10 @@ func (s *Service) More(ctx context.Context, a store.Account, input MoreInput) ([
 	jobs := []store.Job{}
 	for _, idea := range variations {
 		job, err := jobrequest.NewReuser(s.Store, s.Queue.ProviderOf).Job(ctx, item, jobrequest.Reuse{Prompt: &idea.Prompt, Model: input.GenerationModel, Enhance: enhanceOff,
-			History: func(prompt string) store.PromptHistory {
+			History: func(prompt string) provenance.PromptHistory {
 				history := made.LedTo(item.Prompt, item.Settings.Negative)
 				for _, step := range idea.Steps {
-					if step.Step == store.StepVaried {
+					if step.Step == provenance.StepVaried {
 						step.Prompt, step.Negative = prompt, item.Settings.Negative
 					}
 					history = history.With(step)

@@ -15,6 +15,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/plugins/dream/writer"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 var (
@@ -206,7 +207,7 @@ func (b builder) idea() (wire.Card, error) {
 		in.Params = params
 	}
 	if onCloud {
-		c.Provider = store.ProviderCloud
+		c.Provider = provenance.ProviderCloud
 	}
 	*b.draft = writer.Writing{Template: c.Prompt, Kind: b.kind, Model: in.Model, LoRAs: learn.Names(learn.StackOf(params["loras"])),
 		Aim: aim, Approach: approach, Basis: basis, Origin: origin, Liked: b.liked(c.Source == "explore", basis), Offered: offered, Known: b.learnt.LoRAs,
@@ -255,12 +256,12 @@ func (b builder) recipes(p wire.Project, models []string) ([]store.Recipe, error
 	return slices.DeleteFunc(saved, func(r store.Recipe) bool {
 		return r.Kind != b.kind || !slices.Contains(models, r.Model) ||
 			!slices.ContainsFunc(p.Constraints.Recipes, func(name string) bool { return strings.EqualFold(name, r.Name) }) ||
-			slices.ContainsFunc(r.Settings.LoRAs, func(l store.LoRA) bool { return !slices.Contains(b.listed[r.Model], l.Name) })
+			slices.ContainsFunc(r.Settings.LoRAs, func(l provenance.LoRA) bool { return !slices.Contains(b.listed[r.Model], l.Name) })
 	}), err
 }
 
 // recipeParams are a recipe's settings as a card's request fields.
-func recipeParams(r store.Recipe, provider store.Provider) map[string]any {
+func recipeParams(r store.Recipe, provider provenance.Provider) map[string]any {
 	params := map[string]any{}
 	raw, _ := json.Marshal(r.Settings.Fields(r.Kind, provider))
 	_ = json.Unmarshal(raw, &params)

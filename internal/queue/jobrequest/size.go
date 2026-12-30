@@ -11,6 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // applyDraftSize scales a bulk image job down to ~1K, or its model's MinPixels, and marks it a draft
@@ -38,7 +39,7 @@ func (f Fitter) applyDraftSize(ctx context.Context, a store.Account, job *store.
 		}
 		job.Draft = true
 	}
-	if job.Provider == store.ProviderCloud {
+	if job.Provider == provenance.ProviderCloud {
 		var res string
 		if json.Unmarshal(params["resolution"], &res) == nil && (res == "2k" || res == "4k") {
 			params["resolution"], _ = json.Marshal("1k")

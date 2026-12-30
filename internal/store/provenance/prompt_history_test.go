@@ -1,4 +1,4 @@
-package store
+package provenance
 
 import (
 	"reflect"
@@ -27,7 +27,7 @@ func TestPromptHistoryKeepsOnlyStepsThatChangedTheWords(t *testing.T) {
 	if got := kinds(h); !reflect.DeepEqual(got, want) {
 		t.Fatalf("steps are %v, want %v", got, want)
 	}
-	read, err := readPromptHistory(h.column())
+	read, err := ReadPromptHistory(h.Column())
 	if err != nil || !reflect.DeepEqual(read, h) {
 		t.Fatalf("a stored history reads back as %+v (%v), want %+v", read, err, h)
 	}

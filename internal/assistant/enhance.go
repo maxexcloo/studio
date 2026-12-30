@@ -18,6 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // A job's Enhance names the Improve Prompt style its prompt is rewritten with just before it
@@ -112,7 +113,7 @@ func (s *Service) PrepareEnhance(ctx context.Context, a store.Account, job *stor
 	style, chosen := job.Enhance, job.Enhance != ""
 	addOns, chosenAddOns := job.EnhanceAddOns, job.EnhanceAddOns != nil
 	job.Enhance, job.EnhanceAddOns = "", nil
-	typed := job.Origin == "" || job.Origin == store.OriginComposer
+	typed := job.Origin == "" || job.Origin == provenance.OriginComposer
 	allowed := a.Access.Features["promptAssistant"]
 	// Audio's text is spoken or sung as written.
 	if strings.TrimSpace(prompt) == "" || job.Kind == "audio" {
@@ -215,7 +216,7 @@ func (s *Service) Enhance(ctx context.Context, a store.Account, job *store.Job, 
 	// The writer hears only of LoRAs with a guide to follow; the Library adds trigger words afterwards.
 	var loras, loraTexts []string
 	if adapted || job.EnhanceAddOns == nil || slices.Contains(job.EnhanceAddOns, store.AddOnGuides) {
-		for _, l := range store.LoRAsOf(params) {
+		for _, l := range provenance.LoRAsOf(params) {
 			loras = append(loras, l.Name)
 		}
 		if loras, loraTexts, err = s.loraGuides(ctx, a, loras); err != nil {
@@ -237,14 +238,14 @@ func (s *Service) Enhance(ctx context.Context, a store.Account, job *store.Job, 
 		return false, unenhanced(err)
 	}
 	params["prompt"], _ = json.Marshal(written.prompt)
-	step := store.StepEnhanced
+	step := provenance.StepEnhanced
 	if adapted {
-		step = store.StepAdapted
+		step = provenance.StepAdapted
 	}
 	prompthistory.Note(job, params, step, written.model, written.guide)
 	if written.negative != "" {
 		params["negative_prompt"], _ = json.Marshal(written.negative)
-		prompthistory.Note(job, params, store.StepNegative, written.model, "")
+		prompthistory.Note(job, params, provenance.StepNegative, written.model, "")
 	}
 	return adapted, nil
 }
@@ -253,7 +254,7 @@ func (s *Service) Enhance(ctx context.Context, a store.Account, job *store.Job, 
 // the form the job's model reads. Enhancing it again would hold the clip up and pad its motion, so it
 // is only enhanced once edited, or by a Chat or MCP call that asks for it.
 func (s *Service) finishedMotion(ctx context.Context, a store.Account, job store.Job, prompt string) bool {
-	screen := job.Origin == "" || job.Origin == store.OriginComposer || job.Origin == "compare"
+	screen := job.Origin == "" || job.Origin == provenance.OriginComposer || job.Origin == "compare"
 	if job.Kind != "video" || !screen || !job.History.Finished(prompt) {
 		return false
 	}

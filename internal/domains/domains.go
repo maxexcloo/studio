@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // Library is what Library, part of every Studio, offers.
@@ -132,7 +133,7 @@ type ShotList struct {
 	Title string `json:"title"`
 	Shots []Shot `json:"shots"`
 	// Idea is how the story was chosen to be told, as each shot's Prompt History says it.
-	Idea store.PromptStep `json:"-"`
+	Idea provenance.PromptStep `json:"-"`
 }
 
 // Shot is one shot as the text model wrote it, naming the characters it shows.

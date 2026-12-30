@@ -18,6 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/chat/writer"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
@@ -80,7 +81,7 @@ func (s *Service) Run(ctx context.Context, a store.Account, in wire.RunRequest) 
 		was := promptlist.Of(call.Function.Arguments)
 		for i, prompt := range promptlist.Of(string(given)) {
 			if i < len(was) {
-				writer.Wrote(work, was[i], prompt, store.PromptStep{Step: store.StepEdited})
+				writer.Wrote(work, was[i], prompt, provenance.PromptStep{Step: provenance.StepEdited})
 			}
 		}
 		// The call's prompts were written to the guides the chat is given.

@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -220,7 +221,7 @@ func TestSwitchingAHeldRunKeepsTheJobsNoOtherModelCanMake(t *testing.T) {
 	for i := range jobs {
 		jobs[i] = store.Job{Kind: "image", Model: "first", Request: []byte(`{"prompt":"a gum tree"}`)}
 		if i >= 8 {
-			jobs[i].References = []store.Reference{{ID: picture.ID, Role: "reference"}}
+			jobs[i].References = []provenance.Reference{{ID: picture.ID, Role: "reference"}}
 		}
 	}
 	// Admitting starts each job as it goes by, so one that fails meanwhile would let an edit from the

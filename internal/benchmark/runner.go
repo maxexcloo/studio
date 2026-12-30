@@ -20,6 +20,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 var ErrNotInstalled = errors.New("this benchmark isn't installed where Studio runs")
@@ -321,7 +322,7 @@ func (r *Runner) run(ctx context.Context, command string, run Run) error {
 	}
 	for _, result := range results {
 		// A tool may shorten the model's ID; the run knows it.
-		result.Model, result.Provider = run.Model, store.ProviderRadiance
+		result.Model, result.Provider = run.Model, provenance.ProviderRadiance
 		if _, err := r.db.AddBenchmark(ctx, result); err != nil {
 			return err
 		}

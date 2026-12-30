@@ -6,18 +6,19 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 func TestACardsPromptKeepsWhereItBeganAndWhoWroteIt(t *testing.T) {
 	t.Parallel()
 	source := store.Media{ID: 4, Prompt: "a fern"}
-	made := store.PromptHistory{{Step: store.StepTyped, Prompt: "fern"}, {Step: store.StepEnhanced, Model: "helper", Prompt: "a fern"}}
+	made := provenance.PromptHistory{{Step: provenance.StepTyped, Prompt: "fern"}, {Step: provenance.StepEnhanced, Model: "helper", Prompt: "a fern"}}
 	for name, test := range map[string]struct {
 		card   Card
 		in     Inputs
 		member int
 		source store.Media
-		made   store.PromptHistory
+		made   provenance.PromptHistory
 		want   []string
 	}{
 		"a new idea":          {card: Card{Source: "taste", Prompt: "a reef"}, in: Inputs{Writer: "writer"}, want: []string{"dream writer Coast: a reef"}},

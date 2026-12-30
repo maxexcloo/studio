@@ -235,7 +235,7 @@ func TestAcceptingADiscardKeepsALaterVerdict(t *testing.T) {
 			t.Fatalf("%s: passing left the result %q: %v", name, item.Verdict, err)
 		}
 		for _, verdict := range test.since {
-			if _, err := db.Verdict(ctx, a.ID, id, &verdict); err != nil {
+			if _, _, err := db.Rate(ctx, a.ID, id, &verdict); err != nil {
 				t.Fatal(err)
 			}
 		}

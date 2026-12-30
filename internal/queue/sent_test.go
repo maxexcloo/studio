@@ -19,6 +19,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/provider"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // A clip between two pictures goes with the line that places both, which its Prompt History's sent
@@ -66,7 +67,7 @@ func TestPromptHistoryHoldsThePromptAClipWasSentWith(t *testing.T) {
 				}
 				return nil
 			})
-			var refs []store.Reference
+			var refs []provenance.Reference
 			for i, role := range []string{"start", "end"} {
 				picture := image.NewGray(image.Rect(0, 0, 8, 8))
 				picture.SetGray(0, 0, color.Gray{Y: uint8(100 * (i + 1))})
@@ -74,11 +75,11 @@ func TestPromptHistoryHoldsThePromptAClipWasSentWith(t *testing.T) {
 				if err := png.Encode(&data, picture); err != nil {
 					t.Fatal(err)
 				}
-				item, err := q.Files().Receive(t.Context(), io.NopCloser(&data), a.ID, role+".png", store.Origin{Kind: "upload"})
+				item, err := q.Files().Receive(t.Context(), io.NopCloser(&data), a.ID, role+".png", provenance.Origin{Kind: "upload"})
 				if err != nil {
 					t.Fatal(err)
 				}
-				refs = append(refs, store.Reference{ID: item.ID, Role: role})
+				refs = append(refs, provenance.Reference{ID: item.ID, Role: role})
 			}
 			const written = h3.FirstFrame + "\n\nthe lamp is lit"
 			request, _ := json.Marshal(map[string]any{"prompt": written, "seconds": json.RawMessage(c.seconds)})
@@ -103,7 +104,7 @@ func TestPromptHistoryHoldsThePromptAClipWasSentWith(t *testing.T) {
 			if err != nil || len(history) == 0 {
 				t.Fatalf("history %+v: %v", history, err)
 			}
-			if step := history[len(history)-1]; step.Step != store.StepSent || step.Prompt != strings.Join(prompts, "\n\n") {
+			if step := history[len(history)-1]; step.Step != provenance.StepSent || step.Prompt != strings.Join(prompts, "\n\n") {
 				t.Errorf("the sent step holds %q, want %q", step.Prompt, prompts)
 			}
 			if history[0].Prompt != written {

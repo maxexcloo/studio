@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 func TestSpeechListsItsLibraryVoices(t *testing.T) {
@@ -154,12 +155,12 @@ func TestSpeechClonesTheVoicesOfItsReferences(t *testing.T) {
 		return "data:audio/mpeg;base64," + base64.StdEncoding.EncodeToString([]byte(marker+" fixture soundtrack"))
 	}
 	// Audio Studio made has its own words, and an upload those written for it.
-	want := []store.Spoken{{Audio: url64("made"), Text: "Words Studio spoke."}, {Audio: url64("uploaded"), Text: "What it says."}}
-	kept := []store.Reference{{ID: made, Role: "reference", Text: "Words Studio spoke."}, {ID: uploaded, Role: "reference", Text: "What it says."}}
+	want := []provenance.Spoken{{Audio: url64("made"), Text: "Words Studio spoke."}, {Audio: url64("uploaded"), Text: "What it says."}}
+	kept := []provenance.Reference{{ID: made, Role: "reference", Text: "Words Studio spoke."}, {ID: uploaded, Role: "reference", Text: "What it says."}}
 	check := func(result store.Media) {
 		t.Helper()
 		sent, _ := rec.sent("/v1/audio/speech")
-		if got := store.SpokenOf(sent); !slices.Equal(got, want) {
+		if got := provenance.SpokenOf(sent); !slices.Equal(got, want) {
 			t.Fatalf("Radiance was sent %+v, want %+v", got, want)
 		}
 		if !slices.Equal(result.Settings.References, kept) {
@@ -170,7 +171,7 @@ func TestSpeechClonesTheVoicesOfItsReferences(t *testing.T) {
 	result := finish(job.ID)
 	check(result)
 	// Edit in Composer reads them back, and the queue keeps no clip in the job's request.
-	settings := apitest.ReadJSON[struct{ Settings store.Settings }](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/jobs/%d/settings", job.ID), "", nil, 200)).Settings
+	settings := apitest.ReadJSON[struct{ Settings provenance.Settings }](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/jobs/%d/settings", job.ID), "", nil, 200)).Settings
 	if !slices.Equal(settings.References, kept) {
 		t.Fatalf("the job's settings: %+v", settings.References)
 	}

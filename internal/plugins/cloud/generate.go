@@ -28,6 +28,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 type request struct {
@@ -102,7 +103,7 @@ func (p provider) Run(ctx context.Context, j store.Job, r *queue.Reporter) error
 			return err
 		}
 	}
-	m := store.Media{Kind: p.kind, Prompt: args.Prompt, Model: j.Model, Settings: store.SettingsOf(j.Request, j.References, nil),
+	m := store.Media{Kind: p.kind, Prompt: args.Prompt, Model: j.Model, Settings: provenance.SettingsOf(j.Request, j.References, nil),
 		Duration: args.Duration}
 	if p.kind == "video" {
 		args.Size = ""

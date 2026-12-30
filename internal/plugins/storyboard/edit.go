@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 const (
@@ -188,7 +189,7 @@ type shotInput struct {
 	Seconds    int     `json:"seconds,omitempty"`
 	Characters []int64 `json:"characters,omitempty"`
 	// history is the steps that led to its words, where the text model wrote them.
-	history store.PromptHistory
+	history provenance.PromptHistory
 }
 
 type shotsForm struct {
@@ -325,16 +326,16 @@ func (s *service) order(ctx context.Context, a store.Account, in orderForm) (sto
 func words(prompt, camera string) string { return strings.TrimSpace(prompt + "\n\n" + camera) }
 
 // reworded is the steps that led to a shot's words once next takes the place of was.
-func (s *service) reworded(ctx context.Context, was, next shotInput) store.PromptHistory {
+func (s *service) reworded(ctx context.Context, was, next shotInput) provenance.PromptHistory {
 	to := words(next.Prompt, next.Camera)
 	history := was.history
 	if !history.Began() {
 		// One from before steps were kept.
-		history = store.PromptHistory{{Step: store.StepAsked, Prompt: words(was.Prompt, was.Camera)}}
+		history = provenance.PromptHistory{{Step: provenance.StepAsked, Prompt: words(was.Prompt, was.Camera)}}
 	}
 	for _, step := range prompthistory.Beginning(ctx, to, "") {
-		if step.Step == store.StepTyped {
-			step.Step = store.StepEdited
+		if step.Step == provenance.StepTyped {
+			step.Step = provenance.StepEdited
 		}
 		history = history.With(step)
 	}

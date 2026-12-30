@@ -18,6 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // chatGateway is the OpenAI-compatible gateway serving the cloud chat models models.text,
@@ -292,7 +293,7 @@ func post(ctx context.Context, client *remote.Client, db *store.Store, model str
 	}
 	start := time.Now()
 	err := client.JSON(ctx, "POST", "/v1/chat/completions", body, &reply)
-	radiance.Record(ctx, db, store.ModelSample{Model: radiance.CloudID(model), Provider: store.ProviderCloud, Kind: radiance.Job(ctx), Duration: time.Since(start),
+	radiance.Record(ctx, db, store.ModelSample{Model: radiance.CloudID(model), Provider: provenance.ProviderCloud, Kind: radiance.Job(ctx), Duration: time.Since(start),
 		PromptTokens: reply.Usage.PromptTokens, OutputTokens: reply.Usage.CompletionTokens, CachedTokens: reply.Usage.Cached(), Succeeded: err == nil})
 	if err != nil {
 		return "", err

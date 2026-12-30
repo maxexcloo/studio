@@ -19,6 +19,7 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 func TestReferenceRolesReachRadianceOrAreRefused(t *testing.T) {
@@ -78,7 +79,7 @@ func TestReferenceRolesReachRadianceOrAreRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(result.Settings.References, []store.Reference{{ID: face.ID, Role: "reference"}}) {
+	if !slices.Equal(result.Settings.References, []provenance.Reference{{ID: face.ID, Role: "reference"}}) {
 		t.Fatalf("the result should record its references: %+v", result.Settings)
 	}
 
@@ -112,7 +113,7 @@ func TestReferenceRolesReachRadianceOrAreRefused(t *testing.T) {
 	// A stored job keeps the roles it was given, so a retry sends the same parts.
 	job := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(
 		`{"kind":"video","model":%q,"request":{"prompt":"x","references":[%s]}}`, radiancefake.FramesVideoModel, reference(street.ID, "end")), nil, 202))
-	if stored := apitest.ReferencesOf(t, f, job.ID); !slices.Equal(stored, []store.Reference{{ID: street.ID, Role: "end"}}) {
+	if stored := apitest.ReferencesOf(t, f, job.ID); !slices.Equal(stored, []provenance.Reference{{ID: street.ID, Role: "end"}}) {
 		t.Fatalf("the job stored its references as %+v", stored)
 	}
 
@@ -175,7 +176,7 @@ func TestVideoClipAndSoundReferencesReachRadiance(t *testing.T) {
 		t.Fatal(err)
 	}
 	result, err := f.DB.Media(t.Context(), 1, done.Results[0].ID)
-	if err != nil || !slices.Equal(result.Settings.References, []store.Reference{{ID: clip.ID, Role: "video"}, {ID: sound.ID, Role: "audio"}}) {
+	if err != nil || !slices.Equal(result.Settings.References, []provenance.Reference{{ID: clip.ID, Role: "video"}, {ID: sound.ID, Role: "audio"}}) {
 		t.Fatalf("the result should record its clip and sound in order: %+v %v", result.Settings.References, err)
 	}
 
@@ -197,7 +198,7 @@ func TestVideoClipAndSoundReferencesReachRadiance(t *testing.T) {
 		t.Fatal(err)
 	}
 	result, err = f.DB.Media(t.Context(), 1, done.Results[0].ID)
-	if err != nil || !slices.Equal(result.Settings.References, []store.Reference{{ID: clip.ID, Role: "video", Muted: true}}) {
+	if err != nil || !slices.Equal(result.Settings.References, []provenance.Reference{{ID: clip.ID, Role: "video", Muted: true}}) {
 		t.Fatalf("the result should record its muted clip: %+v %v", result.Settings.References, err)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -38,7 +39,7 @@ func TestMediaNamesResolveEveryLegacySpelling(t *testing.T) {
 		m := store.Media{AccountID: account.ID, Kind: "image", Path: fmt.Sprintf("%s-%d.png", model, len(loras)), Width: 64, Height: 64,
 			MIME: "image/png", Prompt: "a red bicycle", Model: model}
 		for _, name := range loras {
-			m.Settings.LoRAs = append(m.Settings.LoRAs, store.LoRA{Name: name, Strength: 1})
+			m.Settings.LoRAs = append(m.Settings.LoRAs, provenance.LoRA{Name: name, Strength: 1})
 		}
 		if _, err := db.IngestMedia(ctx, m.Path, &m); err != nil {
 			t.Fatal(err)

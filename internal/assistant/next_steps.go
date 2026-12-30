@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // nextStepsCount caps a menu of changes to four high-signal options, chosen from the changesAsked its
@@ -332,7 +333,7 @@ func (s *Service) tellNextSteps(a store.Account, item store.Media, key savedKey,
 // Dream's cards warm as they reach the top of the deck instead.
 func (s *Service) PreloadNextSteps(account int64, payload any) {
 	item, ok := payload.(store.Media)
-	if !ok || item.ID < 1 || (item.Kind != "image" && item.Kind != "video") || item.Hidden || item.Origin != "chat" && item.Origin != store.OriginComposer {
+	if !ok || item.ID < 1 || (item.Kind != "image" && item.Kind != "video") || item.Hidden || item.Origin != "chat" && item.Origin != provenance.OriginComposer {
 		return
 	}
 	if strings.TrimSpace(item.Prompt) == "" && strings.TrimSpace(item.Caption) == "" {

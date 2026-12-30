@@ -11,7 +11,7 @@ import (
 //go:embed *.sql
 var embedded embed.FS
 
-// Files are the migrations, for store.MigratePlugin.
+// Files are the migrations, for database.MigratePlugin.
 var Files = files{embedded}
 
 // files are Chat's, whose frozen baseline and history make chat_recreations. The table is the

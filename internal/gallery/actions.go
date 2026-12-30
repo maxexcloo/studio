@@ -10,6 +10,7 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // Actions are what a person reads and changes in their gallery. The app's routes and the tools Chat
@@ -143,7 +144,7 @@ type Detail struct {
 	Media       store.Media
 	Collections []string
 	Characters  []string
-	History     store.PromptHistory
+	History     provenance.PromptHistory
 }
 
 // Detail is an item as Shown gives it, with where it stands in the gallery.

@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // The resolutions a call may name: a clip's short side, and an image's scale.
@@ -27,7 +28,7 @@ func Resolutions() []string { return slices.Concat(clipResolutions, imageTiers) 
 
 // requestSettings turns the tool's named controls, over its other settings, into one model's,
 // leaving out and naming those its card says it doesn't take.
-func (s Service) requestSettings(ctx context.Context, args Request, model string, card capability.Set) (store.Settings, []string, error) {
+func (s Service) requestSettings(ctx context.Context, args Request, model string, card capability.Set) (provenance.Settings, []string, error) {
 	settings := args.Settings
 	if args.NegativePrompt != "" {
 		settings.Negative = args.NegativePrompt
@@ -42,7 +43,7 @@ func (s Service) requestSettings(ctx context.Context, args Request, model string
 		return settings, nil, invalid("give transcripts only for audio references, at most one for each")
 	}
 	for i, id := range args.References {
-		ref := store.Reference{ID: id, Muted: slices.Contains(args.Muted, id)}
+		ref := provenance.Reference{ID: id, Muted: slices.Contains(args.Muted, id)}
 		if i < len(args.Roles) {
 			ref.Role = args.Roles[i]
 		}
@@ -53,7 +54,7 @@ func (s Service) requestSettings(ctx context.Context, args Request, model string
 	}
 	// The queue refuses a song for a model whose card takes none.
 	if args.Song != 0 {
-		settings.References = append(settings.References, store.Reference{ID: args.Song, Role: "song"})
+		settings.References = append(settings.References, provenance.Reference{ID: args.Song, Role: "song"})
 	}
 	if len(args.LoRAs) > 0 {
 		settings.LoRAs = nil
@@ -103,7 +104,7 @@ func (s Service) requestSettings(ctx context.Context, args Request, model string
 	}
 	// The cloud takes the resolution and shape as asked. The size stays beside them for the local
 	// model a job may move to, without an image's scale, which many of those don't make.
-	cloud := s.Queue.ProviderOf(args.Kind, model) == store.ProviderCloud
+	cloud := s.Queue.ProviderOf(args.Kind, model) == provenance.ProviderCloud
 	if cloud && args.Resolution != "" {
 		settings.Resolution = strings.ToLower(args.Resolution)
 		if imageTier(args.Resolution) > 0 {
@@ -156,7 +157,7 @@ func (s Service) requestSettings(ctx context.Context, args Request, model string
 
 // withPictures adds characters' pictures after a request's own references, as many as the model's
 // card leaves room for; a video takes them only as reference pictures, never as a frame.
-func withPictures(kind string, references []store.Reference, pictures []int64, card capability.Set) []store.Reference {
+func withPictures(kind string, references []provenance.Reference, pictures []int64, card capability.Set) []provenance.Reference {
 	most, role := 0, ""
 	switch {
 	case kind == "image" && card.Kind == "":
@@ -177,8 +178,8 @@ func withPictures(kind string, references []store.Reference, pictures []int64, c
 	}
 	out := slices.Clone(references)
 	for _, id := range pictures {
-		if used < most && !slices.ContainsFunc(references, func(r store.Reference) bool { return r.ID == id }) {
-			out = append(out, store.Reference{ID: id, Role: role})
+		if used < most && !slices.ContainsFunc(references, func(r provenance.Reference) bool { return r.ID == id }) {
+			out = append(out, provenance.Reference{ID: id, Role: role})
 			used++
 		}
 	}
@@ -249,7 +250,7 @@ func imageTier(resolution string) int {
 
 // draftSize is the size a draft runs at on a model: about 1K where it is Fast and the call sizes nothing
 // itself. An edit in no named shape keeps its picture's.
-func draftSize(args Request, settings store.Settings, card capability.Set) string {
+func draftSize(args Request, settings provenance.Settings, card capability.Set) string {
 	if card.Speed != store.SpeedFast || args.Size != "" || args.Resolution != "" || args.Settings.Size != "" || args.Settings.Resolution != "" {
 		return settings.Size
 	}
@@ -266,7 +267,7 @@ func draftSize(args Request, settings store.Settings, card capability.Set) strin
 
 // overRecipe is a recipe's settings with the ones a call names over them; a shape it names replaces
 // the recipe's.
-func overRecipe(recipe, named store.Settings, shaped bool) (store.Settings, error) {
+func overRecipe(recipe, named provenance.Settings, shaped bool) (provenance.Settings, error) {
 	if shaped || named.Size != "" || named.Aspect != "" || named.Resolution != "" {
 		recipe.Size, recipe.Aspect, recipe.Resolution = "", "", ""
 	}

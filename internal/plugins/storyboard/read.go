@@ -9,6 +9,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 const notFound = "Storyboard or shot not found"
@@ -45,7 +46,7 @@ type shot struct {
 	ClipStale bool     `json:"clipStale"`
 	ClipJob   *shotJob `json:"clipJob,omitempty"`
 	// history is the steps that led to its words.
-	history store.PromptHistory
+	history provenance.PromptHistory
 }
 
 type storyboard struct {

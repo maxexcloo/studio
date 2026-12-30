@@ -23,6 +23,7 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // perIdea is how many ideas a plan asks for each one kept: enough that the first answers a model gives
@@ -132,8 +133,8 @@ func (p Plan) Detail() string {
 }
 
 // Step is the idea at i as a step of Prompt History.
-func (p Plan) Step(i int) store.PromptStep {
-	return store.PromptStep{Step: store.StepIdea, Model: p.Writer, Detail: p.Detail(), Prompt: p.Ideas[i]}
+func (p Plan) Step(i int) provenance.PromptStep {
+	return provenance.PromptStep{Step: provenance.StepIdea, Model: p.Writer, Detail: p.Detail(), Prompt: p.Ideas[i]}
 }
 
 // named is a reply of Ideate. Notes let the model think before it names any.

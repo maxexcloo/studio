@@ -22,6 +22,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
@@ -47,7 +48,7 @@ type AnimateInput struct {
 	Seconds         float64  `json:"seconds,omitempty"`
 	Prompt          string   `json:"prompt,omitempty"`
 	// Steps are those that led to a reviewed Prompt.
-	Steps store.PromptHistory `json:"steps,omitempty"`
+	Steps provenance.PromptHistory `json:"steps,omitempty"`
 	// Context is the person's direction for the item, alongside any theme or instruction; Studio
 	// adds the item's own origin context itself.
 	Context string `json:"context,omitempty"`
@@ -58,14 +59,14 @@ type AnimateInput struct {
 	// Count is how many videos each item makes; one when unset.
 	Count int `json:"count,omitempty"`
 	// LoRAs run the clips.
-	LoRAs []store.LoRA `json:"loras,omitempty"`
+	LoRAs []provenance.LoRA `json:"loras,omitempty"`
 }
 
 type motionDraft struct {
 	ID     int64  `json:"id"`
 	Prompt string `json:"prompt,omitempty"`
 	// Steps are those from the clip's idea to its prompt, for Prompt History.
-	Steps store.PromptHistory `json:"steps,omitempty"`
+	Steps provenance.PromptHistory `json:"steps,omitempty"`
 	// Summary names the approach Pick for Me chose.
 	Summary string `json:"summary,omitempty"`
 	// Writer is the text model that wrote the prompt.
@@ -525,7 +526,7 @@ func (s *Service) Animate(ctx context.Context, a store.Account, input AnimateInp
 					// Clips beyond the ideas that could be used are other tellings of them.
 					at := i % len(plan.Ideas)
 					takeBrief.Concept = plan.Ideas[at]
-					draft.Steps = store.PromptHistory{plan.Step(at)}
+					draft.Steps = provenance.PromptHistory{plan.Step(at)}
 				}
 				wg.Go(func() {
 					slots <- struct{}{}
@@ -537,7 +538,7 @@ func (s *Service) Animate(ctx context.Context, a store.Account, input AnimateInp
 						return
 					}
 					draft.Prompt, draft.Writer = written.Prompt, writers.Last()
-					draft.Steps = draft.Steps.With(store.PromptStep{Step: store.StepWritten, Model: draft.Writer, Detail: detail, Prompt: draft.Prompt})
+					draft.Steps = draft.Steps.With(provenance.PromptStep{Step: provenance.StepWritten, Model: draft.Writer, Detail: detail, Prompt: draft.Prompt})
 					if brief.picks {
 						draft.Summary = written.Summary
 					}
@@ -564,7 +565,7 @@ func (s *Service) Animate(ctx context.Context, a store.Account, input AnimateInp
 			if brief.Seconds > 0 {
 				in.Seconds = &brief.Seconds
 			}
-			in.LoRAs, in.References = input.LoRAs, []store.Reference{{ID: item.ID}}
+			in.LoRAs, in.References = input.LoRAs, []provenance.Reference{{ID: item.ID}}
 			job := in.Job("video", s.Queue.ProviderOf("video", input.GenerationModel))
 			job.Model, job.ParentID, job.Action, job.OriginRef = input.GenerationModel, &item.ID, "animate", input.Trail
 			switch {

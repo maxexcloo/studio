@@ -17,6 +17,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 func (s *Service) ProjectSources(ctx context.Context, a store.Account, in wire.ProjectNamed) (wire.SourceList, error) {
@@ -224,7 +225,7 @@ func tryAdded(ctx context.Context, tx *sql.Tx, account int64, p wire.Project, f 
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO dream_cards(account_id,format,members,source,question,axis,subject,kind,status,prompt,reason,source_id,created_at,project_id,provider,inputs)
 			VALUES (?,?,?,?,?,?,?,'image','pending',?,?,?,?,?,?,?)`, account, c.Format, c.Members, c.Source, c.Question, c.Axis, c.Subject,
-			c.Prompt, c.Reason, c.SourceID, now, p.ID, store.ProviderRadiance, string(c.Inputs)); err != nil {
+			c.Prompt, c.Reason, c.SourceID, now, p.ID, provenance.ProviderRadiance, string(c.Inputs)); err != nil {
 			return false, err
 		}
 	}

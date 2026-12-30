@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // dispatch starts a committed job unless a pause, hold or busy model keeps it waiting. When the
@@ -353,7 +354,7 @@ func (q *Queue) RetrySmaller(ctx context.Context, a store.Account, id int64) (st
 // and archives the original.
 func (q *Queue) RunLocally(ctx context.Context, a store.Account, id int64) (store.Job, error) {
 	return q.rerun(ctx, a, id, func(old store.Job) (store.Job, error) {
-		if old.Status != "failed" || old.Provider != store.ProviderCloud || old.Kind != "video" {
+		if old.Status != "failed" || old.Provider != provenance.ProviderCloud || old.Kind != "video" {
 			return old, failures.ErrJobState
 		}
 		local, ok := q.fallback(ctx, a, old, FallbackAsked)
@@ -559,7 +560,7 @@ func (q *Queue) CancelWaiting(ctx context.Context, account int64) ([]store.Job, 
 }
 
 // CancelWaitingFrom stops the account's waiting jobs that one origin asked for, such as a conversation.
-func (q *Queue) CancelWaitingFrom(ctx context.Context, account int64, from store.Origin) ([]store.Job, error) {
+func (q *Queue) CancelWaitingFrom(ctx context.Context, account int64, from provenance.Origin) ([]store.Job, error) {
 	list, err := q.db.Waiting(ctx, account)
 	if err != nil {
 		return nil, err
@@ -682,9 +683,9 @@ func (q *Queue) cancelWaiting(account int64, list []store.Job) (map[int64]store.
 	if shown := slices.DeleteFunc(slices.Clone(jobs), store.Job.Unseen); len(shown) > 1 {
 		store.QueueMoved.Publish(q.hub.Publish, account, shown)
 	}
-	told, groups := map[store.Origin]bool{}, map[int64]bool{}
+	told, groups := map[provenance.Origin]bool{}, map[int64]bool{}
 	for _, job := range jobs {
-		from := store.Origin{Kind: job.Origin, Ref: job.OriginRef}
+		from := provenance.Origin{Kind: job.Origin, Ref: job.OriginRef}
 		publish := q.hub.Tell
 		if !told[from] {
 			publish = q.hub.Publish

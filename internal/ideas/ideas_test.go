@@ -11,7 +11,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/ideas/ideastest"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // meaning embeds a text by which of a few subjects it names, so texts of one subject are alike
@@ -244,8 +244,8 @@ func TestCompileKeepsEachStepAndWhatWasLost(t *testing.T) {
 		t.Fatalf("%+v, %v", made, err)
 	}
 	for _, idea := range made {
-		if len(idea.Steps) != 2 || idea.Steps[0].Step != store.StepIdea || idea.Steps[0].Prompt != idea.Idea || !strings.Contains(idea.Steps[0].Detail, "Kept 2 of 6 ideas") ||
-			idea.Steps[1].Step != store.StepWritten || idea.Steps[1].Detail != "Model (version 3)" || idea.Steps[1].Prompt != idea.Prompt {
+		if len(idea.Steps) != 2 || idea.Steps[0].Step != provenance.StepIdea || idea.Steps[0].Prompt != idea.Idea || !strings.Contains(idea.Steps[0].Detail, "Kept 2 of 6 ideas") ||
+			idea.Steps[1].Step != provenance.StepWritten || idea.Steps[1].Detail != "Model (version 3)" || idea.Steps[1].Prompt != idea.Prompt {
 			t.Errorf("steps: %+v", idea.Steps)
 		}
 	}

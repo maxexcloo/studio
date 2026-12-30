@@ -11,6 +11,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // An image keeps each upscale as a copy, listed newest first and deleted with it, and one that
@@ -125,14 +126,14 @@ func TestQueueSummaryAndGroupProgress(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var refs []Reference
+	var refs []provenance.Reference
 	for range 2 {
 		var id int64
 		if err := db.WriteDB.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at)
 			VALUES (?,'image','a.png',1,1,0,'image/png','','m',0) RETURNING id`, a.ID).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
-		refs = append(refs, Reference{ID: id, Role: "reference"})
+		refs = append(refs, provenance.Reference{ID: id, Role: "reference"})
 	}
 	asked := Job{AccountID: a.ID, Kind: "image", Model: "m", References: refs,
 		Request: []byte(`{"prompt":"gum","negative_prompt":"blur","loras":["ink:0.8",3],"num_inference_steps":8,"seed":42,"seconds":5}`)}
@@ -393,7 +394,7 @@ func TestNewJobsJoinTheirModelInTheLine(t *testing.T) {
 		t.Fatal(err)
 	}
 	names := map[int64]string{}
-	add := func(account Account, name, kind, model, origin string, provider Provider) int64 {
+	add := func(account Account, name, kind, model, origin string, provider provenance.Provider) int64 {
 		t.Helper()
 		jobs, err := db.CreateJobBatch(ctx, []Job{{AccountID: account.ID, Kind: kind, Model: model, Origin: origin, Provider: provider, Request: []byte(`{}`)}}, nil, nil)
 		if err != nil {
@@ -419,13 +420,13 @@ func TestNewJobsJoinTheirModelInTheLine(t *testing.T) {
 	a1 := add(a, "a1", "image", "a", "", "")
 	add(b, "other", "image", "b", "", "")
 	add(a, "b1", "image", "b", "", "")
-	add(a, "cloud1", "image", "c", "", ProviderCloud)
+	add(a, "cloud1", "image", "c", "", provenance.ProviderCloud)
 	add(a, "v1", "video", "a", "", "")
 	add(a, "w1", "video", "b", "", "")
 	add(a, "dream1", "image", "a", "dream", "")
 	add(a, "chat1", "image", "a", "chat", "")
 	add(a, "a2", "image", "a", "", "")
-	add(a, "cloud2", "image", "c", "", ProviderCloud)
+	add(a, "cloud2", "image", "c", "", provenance.ProviderCloud)
 	add(a, "b2", "image", "b", "", "")
 	add(a, "v2", "video", "a", "", "")
 	add(a, "a3", "image", "a", "", "")
@@ -566,7 +567,7 @@ func TestAnOrderedJobIsNotSentAgain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	job := Job{AccountID: a.ID, Kind: "video", Provider: ProviderCloud, Model: "m", Request: []byte(`{"prompt":"a gum tree"}`)}
+	job := Job{AccountID: a.ID, Kind: "video", Provider: provenance.ProviderCloud, Model: "m", Request: []byte(`{"prompt":"a gum tree"}`)}
 	if err := db.WriteDB.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,status,provider,created_at,updated_at)
 		VALUES (?,'video','m','{}','cancelling','cloud',0,0) RETURNING id`, a.ID).Scan(&job.ID); err != nil {
 		t.Fatal(err)

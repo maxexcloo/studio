@@ -11,6 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // Role is what a model is wanted for.
@@ -380,7 +381,7 @@ func (s Service) runs(ctx context.Context, a store.Account, entries func() []Mod
 	switch {
 	case kind == "chat" && radiance.CloudModel(model):
 		return s.cloudAllowed(ctx, a, kind, model) && s.Assistant.Answers(ctx, model)
-	case radiance.CloudModel(model) || s.Queue.ProviderOf(output, model) == store.ProviderCloud:
+	case radiance.CloudModel(model) || s.Queue.ProviderOf(output, model) == provenance.ProviderCloud:
 		if !s.cloudAllowed(ctx, a, output, model) {
 			return false
 		}

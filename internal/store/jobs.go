@@ -13,6 +13,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // UpscaleAfter is the upscale a job queues of each image it makes: its model and size ("2x", "4x"
@@ -60,13 +61,13 @@ type Job struct {
 	Action string `json:"action,omitempty"`
 	// Fallback says which model the job switched from, and why: "Switched from <model> after a
 	// failure"; or, where a default is no longer served, which it switched to.
-	Fallback  string   `json:"fallback,omitempty"`
-	ID        int64    `json:"id"`
-	AccountID int64    `json:"-"`
-	Kind      string   `json:"kind"`
-	Provider  Provider `json:"provider"`
-	Model     string   `json:"model"`
-	Prompt    string   `json:"prompt,omitempty"`
+	Fallback  string              `json:"fallback,omitempty"`
+	ID        int64               `json:"id"`
+	AccountID int64               `json:"-"`
+	Kind      string              `json:"kind"`
+	Provider  provenance.Provider `json:"provider"`
+	Model     string              `json:"model"`
+	Prompt    string              `json:"prompt,omitempty"`
 	// Title labels the job: its results' title, else the start of what the prompt describes, without
 	// a model's prompt format.
 	Title          string             `json:"title,omitempty"`
@@ -75,7 +76,7 @@ type Job struct {
 	// references join it as pictures.
 	Request json.RawMessage `json:"-"`
 	// References are the gallery images the job sends with its request, in order.
-	References []Reference `json:"-"`
+	References []provenance.Reference `json:"-"`
 	// LoRATriggers maps a LoRA to the trigger words chosen for it, none when empty; a LoRA it
 	// leaves out adds all of its words.
 	LoRATriggers map[string][]string `json:"-"`
@@ -96,10 +97,10 @@ type Job struct {
 	// is unsaid, which takes its parent's, and empty is none.
 	Characters []int64 `json:"-"`
 	// History is the steps the prompt took, read where the whole request is.
-	History  PromptHistory `json:"-"`
-	ParentID *int64        `json:"parentId,omitempty"`
-	Status   string        `json:"status"`
-	Progress int           `json:"progress"`
+	History  provenance.PromptHistory `json:"-"`
+	ParentID *int64                   `json:"parentId,omitempty"`
+	Status   string                   `json:"status"`
+	Progress int                      `json:"progress"`
 	// Phase is what Radiance is doing with a running video: "sampling", "decoding" or "encoding";
 	// never stored.
 	Phase string `json:"phase,omitempty"`
@@ -189,9 +190,6 @@ func waitCodeOf(waiting string) WaitCode {
 	return WaitModel
 }
 
-// Kinds are what a run makes.
-var Kinds = []string{"image", "video", "audio"}
-
 // Speeds are the choices SpeedOf takes.
 var Speeds = []string{"automatic", SpeedFull, SpeedSide}
 
@@ -207,35 +205,10 @@ func SpeedOf(choice string) (speed string, ok bool) {
 	return "", false
 }
 
-// Reference is a gallery item a job sends and the role it plays: an image job's are
-// "reference"; a video's are "start", "end" or "reference" pictures, "video" or "audio" clips
-// and a "song"; an audio job's are "reference" clips whose voice it clones. A muted "video" goes
-// without its sound. Text is what an audio job's clip says, which its request keeps (see Spoken).
-type Reference struct {
-	ID    int64  `json:"id"`
-	Role  string `json:"role"`
-	Muted bool   `json:"muted,omitempty"`
-	Text  string `json:"text,omitempty"`
-}
-
-// Spoken is one of an audio request's references in Radiance's fields: what the clip says, and the
-// clip, which joins it only as the job runs.
-type Spoken struct {
-	Audio string `json:"audio,omitempty"`
-	Text  string `json:"text"`
-}
-
-// SpokenOf reads what each of an audio request's references says, in the job's order.
-func SpokenOf(request map[string]json.RawMessage) []Spoken {
-	var spoken []Spoken
-	_ = json.Unmarshal(request["references"], &spoken)
-	return spoken
-}
-
 // Route is the key a job's provider plugin is registered under: the kind, prefixed by the
 // provider unless it is Radiance.
 func (j Job) Route() string {
-	if j.Provider == "" || j.Provider == ProviderRadiance {
+	if j.Provider == "" || j.Provider == provenance.ProviderRadiance {
 		return j.Kind
 	}
 	return string(j.Provider) + "." + j.Kind
@@ -252,7 +225,9 @@ func (j Job) Background() bool { return j.Origin == "dream" }
 
 // Unseen reports whether the job is a liked draft's upgrade (UpgradeOrigin), which no list, count or
 // event shows.
-func (j Job) Unseen() bool { return j.Origin == UpgradeOrigin.Kind && j.OriginRef == UpgradeOrigin.Ref }
+func (j Job) Unseen() bool {
+	return j.Origin == provenance.UpgradeOrigin.Kind && j.OriginRef == provenance.UpgradeOrigin.Ref
+}
 
 // Tier is where a job's origin puts it in line: the composer's and other direct runs first, then
 // Iterate's (the composer's with a trail), then Chat's and MCP's, then Dream's. jobTier is the same
@@ -421,7 +396,7 @@ func scanJob(row database.Scanner) (Job, error) {
 		j.UpscaleAfter = &upscale
 	}
 	j.Request, j.RequestSummary = json.RawMessage(request), &s
-	if j.History, err = readPromptHistory(history); err != nil {
+	if j.History, err = provenance.ReadPromptHistory(history); err != nil {
 		return j, err
 	}
 	err = errors.Join(json.Unmarshal([]byte(results), &j.Results), json.Unmarshal([]byte(loras), &s.Loras),
@@ -543,7 +518,7 @@ func insertJob(ctx context.Context, tx *sql.Tx, j Job, linked bool) (Job, error)
 	if now == 0 {
 		now = time.Now().UnixMilli()
 	}
-	j.Origin = cmp.Or(j.Origin, OriginComposer)
+	j.Origin = cmp.Or(j.Origin, provenance.OriginComposer)
 	if j.SetID == nil && j.Run != "" {
 		set, err := namedSet(ctx, tx, j.AccountID, j.Origin, j.Run, now)
 		if err != nil {
@@ -592,9 +567,9 @@ func insertJob(ctx context.Context, tx *sql.Tx, j Job, linked bool) (Job, error)
 			negative_prompt, size, aspect_ratio, seconds, seed, steps, count, loras, result_title, retry_of, speed, draft, prompt_history, characters)
 		SELECT ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, nullif(?, 0), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, nullif(?, 0), ?, ?, ?, ?
 		WHERE ? IS NULL OR EXISTS (SELECT 1 FROM media WHERE id = ? AND account_id = ? AND deleted_at IS NULL)
-		RETURNING id`, j.AccountID, j.Kind, cmp.Or(j.Provider, ProviderRadiance), j.Model, string(j.Request), j.ParentID, now, now, j.SetID, linked, j.GroupID,
+		RETURNING id`, j.AccountID, j.Kind, cmp.Or(j.Provider, provenance.ProviderRadiance), j.Model, string(j.Request), j.ParentID, now, now, j.SetID, linked, j.GroupID,
 		j.Origin, j.OriginDetail, j.OriginRef, j.Action, j.Fallback, string(triggers), j.UpscaleAfter != nil, upscale.Model, upscale.Size, upscale.Strength, j.Enhance, addOns, j.RetryAttempts, l.prompt, l.negative,
-		l.size, l.aspect, l.seconds, l.seed, l.steps, l.count, l.loras, j.ResultTitle, j.RetryOf, j.Speed, j.Draft, j.History.column(), string(characters),
+		l.size, l.aspect, l.seconds, l.seed, l.steps, l.count, l.loras, j.ResultTitle, j.RetryOf, j.Speed, j.Draft, j.History.Column(), string(characters),
 		j.ParentID, j.ParentID, j.AccountID).Scan(&id); err != nil {
 		return j, err
 	}
@@ -635,7 +610,7 @@ func jobSet(ctx context.Context, tx *sql.Tx, account, job int64) (int64, bool, e
 	var staged bool
 	var group int64
 	var origin string
-	if err := tx.QueryRowContext(ctx, `SELECT set_id, coalesce((SELECT staged FROM sets WHERE id = jobs.set_id), 0), coalesce(group_id, id), iif(`+UpgradeJobSQL+`, 'composer', origin)
+	if err := tx.QueryRowContext(ctx, `SELECT set_id, coalesce((SELECT staged FROM sets WHERE id = jobs.set_id), 0), coalesce(group_id, id), iif(`+provenance.UpgradeJobSQL+`, 'composer', origin)
 		FROM jobs WHERE account_id = ? AND id = ?`, account, job).Scan(&set, &staged, &group, &origin); err != nil {
 		return 0, false, err
 	}
@@ -677,7 +652,7 @@ func (s *Store) AnyJob(ctx context.Context, actor, id int64) (Job, error) {
 var JobStatuses = []string{"queued", "running", "cancelling", "done", "failed", "cancelled"}
 
 func listJobsFilter(account, group, before int64, limit int, statuses ...string) (string, []any, bool) {
-	where := []string{"account_id = ?", "id < ?", "archived_at IS NULL", "NOT " + UpgradeJobSQL}
+	where := []string{"account_id = ?", "id < ?", "archived_at IS NULL", "NOT " + provenance.UpgradeJobSQL}
 	args := []any{account, before}
 	if group != 0 {
 		where = append(where, "coalesce(group_id,id) = ?")
@@ -710,7 +685,7 @@ func (s *Store) ListJobs(ctx context.Context, account, group, before int64, limi
 
 // JobsFrom lists an account's unarchived jobs that one origin asked for, such as a conversation,
 // newest first, optionally only those with the given statuses.
-func (s *Store) JobsFrom(ctx context.Context, account int64, from Origin, limit int, statuses ...string) ([]Job, error) {
+func (s *Store) JobsFrom(ctx context.Context, account int64, from provenance.Origin, limit int, statuses ...string) ([]Job, error) {
 	wanted, err := json.Marshal(statuses)
 	if err != nil {
 		return nil, err
@@ -721,7 +696,7 @@ func (s *Store) JobsFrom(ctx context.Context, account int64, from Origin, limit 
 }
 
 // fromOrigin keeps an account's unarchived jobs of one origin and reference, given in that order.
-func fromOrigin(from Origin) string {
+func fromOrigin(from provenance.Origin) string {
 	where := "WHERE account_id = ? AND origin = ? AND origin_ref = ? AND archived_at IS NULL"
 	if from.Ref != "" {
 		// Naming the reference as set lets jobs_origin_ref, which indexes only set ones, find them.
@@ -893,15 +868,15 @@ func (s *Store) RetargetJob(ctx context.Context, j Job) (Job, error) {
 			seconds = ?, seed = ?, steps = ?, count = ?, loras = ?, prompt_history = ?, radiance_id = '', started_at = NULL,
 			resubmitted = iif(resubmitted = `+ordered+`, 0, resubmitted), updated_at = ?
 		WHERE id = ? AND account_id = ? AND status = 'running' RETURNING `+jobColumns,
-		j.Kind, cmp.Or(j.Provider, ProviderRadiance), j.Model, string(j.Request), j.Enhance, addOnsColumn(j.EnhanceAddOns), j.Fallback, l.prompt, l.negative, l.size, l.aspect, l.seconds, l.seed,
-		l.steps, l.count, l.loras, j.History.column(), time.Now().UnixMilli(), j.ID, j.AccountID))
+		j.Kind, cmp.Or(j.Provider, provenance.ProviderRadiance), j.Model, string(j.Request), j.Enhance, addOnsColumn(j.EnhanceAddOns), j.Fallback, l.prompt, l.negative, l.size, l.aspect, l.seconds, l.seed,
+		l.steps, l.count, l.loras, j.History.Column(), time.Now().UnixMilli(), j.ID, j.AccountID))
 }
 
 func (s *Store) CompleteJob(ctx context.Context, j Job, results []Media) (Job, error) {
 	var completed Job
 	err := s.Write(ctx, func(tx *sql.Tx) error {
 		var parent *int64
-		var from Origin
+		var from provenance.Origin
 		var action, typed, negative, named, characters string
 		// Results keep the prompt and negative prompt as asked, not the expanded ones Radiance ran.
 		if err := tx.QueryRowContext(ctx, "SELECT parent_id, origin, origin_ref, origin_detail, action, prompt, negative_prompt, result_title, characters FROM jobs WHERE account_id = ? AND id = ?",
@@ -912,8 +887,8 @@ func (s *Store) CompleteJob(ctx context.Context, j Job, results []Media) (Job, e
 		if err := json.Unmarshal([]byte(characters), &shown); err != nil {
 			return err
 		}
-		if from == UpgradeOrigin {
-			from = Origin{Kind: OriginComposer}
+		if from == provenance.UpgradeOrigin {
+			from = provenance.Origin{Kind: provenance.OriginComposer}
 		}
 		var set int64
 		var staged bool

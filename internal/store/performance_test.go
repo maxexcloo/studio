@@ -7,6 +7,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 func TestPerformanceAveragesSuccessfulSamples(t *testing.T) {
@@ -18,10 +20,10 @@ func TestPerformanceAveragesSuccessfulSamples(t *testing.T) {
 	}
 	defer db.Close()
 	for i := range 21 {
-		db.AddSample(ModelSample{Model: "talker", Provider: ProviderRadiance, Kind: "chat", Duration: time.Duration(i) * 100 * time.Millisecond,
+		db.AddSample(ModelSample{Model: "talker", Provider: provenance.ProviderRadiance, Kind: "chat", Duration: time.Duration(i) * 100 * time.Millisecond,
 			TTFT: 40 * time.Millisecond, DecodeTPS: 50, PromptTokens: 10, OutputTokens: 5, Succeeded: true})
 	}
-	db.AddSample(ModelSample{Model: "talker", Provider: ProviderRadiance, Kind: "chat", Duration: time.Hour})
+	db.AddSample(ModelSample{Model: "talker", Provider: provenance.ProviderRadiance, Kind: "chat", Duration: time.Hour})
 	// Stopping writes what is still queued.
 	stop()
 	db.KeepSamples(ctx)
@@ -72,7 +74,7 @@ func TestTextCallsAreCountedFromTheirFirstRequest(t *testing.T) {
 		{Reason: ReasonDefault, Retries: new(0)}, {Reason: ReasonDefault, Retries: new(0)}, {Reason: ReasonDefault, Retries: new(2)},
 		{Reason: ReasonOpen}, {Reason: ReasonOpen}, {Reason: ReasonAway, Retries: new(0)},
 	} {
-		s.Model, s.Provider, s.Kind, s.Succeeded = "talker", ProviderRadiance, "title", true
+		s.Model, s.Provider, s.Kind, s.Succeeded = "talker", provenance.ProviderRadiance, "title", true
 		db.AddSample(s)
 	}
 	ctx, stop := context.WithCancel(t.Context())

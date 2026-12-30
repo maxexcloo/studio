@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"reflect"
 	"testing"
+
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // A job input becomes Radiance's fields for its kind and provider, with Studio's own settings
@@ -22,23 +24,23 @@ func TestJobInputMapsToRadianceFields(t *testing.T) {
 	_ = json.Unmarshal(job.Request, &request)
 	want := map[string]any{"prompt": "a gum tree", "negative_prompt": "blur", "num_inference_steps": 8.0, "guidance_scale": 3.5, "seed": 7.0,
 		"size": "1024x768", "n": 2.0, "sampler": "euler", "rebalance": "detail", "mask": "data:image/png;base64,AA==", "loras": []any{"ink:0.8", "glow:1"}}
-	if !reflect.DeepEqual(request, want) || job.Provider != ProviderRadiance || !reflect.DeepEqual(job.UpscaleAfter, &UpscaleAfter{"fixture-upscale", "2048", new(0.65)}) || job.Enhance != "off" ||
-		!reflect.DeepEqual(job.LoRATriggers, map[string][]string{"ink": {"ohwx"}}) || !reflect.DeepEqual(job.References, []Reference{{ID: 3, Role: "reference"}}) {
+	if !reflect.DeepEqual(request, want) || job.Provider != provenance.ProviderRadiance || !reflect.DeepEqual(job.UpscaleAfter, &UpscaleAfter{"fixture-upscale", "2048", new(0.65)}) || job.Enhance != "off" ||
+		!reflect.DeepEqual(job.LoRATriggers, map[string][]string{"ink": {"ohwx"}}) || !reflect.DeepEqual(job.References, []provenance.Reference{{ID: 3, Role: "reference"}}) {
 		t.Fatalf("image job: %s %+v", job.Request, job)
 	}
-	if got := SettingsOf(job.Request, nil, nil).Rebalance; got != "detail" {
+	if got := provenance.SettingsOf(job.Request, nil, nil).Rebalance; got != "detail" {
 		t.Fatalf("a job's rebalance reads back as %v", got)
 	}
 	if err := json.Unmarshal([]byte(`{"prompt":"surf","seconds":6,"count":2,"aspect":"16:9"}`), &video); err != nil {
 		t.Fatal(err)
 	}
-	if got := string(video.Job("video", ProviderCloud).Request); got != `{"aspect_ratio":"16:9","duration":6,"prompt":"surf"}` {
+	if got := string(video.Job("video", provenance.ProviderCloud).Request); got != `{"aspect_ratio":"16:9","duration":6,"prompt":"surf"}` {
 		t.Fatalf("cloud video request: %s", got)
 	}
-	if got := string(video.Job("video", ProviderRadiance).Request); got != `{"prompt":"surf","seconds":"6"}` {
+	if got := string(video.Job("video", provenance.ProviderRadiance).Request); got != `{"prompt":"surf","seconds":"6"}` {
 		t.Fatalf("Radiance video request: %s", got)
 	}
-	if got := string((JobInput{Settings: Settings{Strength: new(0.65)}, Target: 2048}).Job("upscale", "").Request); got != `{"strength":0.65,"target":2048}` {
+	if got := string((JobInput{Settings: provenance.Settings{Strength: new(0.65)}, Target: 2048}).Job("upscale", "").Request); got != `{"strength":0.65,"target":2048}` {
 		t.Fatalf("upscale request: %s", got)
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // AskedLoRA is a LoRA as a tool names it, at its Library strength unless it gives one.
@@ -32,7 +33,7 @@ func (s Service) loraModel(ctx context.Context, a store.Account, kind, tier, cho
 		listed, err := s.Radiance.LoRANames(ctx, model)
 		return err == nil && !slices.ContainsFunc(loras, func(name string) bool { return !slices.Contains(listed, name) })
 	}
-	if s.Queue.ProviderOf(kind, chosen) == store.ProviderCloud || takes(chosen) {
+	if s.Queue.ProviderOf(kind, chosen) == provenance.ProviderCloud || takes(chosen) {
 		return chosen, nil
 	}
 	entries, err := s.catalogue(ctx, a, kind)
@@ -57,7 +58,7 @@ func (s Service) loraModel(ctx context.Context, a store.Account, kind, tier, cho
 // fitLoRAs refuses, before anything queues, LoRAs the model doesn't have or that Radiance says
 // don't apply to it, alone or together, naming them so the assistant can choose again from the
 // loras tool.
-func (s Service) fitLoRAs(ctx context.Context, model string, loras []store.LoRA) error {
+func (s Service) fitLoRAs(ctx context.Context, model string, loras []provenance.LoRA) error {
 	if len(loras) == 0 {
 		return nil
 	}
@@ -115,8 +116,8 @@ func (s Service) fitLoRAs(ctx context.Context, model string, loras []store.LoRA)
 
 // loras are the LoRAs a tool names, each at the strength asked, else its Library record's, else
 // full, as Radiance applies it. Zero leaves one out.
-func loras(known library.LoRAs, asked []AskedLoRA) ([]store.LoRA, error) {
-	var out []store.LoRA
+func loras(known library.LoRAs, asked []AskedLoRA) ([]provenance.LoRA, error) {
+	var out []provenance.LoRA
 	for _, lora := range asked {
 		if strings.TrimSpace(lora.Name) == "" || strings.Contains(lora.Name, ":") {
 			return nil, invalid("name each LoRA as the loras tool lists it")
@@ -125,17 +126,17 @@ func loras(known library.LoRAs, asked []AskedLoRA) ([]store.LoRA, error) {
 		if lora.Strength != nil {
 			strength = *lora.Strength
 		}
-		out = append(out, store.LoRA{Name: lora.Name, Strength: strength})
+		out = append(out, provenance.LoRA{Name: lora.Name, Strength: strength})
 	}
 	if err := strengthsFit(known, out); err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(out, func(l store.LoRA) bool { return l.Strength == 0 }), nil
+	return slices.DeleteFunc(out, func(l provenance.LoRA) bool { return l.Strength == 0 }), nil
 }
 
 // NamedLoRAs are the LoRAs a tool names for a model, refused where it doesn't take them; nil when it
 // named no list, which leaves them as they would be.
-func (s Service) NamedLoRAs(ctx context.Context, model string, asked []AskedLoRA) (*[]store.LoRA, error) {
+func (s Service) NamedLoRAs(ctx context.Context, model string, asked []AskedLoRA) (*[]provenance.LoRA, error) {
 	if asked == nil {
 		return nil, nil
 	}
@@ -155,7 +156,7 @@ func (s Service) NamedLoRAs(ctx context.Context, model string, asked []AskedLoRA
 
 // strengthsFit refuses, naming each, LoRA strengths outside the range their Library records give,
 // else outside -2 to 2. Zero, which leaves a LoRA out, always fits.
-func strengthsFit(known library.LoRAs, loras []store.LoRA) error {
+func strengthsFit(known library.LoRAs, loras []provenance.LoRA) error {
 	var problems []string
 	for _, lora := range loras {
 		low, high := known.Of(lora.Name).Range()

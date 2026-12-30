@@ -12,8 +12,8 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream/generate"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // What a person likes or imports from Civitai or Reddit waits as one card each (source "saved"), which
@@ -82,7 +82,7 @@ func (s *Service) queueSaved(ctx context.Context, account int64, saves plugin.Sa
 	if state.TurnedOff || state.Version == 0 && state.Paused || !slices.Contains(s.SavedSites(state.Settings), saves.Site) {
 		return nil
 	}
-	providers := map[string]store.Provider{}
+	providers := map[string]provenance.Provider{}
 	for _, kind := range []string{"image", "video"} {
 		if home := s.Home(ctx, state, kind); state.Makes(s.Settings, kind) && s.Runs(ctx, kind, home) {
 			providers[kind] = home

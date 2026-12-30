@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // upgradesSince is how far back a liked draft is still upgraded, and upgradeAgain how long one that
@@ -128,7 +129,7 @@ func (q *Queue) upgrade(ctx context.Context, a store.Account, prefs store.Prefer
 	if prefs.UpscaleSize != nil {
 		size = *prefs.UpscaleSize
 	}
-	return q.UpscaleIdle(ctx, a, item, size, store.UpgradeOrigin.Ref)
+	return q.UpscaleIdle(ctx, a, item, size, provenance.UpgradeOrigin.Ref)
 }
 
 // remakeLiked queues a native higher-res remake of item (same model, prompt, LoRAs and seed),
@@ -156,7 +157,7 @@ func (q *Queue) remakeLiked(ctx context.Context, a store.Account, item store.Med
 	if last, _ := history.Words(); last != strings.TrimSpace(prompt) {
 		history = made.LedTo(prompt, neg)
 	}
-	if q.ProviderOf("image", item.Model) == store.ProviderCloud {
+	if q.ProviderOf("image", item.Model) == provenance.ProviderCloud {
 		var resolutions []string
 		if q.cloudResolutions != nil {
 			resolutions = q.cloudResolutions(item.Model)
@@ -170,12 +171,12 @@ func (q *Queue) remakeLiked(ctx context.Context, a store.Account, item store.Med
 			SameSeed: true,
 			Count:    1,
 			Enhance:  "off",
-			Settings: store.Settings{Resolution: resolutions[len(resolutions)-1], Negative: neg},
+			Settings: provenance.Settings{Resolution: resolutions[len(resolutions)-1], Negative: neg},
 		})
 		if err != nil {
 			return false, nil
 		}
-		job.Origin, job.OriginRef = store.UpgradeOrigin.Kind, store.UpgradeOrigin.Ref
+		job.Origin, job.OriginRef = provenance.UpgradeOrigin.Kind, provenance.UpgradeOrigin.Ref
 		job.History = history
 		_, err = q.Admit(ctx, a, job)
 		return err == nil, err
@@ -202,12 +203,12 @@ func (q *Queue) remakeLiked(ctx context.Context, a store.Account, item store.Med
 		SameSeed: true,
 		Count:    1,
 		Enhance:  "off",
-		Settings: store.Settings{Size: targetSize, Negative: neg},
+		Settings: provenance.Settings{Size: targetSize, Negative: neg},
 	})
 	if err != nil {
 		return false, nil
 	}
-	job.Origin, job.OriginRef = store.UpgradeOrigin.Kind, store.UpgradeOrigin.Ref
+	job.Origin, job.OriginRef = provenance.UpgradeOrigin.Kind, provenance.UpgradeOrigin.Ref
 	job.History = history
 	_, err = q.Admit(ctx, a, job)
 	return err == nil, err

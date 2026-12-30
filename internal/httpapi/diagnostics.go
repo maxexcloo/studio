@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 type readiness struct {
@@ -215,7 +216,7 @@ func (a API) estimate(ctx context.Context, account store.Account, job store.Job)
 		result.Seconds = &seconds
 	}
 	// Cloud work runs beside the rest; local work waits behind what is running or queued.
-	if job.Provider != store.ProviderCloud {
+	if job.Provider != provenance.ProviderCloud {
 		ahead, err := a.DB.Ahead(ctx, account.ID)
 		if err != nil {
 			return estimate{}, err

@@ -2,7 +2,7 @@ package queue
 
 import (
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // SetCloud sets what names the kind of media a cloud model makes, empty for any other model, and
@@ -22,9 +22,9 @@ func (q *Queue) cloudMakes(model string) string {
 
 // ProviderOf is the provider that makes a kind of media with a model: the cloud for one only it serves
 // and those its gateway lists.
-func (q *Queue) ProviderOf(kind, model string) store.Provider {
+func (q *Queue) ProviderOf(kind, model string) provenance.Provider {
 	if q.cloudMakes(model) == kind {
-		return store.ProviderCloud
+		return provenance.ProviderCloud
 	}
-	return store.ProviderRadiance
+	return provenance.ProviderRadiance
 }

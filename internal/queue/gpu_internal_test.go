@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -25,7 +26,7 @@ import (
 // always gets both.
 func TestGPUUsePicksAPoolsMember(t *testing.T) {
 	t.Parallel()
-	own := store.Job{Kind: "image", Model: "krea", Origin: store.OriginComposer}
+	own := store.Job{Kind: "image", Model: "krea", Origin: provenance.OriginComposer}
 	dream := store.Job{Kind: "image", Model: "krea", Origin: "dream"}
 	with := func(job store.Job, kind, speed string) store.Job {
 		job.Kind, job.Speed = kind, speed
@@ -67,7 +68,7 @@ func TestGPUUsePicksAPoolsMember(t *testing.T) {
 // are without one.
 func TestTextHoldingACardMovesAPersonsImages(t *testing.T) {
 	t.Parallel()
-	own := store.Job{Kind: "image", Model: "krea", Origin: store.OriginComposer}
+	own := store.Job{Kind: "image", Model: "krea", Origin: provenance.OriginComposer}
 	asks := func(s store.JobRequestSummary) store.Job {
 		job := own
 		job.RequestSummary = &s
@@ -104,8 +105,8 @@ func TestTextHoldingACardMovesAPersonsImages(t *testing.T) {
 		"too large for one card":     {job: asks(store.JobRequestSummary{Size: &large}), text: writer, want: "krea-fast"},
 		"too many pictures":          {job: asks(store.JobRequestSummary{References: []int64{1, 2, 3}}), text: writer, want: "krea-fast"},
 		"LoRAs one card won't apply": {job: asks(store.JobRequestSummary{Loras: []string{"grain:1"}}), text: writer, want: "krea-fast"},
-		"a person's video":           {job: with("video", store.OriginComposer, ""), text: writer, want: "krea-fast"},
-		"a person's Full Speed":      {job: with("image", store.OriginComposer, store.SpeedFull), text: writer, want: "krea-fast"},
+		"a person's video":           {job: with("video", provenance.OriginComposer, ""), text: writer, want: "krea-fast"},
+		"a person's Full Speed":      {job: with("image", provenance.OriginComposer, store.SpeedFull), text: writer, want: "krea-fast"},
 		"GPU Use Full Speed":         {job: own, use: config.GPUFullSpeed, text: writer, want: "krea-fast"},
 		"Dream's image":              {job: with("image", "dream", ""), text: writer, want: "krea-1card"},
 		"Dream's video":              {job: with("video", "dream", ""), text: writer, want: "krea-fast"},
@@ -170,7 +171,7 @@ func TestTextKeepsAPersonsImagesToOneCardOnlyWhereThatSparesIt(t *testing.T) {
 		view.fleet.Models = c.models
 		view.fleet.Cards = []radiance.FleetCard{{Card: 0, FreeBytes: c.free[0] * gib}, {Card: 1, FreeBytes: c.free[1] * gib}}
 		q := &Queue{view: view}
-		if member, side := q.member(store.Job{Kind: "image", Model: "krea", Origin: store.OriginComposer}, 40, 4); member != c.want || side != (c.want == "krea-1card") {
+		if member, side := q.member(store.Job{Kind: "image", Model: "krea", Origin: provenance.OriginComposer}, 40, 4); member != c.want || side != (c.want == "krea-1card") {
 			t.Errorf("%s: runs on %q, side by side %v; want %q", name, member, side, c.want)
 		}
 	}
@@ -212,7 +213,7 @@ func TestAPoolWithDefaultsOfItsOwnIsNamedItself(t *testing.T) {
 			if !c.placed {
 				member = ""
 			}
-			job, _ := q.place(store.Job{Kind: "image", Model: "krea", Origin: store.OriginComposer, Speed: speed, Request: []byte(`{"prompt":"gum"}`)})
+			job, _ := q.place(store.Job{Kind: "image", Model: "krea", Origin: provenance.OriginComposer, Speed: speed, Request: []byte(`{"prompt":"gum"}`)})
 			if job.Member != member || job.SideBySide != (member == "krea-1card") {
 				t.Errorf("%s, %s: runs on %q, side by side %v; want %q", name, speed, job.Member, job.SideBySide, member)
 			}
@@ -247,7 +248,7 @@ func TestABatchTakesBothCardsOnceTextLeaves(t *testing.T) {
 	f.q.readFleet(t.Context())
 	batch := make([]store.Job, 4)
 	for i := range batch {
-		batch[i] = store.Job{Kind: "image", Model: "krea", Origin: store.OriginComposer, Request: []byte(`{"prompt":"a gum tree"}`)}
+		batch[i] = store.Job{Kind: "image", Model: "krea", Origin: provenance.OriginComposer, Request: []byte(`{"prompt":"a gum tree"}`)}
 	}
 	if err := f.q.AdmitBatch(t.Context(), f.account, batch, nil); err != nil {
 		t.Fatal(err)
@@ -334,7 +335,7 @@ func TestAnnotateMatchesTheMemberAJobRunsOn(t *testing.T) {
 		return jobs
 	}
 	q := &Queue{ctx: ctx, db: db, gpuUse: config.GPUAutomatic, view: kreaPool("krea-1card")}
-	for origin, want := range map[string]string{store.OriginComposer: "krea-fast", "dream": "krea-1card"} {
+	for origin, want := range map[string]string{provenance.OriginComposer: "krea-fast", "dream": "krea-1card"} {
 		jobs := batch(origin, 12)
 		q.Annotate(ctx, jobs)
 		for i, job := range jobs {
@@ -357,8 +358,8 @@ func TestAnnotateMatchesTheMemberAJobRunsOn(t *testing.T) {
 func TestTextTakesOneCardBesideImagesOnTheOther(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct{ origin, open, want string }{
-		{store.OriginComposer, "", "krea"},
-		{store.OriginComposer, "writer", "krea-1card"},
+		{provenance.OriginComposer, "", "krea"},
+		{provenance.OriginComposer, "writer", "krea-1card"},
 		{"dream", "", "krea-1card"},
 	} {
 		q := &Queue{view: kreaPool(c.open), gpuUse: config.GPUAutomatic, placed: time.Now()}
@@ -471,7 +472,7 @@ func TestPreloadResolvesPoolAndSkipsBusyServer(t *testing.T) {
 // opens again or has rested.
 func TestAFailedMemberGivesWayToAWorkingOne(t *testing.T) {
 	t.Parallel()
-	own := store.Job{Kind: "image", Model: "krea", Origin: store.OriginComposer}
+	own := store.Job{Kind: "image", Model: "krea", Origin: provenance.OriginComposer}
 	large := own
 	size := "2048x2048"
 	large.RequestSummary = &store.JobRequestSummary{Size: &size}

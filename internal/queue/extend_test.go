@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -52,7 +53,7 @@ func TestExtensionJoinsItsClip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	source, err := files.Receive(t.Context(), io.NopCloser(bytes.NewReader(clip)), account.ID, "clip.mp4", store.Origin{})
+	source, err := files.Receive(t.Context(), io.NopCloser(bytes.NewReader(clip)), account.ID, "clip.mp4", provenance.Origin{})
 	if err != nil {
 		t.Fatal(err)
 	}

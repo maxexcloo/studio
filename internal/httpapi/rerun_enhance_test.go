@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/cloud"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // A job sent with Enhance off stays so when it runs again or moves to a local model, whatever the
@@ -66,10 +67,10 @@ func TestRunningAgainKeepsEnhanceOffAndTheTitle(t *testing.T) {
 	check("retried", again("retry", failed.ID))
 	apitest.EventOf(t, ev, "job.failed")
 
-	moved := admit(store.Job{Kind: "image", Provider: store.ProviderCloud, Model: "grok-imagine-image", Request: json.RawMessage(`{"prompt":"A gum tree"}`)})
+	moved := admit(store.Job{Kind: "image", Provider: provenance.ProviderCloud, Model: "grok-imagine-image", Request: json.RawMessage(`{"prompt":"A gum tree"}`)})
 	apitest.EventOf(t, ev, "job.done")
 	check("moved at the cloud's limit", moved.ID)
 
-	video := admit(store.Job{Kind: "video", Provider: store.ProviderCloud, Model: "grok-imagine-video-1.5", Request: json.RawMessage(`{"prompt":"A gum tree"}`)})
+	video := admit(store.Job{Kind: "video", Provider: provenance.ProviderCloud, Model: "grok-imagine-video-1.5", Request: json.RawMessage(`{"prompt":"A gum tree"}`)})
 	check("run locally", again("local", video.ID))
 }

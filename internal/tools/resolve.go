@@ -9,6 +9,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // The rest of Studio's tools choose models and check requests as generate does, through the
@@ -111,13 +112,13 @@ func GenerateModel(ctx context.Context, s plugin.Services, a store.Account, raw 
 
 // NamedLoRAs are the LoRAs a tool names for a model, refused where it doesn't take them; nil when it
 // named no list, which leaves them as they would be.
-func NamedLoRAs(ctx context.Context, s plugin.Services, model string, asked []LoRAArgument) (*[]store.LoRA, error) {
+func NamedLoRAs(ctx context.Context, s plugin.Services, model string, asked []LoRAArgument) (*[]provenance.LoRA, error) {
 	return told(services{s}.generation().NamedLoRAs(ctx, model, asked))
 }
 
 // WantedSettings refuses a model, family, LoRA, LoRA role, shape, resolution or broad trait the
 // account's Taste marks never, so Chat and MCP enforce every Never rule Dream enforces.
-func WantedSettings(ctx context.Context, s plugin.Services, a store.Account, model string, settings store.Settings, card capability.Set) error {
+func WantedSettings(ctx context.Context, s plugin.Services, a store.Account, model string, settings provenance.Settings, card capability.Set) error {
 	return asRefusal(services{s}.generation().WantedSettings(ctx, a, model, settings, card))
 }
 

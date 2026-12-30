@@ -22,6 +22,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // upgrade has Studio upgrade what is owed as if it were idle, returning the upgrade it started once
@@ -31,7 +32,7 @@ func upgrade(t *testing.T, f apitest.Fixture) store.Job {
 	latest := func() (id int64, status string) {
 		t.Helper()
 		err := f.DB.Read(t.Context(), func(tx *sql.Tx) error {
-			return tx.QueryRowContext(t.Context(), "SELECT id,status FROM jobs WHERE "+store.UpgradeJobSQL+" ORDER BY id DESC LIMIT 1").Scan(&id, &status)
+			return tx.QueryRowContext(t.Context(), "SELECT id,status FROM jobs WHERE "+provenance.UpgradeJobSQL+" ORDER BY id DESC LIMIT 1").Scan(&id, &status)
 		})
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			t.Fatal(err)
@@ -211,7 +212,7 @@ func TestDraftBulkImagesRemakeAndFallback(t *testing.T) {
 		t.Fatalf("a liked draft should be remade: %+v", remake)
 	}
 	remade, err := f.DB.Media(t.Context(), 1, remake.Results[0].ID)
-	if err != nil || remade.Origin != store.OriginComposer || remade.OriginRef != "" {
+	if err != nil || remade.Origin != provenance.OriginComposer || remade.OriginRef != "" {
 		t.Fatalf("a remade draft is marked: %+v %v", remade, err)
 	}
 	w, h := radiance.Size(remade.Settings.Size)

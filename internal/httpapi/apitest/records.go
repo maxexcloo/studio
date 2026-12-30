@@ -11,6 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // FixtureItem is a gallery item for AddItems.
@@ -26,7 +27,7 @@ func AddItems(t *testing.T, f Fixture, items []FixtureItem) []int64 {
 	var ids []int64
 	for i, item := range items {
 		record := store.Media{AccountID: 1, Kind: item.Kind, MIME: item.Kind + "/png", Prompt: item.Prompt, Model: "fixture",
-			SetID: NamedSet(t, f, 1, item.Set), Verdict: "neutral", Settings: store.SettingsOf([]byte(item.Params), nil, nil), Width: item.Width, Height: item.Height, CreatedAt: item.Created}
+			SetID: NamedSet(t, f, 1, item.Set), Verdict: "neutral", Settings: provenance.SettingsOf([]byte(item.Params), nil, nil), Width: item.Width, Height: item.Height, CreatedAt: item.Created}
 		key := fmt.Sprintf("finding-%d", i)
 		created, err := f.Files.Ingest(t.Context(), key, media.Input{Record: record, Body: io.NopCloser(strings.NewReader("fixture media " + key))})
 		if err != nil {
@@ -119,7 +120,7 @@ func RequestOf(t *testing.T, f Fixture, id int64) map[string]json.RawMessage {
 }
 
 // ReferencesOf reads the gallery images a job sends with its request.
-func ReferencesOf(t *testing.T, f Fixture, id int64) []store.Reference {
+func ReferencesOf(t *testing.T, f Fixture, id int64) []provenance.Reference {
 	t.Helper()
 	job, err := f.DB.JobRequest(t.Context(), 1, id)
 	if err != nil {
