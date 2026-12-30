@@ -758,13 +758,8 @@ func (s *Store) EditMedia(ctx context.Context, account, id int64, title, notes *
 		WHERE account_id = ?3 AND id = ?4 AND deleted_at IS NULL RETURNING `+mediaReturning, title, notes, account, id))
 }
 
-// A nil verdict undoes the latest change for this item.
-func (s *Store) Verdict(ctx context.Context, account, id int64, verdict *string) (Media, error) {
-	item, _, err := s.Rate(ctx, account, id, verdict)
-	return item, err
-}
-
-// Rate is Verdict, also answering the verdict the item had, which a bulk Undo gives back.
+// Rate sets an item's verdict, also answering the one it had, which a bulk Undo gives back. A nil
+// verdict undoes the latest change for this item.
 func (s *Store) Rate(ctx context.Context, account, id int64, verdict *string) (item Media, was string, err error) {
 	err = s.Write(ctx, func(tx *sql.Tx) error {
 		if err := tx.QueryRowContext(ctx, "SELECT verdict FROM media WHERE account_id=? AND id=? AND deleted_at IS NULL", account, id).Scan(&was); err != nil {

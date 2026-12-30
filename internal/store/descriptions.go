@@ -177,30 +177,6 @@ func (s *Store) Vectors(ctx context.Context, account int64) ([]int64, [][]float3
 	return ids, vectors, rows.Err()
 }
 
-// VectorsOf reads the vectors of those of an account's items that have one.
-func (s *Store) VectorsOf(ctx context.Context, account int64, ids []int64) (map[int64][]float32, error) {
-	list, err := json.Marshal(ids)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := s.read.QueryContext(ctx, "SELECT media_id, vector FROM media_vectors WHERE account_id = ? AND media_id IN (SELECT value FROM json_each(?))",
-		account, string(list))
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := map[int64][]float32{}
-	for rows.Next() {
-		var id int64
-		var raw []byte
-		if err := rows.Scan(&id, &raw); err != nil {
-			return nil, err
-		}
-		out[id] = DecodeVector(raw)
-	}
-	return out, rows.Err()
-}
-
 // EncodeVector writes a vector as media_vectors stores it, in little-endian float32s.
 func EncodeVector(vector []float32) []byte {
 	out := make([]byte, 4*len(vector))
