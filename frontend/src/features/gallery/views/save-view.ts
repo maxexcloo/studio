@@ -1,4 +1,3 @@
-// Save View, offered by the gallery's Show menu and its Filters panel.
 import type { StoreGalleryFilterInput } from "../../../api/types.gen";
 import { isImportedView } from "../../../app/gallery-link";
 import {
@@ -12,12 +11,14 @@ import {
 } from "../../../app/gallery-state";
 import { TABS } from "../../../app/pages";
 import { noop, ready } from "../../../queries/client";
+import { useCollections } from "../../../queries/collections";
 import { useFamilyName, useModelName } from "../../../queries/models";
 import { hasPlugin, useMe } from "../../../queries/settings";
-import { useCollections, useSaveView, useViews } from "../../../queries/views";
 import { askText, taken } from "../../../ui/dialogs/dialogs";
 import { RATINGS } from "../../../ui/filters/filter-popup";
 import { RANGES, ratingOf, viewFilters } from "../filters/filters";
+// Save View, offered by the gallery's Show menu and its Filters panel.
+import { useSaveView, useViews } from "./queries";
 
 /** The views saved in a gallery, but for those that list what a plugin that is off made. */
 export function useGalleryViews(kind: () => Kind) {

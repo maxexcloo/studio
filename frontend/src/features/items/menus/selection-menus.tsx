@@ -12,15 +12,15 @@ import { chatAbout, useAskChat } from "../../../app/handover";
 import { selection, setSelection } from "../../../app/selected";
 import { byName } from "../../../lib/lists/sort";
 import { noop, reportError } from "../../../queries/client";
-import { useCompareMedia } from "../../../queries/compare";
-import { hasPlugin, useMe } from "../../../queries/settings";
 import {
   markHolding,
   useAddToCollection,
   useCollections,
   useCollectionsHolding,
   useRemoveFromCollection,
-} from "../../../queries/views";
+} from "../../../queries/collections";
+import { useCompareMedia } from "../../../queries/compare";
+import { hasPlugin, useMe } from "../../../queries/settings";
 import { askText, taken } from "../../../ui/dialogs/dialogs";
 import { Icon } from "../../../ui/marks/icon";
 import type { MenuItem } from "../../../ui/menus/menu";

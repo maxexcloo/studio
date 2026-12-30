@@ -21,7 +21,6 @@ import { SHORTCUTS } from "../../../lib/keys/shortcut-keys";
 import { keyHint } from "../../../lib/keys/shortcuts";
 import { useReadsImages } from "../../../queries/assistant";
 import { noop, ready } from "../../../queries/client";
-import { useSaveFrame, useVideoEdit } from "../../../queries/edits";
 import { offered, useMediaModels, useModelName } from "../../../queries/models";
 import { askText } from "../../../ui/dialogs/dialogs";
 import { Icon } from "../../../ui/marks/icon";
@@ -43,6 +42,7 @@ import { type Options } from "../runs/item-jobs";
 import type { useSuggestions } from "../runs/suggestions";
 import { ABOUT } from "./about";
 import { ideaSections, reviewRow } from "./idea-sections";
+import { useSaveFrame, useVideoEdit } from "./queries";
 
 const VIDEO_EDITS = [
   ["Back & Forth", "loop", ArrowLeftRight, "Loops forwards, then back."],

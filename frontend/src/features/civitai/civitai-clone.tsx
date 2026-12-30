@@ -1,9 +1,9 @@
 import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 
 import type { CivitaiItem } from "../../api/types.gen";
+import { useAssistantModel } from "../../queries/assistant";
 import { useCharacters } from "../../queries/characters";
 import { ready } from "../../queries/client";
-import { useAssistantModel } from "../../queries/composer";
 import { useSubmit } from "../../queries/jobs";
 import { offered, useMediaModels } from "../../queries/models";
 import { useMe } from "../../queries/settings";

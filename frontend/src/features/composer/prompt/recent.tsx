@@ -5,7 +5,6 @@ import { SHORTCUTS } from "../../../lib/keys/shortcut-keys";
 import { withKeys } from "../../../lib/keys/shortcuts";
 import { createSearch } from "../../../lib/lists/search";
 import { ago } from "../../../lib/values/format";
-import { clearRecent, likePrompt, useForget, usePin, useRecent } from "../../../queries/composer";
 import { useModelName } from "../../../queries/models";
 import { Button } from "../../../ui/buttons/button";
 import { SearchField } from "../../../ui/fields/text-field";
@@ -17,6 +16,7 @@ import { highlight, options, PickerHeading, pickerKeys } from "../../../ui/picke
 import { Choice, PickerChip } from "../../../ui/pickers/picker-chip";
 import { composer, draft, shelf, swapDraft, updateDraft } from "../draft/draft";
 import { propose } from "./proposal";
+import { clearRecent, likePrompt, useForget, usePin, useRecent } from "./queries";
 
 /**
  * The open kind's recent prompts, or negative prompts for their own field: search, pinned first, use

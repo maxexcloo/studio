@@ -17,9 +17,8 @@ import { imageSizes, type Size, sizeKey, videoFit } from "../../../app/upscale-s
 import { modelWaitShort } from "../../../data/models/model-wait";
 import { canRun } from "../../../data/models/models";
 import { onAccountReset } from "../../../lib/saved/account-reset";
+import { useAssistantModel } from "../../../queries/assistant";
 import { noop, ready, reportError } from "../../../queries/client";
-import { useAssistantModel } from "../../../queries/composer";
-import { useUpscalers } from "../../../queries/edits";
 import { useSubmit } from "../../../queries/jobs";
 import { likeAnimated } from "../../../queries/media";
 import {
@@ -28,6 +27,7 @@ import {
   useCloudModels,
   useMediaModels,
   useModels,
+  useUpscalers,
 } from "../../../queries/models";
 import { useMe } from "../../../queries/settings";
 import { chooseModels, chooseRows } from "../../../ui/dialogs/dialogs";

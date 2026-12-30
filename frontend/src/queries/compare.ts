@@ -1,8 +1,9 @@
-// Comparisons from the Compare plugin, which the viewer and the item menus open too; the data layer's
-// sync refreshes the open one.
 import { useMutation, useQuery } from "@tanstack/solid-query";
 
 import { api } from "../api/client";
+// Comparisons from the Compare plugin, which the viewer and the item menus open too; the data layer's
+// sync refreshes the open one.
+import type { CompareRunInputInput } from "../api/types.gen";
 import { queryOptions } from "../data/cache/options";
 
 export const compareKeys = {
@@ -10,7 +11,7 @@ export const compareKeys = {
   comparison: (id: number) => ["plugin", "compare", "comparison", id],
 } as const;
 
-export const compareQueries = {
+const compareQueries = {
   comparison: (id: number) =>
     queryOptions({
       queryFn: () =>
@@ -27,4 +28,10 @@ export const useCompareMedia = () =>
   useMutation(() => ({
     mutationFn: (mediaIds: number[]) =>
       api.request("POST /api/plugins/compare/comparisons", { body: { mediaIds, prompt: "" } }),
+  }));
+
+export const useCompareRun = () =>
+  useMutation(() => ({
+    mutationFn: (run: CompareRunInputInput) =>
+      api.request("POST /api/plugins/compare/comparisons", { body: run }),
   }));

@@ -6,9 +6,9 @@ import { StudioError } from "../../api/client";
 import { ROLES, type Role } from "../../app/characters";
 import type { From } from "../../app/characters";
 import { ReferencePreview } from "../../app/slots";
-import { inventCharacter, saveCharacter, writeCharacter } from "../../queries/characters";
-import { useAssistantModel, useUploadReferences } from "../../queries/composer";
+import { useAssistantModel } from "../../queries/assistant";
 import { useCancel } from "../../queries/jobs";
+import { useUploadReferences } from "../../queries/references";
 import { useMe } from "../../queries/settings";
 import { Button } from "../../ui/buttons/button";
 import { Segmented } from "../../ui/buttons/segmented";
@@ -28,6 +28,7 @@ import { useCards } from "./cards";
 import { begin, change, forget, making, move, place, type Making, type Step } from "./making";
 import { PictureChooser } from "./picture-chooser";
 import { PictureTile } from "./picture-tile";
+import { inventCharacter, saveCharacter, writeCharacter } from "./queries";
 
 const STEPS: { value: Step; label: string }[] = [
   { value: "start", label: "Start" },

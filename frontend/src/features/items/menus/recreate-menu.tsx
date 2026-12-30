@@ -29,7 +29,7 @@ import { canRun } from "../../../data/models/models";
 import { SHORTCUTS } from "../../../lib/keys/shortcut-keys";
 import { keyHint } from "../../../lib/keys/shortcuts";
 import { noop } from "../../../queries/client";
-import { useCompareRun } from "../../../queries/composer";
+import { useCompareRun } from "../../../queries/compare";
 import { useMediaModels } from "../../../queries/models";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { askText, chooseRows } from "../../../ui/dialogs/dialogs";

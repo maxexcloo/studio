@@ -318,3 +318,6 @@ export function useMediaModels() {
     settled: () => local.isSuccess && cloud.isSuccess,
   };
 }
+
+export const useUpscalers = () =>
+  useQuery(() => ({ ...queries.upscale(), select: (r) => r.engines ?? [] }));

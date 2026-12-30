@@ -258,3 +258,19 @@ export const useMoveFile = () =>
     mutationFn: (body: AgentMoveInput) => api.request("POST /api/library/moves", { body }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: libraryKeys.files }),
   }));
+
+/**
+ * Library templates of one kind: the assistant's Improve Prompt, Animate (with modifiers) or change
+ * templates. One no administrator has reviewed is left out unless `keep` names it, as already chosen.
+ */
+export const useTemplates = (
+  kind: "animate" | "change" | "improve",
+  keep: () => string[] = () => [],
+) =>
+  useQuery(() => {
+    const kept = keep();
+    return {
+      ...libraryQueries.templates(kind),
+      select: (r) => (r.items ?? []).filter((t) => !t.unreviewed || kept.includes(t.id)),
+    };
+  });

@@ -6,7 +6,6 @@ import { api } from "../../../api/client";
 import type { DreamSourceInputInput, StoreMedia } from "../../../api/types.gen";
 import { openNewProject, plainDraft, type Written } from "../../../app/new-project";
 import { byName } from "../../../lib/lists/sort";
-import { BOARD } from "../../../queries/composer";
 import { briefFrom, useProjects, useWrites } from "../../../queries/projects";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { Icon } from "../../../ui/marks/icon";
@@ -134,3 +133,6 @@ export function useAddToProject() {
         ]
       : [];
 }
+
+/** How many images a moodboard takes, as the server allows. */
+export const BOARD = { min: 3, max: 10 };

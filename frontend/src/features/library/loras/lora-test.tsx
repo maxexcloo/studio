@@ -6,7 +6,7 @@ import { dataOf } from "../../../app/library-data";
 import { modelState } from "../../../data/models/models";
 import { byName } from "../../../lib/lists/sort";
 import { noop } from "../../../queries/client";
-import { useCompareRun } from "../../../queries/composer";
+import { useCompareRun } from "../../../queries/compare";
 import { wordsOf } from "../../../queries/library";
 import { localModel, makes, useModels } from "../../../queries/models";
 import { Button } from "../../../ui/buttons/button";

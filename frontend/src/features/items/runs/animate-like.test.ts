@@ -10,8 +10,7 @@ vi.mock("../../../ui/dialogs/dialogs", () => ({}));
 // What the menus read, as an account whose assistant writes motion has it.
 const { assistant } = vi.hoisted(() => ({ assistant: { on: true } }));
 const read = vi.hoisted(() => (data: unknown) => () => ({ isSuccess: true, data }));
-vi.mock("../../../queries/composer", () => ({ useAssistantModel: () => () => "writer" }));
-vi.mock("../../../queries/edits", () => ({ useUpscalers: read([]) }));
+vi.mock("../../../queries/assistant", () => ({ useAssistantModel: () => () => "writer" }));
 vi.mock("../../../queries/jobs", () => ({
   useSubmit: () => ({ mutate: () => new Promise(() => {}) }),
 }));
@@ -20,6 +19,7 @@ vi.mock("../../../queries/models", () => ({
   useCloudModels: read([]),
   useMediaModels: () => ({ loaded: () => [] }),
   useModels: read([]),
+  useUpscalers: read([]),
 }));
 vi.mock("../../../queries/settings", () => ({
   useMe: () => ({

@@ -4,8 +4,13 @@ import type { StoreLoRA, StoreMedia } from "../api/types.gen";
 import { firstReady } from "../data/models/models";
 // What an item's Recreate, Edit and Animate menus act with, which the composer's upscale shares.
 import { onAccountReset } from "../lib/saved/account-reset";
-import { useUpscalers } from "../queries/edits";
-import { type MediaModel, offered, useMediaModels, useModels } from "../queries/models";
+import {
+  type MediaModel,
+  offered,
+  useMediaModels,
+  useModels,
+  useUpscalers,
+} from "../queries/models";
 import { useMe, usePreferences, useSavePreferences } from "../queries/settings";
 import { type ClassKind, useModelClasses, useWorkDefaults } from "../queries/work";
 import { automaticEditor, automaticVideo, modelRow } from "./item-models";

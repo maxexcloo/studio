@@ -1,6 +1,9 @@
-// The text models the assistant and Chat write with, and which Studio picks where nobody chose one.
 import { useQuery } from "@tanstack/solid-query";
 
+import { api } from "../api/client";
+// The text models the assistant and Chat write with, which Studio picks where nobody chose one, and
+// asking the assistant to write.
+import type { AssistantInputInput } from "../api/types.gen";
 import { assistantQueries } from "../data/prompts/assistant";
 import { queryClient, shared } from "./client";
 import { answered, unanswered, useModels } from "./models";
@@ -87,3 +90,12 @@ export const useAutomaticTextModel = () =>
 /** Whether the assistant has a model that reads images, which Inspect Image and Fix This need. */
 export const useReadsImages = () =>
   useQuery(() => ({ ...assistantQueries.models(), select: (r) => r.vision }));
+
+export const askAssistant = (input: AssistantInputInput, signal?: AbortSignal) =>
+  api.request("POST /api/assistant", { body: input, signal });
+
+/** The chat model the assistant writes with, the default text model; empty until it is known. */
+export const useAssistantModel = () => {
+  const text = useTextModel();
+  return () => (text.isSuccess ? (text.data ?? "") : "");
+};

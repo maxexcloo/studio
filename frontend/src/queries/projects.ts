@@ -1,9 +1,9 @@
-// What Chat and the item menus use of Dream's projects, kept here as one plugin never imports another.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query";
 
 import { api } from "../api/client";
 import { byName } from "../lib/lists/sort";
-import { useAssistantModel } from "./composer";
+// What Chat and the item menus use of Dream's projects, kept here as one plugin never imports another.
+import { useAssistantModel } from "./assistant";
 import { dreamKeys, dreamQueries } from "./dream";
 import { useMe } from "./settings";
 
