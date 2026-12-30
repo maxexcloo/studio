@@ -26,8 +26,10 @@ import (
 // videoFleet is a Radiance of three video models that records each request it is sent. "first" and
 // "sibling" share a family; "another" sorts before "sibling".
 type videoFleet struct {
-	mu   sync.Mutex
-	sent []map[string]json.RawMessage
+	// catalogue, when set, is what /v1/models answers instead.
+	catalogue string
+	mu        sync.Mutex
+	sent      []map[string]json.RawMessage
 	// refuse answers a model's request with a status and error, and fail ends its video with one.
 	refuse func(model string) (int, string)
 	fail   func(model string) string
@@ -41,6 +43,8 @@ func (v *videoFleet) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	switch path := r.URL.Path; {
+	case path == "/v1/models" && v.catalogue != "":
+		_, _ = io.WriteString(w, v.catalogue)
 	case path == "/v1/models":
 		_, _ = io.WriteString(w, `{"data":[
 			{"id":"first","metadata":{"display_name":"First","family_name":"gum"},"capabilities":{"video_generation":true}},
@@ -50,7 +54,15 @@ func (v *videoFleet) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, `{"models":[]}`)
 	case path == "/v1/videos":
 		var request map[string]json.RawMessage
-		_ = json.NewDecoder(r.Body).Decode(&request)
+		if prompt := r.FormValue("prompt"); prompt != "" {
+			// A request with pictures is a form.
+			request = map[string]json.RawMessage{}
+			for _, name := range []string{"model", "prompt"} {
+				request[name], _ = json.Marshal(r.FormValue(name))
+			}
+		} else {
+			_ = json.NewDecoder(r.Body).Decode(&request)
+		}
 		v.sent = append(v.sent, request)
 		if v.refuse != nil {
 			if status, body := v.refuse(text(request["model"])); status != 0 {

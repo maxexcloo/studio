@@ -14,7 +14,6 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -105,15 +104,15 @@ const likedStanding = "liked"
 // MadeStanding is that of an item they made and left as it is.
 const MadeStanding = "made"
 
-// Follows reports whether b, made after start, carries it on: made from it or showing much the same,
-// in the same shape and project, but not the same prompt run again.
+// Follows reports whether b carries start on: made from it (its parent or a reference), in the same
+// shape and project, but not the same prompt run again. Alike prompts or looks don't count, as two
+// scenes of one character share both.
 func (b Base) Follows(start Base) bool {
 	if math.Abs(b.shape-start.shape) > .02 || core.Normalised(b.Prompt) == core.Normalised(start.Prompt) ||
 		(b.ProjectID == nil) != (start.ProjectID == nil) || b.ProjectID != nil && *b.ProjectID != *start.ProjectID {
 		return false
 	}
-	return b.parent == start.ID || slices.Contains(b.References, start.ID) ||
-		prompts.Overlap(b.Prompt, start.Prompt, "") >= followOverlap || distance(b.vector, start.vector) <= followDistance
+	return b.parent == start.ID || slices.Contains(b.References, start.ID)
 }
 
 // BasePool is how many items LikedBases draws from, of which it spreads the unused apart.

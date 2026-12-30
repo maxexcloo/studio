@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/store"
@@ -32,6 +33,19 @@ func Note(job *store.Job, params map[string]json.RawMessage, kind store.PromptSt
 	}
 	prompt, negative := words(params)
 	job.History = job.History.With(store.PromptStep{Step: kind, Model: model, Detail: detail, Prompt: prompt, Negative: negative, Running: true})
+}
+
+// sending records the prompt job's request is about to go with, where its provider changed it since
+// the step noting what is sent was made.
+func (r *Reporter) sending(ctx context.Context, job store.Job, prompt string) error {
+	last := len(job.History) - 1
+	prompt = strings.TrimSpace(prompt)
+	if last < 0 || job.History[last].Step != store.StepSent || job.History[last].Prompt == prompt {
+		return nil
+	}
+	history := slices.Clone(job.History)
+	history[last].Prompt = prompt
+	return r.queue.db.SavePromptHistory(ctx, job.ID, history)
 }
 
 type writerKey struct{}
