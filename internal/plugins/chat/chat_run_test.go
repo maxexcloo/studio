@@ -1,17 +1,20 @@
-package turn
+package chat_test
 
 import (
 	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/plugin"
-	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
+	"github.com/maxexcloo/studio/internal/plugins/chat"
+	"github.com/maxexcloo/studio/internal/plugins/chat/chattest"
+	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
+	"github.com/maxexcloo/studio/internal/plugins/chat/files"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -22,7 +25,7 @@ import (
 func TestRunCallAgain(t *testing.T) {
 	t.Parallel()
 	turns := make(chan plugin.ChatTurn, 8)
-	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
+	shared, a := chattest.New(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
 		if messages[len(messages)-1].Role == "user" {
 			generate := radiance.ChatCall{ID: "call", Type: "function"}
 			generate.Function.Name, generate.Function.Arguments = "generate", `{"prompts":["A heron at dawn"]}`
@@ -37,7 +40,7 @@ func TestRunCallAgain(t *testing.T) {
 		}
 	})
 	calls := make(chan string, 4)
-	s.Tools = map[string]plugin.Tool{
+	shared.Tools = map[string]plugin.Tool{
 		"generate": {Mutates: true, InputSchema: json.RawMessage(`{"type":"object"}`), Call: func(_ context.Context, _ store.Account, raw json.RawMessage) (any, error) {
 			calls <- string(raw)
 			if strings.Contains(string(raw), "unknown") {
@@ -49,18 +52,20 @@ func TestRunCallAgain(t *testing.T) {
 			return []string{}, nil
 		}},
 	}
-	say(t, s, a, turns, "Make a picture of a heron")
-	<-calls
-
-	run := func(call, body string) int {
+	parts, err := chat.Plugin{}.Configure(shared.Services, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stopping, stop := context.WithCancel(t.Context())
+	stop()
+	t.Cleanup(func() { parts.Tasks[0](stopping) })
+	post := func(path, call, body string) int {
 		r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
 		r.SetPathValue("id", "c")
 		r.SetPathValue("callId", call)
 		w := httptest.NewRecorder()
-		plugin.HandleStatus(http.StatusAccepted, func(ctx context.Context, a store.Account, in wire.RunRequest) (wire.Conversation, error) {
-			c, err := s.Run(ctx, a, in)
-			return c, assistant.Answer(err)
-		}).Serve(w, r, a)
+		at := slices.IndexFunc(parts.Routes, func(r plugin.Route) bool { return r.Method == http.MethodPost && r.Path == path })
+		parts.Routes[at].Handler.Serve(w, r, a)
 		if w.Code == http.StatusAccepted {
 			for turn := range turns {
 				if turn.Status != "running" {
@@ -70,6 +75,12 @@ func TestRunCallAgain(t *testing.T) {
 		}
 		return w.Code
 	}
+	if code := post("/conversations/{id}/messages", "", `{"content":"Make a picture of a heron"}`); code != http.StatusAccepted {
+		t.Fatalf("the message was not taken: %d", code)
+	}
+	<-calls
+
+	run := func(call, body string) int { return post("/conversations/{id}/calls/{callId}/run", call, body) }
 	if code := run("look", `{}`); code != http.StatusBadRequest {
 		t.Fatalf("a lookup ran again: %d", code)
 	}
@@ -92,7 +103,7 @@ func TestRunCallAgain(t *testing.T) {
 	}
 	<-calls
 
-	records, err := s.conversations.Records(t.Context(), a.ID, "c", 0, true)
+	records, err := conversations.New(shared, files.New(shared)).Records(t.Context(), a.ID, "c", 0, true)
 	if err != nil {
 		t.Fatal(err)
 	}
