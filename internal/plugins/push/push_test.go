@@ -49,11 +49,11 @@ func TestBackgroundDeliveryAndPreferences(t *testing.T) {
 	}
 	defer db.Close()
 	rec := records{db}
-	owner, err := db.SignIn(ctx, "owner", "Owner", true)
+	owner, err := db.Accounts.SignIn(ctx, "owner", "Owner", true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := db.SignIn(ctx, "other", "Other", false)
+	other, err := db.Accounts.SignIn(ctx, "other", "Other", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,12 +235,12 @@ func TestNotificationsEndWithTheirSession(t *testing.T) {
 	ctx := t.Context()
 	db := testsqlite.OpenStore(t)
 	rec := records{db}
-	a, err := db.SignIn(ctx, "owner", "Owner", true)
+	a, err := db.Accounts.SignIn(ctx, "owner", "Owner", true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, id := range []string{"fixture-phone", "fixture-laptop", "fixture-tablet"} {
-		if err := db.SaveSession(ctx, a.ID, "session-"+id, id); err != nil {
+		if err := db.Accounts.SaveSession(ctx, a.ID, "session-"+id, id); err != nil {
 			t.Fatal(err)
 		}
 		sub := testSubscription(t, id)
@@ -264,19 +264,19 @@ func TestNotificationsEndWithTheirSession(t *testing.T) {
 			t.Fatalf("devices %v, want %v: %v", got, want, err)
 		}
 	}
-	sessions, err := db.SessionDevices(ctx, a.ID, "session-fixture-laptop")
+	sessions, err := db.Accounts.SessionDevices(ctx, a.ID, "session-fixture-laptop")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, session := range sessions {
 		if session.UserAgent == "fixture-phone" {
-			if _, err := db.RevokeSessionDevice(ctx, a.ID, session.ID); err != nil {
+			if _, err := db.Accounts.RevokeSessionDevice(ctx, a.ID, session.ID); err != nil {
 				t.Fatal(err)
 			}
 		}
 	}
 	left("fixture-laptop", "fixture-single", "fixture-tablet")
-	if _, err := db.RevokeOtherSessions(ctx, a.ID, "session-fixture-laptop"); err != nil {
+	if _, err := db.Accounts.RevokeOtherSessions(ctx, a.ID, "session-fixture-laptop"); err != nil {
 		t.Fatal(err)
 	}
 	left("fixture-laptop", "fixture-single")

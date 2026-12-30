@@ -13,6 +13,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 type Plugin struct{}
@@ -115,10 +116,10 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 // guard refuses a call, which a tool makes as its route does, to an account without Dream. It names
 // the record a call says is missing.
 func guard[In, Out any](call plugin.Call[In, Out]) plugin.Call[In, Out] {
-	return func(ctx context.Context, a store.Account, in In) (Out, error) {
+	return func(ctx context.Context, a accounts.Account, in In) (Out, error) {
 		if !a.Access.Features["dream"] {
 			var none Out
-			return none, store.FeatureError("dream")
+			return none, accounts.FeatureError("dream")
 		}
 		out, err := call(ctx, a, in)
 		return out, plugin.Missing(err, core.NotFound)

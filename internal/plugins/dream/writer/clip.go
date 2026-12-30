@@ -20,6 +20,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // WriteClip fixes a video card's length and replaces its prompt with a motion prompt a chat model
@@ -27,7 +28,7 @@ import (
 // rolling-window seconds override is reset to single-window default, and an H3 clip opening on a
 // picture falls back to motion.Unwritten except on animate cards (which callers skip rather than
 // queuing a static still-image prompt).
-func (s *Service) WriteClip(ctx context.Context, a store.Account, c *wire.Card, cards map[string]capability.Set, seconds int, longClips string) error {
+func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Card, cards map[string]capability.Set, seconds int, longClips string) error {
 	w := c.Clip
 	var in wire.Inputs
 	_ = json.Unmarshal(c.Inputs, &in)
@@ -212,7 +213,7 @@ func (s *Service) WriteClip(ctx context.Context, a store.Account, c *wire.Card, 
 
 // WriteRemasterPrompt adapts a remastered clip's prompt when it crosses video model families (for
 // example LTX or Grok prose moving onto MiniMax H3, or H3 sections moving onto LTX).
-func (s *Service) WriteRemasterPrompt(ctx context.Context, a store.Account, c *wire.Card, sourceModel string, never []string) error {
+func (s *Service) WriteRemasterPrompt(ctx context.Context, a accounts.Account, c *wire.Card, sourceModel string, never []string) error {
 	if s.Assistant == nil || s.Radiance == nil {
 		return nil
 	}

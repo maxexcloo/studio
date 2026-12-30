@@ -13,11 +13,12 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // runTool runs a call as callTool does. A generate call whose model named no run queues at once
 // under the start of the person's request, and gets its title and notes from a writer afterwards.
-func (s *Service) runTool(ctx context.Context, a store.Account, c wire.Conversation, asked, name string, tool plugin.Tool, args json.RawMessage) (any, error) {
+func (s *Service) runTool(ctx context.Context, a accounts.Account, c wire.Conversation, asked, name string, tool plugin.Tool, args json.RawMessage) (any, error) {
 	if name != "generate" {
 		return s.callTool(ctx, a, c, asked, name, tool, args)
 	}
@@ -57,7 +58,7 @@ func namedIn(args json.RawMessage) (titled, noted bool) {
 
 // nameUnnamed has a writer give the run these jobs joined the title or notes its call left out,
 // after the reply moves on. The run is titled was meanwhile.
-func (s *Service) nameUnnamed(a store.Account, c wire.Conversation, asked string, args json.RawMessage, prompts []string, jobs []int64, was string) {
+func (s *Service) nameUnnamed(a accounts.Account, c wire.Conversation, asked string, args json.RawMessage, prompts []string, jobs []int64, was string) {
 	titled, noted := namedIn(args)
 	if titled && noted {
 		return
@@ -75,7 +76,7 @@ func (s *Service) nameUnnamed(a store.Account, c wire.Conversation, asked string
 // nameRun gives queued jobs' runs the title and notes their call left out, written from the
 // person's request and the call's prompts. Only a run still titled was takes the title, so one the
 // person has named keeps theirs.
-func (s *Service) nameRun(ctx context.Context, a store.Account, c wire.Conversation, request string, prompts []string, jobs []int64, was string) error {
+func (s *Service) nameRun(ctx context.Context, a accounts.Account, c wire.Conversation, request string, prompts []string, jobs []int64, was string) error {
 	title, notes, err := s.writer.RunName(ctx, a, c, request, prompts)
 	if err != nil {
 		return err
@@ -87,7 +88,7 @@ func (s *Service) nameRun(ctx context.Context, a store.Account, c wire.Conversat
 }
 
 // applyName titles queued jobs' runs still titled was and notes those without any.
-func (s *Service) applyName(ctx context.Context, a store.Account, jobs []int64, was, title, notes string) error {
+func (s *Service) applyName(ctx context.Context, a accounts.Account, jobs []int64, was, title, notes string) error {
 	sets, err := s.Store.NameRun(ctx, a.ID, jobs, was, title, notes)
 	if err != nil {
 		return err

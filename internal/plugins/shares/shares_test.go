@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/shares"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 func TestSharesListSignedLinksAndServeThePublicPage(t *testing.T) {
@@ -32,7 +33,7 @@ func TestSharesListSignedLinksAndServeThePublicPage(t *testing.T) {
 	// A link made before Studio signed links has no salt, so it is never shown again.
 	if err := f.DB.Write(t.Context(), func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(t.Context(), `INSERT INTO media_shares(id,token_hash,media_id,created_at,salt) VALUES ('unsigned',?,?,1,'')`,
-			store.TokenHash("unsigned-token"), item.ID)
+			accounts.TokenHash("unsigned-token"), item.ID)
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -42,7 +43,7 @@ func TestSharesListSignedLinksAndServeThePublicPage(t *testing.T) {
 		t.Fatalf("share list does not repeat the signed link alone: %+v %+v", listed, link)
 	}
 	// Nor is one signed with another key, whose address wouldn't open.
-	hash := store.TokenHash(link.URL[strings.LastIndex(link.URL, "/")+1:])
+	hash := accounts.TokenHash(link.URL[strings.LastIndex(link.URL, "/")+1:])
 	apitest.Exec(t, f, "UPDATE media_shares SET token_hash='another key' WHERE id=?", link.ID)
 	if listed := apitest.ReadJSON[[]struct{ URL string }](t, apitest.Request(t, f, "GET", itemPath, "", nil, 200)); listed[0].URL != "" {
 		t.Fatalf("the list shows an address that doesn't open: %+v", listed)
@@ -131,12 +132,12 @@ func TestRevokeAllEndsEveryLinkOfTheAccountAlone(t *testing.T) {
 		for i, item := range apitest.AddItems(t, f, []apitest.FixtureItem{{Kind: "image"}, {Kind: "image"}}) {
 			id := fmt.Sprintf("%d-%d", account, i)
 			apitest.Exec(t, f, `UPDATE media SET account_id=?,hidden=? WHERE id=?`, account, i, item)
-			apitest.Exec(t, f, `INSERT INTO media_shares(id,token_hash,media_id,created_at,salt) VALUES (?,?,?,1,'')`, id, store.TokenHash(id), item)
+			apitest.Exec(t, f, `INSERT INTO media_shares(id,token_hash,media_id,created_at,salt) VALUES (?,?,?,1,'')`, id, accounts.TokenHash(id), item)
 		}
 		id := fmt.Sprintf("%d", account)
 		apitest.Exec(t, f, `INSERT INTO shares_chats(chat_id,account_id,id,token_hash,salt,title,messages,created_at) VALUES (?,?,?,?,'','Chat','[]',1)`,
-			id, account, "chat-"+id, store.TokenHash("chat-"+id))
-		apitest.Exec(t, f, `INSERT INTO shares_runs(token_hash,account_id,group_id,created_at) VALUES (?,?,1,1)`, store.TokenHash("run-"+id), account)
+			id, account, "chat-"+id, accounts.TokenHash("chat-"+id))
+		apitest.Exec(t, f, `INSERT INTO shares_runs(token_hash,account_id,group_id,created_at) VALUES (?,?,1,1)`, accounts.TokenHash("run-"+id), account)
 	}
 	left := func() (counts []int) {
 		t.Helper()

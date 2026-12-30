@@ -57,7 +57,7 @@ func TestInterruptedRunStartsAgain(t *testing.T) {
 	}
 	provider := &streamer{}
 	provider.hold.Store(true)
-	account, err := db.Account(t.Context(), "fixture", "Fixture")
+	account, err := db.Accounts.Account(t.Context(), "fixture", "Fixture")
 	if err != nil {
 		t.Fatal(err)
 	}

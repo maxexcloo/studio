@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
@@ -78,7 +79,7 @@ type submission struct {
 	JobIDs []int64 `json:"jobIds"`
 }
 
-func (s *service) run(ctx context.Context, a store.Account, input runInput) (submission, error) {
+func (s *service) run(ctx context.Context, a accounts.Account, input runInput) (submission, error) {
 	if len(input.MediaIDs) > 0 && len(input.Variants) == 0 && input.Vary == nil {
 		out, err := s.fromMedia(ctx, a, input)
 		return out, plugin.Missing(err, notFound)
@@ -120,7 +121,7 @@ func (in *runInput) resolveWildcards() {
 
 // fromMedia compares 2 or more of the account's images as they are. Each variant keeps its image's
 // model and settings, so Again generates them afresh. Without a prompt, the first image's names it.
-func (s *service) fromMedia(ctx context.Context, a store.Account, input runInput) (submission, error) {
+func (s *service) fromMedia(ctx context.Context, a accounts.Account, input runInput) (submission, error) {
 	input.Title = strings.TrimSpace(input.Title)
 	if input.Title == "" {
 		input.Title = "Comparison"
@@ -196,7 +197,7 @@ func mediaRequest(item store.Media) string {
 	return string(request)
 }
 
-func (s *service) create(ctx context.Context, a store.Account, input runInput, parent *int64) (submission, error) {
+func (s *service) create(ctx context.Context, a accounts.Account, input runInput, parent *int64) (submission, error) {
 	input.Prompt = strings.TrimSpace(input.Prompt)
 	input.Title = strings.TrimSpace(input.Title)
 	if input.Vary != nil {
@@ -271,7 +272,7 @@ type variantsForm struct {
 	Variants []variantInput `json:"variants"`
 }
 
-func (s *service) variants(ctx context.Context, a store.Account, in variantsForm) (submission, error) {
+func (s *service) variants(ctx context.Context, a accounts.Account, in variantsForm) (submission, error) {
 	base, err := s.template(ctx, a.ID, in.ID)
 	if err != nil {
 		return submission{}, plugin.Missing(err, notFound)
@@ -373,7 +374,7 @@ type variantPosition struct {
 
 // retryVariant runs a variant that failed, was cancelled or was cleared from the queue again, in
 // its place. The queue can't retry it, since a fresh job of its own wouldn't join the comparison.
-func (s *service) retryVariant(ctx context.Context, a store.Account, in variantPosition) (submission, error) {
+func (s *service) retryVariant(ctx context.Context, a accounts.Account, in variantPosition) (submission, error) {
 	position, err := strconv.Atoi(in.Position)
 	if err != nil || position < 0 {
 		return submission{}, plugin.ToolError{Message: "Invalid variant position"}
@@ -431,7 +432,7 @@ func (s *service) retryVariant(ctx context.Context, a store.Account, in variantP
 	return out, plugin.Missing(err, notFound)
 }
 
-func (s *service) again(ctx context.Context, a store.Account, in named) (submission, error) {
+func (s *service) again(ctx context.Context, a accounts.Account, in named) (submission, error) {
 	input, err := s.recreate(ctx, a, in)
 	if err != nil {
 		return submission{}, err
@@ -440,7 +441,7 @@ func (s *service) again(ctx context.Context, a store.Account, in named) (submiss
 	return out, plugin.Missing(err, notFound)
 }
 
-func (s *service) recreate(ctx context.Context, a store.Account, in named) (runInput, error) {
+func (s *service) recreate(ctx context.Context, a accounts.Account, in named) (runInput, error) {
 	input, err := s.template(ctx, a.ID, in.ID)
 	return input, plugin.Missing(err, notFound)
 }

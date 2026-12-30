@@ -9,14 +9,14 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 func TestEstimateFitsRunsIntoTheHours(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamtest.DreamStore(t)
-	a.Role = store.Administrator
+	a.Role = accounts.Administrator
 	s := New(&core.Service{Store: db, Core: dreamtest.Tasted(db, nil), Enabled: func(string) bool { return false }, Switches: config.Background{From: time.Hour, To: 7 * time.Hour},
 		ImageLimit: 200, VideoLimit: 100, UnseenLimit: 1000, Scheduler: core.NewScheduler()})
 	if err := db.Write(ctx, func(tx *sql.Tx) error {

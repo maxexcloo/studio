@@ -13,13 +13,13 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // Allow answers a held call: Allow lets its next call run, Always Allow lets every call of an
 // outside tool run without asking, which Studio's own never do. The answer joins the thread as the person's message, and the
 // reply carries on from there.
-func (s *Service) Allow(ctx context.Context, a store.Account, in wire.AllowRequest) (wire.Conversation, error) {
+func (s *Service) Allow(ctx context.Context, a accounts.Account, in wire.AllowRequest) (wire.Conversation, error) {
 	c, err := s.conversations.Lookup(ctx, a.ID, in.ID)
 	if err != nil {
 		return c, err
@@ -43,7 +43,7 @@ func (s *Service) Allow(ctx context.Context, a store.Account, in wire.AllowReque
 		return c, assistant.ErrInput
 	}
 	if in.Always {
-		if err = s.Servers.Allow(ctx, a, c.Servers, name); errors.Is(err, store.ErrForbidden) {
+		if err = s.Servers.Allow(ctx, a, c.Servers, name); errors.Is(err, accounts.ErrForbidden) {
 			return c, plugin.Refuse(http.StatusForbidden, "Only the server's owner can always allow its tools")
 		} else if err != nil {
 			return c, plugin.Refuse(http.StatusBadGateway, "Couldn't reach the server to remember this")

@@ -31,6 +31,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -225,9 +226,9 @@ var limits = []struct {
 	{"UPLOADED_ORIGINS", provenance.UploadedOrigins},
 	{"GALLERY_LENGTHS", store.GalleryLengths},
 	{"MAX_IMAGE_COUNT", store.MaxImageCount},
-	{"MAX_ACCOUNT_NAME", store.MaxAccountName},
-	{"MAX_SUBJECT", store.MaxSubject},
-	{"MAX_GROUP_NAME", store.MaxGroupName},
+	{"MAX_ACCOUNT_NAME", accounts.MaxAccountName},
+	{"MAX_SUBJECT", accounts.MaxSubject},
+	{"MAX_GROUP_NAME", accounts.MaxGroupName},
 	{"MAX_CHAT_INSTRUCTIONS", store.MaxChatInstructions},
 	{"DEFAULT_ENHANCE", store.DefaultEnhance},
 	{"DEFAULT_ADD_ONS", store.DefaultAddOns},

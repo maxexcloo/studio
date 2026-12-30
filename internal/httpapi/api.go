@@ -25,6 +25,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/updater"
 )
 
@@ -73,7 +74,7 @@ func (a API) Admin() plugin.Admin {
 
 // untyped is an action whose answer a tool passes on as it is.
 func untyped[In, Out any](call plugin.Call[In, Out]) plugin.Call[In, any] {
-	return func(ctx context.Context, account store.Account, in In) (any, error) { return call(ctx, account, in) }
+	return func(ctx context.Context, account accounts.Account, in In) (any, error) { return call(ctx, account, in) }
 }
 
 // Route is one of Studio's routes and the wire types it serves.
@@ -366,7 +367,7 @@ type pong struct {
 	Status string `json:"status"`
 }
 
-func ping(context.Context, store.Account, plugin.None) (pong, error) { return pong{"ok"}, nil }
+func ping(context.Context, accounts.Account, plugin.None) (pong, error) { return pong{"ok"}, nil }
 
 type sessionKey struct{}
 
@@ -460,7 +461,7 @@ func pageOf[T any](items []T, limit int, key func(T) int64) listPage[T] {
 
 // me is the signed-in account and what the web app starts from.
 type me struct {
-	store.Account
+	accounts.Account
 	EnabledPlugins []string `json:"enabledPlugins"`
 	// Password says the account signs in with a password, which it can change.
 	Password bool `json:"password"`
@@ -470,34 +471,34 @@ type me struct {
 	Version string `json:"version"`
 }
 
-func (a API) me(ctx context.Context, account store.Account, _ plugin.None) (me, error) {
+func (a API) me(ctx context.Context, account accounts.Account, _ plugin.None) (me, error) {
 	password, err := a.Auth.HasPassword(ctx, account.ID)
 	if err != nil {
 		return me{}, err
 	}
 	setup, err := a.needsSetup(ctx, account)
-	return me{account, a.pluginNames, password, setup, account.Role == store.Administrator && a.Updater != nil, a.Version}, err
+	return me{account, a.pluginNames, password, setup, account.Role == accounts.Administrator && a.Updater != nil, a.Version}, err
 }
 
 type displayName struct {
 	Name string `json:"name"`
 }
 
-func (a API) updateMe(ctx context.Context, account store.Account, in displayName) (store.Account, error) {
+func (a API) updateMe(ctx context.Context, account accounts.Account, in displayName) (accounts.Account, error) {
 	name := strings.TrimSpace(in.Name)
-	if name == "" || len(name) > store.MaxAccountName {
-		return store.Account{}, plugin.ToolError{Message: "Provide a display name of up to 128 characters"}
+	if name == "" || len(name) > accounts.MaxAccountName {
+		return accounts.Account{}, plugin.ToolError{Message: "Provide a display name of up to 128 characters"}
 	}
 	// Someone who signs in with a password is shown by the name they sign in with.
 	if password, err := a.Auth.HasPassword(ctx, account.ID); err != nil {
-		return store.Account{}, itemError(err)
+		return accounts.Account{}, itemError(err)
 	} else if password {
-		return store.Account{}, plugin.Refuse(http.StatusConflict, "Change your username in Settings instead")
+		return accounts.Account{}, plugin.Refuse(http.StatusConflict, "Change your username in Settings instead")
 	}
-	account, err := a.DB.RenameAccount(ctx, account.ID, name)
+	account, err := a.DB.Accounts.RenameAccount(ctx, account.ID, name)
 	if err != nil {
-		return store.Account{}, itemError(err)
+		return accounts.Account{}, itemError(err)
 	}
-	a.notifyAccess(ctx, store.AccountChanged, account.ID, "")
+	a.notifyAccess(ctx, accounts.AccountChanged, account.ID, "")
 	return account, nil
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/models"
 )
 
@@ -102,7 +103,7 @@ func TestMotionEval(t *testing.T) {
 	for _, c := range evalCases {
 		theme := "Custom: the person's instruction decides what happens.\nInstruction: Something on the horizon catches their eye."
 		if c.Theme != customTheme {
-			style, err := library.FindTemplate(ctx, nil, store.Account{}, "animate", c.Theme)
+			style, err := library.FindTemplate(ctx, nil, accounts.Account{}, "animate", c.Theme)
 			if err != nil {
 				t.Fatal(err)
 			}

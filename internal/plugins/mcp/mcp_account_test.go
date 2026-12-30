@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // An MCP client changes the preferences meant for it, manages users and groups as Settings does and
@@ -51,13 +52,13 @@ func TestMCPPreferencesAccountsAndConversationQueue(t *testing.T) {
 		t.Fatalf("a preference the app keeps should be refused with the ones to change: %+v", reply)
 	}
 
-	other, err := f.DB.SignIn(t.Context(), "fixture user", "A User", false)
+	other, err := f.DB.Accounts.SignIn(t.Context(), "fixture user", "A User", false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	type admin struct {
-		Accounts []store.AdminAccount
-		Groups   []store.Group
+		Accounts []accounts.AdminAccount
+		Groups   []accounts.Group
 	}
 	var state admin
 	call("accounts", `{"action":"save_group","group":{"id":"spare","name":"Spare"}}`, &state)

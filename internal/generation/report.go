@@ -9,6 +9,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // Report is how jobs just queued stand.
@@ -26,7 +27,7 @@ type Report struct {
 
 // report says how long until the last of jobs is ready, counting the account's work ahead of them,
 // and where their results show.
-func (s Service) report(ctx context.Context, a store.Account, jobs []store.Job) (*Report, error) {
+func (s Service) report(ctx context.Context, a accounts.Account, jobs []store.Job) (*Report, error) {
 	out := &Report{Jobs: slices.Clone(jobs)}
 	ours := map[int64]bool{}
 	for _, job := range jobs {

@@ -23,7 +23,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
@@ -60,7 +60,7 @@ func (s *service) seal(id, secret string) ([]byte, error) {
 }
 
 type principal struct {
-	account   store.Account
+	account   accounts.Account
 	tokenID   string
 	tokenHash string
 	// client is the name the MCP client gave at initialise, such as LibreChat.
@@ -100,7 +100,7 @@ type issuedToken struct {
 	tokenSecret
 }
 
-func (s *service) listTokens(ctx context.Context, a store.Account, _ plugin.None) ([]token, error) {
+func (s *service) listTokens(ctx context.Context, a accounts.Account, _ plugin.None) ([]token, error) {
 	list := []token{}
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, "SELECT id,label,created_at,sealed IS NOT NULL FROM mcp_tokens WHERE account_id=? ORDER BY created_at DESC,id", a.ID)
@@ -121,7 +121,7 @@ type newToken struct {
 	Label string `json:"label"`
 }
 
-func (s *service) createToken(ctx context.Context, a store.Account, in newToken) (issuedToken, error) {
+func (s *service) createToken(ctx context.Context, a accounts.Account, in newToken) (issuedToken, error) {
 	in.Label = strings.TrimSpace(in.Label)
 	if in.Label == "" || len(in.Label) > MaxTokenName {
 		return issuedToken{}, plugin.ToolError{Message: "Provide a token name"}
@@ -143,7 +143,7 @@ func (s *service) createToken(ctx context.Context, a store.Account, in newToken)
 	return issuedToken{t, tokenSecret{secret}}, nil
 }
 
-func (s *service) removeToken(ctx context.Context, a store.Account, in byID) (plugin.None, error) {
+func (s *service) removeToken(ctx context.Context, a accounts.Account, in byID) (plugin.None, error) {
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, "DELETE FROM mcp_tokens WHERE id=? AND account_id=? RETURNING id", in.ID, a.ID).Scan(&in.ID)
 	})
@@ -155,7 +155,7 @@ func (s *service) removeToken(ctx context.Context, a store.Account, in byID) (pl
 }
 
 // rotate gives a token a new secret in place, so the old one stops working at once.
-func (s *service) rotate(ctx context.Context, a store.Account, in byID) (issuedToken, error) {
+func (s *service) rotate(ctx context.Context, a accounts.Account, in byID) (issuedToken, error) {
 	t := token{ID: in.ID, Kept: true}
 	secret := "studio_mcp_" + rand.Text() + rand.Text()
 	sealed, err := s.seal(t.ID, secret)
@@ -174,7 +174,7 @@ func (s *service) rotate(ctx context.Context, a store.Account, in byID) (issuedT
 }
 
 // secret shows a token again to its own account.
-func (s *service) secret(w http.ResponseWriter, r *http.Request, a store.Account) {
+func (s *service) secret(w http.ResponseWriter, r *http.Request, a accounts.Account) {
 	ctx := r.Context()
 	id := r.PathValue("id")
 	var sealed []byte
@@ -227,7 +227,7 @@ func (s *service) authenticate(next http.HandlerFunc) http.HandlerFunc {
 			return tx.QueryRowContext(r.Context(), "SELECT id,account_id,client FROM mcp_tokens WHERE token_hash=?", p.tokenHash).Scan(&p.tokenID, &id, &p.client)
 		})
 		if err == nil {
-			p.account, err = s.Store.EnabledAccount(r.Context(), id)
+			p.account, err = s.Store.Accounts.EnabledAccount(r.Context(), id)
 		}
 		if errors.Is(err, sql.ErrNoRows) {
 			w.Header().Set("WWW-Authenticate", "Bearer")

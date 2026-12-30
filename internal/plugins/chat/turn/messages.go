@@ -14,13 +14,13 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // Start answers a new message, on another model when the form names one, such as when the
 // conversation's model is gone. While a reply runs, the message waits for it to end or, with steer,
 // for its next step.
-func (s *Service) Start(ctx context.Context, a store.Account, in wire.NewMessage) (wire.Conversation, error) {
+func (s *Service) Start(ctx context.Context, a accounts.Account, in wire.NewMessage) (wire.Conversation, error) {
 	user, err := s.userMessage(ctx, a.ID, in.Content, in.Images, in.Files)
 	if err != nil {
 		return wire.Conversation{}, err
@@ -67,7 +67,7 @@ func (s *Service) Start(ctx context.Context, a store.Account, in wire.NewMessage
 
 // Steer sends a queued message into the running turn at its next step, or starts a turn with it
 // when none is running.
-func (s *Service) Steer(ctx context.Context, a store.Account, in wire.MessagePath) (wire.Conversation, error) {
+func (s *Service) Steer(ctx context.Context, a accounts.Account, in wire.MessagePath) (wire.Conversation, error) {
 	c, err := s.conversations.Lookup(ctx, a.ID, in.ID)
 	if err != nil {
 		return c, err
@@ -92,7 +92,7 @@ func (s *Service) Steer(ctx context.Context, a store.Account, in wire.MessagePat
 }
 
 // send starts a turn with a queued message, moving it to the end of the conversation.
-func (s *Service) send(ctx context.Context, a store.Account, conversation string, id int64, loading func(string)) (wire.Conversation, error) {
+func (s *Service) send(ctx context.Context, a accounts.Account, conversation string, id int64, loading func(string)) (wire.Conversation, error) {
 	c, err := s.begin(ctx, a, conversation, "", loading, conversations.Sending(id))
 	if err == nil {
 		conversations.MessagesDeleted.Publish(s.Publish, a.ID, wire.DeletedMessages{ConversationID: c.ID, IDs: []int64{id}})
@@ -103,7 +103,7 @@ func (s *Service) send(ctx context.Context, a store.Account, conversation string
 // next starts a turn with the conversation's next queued message, steering ones first, if any.
 func (s *Service) next(account int64, conversation string, loading func(string)) {
 	ctx := s.Context
-	a, err := s.Store.EnabledAccount(ctx, account)
+	a, err := s.Store.Accounts.EnabledAccount(ctx, account)
 	if err != nil {
 		return
 	}
@@ -119,7 +119,7 @@ func (s *Service) next(account int64, conversation string, loading func(string))
 
 // Resend answers an edited user message as a new version beside it, which the thread then follows,
 // on another model when the form names one.
-func (s *Service) Resend(ctx context.Context, a store.Account, in wire.EditedMessage) (wire.Conversation, error) {
+func (s *Service) Resend(ctx context.Context, a accounts.Account, in wire.EditedMessage) (wire.Conversation, error) {
 	user, err := s.userMessage(ctx, a.ID, in.Content, in.Images, in.Files)
 	if err != nil {
 		return wire.Conversation{}, err
@@ -131,7 +131,7 @@ func (s *Service) Resend(ctx context.Context, a store.Account, in wire.EditedMes
 // Regenerate answers a user message (or a reply's user message) again as a new version, the last
 // unless the form names one, on another model when the form names one. With continue, a failed
 // reply resumes from its saved messages rather than starting from scratch.
-func (s *Service) Regenerate(ctx context.Context, a store.Account, in wire.RegenerateRequest) (wire.Conversation, error) {
+func (s *Service) Regenerate(ctx context.Context, a accounts.Account, in wire.RegenerateRequest) (wire.Conversation, error) {
 	if in.Continue {
 		c, err := s.conversations.Lookup(ctx, a.ID, in.ID)
 		if err != nil {
@@ -145,7 +145,7 @@ func (s *Service) Regenerate(ctx context.Context, a store.Account, in wire.Regen
 	return s.begin(ctx, a, in.ID, in.Model, radiance.Loading(ctx), conversations.Regenerating(in.MessageID))
 }
 
-func (s *Service) Stop(ctx context.Context, a store.Account, in wire.ConversationPath) (plugin.None, error) {
+func (s *Service) Stop(ctx context.Context, a accounts.Account, in wire.ConversationPath) (plugin.None, error) {
 	c, err := s.conversations.Lookup(ctx, a.ID, in.ID)
 	if err != nil {
 		return plugin.None{}, err

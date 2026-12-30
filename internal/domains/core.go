@@ -9,6 +9,7 @@ import (
 	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // Offers are the domains one part of Studio keeps, those it doesn't left nil.
@@ -112,16 +113,18 @@ func (NoLibrary) Download(context.Context, agent.Request) (agent.Download, error
 	return agent.Download{}, errOff
 }
 
-func (NoLibrary) Export(w http.ResponseWriter, r *http.Request, _ store.Account) { http.NotFound(w, r) }
+func (NoLibrary) Export(w http.ResponseWriter, r *http.Request, _ accounts.Account) {
+	http.NotFound(w, r)
+}
 
 // NoWriter is the assistant where none is loaded: a clip's prompt runs as it is.
 type NoWriter struct{}
 
-func (NoWriter) Shots(context.Context, store.Account, ShotBrief) (ShotList, error) {
+func (NoWriter) Shots(context.Context, accounts.Account, ShotBrief) (ShotList, error) {
 	return ShotList{}, errOff
 }
 
-func (NoWriter) Clip(_ context.Context, _ store.Account, clip ClipBrief) (prompt, writer string, err error) {
+func (NoWriter) Clip(_ context.Context, _ accounts.Account, clip ClipBrief) (prompt, writer string, err error) {
 	return clip.Prompt, "", nil
 }
 

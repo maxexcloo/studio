@@ -12,7 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
@@ -25,8 +25,8 @@ type EstimateQuery struct {
 // Estimate works out what fits in the hours from how long Dream's own runs took lately, up to each
 // account's daily limits. Images run one on each of Radiance's cards and a video on all of them;
 // Dream makes both kinds in step with their limits, so a short day makes the same share of each.
-func (s *Service) Estimate(ctx context.Context, a store.Account, in EstimateQuery) (wire.Estimate, error) {
-	if a.Role != store.Administrator {
+func (s *Service) Estimate(ctx context.Context, a accounts.Account, in EstimateQuery) (wire.Estimate, error) {
+	if a.Role != accounts.Administrator {
 		return wire.Estimate{}, plugin.Refuse(http.StatusForbidden, "Administrator access required")
 	}
 	hours := s.Hours
@@ -92,7 +92,7 @@ func (s *Service) dailyLimits(ctx context.Context) (map[string]int, int, error) 
 		return nil, 0, err
 	}
 	for _, id := range ids {
-		a, err := s.Store.EnabledAccount(ctx, id)
+		a, err := s.Store.Accounts.EnabledAccount(ctx, id)
 		if errors.Is(err, sql.ErrNoRows) || err == nil && !a.Access.Features["dream"] {
 			continue
 		}

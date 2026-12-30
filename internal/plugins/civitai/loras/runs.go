@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
@@ -65,7 +66,7 @@ type runRef struct {
 	ID int64 `json:"-" path:"id"`
 }
 
-func (s *Service) Runs(ctx context.Context, a store.Account, _ plugin.None) (runList, error) {
+func (s *Service) Runs(ctx context.Context, a accounts.Account, _ plugin.None) (runList, error) {
 	var list runList
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT id,media_id,kind,model,loras,error,created_at FROM civitai_runs
@@ -94,7 +95,7 @@ func (s *Service) Runs(ctx context.Context, a store.Account, _ plugin.None) (run
 // RunWhenReady installs the LoRAs a run lacks and queues it once they have all landed, whether or
 // not anyone still has Studio open. The run is checked without them first, so nothing downloads for
 // one its model would refuse.
-func (s *Service) RunWhenReady(ctx context.Context, a store.Account, in runForm) (runList, error) {
+func (s *Service) RunWhenReady(ctx context.Context, a accounts.Account, in runForm) (runList, error) {
 	if err := s.MayManageFiles(a); err != nil {
 		return runList{}, err
 	}
@@ -153,7 +154,7 @@ func (s *Service) RunWhenReady(ctx context.Context, a store.Account, in runForm)
 
 // fetchLora is the name Radiance knows a Civitai LoRA version by: the one installed, the one its
 // download under way will have, else that of an install it starts.
-func (s *Service) fetchLora(ctx context.Context, a store.Account, version int64) (string, error) {
+func (s *Service) fetchLora(ctx context.Context, a accounts.Account, version int64) (string, error) {
 	listing, err := s.Agent.List(ctx)
 	if err != nil {
 		return "", plugin.DownloadError(err)
@@ -196,7 +197,7 @@ func landed(listing agent.Listing, name string) bool {
 	})
 }
 
-func (s *Service) CancelRun(ctx context.Context, a store.Account, in runRef) (runList, error) {
+func (s *Service) CancelRun(ctx context.Context, a accounts.Account, in runRef) (runList, error) {
 	if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, "DELETE FROM civitai_runs WHERE account_id=? AND id=?", a.ID, in.ID)
 		return err
@@ -309,7 +310,7 @@ func lorasReady(listing agent.Listing, loras []provenance.LoRA) (bool, string) {
 }
 
 func (s *Service) queueRun(ctx context.Context, r heldRun) error {
-	a, err := s.Store.EnabledAccount(ctx, r.account)
+	a, err := s.Store.Accounts.EnabledAccount(ctx, r.account)
 	if err != nil {
 		return err
 	}

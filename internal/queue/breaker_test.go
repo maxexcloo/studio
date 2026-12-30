@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -39,7 +40,7 @@ func TestModelPausesAfterRepeatedFailuresUntilResumed(t *testing.T) {
 		q.Wait()
 		db.Close()
 	})
-	account, err := db.Account(ctx, "fixture", "Fixture")
+	account, err := db.Accounts.Account(ctx, "fixture", "Fixture")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +100,7 @@ func TestPermanentFailuresDoNotPauseModel(t *testing.T) {
 		q.Wait()
 		db.Close()
 	})
-	account, err := db.Account(ctx, "fixture", "Fixture")
+	account, err := db.Accounts.Account(ctx, "fixture", "Fixture")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +138,7 @@ func TestAnUnwrittenPromptSaysNothingOfItsModel(t *testing.T) {
 	q := queue.New(ctx, db, files, hub, map[string]queue.Provider{"image": provider})
 	q.SetBreaker(queue.Breaker{After: 1, For: time.Hour})
 	q.AutoRetry(10*time.Millisecond, 1)
-	q.SetExpand(func(context.Context, store.Account, *store.Job, map[string]json.RawMessage) error {
+	q.SetExpand(func(context.Context, accounts.Account, *store.Job, map[string]json.RawMessage) error {
 		return failures.Unwritten{Text: "No text model", Err: &radiance.HTTPError{Status: 503, Code: "insufficient_memory"}}
 	})
 	t.Cleanup(func() {
@@ -147,7 +148,7 @@ func TestAnUnwrittenPromptSaysNothingOfItsModel(t *testing.T) {
 	})
 	failures := make(chan store.Job, 8)
 	hub.Observe("job.failed", func(_ int64, v any) { failures <- v.(store.Job) })
-	account, err := db.Account(ctx, "fixture", "Fixture")
+	account, err := db.Accounts.Account(ctx, "fixture", "Fixture")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -21,6 +21,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // Recreate With AI writes a prompt that recreates an image or video Studio has no prompt for (an
@@ -68,13 +69,13 @@ func (RecreateAnswer) TypeScript() string { return "AssistantRecreation | { stat
 
 // ServeRecreate answers with the item's recreation for a model when Studio has written it. Otherwise it
 // starts writing it and answers 202 at once, and a "recreation" event brings it.
-func (s *Service) ServeRecreate(w http.ResponseWriter, r *http.Request, a store.Account) {
+func (s *Service) ServeRecreate(w http.ResponseWriter, r *http.Request, a accounts.Account) {
 	id, ok := plugin.PathID(w, r, "id", "media")
 	if !ok {
 		return
 	}
 	if !a.Access.Features["promptAssistant"] {
-		respond(w, store.FeatureError("promptAssistant"))
+		respond(w, accounts.FeatureError("promptAssistant"))
 		return
 	}
 	ctx, model := r.Context(), r.URL.Query().Get("model")
@@ -150,7 +151,7 @@ func (s *Service) recreation(ctx context.Context, media int64, model string) (st
 
 // backgroundRecreation writes a recreation apart from the request that asked for it, and tells the
 // account's viewers.
-func (s *Service) backgroundRecreation(a store.Account, item store.Media, model, key string) {
+func (s *Service) backgroundRecreation(a accounts.Account, item store.Media, model, key string) {
 	ctx, cancel := context.WithTimeout(radiance.WithTrace(s.Context), recreateBudget)
 	defer cancel()
 	ctx = fleet.ShowLoads(ctx, s.Publish, s.Radiance, s.Store, a)
@@ -170,7 +171,7 @@ func (s *Service) backgroundRecreation(a store.Account, item store.Media, model,
 
 // writeRecreation describes the item unless Studio already has, writes the prompt for the model
 // and keeps both.
-func (s *Service) writeRecreation(ctx context.Context, a store.Account, item store.Media, model string) (recreation, error) {
+func (s *Service) writeRecreation(ctx context.Context, a accounts.Account, item store.Media, model string) (recreation, error) {
 	ctx = radiance.WithUncensored(s.WriteFor(ctx, a), a.Access.Features["uncensoredModels"])
 	description, _, err := s.recreation(ctx, item.ID, model)
 	if err != nil {
@@ -215,7 +216,7 @@ func (s *Service) writeRecreation(ctx context.Context, a store.Account, item sto
 
 // describe has a chat model that reads images describe the item (or sampled keyframes of a video):
 // a cloud one (AskVision), else a Radiance one.
-func (s *Service) describe(ctx context.Context, a store.Account, item store.Media) (string, error) {
+func (s *Service) describe(ctx context.Context, a accounts.Account, item store.Media) (string, error) {
 	ctx, done := radiance.WithCall(radiance.WithJob(ctx, "describe"))
 	defer done()
 	var images []string
@@ -263,7 +264,7 @@ func (s *Service) describe(ctx context.Context, a store.Account, item store.Medi
 
 // writePrompt has the assistant model write the prompt, negative prompt and LoRAs that recreate a
 // described image or video on a model, in the style its prompting guides ask for.
-func (s *Service) writePrompt(ctx context.Context, a store.Account, models []radiance.Model, item store.Media, description, model string, c capability.Set) (recreation, error) {
+func (s *Service) writePrompt(ctx context.Context, a accounts.Account, models []radiance.Model, item store.Media, description, model string, c capability.Set) (recreation, error) {
 	ctx, done := radiance.WithCall(radiance.WithJob(ctx, "recreate"))
 	defer done()
 	guides, err := s.Guides(ctx, a, models, model)

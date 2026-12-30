@@ -61,7 +61,7 @@ func TestTheQwenStepsMigrationLeavesEditedRecords(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(db.Close)
-			if _, err := db.SignIn(ctx, "fixture", "Fixture", true); err != nil {
+			if _, err := db.Accounts.SignIn(ctx, "fixture", "Fixture", true); err != nil {
 				t.Fatal(err)
 			}
 			if err := db.MigratePlugin(ctx, "library", testsqlite.MigrationsBefore(t, migrations(), "162")); err != nil {

@@ -18,6 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/httpapi"
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 type signInState struct {
@@ -71,7 +72,7 @@ func TestLocalSignInSetsUpItsAdministratorThenAccounts(t *testing.T) {
 	apitest.Request(t, admin, "POST", "/api/sign-in/set-up", `{"username":"ada","password":"`+strings.Repeat("a", 73)+`"}`, nil, 400).Body.Close()
 	apitest.Request(t, admin, "POST", "/api/sign-in/set-up", `{"username":"Ada Lovelace","password":"correct horse"}`, nil, 400).Body.Close()
 	apitest.Request(t, admin, "POST", "/api/sign-in/set-up", `{"username":"Ada","password":"correct horse"}`, map[string]string{"Origin": "http://127.0.0.1"}, 204).Body.Close()
-	if me := apitest.ReadJSON[store.Account](t, apitest.Request(t, admin, "GET", "/api/me", "", nil, 200)); me.Role != store.Administrator {
+	if me := apitest.ReadJSON[accounts.Account](t, apitest.Request(t, admin, "GET", "/api/me", "", nil, 200)); me.Role != accounts.Administrator {
 		t.Errorf("set-up made %+v", me)
 	}
 	apitest.Request(t, admin, "POST", "/api/sign-in/set-up", `{"username":"eve","password":"correct horse"}`, nil, 409).Body.Close()
@@ -91,7 +92,7 @@ func TestLocalSignInSetsUpItsAdministratorThenAccounts(t *testing.T) {
 	apitest.Request(t, bea, "POST", "/api/sign-in", `{"username":"nobody","password":"bea's first one"}`, nil, 401).Body.Close()
 	apitest.Request(t, bea, "POST", "/api/sign-in", `{"username":"BEA","password":"bea's first one"}`, map[string]string{"Origin": "http://elsewhere"}, 403).Body.Close()
 	apitest.Request(t, bea, "POST", "/api/sign-in", `{"username":"BEA","password":"bea's first one"}`, nil, 204).Body.Close()
-	if me := apitest.ReadJSON[store.Account](t, apitest.Request(t, bea, "GET", "/api/me", "", nil, 200)); me.Name != "Bea" || me.Role != store.User {
+	if me := apitest.ReadJSON[accounts.Account](t, apitest.Request(t, bea, "GET", "/api/me", "", nil, 200)); me.Name != "Bea" || me.Role != accounts.User {
 		t.Errorf("signed in as %+v", me)
 	}
 	beaDeployment := apitest.ReadJSON[struct {
@@ -116,7 +117,7 @@ func TestLocalSignInSetsUpItsAdministratorThenAccounts(t *testing.T) {
 	apitest.Request(t, bea, "PUT", "/api/me/username", `{"current":"wrong horse","username":"beatrice"}`, nil, 401).Body.Close()
 	apitest.Request(t, bea, "PUT", "/api/me/username", `{"current":"bea's second one","username":"ada"}`, nil, 409).Body.Close()
 	apitest.Request(t, bea, "PUT", "/api/me/username", `{"current":"bea's second one","username":"Beatrice"}`, nil, 204).Body.Close()
-	me := apitest.ReadJSON[store.Account](t, apitest.Request(t, bea, "GET", "/api/me", "", nil, 200))
+	me := apitest.ReadJSON[accounts.Account](t, apitest.Request(t, bea, "GET", "/api/me", "", nil, 200))
 	if me.Name != "beatrice" {
 		t.Errorf("renamed to %+v", me)
 	}

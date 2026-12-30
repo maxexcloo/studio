@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // hubRepo is a Hugging Face repository a search found: what it is called, its licence, the base
@@ -62,7 +62,7 @@ type hubQuery struct {
 
 // searchHub finds Hugging Face repositories holding weights, LoRAs by their tag, most downloaded
 // first.
-func (l library) searchHub(ctx context.Context, a store.Account, in hubQuery) (hubSearch, error) {
+func (l library) searchHub(ctx context.Context, a accounts.Account, in hubQuery) (hubSearch, error) {
 	if err := l.MayManageFiles(a); err != nil {
 		return hubSearch{}, err
 	}
@@ -119,7 +119,7 @@ type hubRepoQuery struct {
 
 // hubRepoFiles lists the files of weights in a repository with their sizes, those Radiance can't
 // load saying why.
-func (l library) hubRepoFiles(ctx context.Context, a store.Account, in hubRepoQuery) (hubFiles, error) {
+func (l library) hubRepoFiles(ctx context.Context, a accounts.Account, in hubRepoQuery) (hubFiles, error) {
 	if err := l.MayManageFiles(a); err != nil {
 		return hubFiles{}, err
 	}

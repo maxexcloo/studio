@@ -8,12 +8,12 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugins/chat/promptlist"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // Drafted are a generate call's arguments with its scenes written and its prompts checked, ready to
 // queue together; the conversation shows the prompts being written meanwhile.
-func (s *Service) Drafted(ctx context.Context, a store.Account, c wire.Conversation, args json.RawMessage, scenes int, check promptlist.Check) (json.RawMessage, error) {
+func (s *Service) Drafted(ctx context.Context, a accounts.Account, c wire.Conversation, args json.RawMessage, scenes int, check promptlist.Check) (json.RawMessage, error) {
 	defer s.shows.Wait(a.ID, c.ID, "")
 	args, err := s.writeScenes(ctx, a, c, args, scenes)
 	if err != nil {
@@ -28,7 +28,7 @@ func (s *Service) Drafted(ctx context.Context, a store.Account, c wire.Conversat
 // Checked are a generate call's arguments with prompts that repeat the thread's earlier ones varied
 // where the person leaves them open and prompts that refer back written out, each step unless it
 // fails, when the prompts queue as they were.
-func (s *Service) Checked(ctx context.Context, a store.Account, c wire.Conversation, args json.RawMessage, check promptlist.Check) json.RawMessage {
+func (s *Service) Checked(ctx context.Context, a accounts.Account, c wire.Conversation, args json.RawMessage, check promptlist.Check) json.RawMessage {
 	ctx, writerModel := s.writerModel(ctx, a, c.Model)
 	if same := check.Repeating(c, string(args)); len(same) > 0 {
 		if fresh, err := s.rewriteRepeats(ctx, a, writerModel, c, args, same, check); err == nil {

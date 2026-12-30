@@ -11,6 +11,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // Radiance says which adapters apply only on an open model; a cold one leaves it unknown, unless
@@ -79,7 +80,7 @@ func TestLoRAFitsAreKept(t *testing.T) {
 		closed.Store(i == 1)
 		client := New(upstream.URL, "fixture-key")
 		client.Fits = db
-		if _, err := client.Catalogue(t.Context(), db, store.Account{}); err != nil {
+		if _, err := client.Catalogue(t.Context(), db, accounts.Account{}); err != nil {
 			t.Fatal(err)
 		}
 		if fits, known := client.LoRAFits(t.Context(), radiancefake.ImageModel, radiancefake.Adapter); !fits || !known {

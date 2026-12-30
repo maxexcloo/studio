@@ -13,7 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 )
 
@@ -131,7 +131,7 @@ func (s *service) tidy(ctx context.Context, account int64) error {
 	}
 	// The text model is asked only while there is room for what it finds.
 	if waiting+len(found) < tidyWaiting && (s.write != nil || s.Assistant != nil && s.Radiance != nil) {
-		a, err := s.Store.EnabledAccount(ctx, account)
+		a, err := s.Store.Accounts.EnabledAccount(ctx, account)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
@@ -325,7 +325,7 @@ type suggestionForm struct {
 
 // decideSuggestion accepts or refuses a waiting suggestion; accepting one whose entries changed
 // since removes it instead.
-func (s *service) decideSuggestion(ctx context.Context, a store.Account, in suggestionForm) (Suggestion, error) {
+func (s *service) decideSuggestion(ctx context.Context, a accounts.Account, in suggestionForm) (Suggestion, error) {
 	if in.Action != "accept" && in.Action != "refuse" {
 		return Suggestion{}, plugin.ToolError{Message: "Accept or refuse a suggestion"}
 	}
@@ -400,7 +400,7 @@ func (s *service) dropSuggestion(ctx context.Context, account, id int64) {
 }
 
 // undoSuggestion takes back an accepted or refused suggestion, which waits again.
-func (s *service) undoSuggestion(ctx context.Context, a store.Account, in suggestionNamed) (Suggestion, error) {
+func (s *service) undoSuggestion(ctx context.Context, a accounts.Account, in suggestionNamed) (Suggestion, error) {
 	var out Suggestion
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		found, err := readSuggestions(ctx, tx, a.ID, "id=? AND status<>'pending'", in.ID)
@@ -426,7 +426,7 @@ func (s *service) undoSuggestion(ctx context.Context, a store.Account, in sugges
 	return out, plugin.Missing(err, notFound)
 }
 
-func (s *service) tidyTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s *service) tidyTool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		Suggestion int64  `json:"suggestion"`
 		Action     string `json:"action"`

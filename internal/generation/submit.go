@@ -11,6 +11,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -63,7 +64,7 @@ func (in Submission) Job() (store.Job, int, error) {
 
 // Submit queues a submitted job as many times as it repeats, a clip it starts from as its last frame
 // (media.ErrFrame where that can't be read) and a prompt's wildcards each as a job. They are one run.
-func (s Service) Submit(ctx context.Context, a store.Account, job store.Job, repeat int) ([]store.Job, error) {
+func (s Service) Submit(ctx context.Context, a accounts.Account, job store.Job, repeat int) ([]store.Job, error) {
 	if err := s.Media.Extend(ctx, a.ID, &job); err != nil {
 		return nil, err
 	}

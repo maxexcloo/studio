@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -38,7 +39,7 @@ type writeForm struct {
 
 // write has the account's text model write a storyboard's shots from its brief and characters, and its
 // title where it has none. It finishes though whoever asked has gone, as after a reload.
-func (s *service) write(ctx context.Context, a store.Account, in writeForm) (storyboard, error) {
+func (s *service) write(ctx context.Context, a accounts.Account, in writeForm) (storyboard, error) {
 	if in.Count == 0 {
 		in.Count = defaultWritten
 	}

@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // audioProvider makes speech or music on Radiance's /v1/audio/speech, one request a clip.
@@ -24,7 +25,7 @@ type audioProvider struct {
 // Check reads an audio request against its model's card: text, the instructions it requires, a
 // length it can make and a voice only where it names one. The catalogue keeps the capabilities
 // Radiance last listed, as a cold model's card states none after Radiance restarts.
-func (p *audioProvider) Check(ctx context.Context, a store.Account, job store.Job, params map[string]json.RawMessage) error {
+func (p *audioProvider) Check(ctx context.Context, a accounts.Account, job store.Job, params map[string]json.RawMessage) error {
 	models, err := p.client.Catalogue(ctx, p.db, a)
 	if err != nil {
 		return err

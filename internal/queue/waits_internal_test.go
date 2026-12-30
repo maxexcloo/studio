@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // longQueue is 500 jobs waiting across two models. Its change puts a run on a model in flight, so
@@ -141,7 +142,7 @@ func TestTimeLeftStaysOutOfTheDatabase(t *testing.T) {
 // tried or passed by, and with nothing of how long that model has left.
 func TestAWaitingJobNamesOnlyAModelItsAccountMayUse(t *testing.T) {
 	f := newAffinityFixture(t)
-	other, err := f.q.db.Account(t.Context(), "other", "Other")
+	other, err := f.q.db.Accounts.Account(t.Context(), "other", "Other")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +155,7 @@ func TestAWaitingJobNamesOnlyAModelItsAccountMayUse(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if other, err = f.q.db.EnabledAccount(t.Context(), other.ID); err != nil {
+	if other, err = f.q.db.Accounts.EnabledAccount(t.Context(), other.ID); err != nil {
 		t.Fatal(err)
 	}
 	f.admit("warm", "")
@@ -162,13 +163,13 @@ func TestAWaitingJobNamesOnlyAModelItsAccountMayUse(t *testing.T) {
 	r.mu.Lock()
 	r.sent, r.job.Progress = time.Now().Add(-2*time.Minute), 40
 	r.mu.Unlock()
-	for _, account := range []store.Account{other, f.account, other, f.account} {
+	for _, account := range []accounts.Account{other, f.account, other, f.account} {
 		f.account = account
 		f.admit("cold", "")
 	}
 	shows := func(when, theirs, others string) {
 		t.Helper()
-		for _, account := range []store.Account{f.account, other} {
+		for _, account := range []accounts.Account{f.account, other} {
 			want := theirs
 			if account.ID == other.ID {
 				want = others

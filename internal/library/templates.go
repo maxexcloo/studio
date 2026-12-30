@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -193,7 +194,7 @@ const pickedFrom = 4
 // one a direction to adapt (an open one says itself how to), and Pick for Me a few approaches, drawn by rng in random order, of those
 // in its folder that action (edit, recreate, or neither) may use. A change template's is led by
 // keptSubject.
-func (t Template) Direction(ctx context.Context, db *store.Store, a store.Account, action string, rng *rand.Rand) (string, error) {
+func (t Template) Direction(ctx context.Context, db *store.Store, a accounts.Account, action string, rng *rand.Rand) (string, error) {
 	text := t.Instruction
 	if t.Pick {
 		list, err := Templates(ctx, db, a, t.Kind)
@@ -247,7 +248,7 @@ func templateOf(e Entry) (Template, bool) {
 
 // Templates lists the enabled Library templates of one kind (improve, animate or change) the account
 // may use; the built-ins are Library records too.
-func Templates(ctx context.Context, db *store.Store, a store.Account, kind string) ([]Template, error) {
+func Templates(ctx context.Context, db *store.Store, a accounts.Account, kind string) ([]Template, error) {
 	styles := []Template{}
 	after := ""
 	for {
@@ -278,7 +279,7 @@ func Templates(ctx context.Context, db *store.Store, a store.Account, kind strin
 
 // FindTemplate reads one enabled Library template of a kind; an uncensored template needs Uncensored
 // Models. Without a store (Library disabled) the built-in templates stand in.
-func FindTemplate(ctx context.Context, db *store.Store, a store.Account, kind, id string) (Template, error) {
+func FindTemplate(ctx context.Context, db *store.Store, a accounts.Account, kind, id string) (Template, error) {
 	if db == nil {
 		for _, style := range systemTemplates {
 			if style.ID == id && style.Kind == kind {
@@ -295,7 +296,7 @@ func FindTemplate(ctx context.Context, db *store.Store, a store.Account, kind, i
 		return Template{}, err
 	}
 	if entry.Uncensored && !a.Access.Features["uncensoredModels"] {
-		return Template{}, store.FeatureError("uncensoredModels")
+		return Template{}, accounts.FeatureError("uncensoredModels")
 	}
 	style, ok := templateOf(entry)
 	if !ok || style.Kind != kind {
@@ -315,7 +316,7 @@ type templateList struct {
 
 // templates lists Improve Prompt templates (kind improve), Animate templates and modifiers (kind
 // animate) or change templates (kind change).
-func (l library) templates(ctx context.Context, a store.Account, in collection) (templateList, error) {
+func (l library) templates(ctx context.Context, a accounts.Account, in collection) (templateList, error) {
 	if in.Kind != "improve" && in.Kind != "animate" && in.Kind != "change" {
 		return templateList{}, plugin.Refuse(http.StatusNotFound, "Choose improve, animate or change styles")
 	}

@@ -15,14 +15,14 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 const SeriesLength = 4
 
 // WriteChange replaces a change card's template with its source prompt as the writer changes it; a
 // card it can't write isn't made.
-func (s *Service) WriteChange(ctx context.Context, a store.Account, c *wire.Card, w Writing) error {
+func (s *Service) WriteChange(ctx context.Context, a accounts.Account, c *wire.Card, w Writing) error {
 	prompt, err := s.Changed(ctx, a, w)
 	if err == nil {
 		c.Prompt = prompt
@@ -32,7 +32,7 @@ func (s *Service) WriteChange(ctx context.Context, a store.Account, c *wire.Card
 
 // WriteWording gives a wording comparison's New Wording side its base's prompt as the writer
 // rewords it.
-func (s *Service) WriteWording(ctx context.Context, a store.Account, c *wire.Card, w Writing) error {
+func (s *Service) WriteWording(ctx context.Context, a accounts.Account, c *wire.Card, w Writing) error {
 	var in wire.Inputs
 	prompt, err := s.Changed(ctx, a, w)
 	if err = cmp.Or(err, json.Unmarshal(c.Inputs, &in)); err != nil {
@@ -51,12 +51,12 @@ func (s *Service) WriteWording(ctx context.Context, a store.Account, c *wire.Car
 
 // WriteSeries writes a series' source prompt anew for each moment of one outing; a series with a
 // moment it can't write isn't made.
-func (s *Service) WriteSeries(ctx context.Context, a store.Account, c *wire.Card, w Writing) error {
+func (s *Service) WriteSeries(ctx context.Context, a accounts.Account, c *wire.Card, w Writing) error {
 	return s.WriteMoments(ctx, a, c, w, outingGoal, outingLead, SeriesLength)
 }
 
 // WriteMoments chooses n new moments of a card's source and writes its prompt for each.
-func (s *Service) WriteMoments(ctx context.Context, a store.Account, c *wire.Card, w Writing, goal, lead string, n int) error {
+func (s *Service) WriteMoments(ctx context.Context, a accounts.Account, c *wire.Card, w Writing, goal, lead string, n int) error {
 	var in wire.Inputs
 	if err := json.Unmarshal(c.Inputs, &in); err != nil {
 		return err
@@ -92,7 +92,7 @@ func (s *Service) WriteMoments(ctx context.Context, a store.Account, c *wire.Car
 }
 
 // Changed is w's source prompt as the writer applies its change.
-func (s *Service) Changed(ctx context.Context, a store.Account, w Writing) (string, error) {
+func (s *Service) Changed(ctx context.Context, a accounts.Account, w Writing) (string, error) {
 	if s.Assistant == nil || s.Radiance == nil {
 		return "", radiance.ErrNoModel
 	}
@@ -136,7 +136,7 @@ func (s *Service) Changed(ctx context.Context, a store.Account, w Writing) (stri
 // setting, light and framing while stripping idioms that harm targetModel; with one (love
 // variations, rerun), it writes the loved idea anew in targetModel's format, told where it came from
 // (origin, "" for nothing).
-func (s *Service) AdaptPrompt(ctx context.Context, a store.Account, models []radiance.Model, sourcePrompt, targetModel string, never []string, change, origin string) (string, error) {
+func (s *Service) AdaptPrompt(ctx context.Context, a accounts.Account, models []radiance.Model, sourcePrompt, targetModel string, never []string, change, origin string) (string, error) {
 	guides, err := library.GuideTexts(ctx, s.Store, a, radiance.Kin(models, targetModel))
 	if err != nil {
 		slog.Warn("Dream's writer could not read the model's prompting guide", "model", targetModel, "error", err)
@@ -178,7 +178,7 @@ func (s *Service) AdaptPrompt(ctx context.Context, a store.Account, models []rad
 
 // WriteComparisonPrompts adapts each non-source model side of a model comparison to that model's
 // prompting guide, storing per-side prompts in inputs.Prompts.
-func (s *Service) WriteComparisonPrompts(ctx context.Context, a store.Account, c *wire.Card, sourceModel string, never []string) error {
+func (s *Service) WriteComparisonPrompts(ctx context.Context, a accounts.Account, c *wire.Card, sourceModel string, never []string) error {
 	if s.Assistant == nil || s.Radiance == nil {
 		return nil
 	}

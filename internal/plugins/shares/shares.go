@@ -28,6 +28,7 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 )
 
@@ -173,7 +174,7 @@ var (
 	linksRevoked = events.Of[struct{}]("shares.revoked.all")
 )
 
-func (s *service) list(ctx context.Context, a store.Account, in itemRef) ([]listed, error) {
+func (s *service) list(ctx context.Context, a accounts.Account, in itemRef) ([]listed, error) {
 	var links []listed
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		var owned bool
@@ -195,7 +196,7 @@ func (s *service) list(ctx context.Context, a store.Account, in itemRef) ([]list
 	return links, plugin.Missing(err, notFound)
 }
 
-func (s *service) create(ctx context.Context, a store.Account, in itemRef) (newLink, error) {
+func (s *service) create(ctx context.Context, a accounts.Account, in itemRef) (newLink, error) {
 	link := share{ID: rand.Text(), CreatedAt: time.Now().UnixMilli()}
 	token := rand.Text() + rand.Text()
 	if s.key != nil {
@@ -206,7 +207,7 @@ func (s *service) create(ctx context.Context, a store.Account, in itemRef) (newL
 		return tx.QueryRowContext(ctx, `INSERT INTO media_shares(id,token_hash,media_id,created_at,salt) SELECT ?,?,?,?,?
 			WHERE EXISTS (SELECT 1 FROM media WHERE account_id=? AND id=? AND deleted_at IS NULL AND hidden=0 AND EXISTS
 			(SELECT 1 FROM accounts WHERE id=media.account_id AND disabled=0 AND deleted=0)) RETURNING id`,
-			link.ID, store.TokenHash(token), in.ID, link.CreatedAt, link.salt, a.ID, in.ID).Scan(&link.ID)
+			link.ID, accounts.TokenHash(token), in.ID, link.CreatedAt, link.salt, a.ID, in.ID).Scan(&link.ID)
 	})
 	if err != nil {
 		return newLink{}, plugin.Missing(err, notFound)
@@ -215,7 +216,7 @@ func (s *service) create(ctx context.Context, a store.Account, in itemRef) (newL
 	return newLink{link, s.url(token)}, nil
 }
 
-func (s *service) revoke(ctx context.Context, a store.Account, in linkRef) (plugin.None, error) {
+func (s *service) revoke(ctx context.Context, a accounts.Account, in linkRef) (plugin.None, error) {
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, `DELETE FROM media_shares WHERE id=? AND
 			media_id=(SELECT id FROM media WHERE id=? AND account_id=?) RETURNING id`, in.Share, in.ID, a.ID).Scan(&in.Share)
@@ -230,7 +231,7 @@ func (s *service) revoke(ctx context.Context, a store.Account, in linkRef) (plug
 const unsignedNote = "The chat's link now shows its latest messages, but Studio can't show its address again: " +
 	"without the signing key it was made with, a link shows only once. For a new address, revoke this link's id with shared_links, then share the chat again."
 
-func (s *service) shareTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s *service) shareTool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		ID   int64  `json:"id"`
 		Chat string `json:"chat"`
@@ -264,7 +265,7 @@ func (s *service) signed(link share) string {
 		return ""
 	}
 	token := s.token(link)
-	if store.TokenHash(token) != link.hash {
+	if accounts.TokenHash(token) != link.hash {
 		return ""
 	}
 	return s.url(token)
@@ -296,7 +297,7 @@ func (s *service) shared(r *http.Request, token string) (store.Media, error) {
 	err := s.Store.Read(r.Context(), func(tx *sql.Tx) error {
 		return tx.QueryRowContext(r.Context(), `SELECT account_id,id FROM media WHERE deleted_at IS NULL AND hidden=0
 			AND id=(SELECT media_id FROM media_shares WHERE token_hash=?)
-			AND EXISTS (SELECT 1 FROM accounts WHERE id=media.account_id AND disabled=0 AND deleted=0)`, store.TokenHash(token)).Scan(&account, &id)
+			AND EXISTS (SELECT 1 FROM accounts WHERE id=media.account_id AND disabled=0 AND deleted=0)`, accounts.TokenHash(token)).Scan(&account, &id)
 	})
 	if err != nil {
 		return store.Media{}, err

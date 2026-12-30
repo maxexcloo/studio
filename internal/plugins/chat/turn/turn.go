@@ -22,13 +22,14 @@ import (
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // begin starts a turn in the conversation, on model when it names one, which becomes the
 // conversation's; a preset's ID sets the conversation up as the preset does. As it starts, change returns the message the thread continues from (nil for its
 // head) and the messages to append; the turn answers the last user message. When the turn ends, done
 // or stopped, the next queued message starts the following one; a failed turn leaves the queue waiting.
-func (s *Service) begin(ctx context.Context, a store.Account, id, model string, loading func(string), change conversations.Change) (wire.Conversation, error) {
+func (s *Service) begin(ctx context.Context, a accounts.Account, id, model string, loading func(string), change conversations.Change) (wire.Conversation, error) {
 	c, err := s.conversations.Lookup(ctx, a.ID, id)
 	if err != nil {
 		return c, err
@@ -88,7 +89,7 @@ func (s *Service) begin(ctx context.Context, a store.Account, id, model string, 
 // reply answers the conversation's last user message with its model or, where that fails or refuses,
 // with its fallback, which carries on from what the thread has saved under the same settings. A
 // refusal stands where the fallback fails.
-func (s *Service) reply(ctx context.Context, a store.Account, c wire.Conversation, chosen radiance.Model) (*wire.Message, error) {
+func (s *Service) reply(ctx context.Context, a accounts.Account, c wire.Conversation, chosen radiance.Model) (*wire.Message, error) {
 	backup, usable := radiance.Model{}, false
 	if c.FallbackModel != "" && c.FallbackModel != c.Model {
 		var err error
@@ -195,7 +196,7 @@ func (s *Service) turn(ctx context.Context, account int64, c wire.Conversation, 
 		if err := t.join(ctx); err != nil {
 			return nil, err
 		}
-		a, err := s.Store.EnabledAccount(ctx, account)
+		a, err := s.Store.Accounts.EnabledAccount(ctx, account)
 		if err != nil {
 			return nil, err
 		}
@@ -326,7 +327,7 @@ func (s *Service) Resume(ctx context.Context) {
 	}
 	s.files.Sweep(ctx)
 	for _, c := range cuts {
-		a, err := s.Store.EnabledAccount(ctx, c.Account)
+		a, err := s.Store.Accounts.EnabledAccount(ctx, c.Account)
 		if err == nil {
 			_, err = s.begin(ctx, a, c.ID, "", nil, conversations.Saying())
 		}

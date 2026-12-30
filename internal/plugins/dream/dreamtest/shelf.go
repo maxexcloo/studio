@@ -10,13 +10,14 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // Shelf adds rows to a fresh store and reads what Dream would start from.
 type Shelf struct {
 	T  *testing.T
 	DB *store.Store
-	A  store.Account
+	A  accounts.Account
 }
 
 func NewShelf(t *testing.T) Shelf {

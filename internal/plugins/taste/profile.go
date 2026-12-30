@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // Preferences are the person's own steering. Likes marked always and dislikes marked never apply everywhere; the rest of
@@ -213,11 +214,11 @@ func (s *service) profile(ctx context.Context, account int64) (profile, error) {
 	return out, err
 }
 
-func (s *service) readProfile(ctx context.Context, a store.Account, _ plugin.None) (profile, error) {
+func (s *service) readProfile(ctx context.Context, a accounts.Account, _ plugin.None) (profile, error) {
 	return s.profile(ctx, a.ID)
 }
 
-func (s *service) editProfile(ctx context.Context, a store.Account, in preferenceEdit) (profile, error) {
+func (s *service) editProfile(ctx context.Context, a accounts.Account, in preferenceEdit) (profile, error) {
 	return s.editProfileOf(ctx, a.ID, in)
 }
 
@@ -231,14 +232,14 @@ type ownerEdit struct {
 	preferenceEdit
 }
 
-func (s *service) readOwner(ctx context.Context, a store.Account, in ownerNamed) (profile, error) {
+func (s *service) readOwner(ctx context.Context, a accounts.Account, in ownerNamed) (profile, error) {
 	if err := s.mayManage(ctx, a, in); err != nil {
 		return profile{}, err
 	}
 	return s.profile(ctx, in.ID)
 }
 
-func (s *service) editOwner(ctx context.Context, a store.Account, in ownerEdit) (profile, error) {
+func (s *service) editOwner(ctx context.Context, a accounts.Account, in ownerEdit) (profile, error) {
 	if err := s.mayManage(ctx, a, in.ownerNamed); err != nil {
 		return profile{}, err
 	}
@@ -246,9 +247,9 @@ func (s *service) editOwner(ctx context.Context, a store.Account, in ownerEdit) 
 }
 
 // mayManage refuses anyone but an administrator, and an account that doesn't exist.
-func (s *service) mayManage(ctx context.Context, a store.Account, in ownerNamed) error {
-	if a.Role != store.Administrator {
-		return store.ErrForbidden
+func (s *service) mayManage(ctx context.Context, a accounts.Account, in ownerNamed) error {
+	if a.Role != accounts.Administrator {
+		return accounts.ErrForbidden
 	}
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, "SELECT id FROM accounts WHERE id=?", in.ID).Scan(&in.ID)
@@ -310,16 +311,16 @@ func (s *service) forget(ctx context.Context, account int64, clear bool) error {
 	return err
 }
 
-func (s *service) resetLearnt(ctx context.Context, a store.Account, _ plugin.None) (plugin.None, error) {
+func (s *service) resetLearnt(ctx context.Context, a accounts.Account, _ plugin.None) (plugin.None, error) {
 	return plugin.None{}, s.forget(ctx, a.ID, false)
 }
 
-func (s *service) clearProfile(ctx context.Context, a store.Account, _ plugin.None) (plugin.None, error) {
+func (s *service) clearProfile(ctx context.Context, a accounts.Account, _ plugin.None) (plugin.None, error) {
 	return plugin.None{}, s.forget(ctx, a.ID, true)
 }
 
 // resetOwner is an administrator's Reset Learnt Taste for another account (Administration › Users).
-func (s *service) resetOwner(ctx context.Context, a store.Account, in ownerNamed) (plugin.None, error) {
+func (s *service) resetOwner(ctx context.Context, a accounts.Account, in ownerNamed) (plugin.None, error) {
 	if err := s.mayManage(ctx, a, in); err != nil {
 		return plugin.None{}, err
 	}

@@ -19,7 +19,7 @@ import (
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/plugin"
 	radianceapi "github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
@@ -58,7 +58,7 @@ models: { vision: from-file }
 		t.Fatal(err)
 	}
 	defer db.Close()
-	accounts, err := auth.New(t.Context(), db, config.Auth{Mode: "single-user"}, "http://localhost")
+	held, err := auth.New(t.Context(), db, config.Auth{Mode: "single-user"}, "http://localhost")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +73,7 @@ models: { vision: from-file }
 		},
 		Restart: func() { close(restarted) }}
 	// Nothing answers at Radiance's address, so the unset assistant models name none.
-	api := httpapi.API{Auth: accounts, DB: db, Events: events.New(), Settings: settings, Radiance: radianceapi.New("http://127.0.0.1:1", "")}
+	api := httpapi.API{Auth: held, DB: db, Events: events.New(), Settings: settings, Radiance: radianceapi.New("http://127.0.0.1:1", "")}
 	server := httptest.NewServer(api.Handler())
 	defer server.Close()
 	f := apitest.Fixture{URL: server.URL, Client: apitest.NewClient(server), DB: db}
@@ -131,7 +131,7 @@ models: { vision: from-file }
 	// Chat and MCP change them through the screen's own routes.
 	admin := api.Admin()
 	studio := tools.Studio(plugin.Services{Store: db, Admin: &admin, Enabled: func(string) bool { return true }})
-	owner := store.Account{ID: 1, Role: store.Administrator}
+	owner := accounts.Account{ID: 1, Role: accounts.Administrator}
 	if _, err := studio["set_settings"].Call(t.Context(), owner, []byte(`{"app":{"models.vision":"other"}}`)); !errors.As(err, new(plugin.ToolError)) {
 		t.Errorf("set_settings changed a studio.yaml value: %v", err)
 	}

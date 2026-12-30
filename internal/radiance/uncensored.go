@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // uncensoredSuffix ends the ID of a cloud model's uncensored version.
@@ -86,7 +87,7 @@ func (a *Assistant) Rest(model string, err error) bool {
 
 // Catalogue lists the Radiance models an account may use, as Client does.
 type Catalogue interface {
-	Catalogue(ctx context.Context, db *store.Store, account store.Account) ([]Model, error)
+	Catalogue(ctx context.Context, db *store.Store, account accounts.Account) ([]Model, error)
 }
 
 // Answers reports whether a cloud model can be asked now: the gateway lists it and it isn't out.
@@ -115,7 +116,7 @@ func (a *Assistant) listed(ctx context.Context, model string) Model {
 // or of Studio's, which is all background work takes from it. A cloud one is ready while it isn't out,
 // and one on Radiance while it is open or can load for a person. A preset's fallback
 // stands in for its model, set up the same. It is empty where Studio's own writes.
-func (a *Assistant) Prefers(ctx context.Context, client Catalogue, db *store.Store, account store.Account) Model {
+func (a *Assistant) Prefers(ctx context.Context, client Catalogue, db *store.Store, account accounts.Account) Model {
 	if a == nil {
 		return Model{}
 	}
@@ -162,7 +163,7 @@ func (a *Assistant) Prefers(ctx context.Context, client Catalogue, db *store.Sto
 
 // ready is the text model an ID names where it can write for the account now, or empty. One on
 // Radiance is ready while open, or with loads whenever it is listed.
-func (a *Assistant) ready(ctx context.Context, client Catalogue, db *store.Store, account store.Account, id string, loads bool) Model {
+func (a *Assistant) ready(ctx context.Context, client Catalogue, db *store.Store, account accounts.Account, id string, loads bool) Model {
 	switch {
 	case id == "":
 	case CloudModel(id):

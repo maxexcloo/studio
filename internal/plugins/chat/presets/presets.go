@@ -14,6 +14,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
@@ -22,16 +23,16 @@ var presetsChanged = events.Of[struct{}]("chat.presets.changed")
 const errPresets = plugin.InputError("Give each preset its own name of up to 60 characters and a chat's settings, with a temperature of 0 to 2 and a top P above 0 to 1, for up to 50 presets")
 
 // Shared are the presets offered to everyone that the account may use.
-func (s *Service) Shared(ctx context.Context, a store.Account, _ plugin.None) ([]store.ChatPreset, error) {
+func (s *Service) Shared(ctx context.Context, a accounts.Account, _ plugin.None) ([]store.ChatPreset, error) {
 	presets, _, err := s.Store.SharedPresets(ctx)
-	return a.Shown(presets), err
+	return store.ShownPresets(a, presets), err
 }
 
 // Save saves a preset over the one it names, or else over any of its own name.
-func (s *Service) Save(ctx context.Context, a store.Account, in wire.PresetForm) ([]store.ChatPreset, error) {
+func (s *Service) Save(ctx context.Context, a accounts.Account, in wire.PresetForm) ([]store.ChatPreset, error) {
 	in.Saved = cmp.Or(in.Saved, in.Name)
 	if in.Uncensored && !a.Access.Features["uncensoredModels"] {
-		return nil, store.FeatureError("uncensoredModels")
+		return nil, accounts.FeatureError("uncensoredModels")
 	}
 	return s.changePresets(ctx, a, func(presets []store.ChatPreset) ([]store.ChatPreset, error) {
 		i := slices.IndexFunc(presets, store.ChatPreset{Name: in.Saved}.Named)
@@ -44,7 +45,7 @@ func (s *Service) Save(ctx context.Context, a store.Account, in wire.PresetForm)
 	}, in.Saved, in.Name)
 }
 
-func (s *Service) Delete(ctx context.Context, a store.Account, in wire.SavedPreset) ([]store.ChatPreset, error) {
+func (s *Service) Delete(ctx context.Context, a accounts.Account, in wire.SavedPreset) ([]store.ChatPreset, error) {
 	return s.changePresets(ctx, a, func(presets []store.ChatPreset) ([]store.ChatPreset, error) {
 		i := slices.IndexFunc(presets, store.ChatPreset{Name: in.Saved}.Named)
 		if i < 0 {
@@ -56,16 +57,16 @@ func (s *Service) Delete(ctx context.Context, a store.Account, in wire.SavedPres
 
 // changePresets saves an administrator's change to the shared presets and tells every account. The
 // change touches the presets named, which the administrator must be able to see.
-func (s *Service) changePresets(ctx context.Context, a store.Account, change func([]store.ChatPreset) ([]store.ChatPreset, error), names ...string) ([]store.ChatPreset, error) {
-	if a.Role != store.Administrator {
-		return nil, store.ErrForbidden
+func (s *Service) changePresets(ctx context.Context, a accounts.Account, change func([]store.ChatPreset) ([]store.ChatPreset, error), names ...string) ([]store.ChatPreset, error) {
+	if a.Role != accounts.Administrator {
+		return nil, accounts.ErrForbidden
 	}
 	presets, version, err := s.Store.SharedPresets(ctx)
 	if err != nil {
 		return nil, err
 	}
 	for _, p := range presets {
-		if len(a.Shown([]store.ChatPreset{p})) == 0 && slices.ContainsFunc(names, func(name string) bool { return p.Named(store.ChatPreset{Name: name}) }) {
+		if len(store.ShownPresets(a, []store.ChatPreset{p})) == 0 && slices.ContainsFunc(names, func(name string) bool { return p.Named(store.ChatPreset{Name: name}) }) {
 			return nil, plugin.ConflictError(store.ErrPresetHidden.Error())
 		}
 	}
@@ -82,14 +83,14 @@ func (s *Service) changePresets(ctx context.Context, a store.Account, change fun
 	if err != nil {
 		return nil, err
 	}
-	accounts, err := s.Store.AccessRecipients(ctx, 0, "*")
+	accounts, err := s.Store.Accounts.AccessRecipients(ctx, 0, "*")
 	if err != nil {
 		slog.Error("find preset event recipients", "error", err)
 	}
 	for _, id := range accounts {
 		presetsChanged.Publish(s.Publish, id, struct{}{})
 	}
-	return a.Shown(presets), nil
+	return store.ShownPresets(a, presets), nil
 }
 
 // presetList is what chat_presets answers: the account's own presets and those offered to everyone.
@@ -112,7 +113,7 @@ func (l presetList) listed() map[string][]store.OfferedPreset {
 
 // call lists chat presets, and saves or deletes the account's own or, for an administrator,
 // one offered to everyone, as Settings and Administration do.
-func (s *Service) call(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s *Service) call(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		Action       string    `json:"action"`
 		Name         string    `json:"name"`
@@ -228,7 +229,7 @@ func set[T any](field, value *T) {
 	}
 }
 
-func (s *Service) presetLists(ctx context.Context, a store.Account) (presetList, error) {
+func (s *Service) presetLists(ctx context.Context, a accounts.Account) (presetList, error) {
 	list := presetList{Own: []store.ChatPreset{}}
 	prefs, err := s.Store.Preferences(ctx, a.ID)
 	if err != nil {
@@ -242,7 +243,7 @@ func (s *Service) presetLists(ctx context.Context, a store.Account) (presetList,
 }
 
 // saveOwn saves the account's own presets as Settings does.
-func (s *Service) saveOwn(ctx context.Context, a store.Account, presets []store.ChatPreset) error {
+func (s *Service) saveOwn(ctx context.Context, a accounts.Account, presets []store.ChatPreset) error {
 	if !store.PresetsValid(presets) {
 		return errPresets
 	}

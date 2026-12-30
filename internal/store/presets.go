@@ -5,6 +5,8 @@ import (
 	"errors"
 	"slices"
 	"strings"
+
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // PresetsKey is the runtime setting holding the presets administrators offer to everyone.
@@ -52,7 +54,7 @@ func (s *Store) SharedPresets(ctx context.Context) ([]ChatPreset, int64, error) 
 
 // OfferedPresets are the account's own presets and those offered to everyone, whose place one of
 // its own takes by having the same name.
-func (s *Store) OfferedPresets(ctx context.Context, a Account) ([]OfferedPreset, error) {
+func (s *Store) OfferedPresets(ctx context.Context, a accounts.Account) ([]OfferedPreset, error) {
 	prefs, err := s.Preferences(ctx, a.ID)
 	if err != nil {
 		return nil, err
@@ -63,10 +65,10 @@ func (s *Store) OfferedPresets(ctx context.Context, a Account) ([]OfferedPreset,
 	}
 	out := []OfferedPreset{}
 	own := deref(prefs.ChatPresets)
-	for _, p := range a.Shown(own) {
+	for _, p := range ShownPresets(a, own) {
 		out = append(out, OfferedPreset{ID: p.ID(false), ChatPreset: p})
 	}
-	for _, p := range a.Shown(shared) {
+	for _, p := range ShownPresets(a, shared) {
 		if !slices.ContainsFunc(own, p.Named) {
 			out = append(out, OfferedPreset{ID: p.ID(true), Everyone: true, ChatPreset: p})
 		}
@@ -77,7 +79,7 @@ func (s *Store) OfferedPresets(ctx context.Context, a Account) ([]OfferedPreset,
 // Preset is the preset an ID names, for the account to write with; ErrPreset where it is gone, or
 // is uncensored or on an uncensored model the account may not use. A fallback it may not use is
 // left out.
-func (s *Store) Preset(ctx context.Context, a Account, id string) (ChatPreset, error) {
+func (s *Store) Preset(ctx context.Context, a accounts.Account, id string) (ChatPreset, error) {
 	var presets []ChatPreset
 	name, own := strings.CutPrefix(id, ownPreset)
 	if own {
@@ -96,7 +98,7 @@ func (s *Store) Preset(ctx context.Context, a Account, id string) (ChatPreset, e
 			return ChatPreset{}, err
 		}
 	}
-	presets = a.Shown(presets)
+	presets = ShownPresets(a, presets)
 	i := slices.IndexFunc(presets, ChatPreset{Name: name}.Named)
 	if i < 0 {
 		return ChatPreset{}, ErrPreset

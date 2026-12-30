@@ -8,17 +8,17 @@ import (
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // New is what Chat's parts share, with one conversation, "c", on the cloud model "cloud/talker", which
 // converse answers. publish hears every event Chat sends.
 func New(t *testing.T, converse func(context.Context, string, []radiance.ChatMessage, []radiance.ChatTool, func(string)) (radiance.ChatMessage, error),
-	publish func(kind string, value any)) (*assistant.Service, store.Account) {
+	publish func(kind string, value any)) (*assistant.Service, accounts.Account) {
 	t.Helper()
 	ctx := t.Context()
 	db := NewStore(t)
-	a := store.Account{Access: store.Access{Features: map[string]bool{"cloudModels": true}}}
+	a := accounts.Account{Access: accounts.Access{Features: map[string]bool{"cloudModels": true}}}
 	err := db.Write(ctx, func(tx *sql.Tx) error {
 		if err := tx.QueryRowContext(ctx, "INSERT INTO accounts(subject,name,role) VALUES ('owner','Owner','administrator') RETURNING id").Scan(&a.ID); err != nil {
 			return err
@@ -46,7 +46,7 @@ func Assistant() *radiance.Assistant {
 }
 
 // Replying is what Chat's parts share where the text model gives each reply in turn, and the messages it was asked with.
-func Replying(t *testing.T, replies ...string) (*assistant.Service, store.Account, *[][]radiance.ChatMessage) {
+func Replying(t *testing.T, replies ...string) (*assistant.Service, accounts.Account, *[][]radiance.ChatMessage) {
 	asked := &[][]radiance.ChatMessage{}
 	s, a := New(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
 		*asked = append(*asked, messages)

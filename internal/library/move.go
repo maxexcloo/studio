@@ -11,12 +11,12 @@ import (
 	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // moveFile takes a model file to another models folder, on another disk: studio-agent copies and
 // checks it, Radiance's fleet file follows, and only then does the old file go. Activity follows it.
-func (l library) moveFile(ctx context.Context, a store.Account, in agent.Move) (agent.Download, error) {
+func (l library) moveFile(ctx context.Context, a accounts.Account, in agent.Move) (agent.Download, error) {
 	if err := l.MayManageFiles(a); err != nil {
 		return agent.Download{}, err
 	}

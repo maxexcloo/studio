@@ -505,7 +505,7 @@ func TestGalleryListsChosenItemsInOrder(t *testing.T) {
 	t.Parallel()
 	f := apitest.Studio(t, t.TempDir(), "")
 	items := apitest.AddItems(t, f, []apitest.FixtureItem{{Kind: "image", Prompt: "Gum trees", Set: "walk", Params: "{}", Width: 64, Height: 64, Created: 1000}, {Kind: "image", Prompt: "Creek", Set: "walk", Params: "{}", Width: 64, Height: 64, Created: 2000}, {Kind: "video", Prompt: "Ridge", Params: "{}", Width: 64, Height: 64, Created: 3000}, {Kind: "image", Prompt: "Foreign", Params: "{}", Width: 64, Height: 64, Created: 4000}})
-	other, err := f.DB.Account(t.Context(), "second-owner", "Second owner")
+	other, err := f.DB.Accounts.Account(t.Context(), "second-owner", "Second owner")
 	if err != nil {
 		t.Fatal(err)
 	}

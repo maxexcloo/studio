@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -20,7 +21,7 @@ type videoEditForm struct {
 	Edit string `json:"edit"`
 }
 
-func (a API) videoEdit(ctx context.Context, account store.Account, in videoEditForm) (store.Media, error) {
+func (a API) videoEdit(ctx context.Context, account accounts.Account, in videoEditForm) (store.Media, error) {
 	result, err := a.actions().EditVideo(ctx, account.ID, in.ID, in.Edit)
 	return result, editError(err)
 }
@@ -31,7 +32,7 @@ type joinForm struct {
 
 // joinClips joins the account's videos in the order given; it goes on if the page leaves, as it may
 // take minutes.
-func (a API) joinClips(ctx context.Context, account store.Account, in joinForm) (store.Media, error) {
+func (a API) joinClips(ctx context.Context, account accounts.Account, in joinForm) (store.Media, error) {
 	joined, err := a.Media.JoinClips(context.WithoutCancel(ctx), account.ID, in.IDs, provenance.Origin{})
 	return joined, editError(err)
 }
@@ -46,7 +47,7 @@ func editError(err error) error {
 }
 
 // gif downloads one of the account's videos as a looping GIF.
-func (a API) gif(w http.ResponseWriter, r *http.Request, account store.Account) {
+func (a API) gif(w http.ResponseWriter, r *http.Request, account accounts.Account) {
 	n, ok := plugin.PathID(w, r, "id", "media")
 	if !ok {
 		return

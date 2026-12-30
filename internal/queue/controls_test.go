@@ -55,7 +55,7 @@ func TestUnpauseSubmitsInQueueOrder(t *testing.T) {
 		q.Wait()
 		db.Close()
 	})
-	account, err := db.Account(ctx, "fixture", "Fixture")
+	account, err := db.Accounts.Account(ctx, "fixture", "Fixture")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,11 +103,11 @@ func TestGroupsHoldAndRetryFailed(t *testing.T) {
 		q.Wait()
 		db.Close()
 	})
-	account, err := db.Account(ctx, "fixture", "Fixture")
+	account, err := db.Accounts.Account(ctx, "fixture", "Fixture")
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := db.Account(ctx, "other", "Other")
+	other, err := db.Accounts.Account(ctx, "other", "Other")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,11 +195,11 @@ func TestRetryClaimsOnceAndHoldsRelease(t *testing.T) {
 		q.Wait()
 		db.Close()
 	})
-	first, err := db.Account(ctx, "first", "First")
+	first, err := db.Accounts.Account(ctx, "first", "First")
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := db.Account(ctx, "second", "Second")
+	second, err := db.Accounts.Account(ctx, "second", "Second")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -316,7 +316,7 @@ func TestResumeFailsWorkWhosePluginIsOff(t *testing.T) {
 		q.Wait()
 		db.Close()
 	})
-	account, err := db.Account(ctx, "fixture", "Fixture")
+	account, err := db.Accounts.Account(ctx, "fixture", "Fixture")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -356,7 +356,7 @@ func TestWaitingJobsLineUpImagesBeforeVideosThenByOrigin(t *testing.T) {
 		q.Wait()
 		db.Close()
 	})
-	account, err := db.Account(ctx, "fixture", "Fixture")
+	account, err := db.Accounts.Account(ctx, "fixture", "Fixture")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -411,11 +411,11 @@ func TestHoldDreamKeepsOnlyDreamsWork(t *testing.T) {
 		q.Wait()
 		db.Close()
 	})
-	account, err := db.Account(ctx, "fixture", "Fixture")
+	account, err := db.Accounts.Account(ctx, "fixture", "Fixture")
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := db.Account(ctx, "other", "Other")
+	other, err := db.Accounts.Account(ctx, "other", "Other")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -48,7 +48,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/plugins/chat/writer"
 	"github.com/maxexcloo/studio/internal/queue/failures"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 type Plugin struct{}
@@ -109,7 +109,7 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 
 // handle serves a call as a route, answering Chat's own errors.
 func handle[In, Out any](status int, call plugin.Call[In, Out]) plugin.Handler {
-	return plugin.HandleStatus(status, func(ctx context.Context, a store.Account, in In) (Out, error) {
+	return plugin.HandleStatus(status, func(ctx context.Context, a accounts.Account, in In) (Out, error) {
 		out, err := call(ctx, a, in)
 		return out, answer(err)
 	})

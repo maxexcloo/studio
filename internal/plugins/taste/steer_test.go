@@ -12,7 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 func TestMentionsMatchesWholeWords(t *testing.T) {
@@ -78,7 +78,7 @@ func TestOnlyAdministratorsResetAnotherAccount(t *testing.T) {
 	w := httptest.NewRecorder()
 	r := httptest.NewRequest(http.MethodPost, "/accounts/2/reset", nil)
 	r.SetPathValue("id", "2")
-	plugin.Handle((&service{}).resetOwner).Serve(w, r, store.Account{ID: 1, Role: store.User})
+	plugin.Handle((&service{}).resetOwner).Serve(w, r, accounts.Account{ID: 1, Role: accounts.User})
 	if w.Code != http.StatusForbidden {
 		t.Fatalf("an ordinary account reset another's taste: %d", w.Code)
 	}

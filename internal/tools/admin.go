@@ -15,6 +15,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 func (s services) workSchema() string {
@@ -117,7 +118,7 @@ func asksForSettings(raw json.RawMessage) bool {
 	return false
 }
 
-func (s services) maintenance(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s services) maintenance(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		Action  string `json:"action"`
 		Service string `json:"service"`
@@ -225,7 +226,7 @@ func (s services) maintenance(ctx context.Context, a store.Account, raw json.Raw
 	return status, nil
 }
 
-func (s services) unfinishedItems(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s services) unfinishedItems(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		Action  string  `json:"action"`
 		IDs     []int64 `json:"ids"`
@@ -251,7 +252,7 @@ func (s services) unfinishedItems(ctx context.Context, a store.Account, raw json
 	return jobs, err
 }
 
-func (s services) settings(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s services) settings(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	if err := plugin.Arguments(raw, &struct{}{}); err != nil {
 		return nil, err
 	}
@@ -274,7 +275,7 @@ func (s services) settings(ctx context.Context, a store.Account, raw json.RawMes
 }
 
 // read asks for one of Studio's own readings, answering nothing where the server built none.
-func read[In any](ctx context.Context, call plugin.Call[In, any], a store.Account, in In) (any, error) {
+func read[In any](ctx context.Context, call plugin.Call[In, any], a accounts.Account, in In) (any, error) {
 	if call == nil {
 		return nil, nil
 	}
@@ -308,7 +309,7 @@ func (s services) shownSettings(listed []plugin.AppSetting, keys []string) []plu
 	return out
 }
 
-func (s services) setSettings(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s services) setSettings(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		ImageCount   int                        `json:"imageCount"`
 		VideoSeconds int                        `json:"videoSeconds"`
@@ -346,7 +347,7 @@ func (s services) setSettings(ctx context.Context, a store.Account, raw json.Raw
 	return out, nil
 }
 
-func (s services) saveWork(ctx context.Context, a store.Account, work store.WorkDefaults, version *int64) (store.SavedWork, error) {
+func (s services) saveWork(ctx context.Context, a accounts.Account, work store.WorkDefaults, version *int64) (store.SavedWork, error) {
 	if version == nil {
 		return store.SavedWork{}, plugin.ToolError{Message: "Pass the version settings returned"}
 	}
@@ -373,7 +374,7 @@ func (s services) saveWork(ctx context.Context, a store.Account, work store.Work
 
 // saveApp sets each of Administration's values as the screen does, a plugin's switch
 // after its settings so they are checked first, and answers the settings changed.
-func (s services) saveApp(ctx context.Context, a store.Account, values map[string]json.RawMessage) ([]plugin.AppSetting, error) {
+func (s services) saveApp(ctx context.Context, a accounts.Account, values map[string]json.RawMessage) ([]plugin.AppSetting, error) {
 	if s.admin().SetSetting == nil {
 		return nil, plugin.ToolError{Message: "Studio's settings can't change here"}
 	}
@@ -401,7 +402,7 @@ func (s services) saveApp(ctx context.Context, a store.Account, values map[strin
 }
 
 // benchmarks reads, queues or stops benchmark runs, as Administration › Benchmarks does.
-func (s services) benchmarks(ctx context.Context, a store.Account, action, suite, model string, quick bool) (any, error) {
+func (s services) benchmarks(ctx context.Context, a accounts.Account, action, suite, model string, quick bool) (any, error) {
 	admin := s.admin()
 	if admin.Benchmarks == nil {
 		return nil, plugin.ToolError{Message: "Studio can't run benchmarks here"}
@@ -432,7 +433,7 @@ func allSuites(suite string) string {
 	return suite
 }
 
-func (s services) deleteBenchmark(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s services) deleteBenchmark(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		ID int64 `json:"id"`
 	}

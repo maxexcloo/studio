@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/models"
 )
 
@@ -28,12 +29,12 @@ type accountKey struct{}
 
 // WithAccount says whom the assistant's calls made with ctx write for, whose access decides the
 // presets they may use. Without one a call has no uncensored preset.
-func WithAccount(ctx context.Context, a store.Account) context.Context {
+func WithAccount(ctx context.Context, a accounts.Account) context.Context {
 	return context.WithValue(ctx, accountKey{}, a)
 }
 
-func accountOf(ctx context.Context) store.Account {
-	a, _ := ctx.Value(accountKey{}).(store.Account)
+func accountOf(ctx context.Context) accounts.Account {
+	a, _ := ctx.Value(accountKey{}).(accounts.Account)
 	return a
 }
 
@@ -235,8 +236,8 @@ func (a *Assistant) cloudReads(ctx context.Context, model string) bool {
 
 // LocalChat is Assistant.LocalChat on client: a chat model the account may use answers, loaded if
 // need be, where it can read what it is shown.
-func LocalChat(client *Client, db *store.Store) func(context.Context, store.Account, string, []ChatMessage) (string, error) {
-	return func(ctx context.Context, account store.Account, model string, messages []ChatMessage) (string, error) {
+func LocalChat(client *Client, db *store.Store) func(context.Context, accounts.Account, string, []ChatMessage) (string, error) {
+	return func(ctx context.Context, account accounts.Account, model string, messages []ChatMessage) (string, error) {
 		models, err := client.Catalogue(ctx, db, account)
 		if err != nil {
 			return "", err

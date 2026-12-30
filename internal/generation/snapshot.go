@@ -6,7 +6,7 @@ import (
 	"sync"
 
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // snapshot is what choosing models reads for an account, each part read once and only when wanted.
@@ -22,7 +22,7 @@ type snapshot struct {
 
 // Once is s reading Radiance's list, the Library's cards and the account's defaults once for every
 // choice made with it, so the answers of one request agree and cost one read. It lasts as long as ctx.
-func (s Service) Once(ctx context.Context, a store.Account) Service {
+func (s Service) Once(ctx context.Context, a accounts.Account) Service {
 	if s.kept != nil && s.kept.account == a.ID {
 		return s
 	}
@@ -50,7 +50,7 @@ func (s Service) Once(ctx context.Context, a store.Account) Service {
 }
 
 // Models is Radiance's list for the account.
-func (s Service) Models(ctx context.Context, a store.Account) ([]radiance.Model, error) {
+func (s Service) Models(ctx context.Context, a accounts.Account) ([]radiance.Model, error) {
 	if s.kept != nil && s.kept.account == a.ID {
 		return s.kept.models()
 	}
@@ -58,13 +58,13 @@ func (s Service) Models(ctx context.Context, a store.Account) ([]radiance.Model,
 }
 
 // Offered are the models the account is offered, without the members of a pool.
-func (s Service) Offered(ctx context.Context, a store.Account) ([]Offered, error) {
+func (s Service) Offered(ctx context.Context, a accounts.Account) ([]Offered, error) {
 	return s.Once(ctx, a).kept.offered()
 }
 
 // entries is catalogue without the defaults, which are chosen among them. The caller may change what
 // it is given.
-func (s Service) entries(ctx context.Context, a store.Account, kind string) ([]ModelEntry, error) {
+func (s Service) entries(ctx context.Context, a accounts.Account, kind string) ([]ModelEntry, error) {
 	all, err := s.Once(ctx, a).kept.entries()
 	if err != nil {
 		return nil, err

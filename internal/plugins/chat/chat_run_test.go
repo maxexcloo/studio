@@ -16,7 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
 	"github.com/maxexcloo/studio/internal/plugins/chat/files"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // A person runs a generation call again from its card with a changed prompt: the call goes through
@@ -41,14 +41,14 @@ func TestRunCallAgain(t *testing.T) {
 	})
 	calls := make(chan string, 4)
 	shared.Tools = map[string]plugin.Tool{
-		"generate": {Mutates: true, InputSchema: json.RawMessage(`{"type":"object"}`), Call: func(_ context.Context, _ store.Account, raw json.RawMessage) (any, error) {
+		"generate": {Mutates: true, InputSchema: json.RawMessage(`{"type":"object"}`), Call: func(_ context.Context, _ accounts.Account, raw json.RawMessage) (any, error) {
 			calls <- string(raw)
 			if strings.Contains(string(raw), "unknown") {
 				return nil, plugin.ToolError{Message: "Choose a model from models"}
 			}
 			return map[string]any{"jobs": []map[string]any{{"id": 1, "status": "queued"}}}, nil
 		}},
-		"models": {InputSchema: json.RawMessage(`{"type":"object"}`), Call: func(context.Context, store.Account, json.RawMessage) (any, error) {
+		"models": {InputSchema: json.RawMessage(`{"type":"object"}`), Call: func(context.Context, accounts.Account, json.RawMessage) (any, error) {
 			return []string{}, nil
 		}},
 	}

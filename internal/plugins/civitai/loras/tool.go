@@ -8,6 +8,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 var installActions = []string{"install", "check_updates", "run", "runs", "cancel_run"}
@@ -21,7 +22,7 @@ func asksInstall(raw json.RawMessage) bool {
 	return json.Unmarshal(raw, &args) == nil && (args.Action == "install" || args.Action == "run")
 }
 
-func (s *Service) installTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s *Service) installTool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		Action   string `json:"action"`
 		Version  int64  `json:"version"`

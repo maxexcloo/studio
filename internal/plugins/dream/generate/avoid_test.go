@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/writer"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 func TestLearntAvoidancesReachEveryDreamWriter(t *testing.T) {
@@ -25,13 +26,13 @@ func TestLearntAvoidancesReachEveryDreamWriter(t *testing.T) {
 	}
 	never := steering.Phrases()
 	ideas := writer.Writing{Template: "x", Kind: "image", Model: "m", Steering: steering.Lines(), Excluded: never}
-	if sent := ideas.Messages(store.Account{}, "")[1].Content; !strings.Contains(sent, "Never include these or anything equivalent, not even negated: hats") {
+	if sent := ideas.Messages(accounts.Account{}, "")[1].Content; !strings.Contains(sent, "Never include these or anything equivalent, not even negated: hats") {
 		t.Errorf("the idea writer wasn't told: %s", sent)
 	}
 	if ideas.Problem("A sailor in a wide hat.") == "" || ideas.Problem("A sailor on that chat show.") != "" {
 		t.Error("a written idea should be refused for a hat, and only for one")
 	}
-	if sent := (writer.Writing{Change: "Make it night", Source: "A sailor", Excluded: never}).ChangeMessages(store.Account{}, "")[1].Content; !strings.Contains(sent, "hats") {
+	if sent := (writer.Writing{Change: "Make it night", Source: "A sailor", Excluded: never}).ChangeMessages(accounts.Account{}, "")[1].Content; !strings.Contains(sent, "hats") {
 		t.Errorf("the change writer wasn't told: %s", sent)
 	}
 	job := store.Job{Request: json.RawMessage(`{"prompt":"A sailor","negative_prompt":"blurry"}`)}

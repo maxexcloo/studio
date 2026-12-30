@@ -3289,10 +3289,10 @@ export interface StudioEventMap {
   "assistant.recreation": AssistantRecreation;
   "assistant.trail-step": AssistantTrailStepWritten;
   "browse.saved": PluginSaves;
-  "character.deleted": StoreRemovedID;
+  "character.deleted": EventsRemovedID;
   "character.saved": StoreCharacter;
   "chat.conversation.changed": ChatConversation;
-  "chat.conversation.deleted": StoreRemoved;
+  "chat.conversation.deleted": EventsRemoved;
   "chat.delta": ChatStreamedText;
   "chat.draft.dropped": ChatDroppedDraft;
   "chat.message": ChatThreadMessage;
@@ -3315,13 +3315,13 @@ export interface StudioEventMap {
   "dream.proposal": DreamProposalChange;
   "dream.quota": DreamQuotaChange;
   "dream.state": PluginDreamState;
-  "gallery.collection.deleted": StoreRemoved;
+  "gallery.collection.deleted": EventsRemoved;
   "gallery.collection.saved": StoreCollection;
-  "gallery.purged": StoreIDs;
-  "gallery.unviewed": StoreIDs;
-  "gallery.view.deleted": StoreRemoved;
+  "gallery.purged": EventsIDs;
+  "gallery.unviewed": EventsIDs;
+  "gallery.view.deleted": EventsRemoved;
   "gallery.view.saved": StoreView;
-  "gallery.viewed": StoreIDs;
+  "gallery.viewed": EventsIDs;
   "group.changed": StoreAccessChange;
   "group.default": StoreAccessChange;
   "heartbeat": Record<string, never>;
@@ -3343,8 +3343,8 @@ export interface StudioEventMap {
   "mcp.server.changed": McpChanged;
   "mcp.token.changed": McpChanged;
   "media.created": StoreMedia;
-  "media.deleted": StoreRemovedID;
-  "media.embedded": StoreIDs;
+  "media.deleted": EventsRemovedID;
+  "media.embedded": EventsIDs;
   "media.marked": StoreMedia;
   "media.updated": StoreMedia;
   "media.verdict": StoreMedia;
@@ -3364,7 +3364,7 @@ export interface StudioEventMap {
   "reddit.hides.changed": PluginHideChange;
   "reference.saved": StoreMedia;
   "reset": Record<string, never>;
-  "session.revoked": StoreRemoved;
+  "session.revoked": EventsRemoved;
   "set.updated": StoreGallerySet;
   "settings.work": StoreSavedWork;
   "shares.chat.changed": SharesChatChange;
@@ -3915,6 +3915,12 @@ export type DreamVisited = { "since": number | null; };
 
 export type DreamWithdrawn = { "withdrawn": number; };
 
+export type EventsIDs = { "ids": Array<number> | null; };
+
+export type EventsRemoved = { "id": string; };
+
+export type EventsRemovedID = { "id": number; };
+
 export type GalleryStatus = { "captions": number; "captionsOn": boolean; "failed": number; "nextRun"?: string; "refusal"?: string; "tasks": Array<GalleryTask> | null; "vectors": number; "vectorsOn": boolean; };
 
 export type GalleryTask = { "id": string; "lastRun"?: string; "nextRun"?: string; "state"?: string; "waiting": number; };
@@ -4427,8 +4433,6 @@ export type StoreGroupInput = { "allModels": boolean; "features": Record<string,
 
 export type StoreHeldModel = { "error": string; "group": number; "model": string; };
 
-export type StoreIDs = { "ids": Array<number> | null; };
-
 export type StoreJob = { "action"?: string; "createdAt": number; "error"?: string; "errorCode"?: string; "fallback"?: string; "groupId": number; "id": number; "kind": string; "line"?: number; "model": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "phase"?: string; "progress": number; "prompt"?: string; "provider": StoreProvider; "requestSummary"?: StoreJobRequestSummary; "results": Array<StoreJobResult> | null; "retryAt"?: number; "retryOf"?: number; "retryable": boolean; "setId"?: number; "setNotes"?: string; "setTitle"?: string; "sideBySide"?: boolean; "speed"?: string; "startedAt"?: number; "status": string; "title"?: string; "updatedAt": number; "waitCode"?: StoreWaitCode; "waiting"?: string; };
 
 export type StoreJobInput = { "aspect"?: string; "background"?: string; "change"?: string; "characters"?: Array<number>; "count"?: number; "enhance"?: string; "enhanceAddOns"?: Array<string> | null; "feather"?: number; "guidance"?: number; "guideFrame"?: number; "history"?: Array<StorePromptStep>; "instructions"?: string; "loras"?: Array<StoreLoRA>; "mask"?: string; "negative"?: string; "prompt"?: string; "quality"?: string; "rebalance"?: JSONValue; "references"?: Array<StoreReference>; "resolution"?: string; "sampler"?: string; "scale"?: number; "scheduler"?: string; "seconds"?: number; "seed"?: number; "sent"?: string; "sentNegative"?: string; "served"?: string; "size"?: string; "sound"?: boolean; "speed"?: string; "steps"?: number; "strength"?: number; "target"?: number; "upscaleAfter"?: boolean; "upscaleModel"?: string; "upscaleSize"?: string; "upscaleStrength"?: number; "voice"?: string; };
@@ -4484,10 +4488,6 @@ export type StoreRecipeInput = { "kind": string; "model": string; "name": string
 export type StoreReference = { "id": number; "muted"?: boolean; "role": string; "text"?: string; };
 
 export type StoreReferenceInput = { "id": number; "muted"?: boolean; "role": string; "text"?: string; };
-
-export type StoreRemoved = { "id": string; };
-
-export type StoreRemovedID = { "id": number; };
 
 export type StoreSavedWork = { "version": number; "work": StoreWorkDefaults; };
 

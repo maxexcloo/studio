@@ -18,10 +18,11 @@ import (
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
-func limitedFiles(t *testing.T) (*Files, store.Account, *events.Hub) {
+func limitedFiles(t *testing.T) (*Files, accounts.Account, *events.Hub) {
 	t.Helper()
 	dir := t.TempDir()
 	db, err := testsqlite.OpenAt(t.Context(), filepath.Join(dir, "studio.db"))
@@ -36,7 +37,7 @@ func limitedFiles(t *testing.T) (*Files, store.Account, *events.Hub) {
 	}
 	t.Cleanup(func() { _ = files.Close() })
 	files.thumbnail = func(_ context.Context, _, output string) error { return os.WriteFile(output, []byte("thumb"), 0o600) }
-	account, err := db.Account(t.Context(), "local", "Studio")
+	account, err := db.Accounts.Account(t.Context(), "local", "Studio")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +144,7 @@ func TestDeleteAllTellsOfEachItem(t *testing.T) {
 		t.Fatal(err)
 	}
 	var deleted, updated []int64
-	store.MediaDeleted.Observe(hub, func(_ int64, m store.RemovedID) { deleted = append(deleted, m.ID) })
+	store.MediaDeleted.Observe(hub, func(_ int64, m events.RemovedID) { deleted = append(deleted, m.ID) })
 	store.MediaUpdated.Observe(hub, func(_ int64, m store.Media) { updated = append(updated, m.ID) })
 	failed := files.DeleteAll(ctx, account.ID, []int64{items[0].ID, items[1].ID, items[3].ID, 999})
 	if len(failed) != 1 || !errors.Is(failed[999], sql.ErrNoRows) {

@@ -11,6 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
@@ -23,14 +24,14 @@ For each shot write:
 Also give the whole a "title" of at most six words in Title Case.`
 
 // Shots writes a storyboard's shots for domains.Writer, as the account's text model.
-func (s *Service) Shots(ctx context.Context, a store.Account, brief domains.ShotBrief) (domains.ShotList, error) {
+func (s *Service) Shots(ctx context.Context, a accounts.Account, brief domains.ShotBrief) (domains.ShotList, error) {
 	list, err := s.writeShots(ctx, a, brief)
 	return list, Answer(err)
 }
 
-func (s *Service) writeShots(ctx context.Context, a store.Account, brief domains.ShotBrief) (domains.ShotList, error) {
+func (s *Service) writeShots(ctx context.Context, a accounts.Account, brief domains.ShotBrief) (domains.ShotList, error) {
 	if !a.Access.Features["promptAssistant"] {
-		return domains.ShotList{}, store.FeatureError("promptAssistant")
+		return domains.ShotList{}, accounts.FeatureError("promptAssistant")
 	}
 	model, err := s.Writer(ctx, a, "")
 	if err != nil {
@@ -86,7 +87,7 @@ func (s *Service) writeShots(ctx context.Context, a store.Account, brief domains
 
 // shotModels is what a storyboard's writer is told of the models that make its stills and clips. A
 // model that takes a format of its own gets each clip put into it as it is filmed (Clip).
-func (s *Service) shotModels(ctx context.Context, a store.Account, brief domains.ShotBrief) (string, error) {
+func (s *Service) shotModels(ctx context.Context, a accounts.Account, brief domains.ShotBrief) (string, error) {
 	models := s.known(ctx, a)
 	named := func(kind, choice string) string {
 		if choice != "" && !store.IsSpeed(choice) {
@@ -113,7 +114,7 @@ func (s *Service) shotModels(ctx context.Context, a store.Account, brief domains
 
 // Clip puts a storyboard's shot in its video model's own format for domains.Writer, as Animate does a
 // prose prompt: one already in it, or for a model that takes prose, stays as it is.
-func (s *Service) Clip(ctx context.Context, a store.Account, clip domains.ClipBrief) (prompt, writer string, err error) {
+func (s *Service) Clip(ctx context.Context, a accounts.Account, clip domains.ClipBrief) (prompt, writer string, err error) {
 	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
 	if err != nil {
 		return "", "", err

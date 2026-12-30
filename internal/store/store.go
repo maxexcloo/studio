@@ -5,6 +5,7 @@ import (
 	"embed"
 	"io/fs"
 
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/models"
 )
@@ -17,7 +18,8 @@ var Schema, _ = fs.Sub(embedded, "migrations")
 
 type Store struct {
 	*database.DB
-	Models *models.Store
+	Accounts *accounts.Store
+	Models   *models.Store
 
 	shuffles *recent[[]int64]
 	// RankBest orders an account's items, given newest first, for the best sort; nil leaves them so.
@@ -44,7 +46,8 @@ func OpenWithDriver(ctx context.Context, path, driver string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{DB: db, Models: models.New(db), shuffles: newRecent[[]int64](16), facets: newRecent[revised[GalleryFacets]](32),
+	known := models.New(db)
+	s := &Store{DB: db, Accounts: accounts.New(db, known), Models: known, shuffles: newRecent[[]int64](16), facets: newRecent[revised[GalleryFacets]](32),
 		samples: make(chan ModelSample, 256), counting: make(chan struct{}, 6)}
 	if err := s.titleUntitled(ctx); err != nil {
 		s.Close()

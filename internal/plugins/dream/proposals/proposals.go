@@ -16,6 +16,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // Proposal batches run at most every batchGap per account; Dream keeps at most pendingLimit
@@ -94,7 +95,7 @@ func (s *Service) Step(ctx context.Context, account int64) error {
 		s.Proposals.Schedule(account, due)
 		return err
 	}
-	a, err := s.Store.EnabledAccount(ctx, account)
+	a, err := s.Store.Accounts.EnabledAccount(ctx, account)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && !a.Access.Features["dream"] {
 		return nil
 	}
@@ -111,7 +112,7 @@ func (s *Service) Step(ctx context.Context, account int64) error {
 
 // Suggest runs the account's proposal batch now, as Suggest Now does, within the Inbox's limits,
 // and answers the proposals it made.
-func (s *Service) Suggest(ctx context.Context, a store.Account, _ plugin.None) (wire.ProposalList, error) {
+func (s *Service) Suggest(ctx context.Context, a accounts.Account, _ plugin.None) (wire.ProposalList, error) {
 	if _, busy := s.batching.LoadOrStore(a.ID, struct{}{}); busy {
 		return wire.ProposalList{}, plugin.Refuse(http.StatusConflict, "Dream is already making suggestions")
 	}
@@ -151,7 +152,7 @@ func proposalCounts(ctx context.Context, tx *sql.Tx, account int64) (pending, to
 
 // proposeBatch adds the proposals Dream finds that aren't snoozed or waiting, within the Inbox's
 // limits, and publishes each. Callers hold the account in batching.
-func (s *Service) proposeBatch(ctx context.Context, a store.Account) ([]wire.Proposal, error) {
+func (s *Service) proposeBatch(ctx context.Context, a accounts.Account) ([]wire.Proposal, error) {
 	drafted, err := s.drafts(ctx, a)
 	if err != nil && !errors.Is(err, radiance.ErrNoModel) {
 		// What the text model didn't write waits for the next batch; the rest go ahead.

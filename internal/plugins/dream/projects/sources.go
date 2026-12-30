@@ -16,11 +16,12 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
-func (s *Service) ProjectSources(ctx context.Context, a store.Account, in wire.ProjectNamed) (wire.SourceList, error) {
+func (s *Service) ProjectSources(ctx context.Context, a accounts.Account, in wire.ProjectNamed) (wire.SourceList, error) {
 	var list []wire.Source
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		if _, err := GetProject(ctx, tx, a.ID, in.ID); err != nil {
@@ -48,7 +49,7 @@ func (s *Service) ProjectSources(ctx context.Context, a store.Account, in wire.P
 // AddSource adds a source to a project: imported items are what its ideas start from, a LoRA joins
 // its preferred LoRAs (and its allowed ones where it names some), and a model its allowed models
 // where it names some.
-func (s *Service) AddSource(ctx context.Context, a store.Account, in wire.SourceInput) (wire.Source, error) {
+func (s *Service) AddSource(ctx context.Context, a accounts.Account, in wire.SourceInput) (wire.Source, error) {
 	if !in.Valid() || (in.Site != "gallery" && !s.Enabled(in.Site)) {
 		return wire.Source{}, plugin.ToolError{Message: "Give a source's kind, where it came from, and its items or its LoRA or model"}
 	}
@@ -286,7 +287,7 @@ type SourceNamed struct {
 	SourceID int64 `json:"-" path:"source" label:"source"`
 }
 
-func (s *Service) RemoveSource(ctx context.Context, a store.Account, in SourceNamed) (plugin.None, error) {
+func (s *Service) RemoveSource(ctx context.Context, a accounts.Account, in SourceNamed) (plugin.None, error) {
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, "DELETE FROM dream_project_sources WHERE account_id=? AND project_id=? AND id=?", a.ID, in.ID, in.SourceID)
 		if err != nil {

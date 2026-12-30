@@ -20,6 +20,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 )
 
@@ -189,7 +190,7 @@ type CardQuery struct {
 
 // Cards is the Dream feed: the ready cards, comparisons and sets among them; the unfinished ones are
 // counted apart.
-func (s *Service) Cards(ctx context.Context, a store.Account, in CardQuery) (wire.CardPage, error) {
+func (s *Service) Cards(ctx context.Context, a accounts.Account, in CardQuery) (wire.CardPage, error) {
 	return s.cardsView(ctx, a, "active", 0, in)
 }
 
@@ -198,14 +199,14 @@ type ResultsQuery struct {
 	CardQuery
 }
 
-func (s *Service) ProjectResults(ctx context.Context, a store.Account, in ResultsQuery) (wire.CardPage, error) {
+func (s *Service) ProjectResults(ctx context.Context, a accounts.Account, in ResultsQuery) (wire.CardPage, error) {
 	if in.ID <= 0 {
 		return wire.CardPage{}, plugin.ToolError{Message: "Invalid Dream project"}
 	}
 	return s.cardsView(ctx, a, "project", in.ID, in.CardQuery)
 }
 
-func (s *Service) cardsView(ctx context.Context, a store.Account, view string, projectID int64, q CardQuery) (wire.CardPage, error) {
+func (s *Service) cardsView(ctx context.Context, a accounts.Account, view string, projectID int64, q CardQuery) (wire.CardPage, error) {
 	const limit = 20
 	if q.Sort != "" && !slices.Contains(CardSorts, q.Sort) {
 		return wire.CardPage{}, plugin.Choose(CardSorts)

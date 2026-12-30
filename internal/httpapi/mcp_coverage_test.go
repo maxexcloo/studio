@@ -23,7 +23,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/storyboard"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // reach is the Chat and MCP tool that does what each route that changes something does, or, after
@@ -319,7 +319,7 @@ func everyTool(t *testing.T) (apitest.Fixture, map[string]plugin.Tool) {
 			"reddit":  {Enabled: true, Settings: map[string]any{"redlib-url": upstream.URL}}},
 		func(s *plugin.Services) {
 			s.DataDir, s.Agent = t.TempDir(), agent.NewClient(upstream.URL, "fixture-key")
-			s.Admin.Benchmarks = func(context.Context, store.Account, plugin.BenchmarkQuery) (any, error) { return nil, nil }
+			s.Admin.Benchmarks = func(context.Context, accounts.Account, plugin.BenchmarkQuery) (any, error) { return nil, nil }
 		})
 	return f, tools.registered
 }

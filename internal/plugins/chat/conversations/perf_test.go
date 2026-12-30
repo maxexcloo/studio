@@ -16,7 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/chat/migrations"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
@@ -119,7 +119,7 @@ func TestUnusedFilesLeaveTheDisk(t *testing.T) {
 		t.Fatal("a file that isn't Chat's went")
 	}
 	left("one", "shared", "loose")
-	a := store.Account{ID: 1}
+	a := accounts.Account{ID: 1}
 	if _, err := s.Remove(ctx, a, wire.MessagePath{ConversationPath: wire.ConversationPath{ID: "a"}, MessageID: message.ID}); err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +135,7 @@ func TestUnusedFilesLeaveTheDisk(t *testing.T) {
 	}
 	s.files.Sweep(ctx)
 	left("one")
-	if err := db.DeleteAccount(ctx, 1, 2); err != nil {
+	if err := db.Accounts.DeleteAccount(ctx, 1, 2); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.EraseAccount(ctx, 2); err != nil {

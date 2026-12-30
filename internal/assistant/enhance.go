@@ -18,6 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -107,7 +108,7 @@ type enhancement struct{ prompt, negative, model, guide string }
 // names, else, for a prompt a person typed in Studio, the account's, which drop a style that's gone
 // or every add-on when the prompt assistant isn't allowed. Prompts from Chat, MCP or Dream are
 // already written.
-func (s *Service) PrepareEnhance(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage) error {
+func (s *Service) PrepareEnhance(ctx context.Context, a accounts.Account, job *store.Job, params map[string]json.RawMessage) error {
 	var prompt string
 	_ = json.Unmarshal(params["prompt"], &prompt)
 	style, chosen := job.Enhance, job.Enhance != ""
@@ -142,7 +143,7 @@ func (s *Service) PrepareEnhance(ctx context.Context, a store.Account, job *stor
 	}
 	if (style != "" || slices.ContainsFunc(addOns, writes)) && !allowed {
 		if chosen && style != "" || chosenAddOns {
-			return store.FeatureError("promptAssistant")
+			return accounts.FeatureError("promptAssistant")
 		}
 		return nil
 	}
@@ -187,7 +188,7 @@ func writes(addOn string) bool { return addOn != store.AddOnGuides }
 // (store.EnhanceGuides) is finished already, so it runs as written where the model has no guide or the
 // text model can't adapt it. adapted reports whether it was. A motion prompt an assistant already
 // wrote (finishedMotion) runs as it is.
-func (s *Service) Enhance(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage) (adapted bool, err error) {
+func (s *Service) Enhance(ctx context.Context, a accounts.Account, job *store.Job, params map[string]json.RawMessage) (adapted bool, err error) {
 	var prompt, negative string
 	style, adds := job.Enhance, slices.ContainsFunc(job.EnhanceAddOns, writes)
 	if style == "" && !adds || json.Unmarshal(params["prompt"], &prompt) != nil {
@@ -253,7 +254,7 @@ func (s *Service) Enhance(ctx context.Context, a store.Account, job *store.Job, 
 // finishedMotion reports whether an assistant already wrote the prompt of a clip a person queued, in
 // the form the job's model reads. Enhancing it again would hold the clip up and pad its motion, so it
 // is only enhanced once edited, or by a Chat or MCP call that asks for it.
-func (s *Service) finishedMotion(ctx context.Context, a store.Account, job store.Job, prompt string) bool {
+func (s *Service) finishedMotion(ctx context.Context, a accounts.Account, job store.Job, prompt string) bool {
 	screen := job.Origin == "" || job.Origin == provenance.OriginComposer || job.Origin == "compare"
 	if job.Kind != "video" || !screen || !job.History.Finished(prompt) {
 		return false
@@ -276,7 +277,7 @@ const cloudRewrites = 6
 
 // rewriters is how many of a run's prompts may be rewritten at once for the account: a cloud model's,
 // also where it writes because the Radiance one isn't loaded, else one.
-func (s *Service) rewriters(ctx context.Context, a store.Account) int {
+func (s *Service) rewriters(ctx context.Context, a accounts.Account) int {
 	writer, err := s.Writer(ctx, a, "")
 	if err != nil {
 		return 1
@@ -302,7 +303,7 @@ func (s *Service) rewriters(ctx context.Context, a store.Account) int {
 
 // guideFor is the text of a generation model's prompting guide, or "" without one. With negative, it
 // tells a model that applies a negative prompt from one that doesn't, as their rewrites differ.
-func (s *Service) guideFor(ctx context.Context, a store.Account, model string, negative bool) (string, error) {
+func (s *Service) guideFor(ctx context.Context, a accounts.Account, model string, negative bool) (string, error) {
 	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
 	if err != nil {
 		return "", err
@@ -325,7 +326,7 @@ func (s *Service) guideFor(ctx context.Context, a store.Account, model string, n
 
 // loraGuides are how to prompt the LoRAs a prompt runs with, as the Library says: the names of those it
 // has a guide or guidance for, and its text for each.
-func (s *Service) loraGuides(ctx context.Context, a store.Account, names []string) (guided, texts []string, err error) {
+func (s *Service) loraGuides(ctx context.Context, a accounts.Account, names []string) (guided, texts []string, err error) {
 	if len(names) == 0 {
 		return nil, nil, nil
 	}
@@ -350,7 +351,7 @@ func (s *Service) loraGuides(ctx context.Context, a store.Account, names []strin
 
 // aboutLoRAs is what the Library says of each LoRA a change or clip runs with, for the writer that
 // builds on them: what it is for, its trigger words and how to prompt it.
-func (s *Service) aboutLoRAs(ctx context.Context, a store.Account, names []string) ([]string, error) {
+func (s *Service) aboutLoRAs(ctx context.Context, a accounts.Account, names []string) ([]string, error) {
 	if len(names) == 0 {
 		return nil, nil
 	}
@@ -414,7 +415,7 @@ func unenhanced(err error) error {
 	return failed("Enhance couldn't rewrite this prompt — try again")
 }
 
-func (s *Service) rewrite(ctx context.Context, a store.Account, job *store.Job, style string, loras []string, prompt, negative string) (enhancement, error) {
+func (s *Service) rewrite(ctx context.Context, a accounts.Account, job *store.Job, style string, loras []string, prompt, negative string) (enhancement, error) {
 	writer, err := s.Writer(ctx, a, "")
 	if err != nil {
 		return enhancement{}, err
@@ -440,7 +441,7 @@ func (s *Service) rewrite(ctx context.Context, a store.Account, job *store.Job, 
 
 // negativeOnly is a rewrite with no level or style: the prompt as typed, with a negative prompt
 // written for a model that applies one when Negative Prompt asks for it.
-func (s *Service) negativeOnly(ctx context.Context, a store.Account, input Input, write bool) (Draft, error) {
+func (s *Service) negativeOnly(ctx context.Context, a accounts.Account, input Input, write bool) (Draft, error) {
 	out := Draft{Text: input.Prompt}
 	if !write || input.GenerationModel == "" {
 		return out, nil

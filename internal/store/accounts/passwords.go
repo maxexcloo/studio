@@ -1,4 +1,4 @@
-package store
+package accounts
 
 import (
 	"context"
@@ -11,13 +11,13 @@ import (
 func (s *Store) PasswordAccount(ctx context.Context, identity string) (Account, string, error) {
 	var hash sql.NullString
 	var a Account
-	err := s.Read(ctx, func(tx *sql.Tx) error {
+	err := s.db.Read(ctx, func(tx *sql.Tx) error {
 		if err := tx.QueryRowContext(ctx, "SELECT a.id,a.password_hash FROM accounts a LEFT JOIN account_groups g ON g.id=a.group_id WHERE a.subject=? AND "+enabledAccount,
 			identity).Scan(&a.ID, &hash); err != nil {
 			return err
 		}
 		var err error
-		a, err = fetchAccount(ctx, tx, a.ID)
+		a, err = FetchAccount(ctx, tx, a.ID)
 		return err
 	})
 	return a, hash.String, err
@@ -26,15 +26,15 @@ func (s *Store) PasswordAccount(ctx context.Context, identity string) (Account, 
 // PasswordHash is an account's password hash, empty while it has none.
 func (s *Store) PasswordHash(ctx context.Context, account int64) (string, error) {
 	var hash sql.NullString
-	err := s.ReadDB.QueryRowContext(ctx, "SELECT password_hash FROM accounts WHERE id=?", account).Scan(&hash)
+	err := s.db.ReadDB.QueryRowContext(ctx, "SELECT password_hash FROM accounts WHERE id=?", account).Scan(&hash)
 	return hash.String, err
 }
 
 // SetPassword keeps an account's password hash: the account's own change, or an administrator's.
 func (s *Store) SetPassword(ctx context.Context, actor, account int64, hash string) error {
-	return s.Write(ctx, func(tx *sql.Tx) error {
+	return s.db.Write(ctx, func(tx *sql.Tx) error {
 		if actor != account {
-			if err := requireAdmin(ctx, tx, actor); err != nil {
+			if err := RequireAdmin(ctx, tx, actor); err != nil {
 				return err
 			}
 		}
@@ -48,7 +48,7 @@ var ErrUsernameTaken = errors.New("That username is taken")
 
 // RenameSignIn changes the identity a password account signs in as, and its name with it.
 func (s *Store) RenameSignIn(ctx context.Context, account int64, identity, name string) error {
-	return s.Write(ctx, func(tx *sql.Tx) error {
+	return s.db.Write(ctx, func(tx *sql.Tx) error {
 		var exists bool
 		if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM accounts WHERE subject=? AND id<>?)", identity, account).Scan(&exists); err != nil {
 			return err
@@ -67,7 +67,7 @@ var ErrSetUp = errors.New("Studio already has an administrator")
 // NeedsSetUp reports whether local sign-in still needs its first administrator.
 func (s *Store) NeedsSetUp(ctx context.Context) (bool, error) {
 	var exists bool
-	err := s.ReadDB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM accounts WHERE role='administrator'
+	err := s.db.ReadDB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM accounts WHERE role='administrator'
 		AND disabled=0 AND deleted=0 AND password_hash IS NOT NULL)`).Scan(&exists)
 	return !exists, err
 }
@@ -75,7 +75,7 @@ func (s *Store) NeedsSetUp(ctx context.Context) (bool, error) {
 // SetUp makes the first administrator of local sign-in, once.
 func (s *Store) SetUp(ctx context.Context, identity, name, hash string) (Account, error) {
 	var a Account
-	err := s.Write(ctx, func(tx *sql.Tx) error {
+	err := s.db.Write(ctx, func(tx *sql.Tx) error {
 		var exists bool
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM accounts WHERE role='administrator'
 			AND disabled=0 AND deleted=0 AND password_hash IS NOT NULL)`).Scan(&exists); err != nil {
@@ -90,7 +90,7 @@ func (s *Store) SetUp(ctx context.Context, identity, name, hash string) (Account
 			return err
 		}
 		var err error
-		a, err = fetchAccount(ctx, tx, id)
+		a, err = FetchAccount(ctx, tx, id)
 		return err
 	})
 	return a, err

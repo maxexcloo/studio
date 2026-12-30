@@ -21,6 +21,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -80,7 +81,7 @@ func generationError(err error) error {
 	return itemError(err)
 }
 
-func (a API) models(ctx context.Context, account store.Account, _ plugin.None) (catalogue, error) {
+func (a API) models(ctx context.Context, account accounts.Account, _ plugin.None) (catalogue, error) {
 	// Everything here reads one list, so what is offered and what each class comes to agree.
 	choices := a.generation().Once(ctx, account)
 	models, err := choices.Models(ctx, account)
@@ -126,7 +127,7 @@ func (a API) models(ctx context.Context, account store.Account, _ plugin.None) (
 }
 
 // modelTimes is how long each media model usually takes here, from Studio's own finished jobs.
-func (a API) modelTimes(ctx context.Context, account store.Account, _ plugin.None) (map[string]float64, error) {
+func (a API) modelTimes(ctx context.Context, account accounts.Account, _ plugin.None) (map[string]float64, error) {
 	times, err := a.generation().ModelTimes(ctx, account)
 	if err != nil {
 		return nil, plugin.Refuse(http.StatusInternalServerError, "Studio could not read model times")
@@ -178,7 +179,7 @@ func jobInput(w http.ResponseWriter, r *http.Request) (store.Job, int, bool) {
 	return job, repeat, lookup(w, generationError(err))
 }
 
-func (a API) createJob(w http.ResponseWriter, r *http.Request, account store.Account) {
+func (a API) createJob(w http.ResponseWriter, r *http.Request, account accounts.Account) {
 	job, repeat, ok := jobInput(w, r)
 	if !ok {
 		return
@@ -197,7 +198,7 @@ type jobQuery struct {
 	Status string   `json:"-" query:"status"`
 }
 
-func (a API) listJobs(ctx context.Context, account store.Account, in jobQuery) (listPage[store.Job], error) {
+func (a API) listJobs(ctx context.Context, account accounts.Account, in jobQuery) (listPage[store.Job], error) {
 	var none listPage[store.Job]
 	if len(in.IDs) > 0 {
 		if len(in.IDs) > 200 {
@@ -246,10 +247,10 @@ type jobID struct {
 	ID int64 `json:"-" path:"id" label:"job"`
 }
 
-func (a API) job(ctx context.Context, account store.Account, in jobID) (store.Job, error) {
+func (a API) job(ctx context.Context, account accounts.Account, in jobID) (store.Job, error) {
 	job, err := a.DB.Job(ctx, account.ID, in.ID)
 	// An administrator may read anyone's job, as Unfinished Items lists them.
-	if errors.Is(err, sql.ErrNoRows) && account.Role == store.Administrator {
+	if errors.Is(err, sql.ErrNoRows) && account.Role == accounts.Administrator {
 		job, err = a.DB.AnyJob(ctx, account.ID, in.ID)
 	}
 	if err != nil {
@@ -266,7 +267,7 @@ type jobHistory struct {
 
 // jobHistory is the steps a job's prompt has taken, for one whose results don't show them: a failed
 // one in Activity, and a chat's run.
-func (a API) jobHistory(ctx context.Context, account store.Account, in jobID) (jobHistory, error) {
+func (a API) jobHistory(ctx context.Context, account accounts.Account, in jobID) (jobHistory, error) {
 	steps, err := a.DB.JobPromptHistory(ctx, account.ID, in.ID)
 	out := jobHistory{Steps: radiance.ShownHistory(ctx, a.DB, steps)}
 	if out.Steps == nil {
@@ -284,7 +285,7 @@ type jobSettings struct {
 
 // jobSettings answers what a job asked for, by Studio's names and with its mask, for Edit in
 // Composer to restore.
-func (a API) jobSettings(ctx context.Context, account store.Account, in jobID) (jobSettings, error) {
+func (a API) jobSettings(ctx context.Context, account accounts.Account, in jobID) (jobSettings, error) {
 	job, err := a.DB.JobRequest(ctx, account.ID, in.ID)
 	if err != nil {
 		return jobSettings{}, itemError(err)
@@ -296,7 +297,7 @@ func (a API) jobSettings(ctx context.Context, account store.Account, in jobID) (
 	return jobSettings{provenance.SettingsOf(job.Request, job.References, job.LoRATriggers), request.Mask, job.Characters}, nil
 }
 
-func (a API) cancelJob(ctx context.Context, account store.Account, in jobID) (store.Job, error) {
+func (a API) cancelJob(ctx context.Context, account accounts.Account, in jobID) (store.Job, error) {
 	job, err := a.Queue.Cancel(ctx, account.ID, in.ID)
 	if errors.Is(err, failures.ErrFinishing) {
 		err = plugin.ConflictError("Job results are being saved")
@@ -304,7 +305,7 @@ func (a API) cancelJob(ctx context.Context, account store.Account, in jobID) (st
 	return job, itemError(err)
 }
 
-func (a API) preview(w http.ResponseWriter, r *http.Request, account store.Account) {
+func (a API) preview(w http.ResponseWriter, r *http.Request, account accounts.Account) {
 	n, ok := plugin.PathID(w, r, "id", "job")
 	if !ok {
 		return
@@ -326,7 +327,7 @@ func (a API) preview(w http.ResponseWriter, r *http.Request, account store.Accou
 	}
 }
 
-func (a API) upscaleOptions(ctx context.Context, account store.Account, _ plugin.None) (jobrequest.UpscaleOptions, error) {
+func (a API) upscaleOptions(ctx context.Context, account accounts.Account, _ plugin.None) (jobrequest.UpscaleOptions, error) {
 	options, err := a.Queue.UpscaleOptions(ctx, account)
 	return options, itemError(err)
 }
@@ -340,8 +341,8 @@ type voices struct {
 }
 
 // voices lists the library voices Radiance offers an audio model.
-func (a API) voices(ctx context.Context, account store.Account, in modelQuery) (voices, error) {
-	if err := a.DB.CheckModel(ctx, account, in.Model); err != nil {
+func (a API) voices(ctx context.Context, account accounts.Account, in modelQuery) (voices, error) {
+	if err := a.DB.Accounts.CheckModel(ctx, account, in.Model); err != nil {
 		return voices{}, itemError(err)
 	}
 	names, err := a.Radiance.Voices(ctx, in.Model)

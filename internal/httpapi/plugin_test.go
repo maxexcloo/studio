@@ -23,6 +23,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
@@ -30,7 +31,7 @@ type examplePlugin struct{}
 
 func (examplePlugin) Configure(s plugin.Services, settings map[string]any) (plugin.Contribution, error) {
 	message, _ := settings["message"].(string)
-	call := func(ctx context.Context, _ store.Account, _ json.RawMessage) (any, error) {
+	call := func(ctx context.Context, _ accounts.Account, _ json.RawMessage) (any, error) {
 		var value string
 		err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 			return tx.QueryRowContext(ctx, "SELECT value FROM example_greeting").Scan(&value)
@@ -48,7 +49,7 @@ func (examplePlugin) Configure(s plugin.Services, settings map[string]any) (plug
 			<-ctx.Done()
 		}},
 		Tools: map[string]plugin.Tool{"greet": {Description: "Read a greeting", InputSchema: json.RawMessage(`{"type":"object"}`), Call: call}},
-		Routes: []plugin.Route{{Method: "GET", Path: "/greeting", Handler: plugin.Raw[plugin.None, plugin.None]("json", func(w http.ResponseWriter, r *http.Request, a store.Account) {
+		Routes: []plugin.Route{{Method: "GET", Path: "/greeting", Handler: plugin.Raw[plugin.None, plugin.None]("json", func(w http.ResponseWriter, r *http.Request, a accounts.Account) {
 			value, err := call(r.Context(), a, nil)
 			if err != nil {
 				http.Error(w, err.Error(), 500)
@@ -117,7 +118,7 @@ func TestPluginContributions(t *testing.T) {
 	res := apitest.Request(t, f, "GET", "/api/plugins/cloud/greeting", "", nil, 200)
 	body, _ := io.ReadAll(res.Body)
 	res.Body.Close()
-	value, err := part.Tools["greet"].Call(ctx, store.Account{ID: 1}, nil)
+	value, err := part.Tools["greet"].Call(ctx, accounts.Account{ID: 1}, nil)
 	if err != nil || value != "hello Studio" || string(body) != value {
 		t.Fatalf("unexpected plugin greeting: route=%q, tool=%v, error=%v", body, value, err)
 	}

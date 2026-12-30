@@ -93,7 +93,7 @@ func TestNormaliseRewritesOrphansOncePerCatalogue(t *testing.T) {
 	if err := Import(ctx, db, []Entry{{Kind: "loras", ID: "film-grain", Name: "Film Grain", Data: []byte(`{}`)}}); err != nil {
 		t.Fatal(err)
 	}
-	account, err := db.Account(ctx, "normalise", "Normalise")
+	account, err := db.Accounts.Account(ctx, "normalise", "Normalise")
 	if err != nil {
 		t.Fatal(err)
 	}

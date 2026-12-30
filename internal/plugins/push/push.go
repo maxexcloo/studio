@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 type Notification struct {
@@ -57,7 +58,7 @@ func (Plugin) Description() string { return "Notifies browsers and phones when w
 
 func (Plugin) On() bool { return true }
 
-func (s *Service) notificationsTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s *Service) notificationsTool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		Changes json.RawMessage `json:"changes"`
 	}
@@ -295,7 +296,7 @@ func (s *Service) deliver(ctx context.Context, item pending) {
 	if s.connected(item.account) {
 		return
 	}
-	if _, err := s.db.EnabledAccount(ctx, item.account); err != nil {
+	if _, err := s.db.Accounts.EnabledAccount(ctx, item.account); err != nil {
 		return
 	}
 	prefs, err := s.records.preferences(ctx, item.account)

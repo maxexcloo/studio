@@ -24,7 +24,7 @@ func searchBench(b testing.TB, n int) (*store.Store, int64) {
 		b.Fatal(err)
 	}
 	b.Cleanup(func() { db.Close() })
-	account, err := db.Account(ctx, "bench", "Bench")
+	account, err := db.Accounts.Account(ctx, "bench", "Bench")
 	if err != nil {
 		b.Fatal(err)
 	}

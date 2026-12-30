@@ -16,7 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // answered is a writer's reply to a call for ideas, or for one idea's prompt.
@@ -56,7 +56,7 @@ func TestTastePromptsEnforcesCloudChatModelPolicy(t *testing.T) {
 		r := httptest.NewRequest(http.MethodPost, "/prompts", strings.NewReader(`{"model":"`+model+`"}`))
 		w := httptest.NewRecorder()
 		a := account
-		a.Access = store.Access{Features: features}
+		a.Access = accounts.Access{Features: features}
 		plugin.Handle(s.prompts).Serve(w, r, a)
 		return w.Code
 	}
@@ -113,7 +113,7 @@ func TestTastePromptsKeepToNever(t *testing.T) {
 	r := httptest.NewRequest(http.MethodPost, "/prompts", strings.NewReader(`{"model":"cloud/text"}`))
 	w := httptest.NewRecorder()
 	a := account
-	a.Access = store.Access{Features: map[string]bool{"promptAssistant": true, "cloudModels": true}}
+	a.Access = accounts.Access{Features: map[string]bool{"promptAssistant": true, "cloudModels": true}}
 	plugin.Handle(s.prompts).Serve(w, r, a)
 	// One of the prompts is written twice.
 	if w.Code != 200 || len(calls) != 7 || strings.Contains(w.Body.String(), "clown") {
@@ -141,7 +141,7 @@ func TestPromptIdeasLeaveAColdModelUnasked(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			s, a := tasteStore(t)
-			a.Access = store.Access{AllModels: true, Features: map[string]bool{"promptAssistant": true, "cloudModels": true}}
+			a.Access = accounts.Access{AllModels: true, Features: map[string]bool{"promptAssistant": true, "cloudModels": true}}
 			cold, asked := radiancefake.Counted(radiancefake.Cold(50*time.Millisecond, 10*time.Millisecond))
 			upstream := httptest.NewServer(cold)
 			t.Cleanup(upstream.Close)

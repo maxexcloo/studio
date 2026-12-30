@@ -113,7 +113,7 @@ func TestSpeechClonesTheVoicesOfItsReferences(t *testing.T) {
 		return item.ID
 	}
 	made, uploaded, picture := clip(1, "audio", "made", "Words Studio spoke."), clip(1, "audio", "uploaded", ""), clip(1, "video", "clip", "x")
-	other, err := f.DB.Account(t.Context(), "other", "Other")
+	other, err := f.DB.Accounts.Account(t.Context(), "other", "Other")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,7 +179,7 @@ func TestSpeechClonesTheVoicesOfItsReferences(t *testing.T) {
 		t.Fatalf("the job's request holds its clips: %s", request)
 	}
 	// Run again, the item clones the same voices.
-	a, err := f.DB.EnabledAccount(t.Context(), 1)
+	a, err := f.DB.Accounts.EnabledAccount(t.Context(), 1)
 	if err != nil {
 		t.Fatal(err)
 	}

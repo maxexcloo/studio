@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 )
 
@@ -61,7 +62,7 @@ type HiddenList struct {
 }
 
 // Listing answers what the account hid from Source's listings, newest first.
-func (h Hides) Listing(ctx context.Context, a store.Account, _ None) (HiddenList, error) {
+func (h Hides) Listing(ctx context.Context, a accounts.Account, _ None) (HiddenList, error) {
 	var list HiddenList
 	err := h.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, "SELECT kind,key,name,thumbnail,hidden_at FROM "+h.Table+
@@ -78,17 +79,17 @@ func (h Hides) Listing(ctx context.Context, a store.Account, _ None) (HiddenList
 }
 
 // Hide hides something, naming it.
-func (h Hides) Hide(ctx context.Context, a store.Account, in HideForm) (HiddenList, error) {
+func (h Hides) Hide(ctx context.Context, a accounts.Account, in HideForm) (HiddenList, error) {
 	return h.change(ctx, a, in.HideKey, &in.Hide)
 }
 
-func (h Hides) Unhide(ctx context.Context, a store.Account, in HideKey) (HiddenList, error) {
+func (h Hides) Unhide(ctx context.Context, a accounts.Account, in HideKey) (HiddenList, error) {
 	return h.change(ctx, a, in, nil)
 }
 
 // change hides what in names, or with no hide unhides it. Unhiding an item takes back what hiding
 // it taught.
-func (h Hides) change(ctx context.Context, a store.Account, in HideKey, hide *Hide) (HiddenList, error) {
+func (h Hides) change(ctx context.Context, a accounts.Account, in HideKey, hide *Hide) (HiddenList, error) {
 	kind, key := in.Kind, in.Key
 	change := HideChange{Action: "unhidden", Kind: kind, Key: key}
 	if hide != nil {

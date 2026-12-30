@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/tools"
 )
@@ -68,13 +69,13 @@ func (s *service) tools() map[string]plugin.Tool {
 	}
 }
 
-func (s *service) toolCall(actions ...string) func(context.Context, store.Account, json.RawMessage) (any, error) {
-	return func(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s *service) toolCall(actions ...string) func(context.Context, accounts.Account, json.RawMessage) (any, error) {
+	return func(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 		return s.compareAction(ctx, a, raw, actions)
 	}
 }
 
-func (s *service) compareAction(ctx context.Context, a store.Account, raw json.RawMessage, actions []string) (any, error) {
+func (s *service) compareAction(ctx context.Context, a accounts.Account, raw json.RawMessage, actions []string) (any, error) {
 	var args struct {
 		Action   string         `json:"action"`
 		Title    string         `json:"title"`
@@ -217,7 +218,7 @@ func (s *service) compareAction(ctx context.Context, a store.Account, raw json.R
 }
 
 // withShareLink gives an MCP client the public page that shows the variants as they finish.
-func (s *service) withShareLink(ctx context.Context, a store.Account, out submission) (any, error) {
+func (s *service) withShareLink(ctx context.Context, a accounts.Account, out submission) (any, error) {
 	if len(out.JobIDs) == 0 || jobrequest.From(ctx).Kind != "mcp" || !s.On("shares") {
 		return out, nil
 	}
@@ -234,7 +235,7 @@ func (s *service) withShareLink(ctx context.Context, a store.Account, out submis
 
 // namedModels refuses a model the assistant named unless Radiance serves it, and puts each
 // variant's model by its ID.
-func (s *service) namedModels(ctx context.Context, a store.Account, variants []variantInput, vary *variation) error {
+func (s *service) namedModels(ctx context.Context, a accounts.Account, variants []variantInput, vary *variation) error {
 	for i := range variants {
 		var err error
 		if variants[i].Model, err = tools.Model(ctx, s.Services, a, variants[i].Kind, variants[i].Model); err != nil {
@@ -267,7 +268,7 @@ func (s *service) namedModels(ctx context.Context, a store.Account, variants []v
 }
 
 // matrixModels are the models the assistant named, by ID, each once.
-func (s *service) matrixModels(ctx context.Context, a store.Account, kind string, models []string) ([]string, error) {
+func (s *service) matrixModels(ctx context.Context, a accounts.Account, kind string, models []string) ([]string, error) {
 	var out []string
 	for _, name := range models {
 		id, err := tools.Model(ctx, s.Services, a, kind, name)

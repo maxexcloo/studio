@@ -10,6 +10,7 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -216,7 +217,7 @@ func (a Actions) Upscales(ctx context.Context, account, id int64) ([]store.Upsca
 
 // Rate gives an item a verdict of star, hide or neutral, or undoes its last with a nil one. It also
 // answers the verdict the item had.
-func (a Actions) Rate(ctx context.Context, account store.Account, id int64, verdict *string) (store.Media, string, error) {
+func (a Actions) Rate(ctx context.Context, account accounts.Account, id int64, verdict *string) (store.Media, string, error) {
 	if verdict != nil && !slices.Contains([]string{"star", "hide", "neutral"}, *verdict) {
 		return store.Media{}, "", ErrVerdict
 	}
@@ -228,7 +229,7 @@ func (a Actions) Rate(ctx context.Context, account store.Account, id int64, verd
 }
 
 // rateAll is Rate for several items in one write.
-func (a Actions) rateAll(ctx context.Context, account store.Account, ids []int64, verdict string) ([]store.Rated, error) {
+func (a Actions) rateAll(ctx context.Context, account accounts.Account, ids []int64, verdict string) ([]store.Rated, error) {
 	results, err := a.DB.RateAll(ctx, account.ID, ids, verdict)
 	if err != nil {
 		return nil, err
@@ -338,7 +339,7 @@ type Changed struct {
 }
 
 // Bulk does one of BulkActions to each item, reporting one's failure beside the others' results.
-func (a Actions) Bulk(ctx context.Context, account store.Account, ids []int64, action string) ([]Changed, error) {
+func (a Actions) Bulk(ctx context.Context, account accounts.Account, ids []int64, action string) ([]Changed, error) {
 	if !slices.Contains(BulkActions, action) {
 		return nil, ErrBulk
 	}
@@ -357,7 +358,7 @@ const bulkBatch = 25
 
 // bulk does a batch of a bulk action. Where the batch's one write fails, each item is tried by itself,
 // so one can't keep the rest.
-func (a Actions) bulk(ctx context.Context, account store.Account, ids []int64, action string) []Changed {
+func (a Actions) bulk(ctx context.Context, account accounts.Account, ids []int64, action string) []Changed {
 	results := make([]Changed, len(ids))
 	for i, id := range ids {
 		results[i].ID = id
@@ -422,7 +423,7 @@ func (a Actions) markViewed(ctx context.Context, account int64, ids []int64, vie
 		if !viewed {
 			event = store.GalleryUnviewed
 		}
-		event.Publish(a.Publish, account, store.IDs{IDs: updated})
+		event.Publish(a.Publish, account, events.IDs{IDs: updated})
 	}
 	done := make(map[int64]bool, len(updated))
 	for _, id := range updated {

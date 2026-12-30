@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -29,7 +29,7 @@ func TestAModelsRecordSaysWhatItDoesBestAndWhenItJoined(t *testing.T) {
 		t.Fatal(err)
 	}
 	for model, want := range map[string]string{"harbour": "Boats and weather; tags: fog, rope; guidance: Name the light.", "bare": "", "held": "", "gone": ""} {
-		if got, err := Strengths(ctx, db, store.Account{}, model); err != nil || got != want {
+		if got, err := Strengths(ctx, db, accounts.Account{}, model); err != nil || got != want {
 			t.Errorf("%s: %q, %v; want %q", model, got, err, want)
 		}
 	}

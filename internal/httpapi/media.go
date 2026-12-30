@@ -13,14 +13,15 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
-func (a API) getMedia(ctx context.Context, account store.Account, in mediaID) (store.Media, error) {
+func (a API) getMedia(ctx context.Context, account accounts.Account, in mediaID) (store.Media, error) {
 	item, err := a.actions().Item(ctx, account.ID, in.ID)
 	return item, itemError(err)
 }
 
-func (a API) deleteMedia(ctx context.Context, account store.Account, in mediaID) (plugin.None, error) {
+func (a API) deleteMedia(ctx context.Context, account accounts.Account, in mediaID) (plugin.None, error) {
 	return plugin.None{}, itemError(a.Media.Delete(ctx, account.ID, in.ID))
 }
 
@@ -34,14 +35,14 @@ type fileQuery struct {
 	Size string `json:"-" query:"size"`
 }
 
-func (a API) file(w http.ResponseWriter, r *http.Request, account store.Account) {
+func (a API) file(w http.ResponseWriter, r *http.Request, account accounts.Account) {
 	if item, ok := a.ownMedia(w, r, account); ok {
 		a.serveMedia(w, r, item, r.URL.Query().Get("size"))
 	}
 }
 
 // mask answers a grey PNG mask of a picture's subject, from the first mask model Radiance lists.
-func (a API) mask(w http.ResponseWriter, r *http.Request, account store.Account) {
+func (a API) mask(w http.ResponseWriter, r *http.Request, account accounts.Account) {
 	item, ok := a.ownMedia(w, r, account)
 	if !ok {
 		return
@@ -74,7 +75,7 @@ func (a API) mask(w http.ResponseWriter, r *http.Request, account store.Account)
 	_, _ = w.Write(png)
 }
 
-func (a API) thumb(w http.ResponseWriter, r *http.Request, account store.Account) {
+func (a API) thumb(w http.ResponseWriter, r *http.Request, account accounts.Account) {
 	if item, ok := a.ownMedia(w, r, account); ok {
 		a.Media.EnsureThumbhash(r.Context(), item)
 		a.serveMedia(w, r, item, "thumb")
@@ -82,7 +83,7 @@ func (a API) thumb(w http.ResponseWriter, r *http.Request, account store.Account
 }
 
 // waveform answers a clip's loudness across its length, which never changes.
-func (a API) waveform(w http.ResponseWriter, r *http.Request, account store.Account) {
+func (a API) waveform(w http.ResponseWriter, r *http.Request, account accounts.Account) {
 	item, ok := a.ownMedia(w, r, account)
 	if !ok {
 		return
@@ -101,7 +102,7 @@ func (a API) waveform(w http.ResponseWriter, r *http.Request, account store.Acco
 	plugin.JSON(w, http.StatusOK, wave)
 }
 
-func (a API) ownMedia(w http.ResponseWriter, r *http.Request, account store.Account) (store.Media, bool) {
+func (a API) ownMedia(w http.ResponseWriter, r *http.Request, account accounts.Account) (store.Media, bool) {
 	n, ok := plugin.PathID(w, r, "id", "media")
 	if !ok {
 		return store.Media{}, false

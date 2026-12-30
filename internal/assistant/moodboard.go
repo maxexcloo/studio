@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
@@ -38,9 +39,9 @@ type moodboard struct {
 	LoRAs  []LoraPick `json:"loras,omitempty"`
 }
 
-func (s *Service) ServeMoodboard(ctx context.Context, a store.Account, in moodboardRequest) (moodboard, error) {
+func (s *Service) ServeMoodboard(ctx context.Context, a accounts.Account, in moodboardRequest) (moodboard, error) {
 	if !a.Access.Features["promptAssistant"] {
-		return moodboard{}, store.FeatureError("promptAssistant")
+		return moodboard{}, accounts.FeatureError("promptAssistant")
 	}
 	ids := slices.Compact(slices.Sorted(slices.Values(in.IDs)))
 	if len(ids) < minBoard || len(ids) > maxBoard {
@@ -86,7 +87,7 @@ func (s *Service) ServeMoodboard(ctx context.Context, a store.Account, in moodbo
 
 // boardSetup finds the image model that made most of the items, else the default one, the shape most
 // of them have, and the LoRAs at least half of those made on that model used, at their usual strength.
-func (s *Service) boardSetup(ctx context.Context, a store.Account, models []radiance.Model, items []store.Media) (moodboard, error) {
+func (s *Service) boardSetup(ctx context.Context, a accounts.Account, models []radiance.Model, items []store.Media) (moodboard, error) {
 	var out moodboard
 	for _, id := range commonest(items, func(m store.Media) string { return m.Model }) {
 		if c, err := s.Generation(ctx, models, id); err == nil && c.Kind == "image" {
@@ -175,7 +176,7 @@ func commonest(items []store.Media, of func(store.Media) string) []string {
 
 // boardLook has a model that reads images write what the items share and a new prompt in that look, or
 // a text model from their captions and prompts where none can.
-func (s *Service) boardLook(ctx context.Context, a store.Account, models []radiance.Model, items []store.Media, out *moodboard) error {
+func (s *Service) boardLook(ctx context.Context, a accounts.Account, models []radiance.Model, items []store.Media, out *moodboard) error {
 	guides, err := s.Guides(ctx, a, models, out.Model)
 	if err != nil {
 		return err
@@ -238,7 +239,7 @@ func (s *Service) boardLook(ctx context.Context, a store.Account, models []radia
 	return err
 }
 
-func (s *Service) MoodboardTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s *Service) MoodboardTool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args moodboardRequest
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err

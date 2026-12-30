@@ -7,11 +7,12 @@ import (
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // writerModel is the model that writes a chat's prompts: the one the chat is on, which goes before
 // every default. The ctx returned keeps it even while it isn't loaded.
-func (s *Service) writerModel(ctx context.Context, a store.Account, conversationModel string) (context.Context, string) {
+func (s *Service) writerModel(ctx context.Context, a accounts.Account, conversationModel string) (context.Context, string) {
 	return assistant.Kept(radiance.WithAccount(ctx, a)), conversationModel
 }
 
@@ -20,7 +21,7 @@ func (s *Service) writerModel(ctx context.Context, a store.Account, conversation
 // open, else for an account that prefers uncensored versions the Background Text model's, else a free
 // idle Radiance chat model, else the Background Text model, else the conversation's. The ctx returned
 // says why it was chosen.
-func (s *Service) choreModel(ctx context.Context, a store.Account, conversationModel string) (context.Context, string) {
+func (s *Service) choreModel(ctx context.Context, a accounts.Account, conversationModel string) (context.Context, string) {
 	ctx = radiance.WithAccount(ctx, a)
 	if !radiance.CloudModel(conversationModel) {
 		return assistant.Kept(ctx), conversationModel

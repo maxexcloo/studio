@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -36,7 +36,7 @@ func TestBuiltInTemplatesFollowNewWordingUnlessEdited(t *testing.T) {
 	if err := Migrate(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	items, err := entries(ctx, db, 0, "styles", "", "", store.Account{}, 100)
+	items, err := entries(ctx, db, 0, "styles", "", "", accounts.Account{}, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +79,7 @@ func TestAnEditedBuiltInGainsWhatItIsMadeForOnce(t *testing.T) {
 		if err := seedTemplates(ctx, db); err != nil {
 			t.Fatal(err)
 		}
-		found, err := FindTemplate(ctx, db, store.Account{}, "animate", id)
+		found, err := FindTemplate(ctx, db, accounts.Account{}, "animate", id)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -106,7 +106,7 @@ func TestRetiredBuiltInsRemoveUneditedAndKeepCustomAndNonBuiltIns(t *testing.T) 
 	if err := Migrate(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	account, err := db.Account(ctx, "owner", "Owner")
+	account, err := db.Accounts.Account(ctx, "owner", "Owner")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +136,7 @@ func TestRetiredBuiltInsRemoveUneditedAndKeepCustomAndNonBuiltIns(t *testing.T) 
 	if err := Migrate(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	all := store.Account{Access: store.Access{Features: map[string]bool{"uncensoredModels": true}}}
+	all := accounts.Account{Access: accounts.Access{Features: map[string]bool{"uncensoredModels": true}}}
 	items, err := entries(ctx, db, 0, "styles", "", "", all, 100)
 	if err != nil {
 		t.Fatal(err)

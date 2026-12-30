@@ -22,14 +22,14 @@ import (
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 type savedWorld struct {
 	dreamtest.Shelf
 	s    *Service
-	a    store.Account
+	a    accounts.Account
 	sent *[]string
 	item plugin.Saved
 	err  error
@@ -49,7 +49,7 @@ func savedWorldOf(t *testing.T, item plugin.Saved, replies ...string) *savedWorl
 	}, radiance.Window{}, 6000)
 	services.Models.Vision = "writer"
 	services.Publish = func(int64, string, any) error { return nil }
-	services.Saves = map[string]plugin.SavedReader{"civitai": func(context.Context, store.Account, string) (plugin.Saved, error) { return w.item, w.err }}
+	services.Saves = map[string]plugin.SavedReader{"civitai": func(context.Context, accounts.Account, string) (plugin.Saved, error) { return w.item, w.err }}
 	services.Queue = queue.New(t.Context(), services.Store, nil, nil, map[string]queue.Provider{"video": idle{}, "image": idle{}})
 	services.Context = t.Context()
 	w.s = New(&core.Service{Services: services, Scheduler: core.NewScheduler()})

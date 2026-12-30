@@ -8,13 +8,13 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // AcceptDiscard keeps a passed result after all, taking back what its pass taught and any dislike it
 // set, but for a verdict given anew since.
-func (s *Service) AcceptDiscard(ctx context.Context, a store.Account, in wire.Named) (plugin.None, error) {
+func (s *Service) AcceptDiscard(ctx context.Context, a accounts.Account, in wire.Named) (plugin.None, error) {
 	var card int64
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		var previous *string
@@ -70,7 +70,7 @@ type DeleteDiscardsQuery struct {
 // DeleteDiscards removes passed results and their files for good and tells each card's views its
 // results went. Results Dream set aside itself stay until reviewed (viewed or decided by the user),
 // unless all=true is asked. Their rows stay, hidden, so what Dream and Taste learnt lasts.
-func (s *Service) DeleteDiscards(ctx context.Context, a store.Account, in DeleteDiscardsQuery) (wire.Deleted, error) {
+func (s *Service) DeleteDiscards(ctx context.Context, a accounts.Account, in DeleteDiscardsQuery) (wire.Deleted, error) {
 	includeAll := in.All == "true" || in.All == "1"
 	var ids []int64
 	cards := map[int64][]int64{}

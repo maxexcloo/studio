@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 )
 
@@ -143,7 +144,7 @@ func readCard(ctx context.Context, tx *sql.Tx, account, id int64) (cardRow, erro
 	return c, err
 }
 
-func (s *Service) Verdict(ctx context.Context, a store.Account, in wire.Feedback) (plugin.None, error) {
+func (s *Service) Verdict(ctx context.Context, a accounts.Account, in wire.Feedback) (plugin.None, error) {
 	var outcome Decision
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		var err error

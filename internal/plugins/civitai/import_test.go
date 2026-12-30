@@ -50,7 +50,7 @@ func TestImportKeepsThePromptAndWhoPostedIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	account, err := db.Account(t.Context(), "local", "Studio")
+	account, err := db.Accounts.Account(t.Context(), "local", "Studio")
 	if err != nil {
 		t.Fatal(err)
 	}

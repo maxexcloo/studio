@@ -10,6 +10,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/tools"
 )
@@ -44,7 +45,7 @@ type editResult struct {
 // Edit rewrites the item's prompt through the prompt assistant, then queues the change. When the
 // assistant fails or changes nothing, nothing is queued. An image's edit runs on the Edit menu's
 // model; a video's on its own model unless another is named.
-func (s *Service) Edit(ctx context.Context, a store.Account, input EditInput) (editResult, error) {
+func (s *Service) Edit(ctx context.Context, a accounts.Account, input EditInput) (editResult, error) {
 	if input.Mode == "" {
 		input.Mode = "edit"
 	}
@@ -155,7 +156,7 @@ func (s *Service) Edit(ctx context.Context, a store.Account, input EditInput) (e
 
 // editArea queues a masked edit of an image's area, on the model Studio picks for masked edits
 // unless one is named. The result joins the image's versions; the image itself stays as it is.
-func (s *Service) editArea(ctx context.Context, a store.Account, item store.Media, input EditInput) (editResult, error) {
+func (s *Service) editArea(ctx context.Context, a accounts.Account, item store.Media, input EditInput) (editResult, error) {
 	prompt := strings.TrimSpace(input.Change)
 	if item.Kind != "image" || input.Mode != "edit" || prompt == "" || len([]rune(prompt)) > maxRepair || !input.Area.valid() {
 		return editResult{}, plugin.ToolError{Message: "An area is part of an image, in percent, edited with a change that says what to change there"}
@@ -193,7 +194,7 @@ func (s *Service) editArea(ctx context.Context, a store.Account, item store.Medi
 }
 
 // AreaModel is the model an area's edit runs on: the one named, which must take a mask, else Studio's pick.
-func (s *Service) AreaModel(ctx context.Context, a store.Account, item store.Media, named string) (string, error) {
+func (s *Service) AreaModel(ctx context.Context, a accounts.Account, item store.Media, named string) (string, error) {
 	if named == "" {
 		return tools.MaskModel(ctx, s.Services, a, item)
 	}
@@ -203,7 +204,7 @@ func (s *Service) AreaModel(ctx context.Context, a store.Account, item store.Med
 	return named, nil
 }
 
-func (s *Service) ServeEdit(ctx context.Context, a store.Account, in EditInput) (editResult, error) {
+func (s *Service) ServeEdit(ctx context.Context, a accounts.Account, in EditInput) (editResult, error) {
 	result, err := s.Edit(ctx, a, in)
 	if err == nil {
 		s.Heard(ctx, a.ID, "", in.Change)

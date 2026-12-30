@@ -21,6 +21,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -102,7 +103,7 @@ func (o offering) Download(ctx context.Context, request agent.Request) (agent.Do
 	return o.l.download(ctx, request)
 }
 
-func (o offering) Export(w http.ResponseWriter, r *http.Request, a store.Account) {
+func (o offering) Export(w http.ResponseWriter, r *http.Request, a accounts.Account) {
 	o.l.export(w, r, a)
 }
 
@@ -236,14 +237,14 @@ func ModelFallback(ctx context.Context, db *store.Store, model string) string {
 }
 
 // prepare fills in the model's defaults beneath the supplied settings.
-func (l library) prepare(ctx context.Context, account store.Account, job *store.Job, params map[string]json.RawMessage) error {
+func (l library) prepare(ctx context.Context, account accounts.Account, job *store.Job, params map[string]json.RawMessage) error {
 	e, err := get(ctx, l.Store, 0, modelKind, job.Model)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
 	if err == nil {
 		if e.Uncensored && !account.Access.Features["uncensoredModels"] {
-			return store.ErrModelAccess
+			return accounts.ErrModelAccess
 		}
 		var settings modelData
 		if err := json.Unmarshal(e.Data, &settings); err != nil {
@@ -265,7 +266,7 @@ func (l library) prepare(ctx context.Context, account store.Account, job *store.
 		}
 		for _, lora := range named {
 			if restricted[lora.Name] {
-				return failures.FieldError{Field: "request.loras", Err: store.FeatureError("uncensoredModels")}
+				return failures.FieldError{Field: "request.loras", Err: accounts.FeatureError("uncensoredModels")}
 			}
 		}
 	}
@@ -277,7 +278,7 @@ func (l library) prepare(ctx context.Context, account store.Account, job *store.
 
 // holdSteps holds a model's steps to its card: a fixed schedule runs the one count, which the job
 // omits, and a card's maximum caps the steps. A card that says neither leaves them as they are.
-func (l library) holdSteps(ctx context.Context, account store.Account, model, route string, params map[string]json.RawMessage) error {
+func (l library) holdSteps(ctx context.Context, account accounts.Account, model, route string, params map[string]json.RawMessage) error {
 	models, err := l.Radiance.Catalogue(ctx, l.Store, account)
 	if err != nil {
 		return err
@@ -331,7 +332,7 @@ func (l library) changed(ctx context.Context, event events.Kind[itemChange], e E
 		event.Publish(l.Publish, e.Owner, payload)
 		return
 	}
-	if accounts, err := l.Store.AccessRecipients(ctx, 0, "*"); err == nil {
+	if accounts, err := l.Store.Accounts.AccessRecipients(ctx, 0, "*"); err == nil {
 		for _, id := range accounts {
 			event.Publish(l.Publish, id, payload)
 		}

@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // shareLiked tells other parts of a post just liked, by its first image or video: a post is one thing
@@ -23,7 +23,7 @@ func (s *service) shareLiked(account int64, p *post) {
 
 // saved reads a post the account liked as it was then, else as it is now; sql.ErrNoRows where it has
 // nothing to show.
-func (s *service) saved(ctx context.Context, a store.Account, key string) (plugin.Saved, error) {
+func (s *service) saved(ctx context.Context, a accounts.Account, key string) (plugin.Saved, error) {
 	var raw string
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, "SELECT post FROM reddit_bookmarks WHERE account_id=? AND kind='post' AND id=? AND post!='' LIMIT 1", a.ID, key).Scan(&raw)

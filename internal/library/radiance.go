@@ -15,7 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // fleetModel is an entry of Radiance's fleet file with the state Radiance's fleet reports for it.
@@ -46,8 +46,8 @@ type fleetConfigChange struct {
 	Text    string `json:"text"`
 }
 
-func administrator(a store.Account) error {
-	if a.Role != store.Administrator {
+func administrator(a accounts.Account) error {
+	if a.Role != accounts.Administrator {
 		return plugin.Refuse(http.StatusForbidden, "Administrator access required")
 	}
 	return nil
@@ -59,7 +59,7 @@ type modelActionForm struct {
 }
 
 // modelAction loads, parks, unloads, pins or unpins a model through Radiance's own admin API.
-func (l library) modelAction(ctx context.Context, a store.Account, in modelActionForm) (plugin.None, error) {
+func (l library) modelAction(ctx context.Context, a accounts.Account, in modelActionForm) (plugin.None, error) {
 	if err := administrator(a); err != nil {
 		return plugin.None{}, err
 	}
@@ -75,7 +75,7 @@ func (l library) modelAction(ctx context.Context, a store.Account, in modelActio
 
 // reloadRadiance asks Radiance to re-read its fleet file; an invalid file is refused without
 // changing the running fleet.
-func (l library) reloadRadiance(ctx context.Context, a store.Account, _ plugin.None) (plugin.None, error) {
+func (l library) reloadRadiance(ctx context.Context, a accounts.Account, _ plugin.None) (plugin.None, error) {
 	if err := administrator(a); err != nil {
 		return plugin.None{}, err
 	}
@@ -120,7 +120,7 @@ func (l library) reloadOrRestore(ctx context.Context, version string) error {
 }
 
 // fleetConfig reads the full text of Radiance's fleet file (radiance.yaml) and its version.
-func (l library) fleetConfig(ctx context.Context, a store.Account, _ plugin.None) (agent.FleetConfig, error) {
+func (l library) fleetConfig(ctx context.Context, a accounts.Account, _ plugin.None) (agent.FleetConfig, error) {
 	if err := l.MayManageFiles(a); err != nil {
 		return agent.FleetConfig{}, err
 	}
@@ -130,7 +130,7 @@ func (l library) fleetConfig(ctx context.Context, a store.Account, _ plugin.None
 
 // saveFleetConfig validates a candidate radiance.yaml with studio-agent and Radiance before
 // writing it atomically and hot-reloading Radiance, restoring the previous file if reload fails.
-func (l library) saveFleetConfig(ctx context.Context, a store.Account, change fleetConfigChange) (agent.FleetConfig, error) {
+func (l library) saveFleetConfig(ctx context.Context, a accounts.Account, change fleetConfigChange) (agent.FleetConfig, error) {
 	if err := l.MayManageFiles(a); err != nil {
 		return agent.FleetConfig{}, err
 	}
@@ -155,7 +155,7 @@ func (l library) saveFleetConfig(ctx context.Context, a store.Account, change fl
 }
 
 // fleet lists the entries of Radiance's fleet file, each with its state in Radiance's fleet.
-func (l library) fleet(ctx context.Context, a store.Account, _ plugin.None) (fleetFile, error) {
+func (l library) fleet(ctx context.Context, a accounts.Account, _ plugin.None) (fleetFile, error) {
 	if err := l.MayManageFiles(a); err != nil {
 		return fleetFile{}, err
 	}
@@ -188,7 +188,7 @@ func (l library) withStates(ctx context.Context, f agent.Fleet) fleetFile {
 // setFleetModel adds or edits a fleet entry; removeFleetModel removes one. Each has Radiance check
 // the new file first where it can, then writes it and reloads, putting the old text back if
 // Radiance refuses it.
-func (l library) setFleetModel(ctx context.Context, a store.Account, change fleetChange) (fleetFile, error) {
+func (l library) setFleetModel(ctx context.Context, a accounts.Account, change fleetChange) (fleetFile, error) {
 	if err := l.MayManageFiles(a); err != nil {
 		return fleetFile{}, err
 	}
@@ -207,7 +207,7 @@ type fleetRemoval struct {
 	Version string `json:"-" query:"version"`
 }
 
-func (l library) removeFleetModel(ctx context.Context, a store.Account, in fleetRemoval) (fleetFile, error) {
+func (l library) removeFleetModel(ctx context.Context, a accounts.Account, in fleetRemoval) (fleetFile, error) {
 	if err := l.MayManageFiles(a); err != nil {
 		return fleetFile{}, err
 	}

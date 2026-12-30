@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 func TestCivitaiInstallToolAllowsChatWithConfirmation(t *testing.T) {
@@ -25,7 +25,7 @@ func TestCivitaiInstallToolAllowsChatWithConfirmation(t *testing.T) {
 	if !look.ReturnsImages || look.MCPOnly || look.Mutates || look.Admin {
 		t.Fatalf("civitai_look flags = %+v", look)
 	}
-	if !install.Allowed(store.Account{Role: store.Administrator}) || install.Allowed(store.Account{Role: store.User}) {
+	if !install.Allowed(accounts.Account{Role: accounts.Administrator}) || install.Allowed(accounts.Account{Role: accounts.User}) {
 		t.Fatal("civitai_install should be administrator-only")
 	}
 }

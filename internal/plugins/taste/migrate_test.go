@@ -29,7 +29,7 @@ func TestLikesAndDislikesKeepWhatWritersReceived(t *testing.T) {
 	if err := db.MigratePlugin(ctx, "taste", testsqlite.MigrationsBefore(t, sub, "007")); err != nil {
 		t.Fatal(err)
 	}
-	a, err := db.Account(ctx, "person", "Person")
+	a, err := db.Accounts.Account(ctx, "person", "Person")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +98,7 @@ func migrated(t *testing.T, before, profile string) Preferences {
 	if err := db.MigratePlugin(ctx, "taste", testsqlite.MigrationsBefore(t, sub, before)); err != nil {
 		t.Fatal(err)
 	}
-	a, err := db.Account(ctx, "person", "Person")
+	a, err := db.Accounts.Account(ctx, "person", "Person")
 	if err != nil {
 		t.Fatal(err)
 	}

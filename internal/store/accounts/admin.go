@@ -1,4 +1,4 @@
-package store
+package accounts
 
 import (
 	"context"
@@ -29,8 +29,8 @@ type AdminState struct {
 
 func (s *Store) Admin(ctx context.Context, actor int64) (AdminState, error) {
 	state := AdminState{Accounts: []AdminAccount{}, Features: Features, Groups: []Group{}}
-	err := s.Read(ctx, func(tx *sql.Tx) error {
-		if err := requireAdmin(ctx, tx, actor); err != nil {
+	err := s.db.Read(ctx, func(tx *sql.Tx) error {
+		if err := RequireAdmin(ctx, tx, actor); err != nil {
 			return err
 		}
 		rows, err := tx.QueryContext(ctx, "SELECT id,name,subject,role,group_id,disabled,coalesce(password_hash,'')<>'' FROM accounts WHERE deleted=0 ORDER BY id")
@@ -81,8 +81,8 @@ func (s *Store) SaveGroup(ctx context.Context, actor int64, group Group) error {
 	if err != nil {
 		return err
 	}
-	return s.Write(ctx, func(tx *sql.Tx) error {
-		if err := requireAdmin(ctx, tx, actor); err != nil {
+	return s.db.Write(ctx, func(tx *sql.Tx) error {
+		if err := RequireAdmin(ctx, tx, actor); err != nil {
 			return err
 		}
 		_, err := tx.ExecContext(ctx, `INSERT INTO account_groups VALUES (?,?,?,?,?)
@@ -93,8 +93,8 @@ func (s *Store) SaveGroup(ctx context.Context, actor int64, group Group) error {
 }
 
 func (s *Store) DeleteGroup(ctx context.Context, actor int64, id string) error {
-	return s.Write(ctx, func(tx *sql.Tx) error {
-		if err := requireAdmin(ctx, tx, actor); err != nil {
+	return s.db.Write(ctx, func(tx *sql.Tx) error {
+		if err := RequireAdmin(ctx, tx, actor); err != nil {
 			return err
 		}
 		var used bool
@@ -110,8 +110,8 @@ func (s *Store) DeleteGroup(ctx context.Context, actor int64, id string) error {
 }
 
 func (s *Store) SetDefaultGroup(ctx context.Context, actor int64, id string) error {
-	return s.Write(ctx, func(tx *sql.Tx) error {
-		if err := requireAdmin(ctx, tx, actor); err != nil {
+	return s.db.Write(ctx, func(tx *sql.Tx) error {
+		if err := RequireAdmin(ctx, tx, actor); err != nil {
 			return err
 		}
 		return tx.QueryRowContext(ctx, `UPDATE account_defaults SET group_id=? WHERE EXISTS(
@@ -141,8 +141,8 @@ type AccountPatch struct {
 // EditAdminAccount applies a patch to the account as it stands, in one transaction.
 func (s *Store) EditAdminAccount(ctx context.Context, actor, id int64, p AccountPatch) (AdminAccount, error) {
 	var a AdminAccount
-	err := s.Write(ctx, func(tx *sql.Tx) error {
-		if err := requireAdmin(ctx, tx, actor); err != nil {
+	err := s.db.Write(ctx, func(tx *sql.Tx) error {
+		if err := RequireAdmin(ctx, tx, actor); err != nil {
 			return err
 		}
 		if err := tx.QueryRowContext(ctx, "SELECT id,name,role,group_id,disabled,coalesce(password_hash,'')<>'' FROM accounts WHERE id=? AND deleted=0", id).
@@ -171,8 +171,8 @@ func (s *Store) EditAdminAccount(ctx context.Context, actor, id int64, p Account
 }
 
 func (s *Store) SaveAdminAccount(ctx context.Context, actor int64, a AdminAccount) (AdminAccount, error) {
-	err := s.Write(ctx, func(tx *sql.Tx) error {
-		if err := requireAdmin(ctx, tx, actor); err != nil {
+	err := s.db.Write(ctx, func(tx *sql.Tx) error {
+		if err := RequireAdmin(ctx, tx, actor); err != nil {
 			return err
 		}
 		return saveAccount(ctx, tx, actor, &a)
@@ -227,7 +227,7 @@ func saveAccount(ctx context.Context, tx *sql.Tx, actor int64, a *AdminAccount) 
 }
 
 func (s *Store) AccessRecipients(ctx context.Context, account int64, group string) ([]int64, error) {
-	rows, err := s.ReadDB.QueryContext(ctx, `SELECT id FROM accounts WHERE deleted=0 AND
+	rows, err := s.db.ReadDB.QueryContext(ctx, `SELECT id FROM accounts WHERE deleted=0 AND
 		(id=? OR (disabled=0 AND (role='administrator' OR group_id=? OR ?='*')))`, account, group, group)
 	if err != nil {
 		return nil, err
@@ -241,7 +241,7 @@ func (s *Store) AccessRecipients(ctx context.Context, account int64, group strin
 
 // Administrators are the enabled administrators' accounts.
 func (s *Store) Administrators(ctx context.Context) ([]int64, error) {
-	rows, err := s.ReadDB.QueryContext(ctx, "SELECT id FROM accounts WHERE deleted=0 AND disabled=0 AND role='administrator'")
+	rows, err := s.db.ReadDB.QueryContext(ctx, "SELECT id FROM accounts WHERE deleted=0 AND disabled=0 AND role='administrator'")
 	if err != nil {
 		return nil, err
 	}

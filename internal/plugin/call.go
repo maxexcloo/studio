@@ -8,11 +8,11 @@ import (
 	"reflect"
 	"strconv"
 
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // Call is a feature's action, which its route serves through Handle and its tools call directly.
-type Call[In, Out any] = func(context.Context, store.Account, In) (Out, error)
+type Call[In, Out any] = func(context.Context, accounts.Account, In) (Out, error)
 
 // None is the input of a call that takes none, and the output of one with nothing to say: a route
 // answers it 204 and a tool {"ok":true}.
@@ -29,7 +29,7 @@ func Handle[In, Out any](call Call[In, Out]) Handler {
 
 // HandleStatus is Handle for a call that answers another status, such as 202 for one that queues work.
 func HandleStatus[In, Out any](status int, call Call[In, Out]) Handler {
-	return Raw[In, Out]("json", func(w http.ResponseWriter, r *http.Request, a store.Account) {
+	return Raw[In, Out]("json", func(w http.ResponseWriter, r *http.Request, a accounts.Account) {
 		var in In
 		if hasBody(reflect.TypeFor[In]()) && !DecodeLimit(w, r, &in, 1<<20) {
 			return

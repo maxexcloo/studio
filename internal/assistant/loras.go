@@ -10,7 +10,7 @@ import (
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 type LoraPick struct {
@@ -42,9 +42,9 @@ func loraPicks(candidates []string, reply []LoraPick, known func(name string) li
 	return picks
 }
 
-func (s *Service) suggestLoRAs(ctx context.Context, a store.Account, input Input) (Draft, error) {
+func (s *Service) suggestLoRAs(ctx context.Context, a accounts.Account, input Input) (Draft, error) {
 	if !a.Access.Features["loras"] {
-		return Draft{}, store.FeatureError("loras")
+		return Draft{}, accounts.FeatureError("loras")
 	}
 	available, err := s.Radiance.LoRANames(ctx, input.GenerationModel)
 	if err != nil {

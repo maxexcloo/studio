@@ -12,6 +12,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 func number(v float64) *float64 { return &v }
@@ -74,7 +75,7 @@ func TestUnattendedPresetFallsBack(t *testing.T) {
 	} {
 		var asked []string
 		a := &Assistant{Model: "cloud/usual", Away: "preset:everyone:Helper", Unattended: func(context.Context) bool { return true },
-			Presets: func(_ context.Context, _ store.Account, id string) (store.ChatPreset, error) {
+			Presets: func(_ context.Context, _ accounts.Account, id string) (store.ChatPreset, error) {
 				if id != "preset:everyone:Helper" {
 					return store.ChatPreset{}, store.ErrPreset
 				}
@@ -102,7 +103,7 @@ func TestUnattendedPresetFallsBack(t *testing.T) {
 // A preset the account may not use, or that is gone, leaves the setting unset.
 func TestPresetOutOfReachIsUnset(t *testing.T) {
 	t.Parallel()
-	a := &Assistant{Model: "preset:everyone:Open", Presets: func(_ context.Context, account store.Account, _ string) (store.ChatPreset, error) {
+	a := &Assistant{Model: "preset:everyone:Open", Presets: func(_ context.Context, account accounts.Account, _ string) (store.ChatPreset, error) {
 		if !account.Access.Features["uncensoredModels"] {
 			return store.ChatPreset{}, store.ErrPreset
 		}
@@ -111,7 +112,7 @@ func TestPresetOutOfReachIsUnset(t *testing.T) {
 	if id, model := a.Default(t.Context()); id != "" || model != "" {
 		t.Errorf("a call for nobody came to %q %q", id, model)
 	}
-	allowed := WithAccount(t.Context(), store.Account{Access: store.Access{Features: map[string]bool{"uncensoredModels": true}}})
+	allowed := WithAccount(t.Context(), accounts.Account{Access: accounts.Access{Features: map[string]bool{"uncensoredModels": true}}})
 	if id, model := a.Default(allowed); id != "preset:everyone:Open" || model != "cloud/text-uncensored" {
 		t.Errorf("an allowed call came to %q %q", id, model)
 	}

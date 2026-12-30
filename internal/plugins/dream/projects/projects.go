@@ -15,7 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
@@ -186,7 +186,7 @@ type ProjectsQuery struct {
 	Archived string `json:"-" query:"archived"`
 }
 
-func (s *Service) Projects(ctx context.Context, a store.Account, in ProjectsQuery) (wire.ProjectList, error) {
+func (s *Service) Projects(ctx context.Context, a accounts.Account, in ProjectsQuery) (wire.ProjectList, error) {
 	list, err := s.listProjects(ctx, a.ID, in.Archived == "true")
 	s.markNoModel(ctx, a, list)
 	return wire.ProjectList{Projects: list}, err
@@ -194,7 +194,7 @@ func (s *Service) Projects(ctx context.Context, a store.Account, in ProjectsQuer
 
 // markNoModel marks the projects limited to models Dream no longer has. While Radiance can't list
 // its models, nothing is known of them.
-func (s *Service) markNoModel(ctx context.Context, a store.Account, list []wire.Project) {
+func (s *Service) markNoModel(ctx context.Context, a accounts.Account, list []wire.Project) {
 	if !slices.ContainsFunc(list, func(p wire.Project) bool { return len(p.Constraints.Models) > 0 }) {
 		return
 	}
@@ -237,7 +237,7 @@ func (s *Service) listProjects(ctx context.Context, account int64, archived bool
 	return list, err
 }
 
-func (s *Service) Project(ctx context.Context, a store.Account, in wire.Named) (wire.Project, error) {
+func (s *Service) Project(ctx context.Context, a accounts.Account, in wire.Named) (wire.Project, error) {
 	var target wire.Project
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		var err error
@@ -257,7 +257,7 @@ func (s *Service) Project(ctx context.Context, a store.Account, in wire.Named) (
 	return list[0], nil
 }
 
-func (s *Service) CreateProject(ctx context.Context, a store.Account, in wire.ProjectInput) (wire.Project, error) {
+func (s *Service) CreateProject(ctx context.Context, a accounts.Account, in wire.ProjectInput) (wire.Project, error) {
 	p, err := s.saveProject(ctx, a, 0, in)
 	if err != nil {
 		return wire.Project{}, err
@@ -269,11 +269,11 @@ func (s *Service) CreateProject(ctx context.Context, a store.Account, in wire.Pr
 	return p, nil
 }
 
-func (s *Service) EditProject(ctx context.Context, a store.Account, in wire.ProjectEdit) (wire.Project, error) {
+func (s *Service) EditProject(ctx context.Context, a accounts.Account, in wire.ProjectEdit) (wire.Project, error) {
 	return s.saveProject(ctx, a, in.ID, in.ProjectInput)
 }
 
-func (s *Service) saveProject(ctx context.Context, a store.Account, id int64, in wire.ProjectInput) (wire.Project, error) {
+func (s *Service) saveProject(ctx context.Context, a accounts.Account, id int64, in wire.ProjectInput) (wire.Project, error) {
 	p, err := s.StoreProject(ctx, a.ID, id, in, Change{By: "you"})
 	if errors.Is(err, plugin.ErrToolArguments) {
 		err = plugin.ToolError{Message: "Provide a project name, brief, valid limits and the current version for edits"}
@@ -375,7 +375,7 @@ func rememberProject(ctx context.Context, tx *sql.Tx, current wire.Project, by C
 	return err
 }
 
-func (s *Service) ArchiveProject(ctx context.Context, a store.Account, in wire.Named) (plugin.None, error) {
+func (s *Service) ArchiveProject(ctx context.Context, a accounts.Account, in wire.Named) (plugin.None, error) {
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		return ArchiveProject(ctx, tx, a.ID, in.ID, Change{By: "you"})
 	})
@@ -403,7 +403,7 @@ func ArchiveProject(ctx context.Context, tx *sql.Tx, account, id int64, by Chang
 	return DropStale(ctx, tx, account)
 }
 
-func (s *Service) UndoProject(ctx context.Context, a store.Account, in wire.Named) (wire.Project, error) {
+func (s *Service) UndoProject(ctx context.Context, a accounts.Account, in wire.Named) (wire.Project, error) {
 	var updated wire.Project
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		var err error
@@ -454,7 +454,7 @@ func RevertProject(ctx context.Context, tx *sql.Tx, account, id int64) (wire.Pro
 	return GetProject(ctx, tx, account, id)
 }
 
-func (s *Service) ProjectChanges(ctx context.Context, a store.Account, in wire.Named) (wire.ProjectHistory, error) {
+func (s *Service) ProjectChanges(ctx context.Context, a accounts.Account, in wire.Named) (wire.ProjectHistory, error) {
 	changes := []wire.ProjectChange{}
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		current, err := GetProject(ctx, tx, a.ID, in.ID)

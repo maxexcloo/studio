@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // chatLines are what the Chat plugin says of an item a chat made (domains.Chats.Origin).
@@ -22,7 +23,7 @@ var chatLines = []string{
 }
 
 // fromChat is a picture a chat made, of which Chat says origin.
-func fromChat(t *testing.T, s *Service, a store.Account, origin func() []string) store.Media {
+func fromChat(t *testing.T, s *Service, a accounts.Account, origin func() []string) store.Media {
 	t.Helper()
 	ctx := t.Context()
 	var made int64
@@ -47,31 +48,31 @@ func fromChat(t *testing.T, s *Service, a store.Account, origin func() []string)
 
 func TestEveryWriterReadsTheWholeContext(t *testing.T) {
 	t.Parallel()
-	for name, write := range map[string]func(*Service, store.Account, store.Media) error{
-		"next steps": func(s *Service, a store.Account, item store.Media) error {
+	for name, write := range map[string]func(*Service, accounts.Account, store.Media) error{
+		"next steps": func(s *Service, a accounts.Account, item store.Media) error {
 			_, err := s.writeNextSteps(t.Context(), a, item, savedKey{account: a.ID, media: item.ID, mode: ActionRecreate}, 0, "", true)
 			return err
 		},
-		"animate": func(s *Service, a store.Account, item store.Media) error {
+		"animate": func(s *Service, a accounts.Account, item store.Media) error {
 			ctx, brief := s.openOn(t.Context(), a, animateBrief{writerModel: "cloud/talker"}, item)
 			_, err := s.writeMotion(ctx, a, brief)
 			return err
 		},
-		"change": func(s *Service, a store.Account, item store.Media) error {
+		"change": func(s *Service, a accounts.Account, item store.Media) error {
 			_, err := s.askChange(t.Context(), a, Input{Model: "cloud/talker", MediaID: item.ID, Prompt: item.Prompt, Change: "at dusk"}, nil, capability.Set{Kind: "image"})
 			return err
 		},
-		"change in the composer": func(s *Service, a store.Account, item store.Media) error {
+		"change in the composer": func(s *Service, a accounts.Account, item store.Media) error {
 			_, err := s.askChange(t.Context(), a, Input{Model: "cloud/talker", SourceID: item.ID, Prompt: item.Prompt, Change: "at dusk"}, nil, capability.Set{Kind: "image"})
 			return err
 		},
-		"more like this": func(s *Service, a store.Account, item store.Media) error {
+		"more like this": func(s *Service, a accounts.Account, item store.Media) error {
 			a.Access.Features["promptAssistant"] = true
 			queueing(t, s)
 			_, err := s.More(t.Context(), a, MoreInput{ID: item.ID, Model: "cloud/talker"})
 			return err
 		},
-		"LoRAs": func(s *Service, a store.Account, item store.Media) error {
+		"LoRAs": func(s *Service, a accounts.Account, item store.Media) error {
 			offerLoRA(t, s)
 			a.Access.Features["loras"] = true
 			input := Input{Model: "cloud/talker", GenerationModel: radiancefake.ImageModel, Prompt: item.Prompt, SourceID: item.ID}
@@ -79,7 +80,7 @@ func TestEveryWriterReadsTheWholeContext(t *testing.T) {
 			_, err := s.suggestLoRAs(t.Context(), a, input)
 			return err
 		},
-		"vary": func(s *Service, a store.Account, item store.Media) error {
+		"vary": func(s *Service, a accounts.Account, item store.Media) error {
 			_, err := s.vary(t.Context(), a, Input{Model: "cloud/talker", Prompt: item.Prompt, Context: s.sourceContext(t.Context(), a.ID, Input{ReferenceIDs: []int64{item.ID}})}, nil, capability.Set{Kind: "image"}, nil)
 			return err
 		},

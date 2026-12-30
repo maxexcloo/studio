@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // ErrMaintainAction explains what Maintain does.
@@ -34,8 +35,8 @@ func (q *Queue) Maintain(ctx context.Context, actor int64, action string, ids []
 		case "stop":
 			_, err = q.CancelEach(ctx, account, ids)
 		case "retry":
-			var a store.Account
-			if a, err = q.db.EnabledAccount(ctx, account); errors.Is(err, sql.ErrNoRows) {
+			var a accounts.Account
+			if a, err = q.db.Accounts.EnabledAccount(ctx, account); errors.Is(err, sql.ErrNoRows) {
 				continue
 			} else if err == nil {
 				q.RetryEach(ctx, a, ids)

@@ -158,7 +158,7 @@ func TestCloudRefusalRunsLocallyForEveryOrigin(t *testing.T) {
 	f := apitest.PluginStudio(t, local.URL, map[string]plugin.Plugin{"cloud": cloud.Plugin{}}, map[string]config.Plugin{
 		"cloud": {Enabled: true, Settings: map[string]any{"url": gateway.URL, "api-key-env": "STUDIO_TEST_CLOUD"}},
 	})
-	account, err := f.DB.EnabledAccount(t.Context(), 1)
+	account, err := f.DB.Accounts.EnabledAccount(t.Context(), 1)
 	if err != nil {
 		t.Fatal(err)
 	}

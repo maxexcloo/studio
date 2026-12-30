@@ -19,7 +19,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/civitai/madewith"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/site"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 func refID(model, version int64) string {
@@ -113,7 +113,7 @@ func ModelURL(id int64) string {
 
 // annotate marks imports on models and keeps only the version images at the rating
 // levels asked for, which never exceed what the account may see. Saved ones take their names of now.
-func (s *Service) annotate(ctx context.Context, account store.Account, models []Model, levels int) error {
+func (s *Service) annotate(ctx context.Context, account accounts.Account, models []Model, levels int) error {
 	keys := []string{}
 	versionIDs := []int64{}
 	for i := range models {
@@ -192,7 +192,7 @@ type VersionDetail struct {
 	} `json:"model"`
 }
 
-func (s *Service) LoadVersion(ctx context.Context, a store.Account, id int64) (VersionDetail, error) {
+func (s *Service) LoadVersion(ctx context.Context, a accounts.Account, id int64) (VersionDetail, error) {
 	var v VersionDetail
 	if err := CheckID(id, "Civitai version"); err != nil {
 		return v, err

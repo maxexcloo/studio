@@ -12,7 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/civitai/madewith"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/site"
 	"github.com/maxexcloo/studio/internal/remote"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // The shapes are those Civitai's listing gives, under neutral names.
@@ -58,7 +58,7 @@ func TestEveryModelAndLoRAIsReadOnce(t *testing.T) {
 		"two local models":             {`{"resources":[{"name":"moss","type":"model","hash":"aabbccdd11"},{"name":"tide","type":"model"}]}`, nil, "30 Moss, 0 tide"},
 		"one the account may not see":  {`null`, []int64{32}, "32 "},
 	} {
-		got, whole := s.named(t.Context(), store.Account{}, madewith.Read([]byte(test.meta), test.versions).Resources)
+		got, whole := s.named(t.Context(), accounts.Account{}, madewith.Read([]byte(test.meta), test.versions).Resources)
 		var said []string
 		for _, r := range got {
 			line := strconv.FormatInt(r.VersionID, 10) + " " + r.Name

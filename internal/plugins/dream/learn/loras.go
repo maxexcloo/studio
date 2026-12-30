@@ -13,7 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // within holds a LoRA's strength to the range it takes.
@@ -59,7 +59,7 @@ func Names(stack []wire.LoRA) []string {
 // account that may not use them: of an open model those Radiance applies, and of a closed one those
 // it has said it applies, since asking would open it. A pause or any change to the account's Dream
 // since version stops it between asks with ErrConflict.
-func (s *Service) LoRACatalogue(ctx context.Context, a store.Account, version int64, models []string) (map[string][]string, error) {
+func (s *Service) LoRACatalogue(ctx context.Context, a accounts.Account, version int64, models []string) (map[string][]string, error) {
 	out := map[string][]string{}
 	if !a.Access.Features["loras"] {
 		return out, nil

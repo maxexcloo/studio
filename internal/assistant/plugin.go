@@ -8,6 +8,7 @@ import (
 	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 //go:embed migrations/*.sql
@@ -52,7 +53,7 @@ func (Plugin) Configure(deps plugin.Services, _ map[string]any) (plugin.Contribu
 
 // handle serves a call as a route, answering the assistant's own errors.
 func handle[In, Out any](status int, call plugin.Call[In, Out]) plugin.Handler {
-	return plugin.HandleStatus(status, func(ctx context.Context, a store.Account, in In) (Out, error) {
+	return plugin.HandleStatus(status, func(ctx context.Context, a accounts.Account, in In) (Out, error) {
 		out, err := call(ctx, a, in)
 		return out, Answer(err)
 	})

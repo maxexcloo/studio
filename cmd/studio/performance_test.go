@@ -23,6 +23,7 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/httpapi"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -35,7 +36,7 @@ const (
 type perfDatabase struct {
 	dir      string
 	db       *store.Store
-	accounts []store.Account
+	accounts []accounts.Account
 }
 
 func seedPerformance(t testing.TB) perfDatabase {
@@ -47,9 +48,9 @@ func seedPerformance(t testing.TB) perfDatabase {
 		t.Fatal(err)
 	}
 	t.Cleanup(db.Close)
-	var accounts []store.Account
+	var accounts []accounts.Account
 	for i := 1; i <= accountCount; i++ {
-		a, err := db.SignIn(ctx, fmt.Sprintf("studio-fixture-%d", i), "Fixture", i == 1)
+		a, err := db.Accounts.SignIn(ctx, fmt.Sprintf("studio-fixture-%d", i), "Fixture", i == 1)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -119,7 +120,7 @@ func performanceAPI(t testing.TB, data perfDatabase) perfAPI {
 	for _, account := range data.accounts {
 		token := rand.Text()
 		hash := fmt.Sprintf("%x", sha256.Sum256([]byte(token)))
-		if err := data.db.SaveSession(ctx, account.ID, hash, ""); err != nil {
+		if err := data.db.Accounts.SaveSession(ctx, account.ID, hash, ""); err != nil {
 			t.Fatal(err)
 		}
 		f.cookies = append(f.cookies, &http.Cookie{Name: "studio_session", Value: token})

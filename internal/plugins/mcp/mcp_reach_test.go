@@ -19,6 +19,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // MCP's reach: URL-only clients, the upload page, links and estimates, repeated and large generate
@@ -134,9 +135,9 @@ func TestMCPToolsReachEveryFeature(t *testing.T) {
 		t.Fatalf("a list past its last comparison returned %+v", older.Comparisons)
 	}
 
-	var admin store.AdminState
+	var admin accounts.AdminState
 	call("accounts", `{"action":"save_group","group":{"name":"Friends","allModels":true,"features":{"dream":true}}}`, &admin)
-	if !slices.ContainsFunc(admin.Groups, func(g store.Group) bool { return g.Name == "Friends" && g.Features["dream"] }) {
+	if !slices.ContainsFunc(admin.Groups, func(g accounts.Group) bool { return g.Name == "Friends" && g.Features["dream"] }) {
 		t.Fatalf("save_group: %+v", admin.Groups)
 	}
 }

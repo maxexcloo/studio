@@ -12,7 +12,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
@@ -31,7 +31,7 @@ func (s *Service) CloudHeld(ctx context.Context, state wire.AccountState) (bool,
 // RadianceModels is Radiance's catalogue as one step reads it, once, with the models' cards and
 // Library names.
 type RadianceModels struct {
-	Account    store.Account
+	Account    accounts.Account
 	OthersBusy bool
 	Listed     []radiance.Model
 	Cards      map[string]capability.Set
@@ -128,7 +128,7 @@ func (s *Service) Runs(ctx context.Context, kind string, provider provenance.Pro
 }
 
 // CloudAllowed reports whether an account's cards may run in the cloud.
-func (s *Service) CloudAllowed(a store.Account) bool {
+func (s *Service) CloudAllowed(a accounts.Account) bool {
 	return s.Enabled("cloud") && a.Access.Features["cloudModels"]
 }
 

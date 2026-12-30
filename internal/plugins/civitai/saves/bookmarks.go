@@ -12,7 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/browse"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 )
 
@@ -44,7 +44,7 @@ type bookmarkPage struct {
 }
 
 // Bookmarks lists everything the account saved, newest first, beside its lists, A–Z.
-func (s *Service) Bookmarks(ctx context.Context, a store.Account, _ plugin.None) (bookmarkPage, error) {
+func (s *Service) Bookmarks(ctx context.Context, a accounts.Account, _ plugin.None) (bookmarkPage, error) {
 	var page bookmarkPage
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT kind,id,saved_at,note,(SELECT json_group_array(l.list_id) FROM civitai_list_items l
@@ -99,7 +99,7 @@ type BookmarkChange struct {
 
 // ChangeBookmarks saves or removes items together, and adds them to one list or takes them out of
 // another; both at once moves them.
-func (s *Service) ChangeBookmarks(ctx context.Context, a store.Account, input BookmarkChange) (plugin.None, error) {
+func (s *Service) ChangeBookmarks(ctx context.Context, a accounts.Account, input BookmarkChange) (plugin.None, error) {
 	if len(input.Items) > browse.MaxIDs {
 		return plugin.None{}, plugin.ToolError{Message: "Change at most 200 bookmarks at a time"}
 	}
@@ -220,11 +220,11 @@ type ListRename struct {
 	ListForm
 }
 
-func (s *Service) CreateList(ctx context.Context, a store.Account, in ListForm) (bookmarkList, error) {
+func (s *Service) CreateList(ctx context.Context, a accounts.Account, in ListForm) (bookmarkList, error) {
 	return s.saveList(ctx, a, bookmarkList{Name: in.Name})
 }
 
-func (s *Service) RenameList(ctx context.Context, a store.Account, in ListRename) (bookmarkList, error) {
+func (s *Service) RenameList(ctx context.Context, a accounts.Account, in ListRename) (bookmarkList, error) {
 	if err := browse.CheckID(in.ID, "list"); err != nil {
 		return bookmarkList{}, err
 	}
@@ -232,7 +232,7 @@ func (s *Service) RenameList(ctx context.Context, a store.Account, in ListRename
 }
 
 // saveList makes a list, or with an ID renames one.
-func (s *Service) saveList(ctx context.Context, a store.Account, list bookmarkList) (bookmarkList, error) {
+func (s *Service) saveList(ctx context.Context, a accounts.Account, list bookmarkList) (bookmarkList, error) {
 	list.Name = strings.TrimSpace(list.Name)
 	if list.Name == "" || len(list.Name) > maxListName {
 		return list, plugin.ToolError{Message: "Name the list in up to 80 characters"}
@@ -265,7 +265,7 @@ func (s *Service) saveList(ctx context.Context, a store.Account, list bookmarkLi
 }
 
 // DeleteList removes a list; what was in it stays saved.
-func (s *Service) DeleteList(ctx context.Context, a store.Account, in ListRef) (plugin.None, error) {
+func (s *Service) DeleteList(ctx context.Context, a accounts.Account, in ListRef) (plugin.None, error) {
 	if err := browse.CheckID(in.ID, "list"); err != nil {
 		return plugin.None{}, err
 	}

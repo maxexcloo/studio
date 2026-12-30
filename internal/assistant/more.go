@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
@@ -34,7 +35,7 @@ const (
 )
 
 // More queues new results like an item or its set from written prompt variations.
-func (s *Service) More(ctx context.Context, a store.Account, input MoreInput) ([]store.Job, error) {
+func (s *Service) More(ctx context.Context, a accounts.Account, input MoreInput) ([]store.Job, error) {
 	ctx = radiance.WithJob(ctx, "more")
 	ctx = radiance.WithUncensored(s.named(ctx, a, input.Model), a.Access.Features["uncensoredModels"])
 	if input.Count == 0 {
@@ -47,7 +48,7 @@ func (s *Service) More(ctx context.Context, a store.Account, input MoreInput) ([
 		return nil, ErrInput
 	}
 	if !a.Access.Features["promptAssistant"] {
-		return nil, store.FeatureError("promptAssistant")
+		return nil, accounts.FeatureError("promptAssistant")
 	}
 	item, err := s.Store.Media(ctx, a.ID, input.ID)
 	if err != nil {

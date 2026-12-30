@@ -23,6 +23,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/provider"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
@@ -114,7 +115,7 @@ func (v *videoFleet) models() []string {
 	return out
 }
 
-func newVideoQueue(t *testing.T, fleet *videoFleet) (*queue.Queue, store.Account) {
+func newVideoQueue(t *testing.T, fleet *videoFleet) (*queue.Queue, accounts.Account) {
 	t.Helper()
 	server := httptest.NewServer(fleet)
 	t.Cleanup(server.Close)
@@ -135,7 +136,7 @@ func newVideoQueue(t *testing.T, fleet *videoFleet) (*queue.Queue, store.Account
 		q.Wait()
 		db.Close()
 	})
-	a, err := db.Account(ctx, "fixture", "Fixture")
+	a, err := db.Accounts.Account(ctx, "fixture", "Fixture")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +147,7 @@ func newVideoQueue(t *testing.T, fleet *videoFleet) (*queue.Queue, store.Account
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if a, err = db.EnabledAccount(ctx, a.ID); err != nil {
+	if a, err = db.Accounts.EnabledAccount(ctx, a.ID); err != nil {
 		t.Fatal(err)
 	}
 	return q, a
@@ -154,7 +155,7 @@ func newVideoQueue(t *testing.T, fleet *videoFleet) (*queue.Queue, store.Account
 
 // last waits for the account's jobs to settle after admitted, with no retry due, and returns the
 // newest and how many results they made between them.
-func last(t *testing.T, q *queue.Queue, a store.Account, admitted store.Job) (store.Job, int) {
+func last(t *testing.T, q *queue.Queue, a accounts.Account, admitted store.Job) (store.Job, int) {
 	t.Helper()
 	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
 		var newest store.Job
@@ -323,7 +324,7 @@ func TestAnUnloadedVideoOnlyItsModelTakesRetriesThere(t *testing.T) {
 	}}
 	q, a := newVideoQueue(t, fleet)
 	q.AutoRetry(10*time.Millisecond, 1)
-	q.SetPrepare(func(_ context.Context, _ store.Account, job *store.Job, _ map[string]json.RawMessage) error {
+	q.SetPrepare(func(_ context.Context, _ accounts.Account, job *store.Job, _ map[string]json.RawMessage) error {
 		if job.Model != "first" {
 			return failures.ErrInvalidJob
 		}
@@ -342,7 +343,7 @@ func TestAnUnloadedVideoOnlyItsModelTakesRetriesThere(t *testing.T) {
 // localVideo stands for a cloud provider that offers a job's request to a local model.
 type localVideo struct{ queue.Provider }
 
-func (localVideo) Fallback(_ context.Context, _ store.Account, job store.Job, _ string) (store.Job, bool) {
+func (localVideo) Fallback(_ context.Context, _ accounts.Account, job store.Job, _ string) (store.Job, bool) {
 	job.Provider, job.Model = provenance.ProviderRadiance, "sibling"
 	return job, true
 }

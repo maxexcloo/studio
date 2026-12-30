@@ -8,7 +8,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // installForm is what install takes: a link, and the kind where the link can't say.
@@ -25,7 +25,7 @@ type installForm struct {
 // metadata and checksum; any other HTTPS file link, such as a Hugging Face file's, into the folder
 // its kind names. A LoRA that lands is recorded Not Reviewed and filled in from its file; a model
 // joins Radiance, Not Reviewed too, if Radiance can serve it.
-func (l library) install(ctx context.Context, a store.Account, in installForm) (agent.Download, error) {
+func (l library) install(ctx context.Context, a accounts.Account, in installForm) (agent.Download, error) {
 	if err := l.MayManageFiles(a); err != nil {
 		return agent.Download{}, err
 	}

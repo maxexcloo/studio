@@ -23,7 +23,7 @@ var (
 func TestEveryToolNamesTheFieldsItTakes(t *testing.T) {
 	t.Parallel()
 	f, tools := everyTool(t)
-	account, err := f.DB.Account(t.Context(), "local", "Studio")
+	account, err := f.DB.Accounts.Account(t.Context(), "local", "Studio")
 	if err != nil {
 		t.Fatal(err)
 	}

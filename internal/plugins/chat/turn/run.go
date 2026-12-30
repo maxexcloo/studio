@@ -17,7 +17,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/plugins/chat/writer"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/tools"
 )
@@ -25,7 +25,7 @@ import (
 // Run runs a call from the thread again as the person's own turn, with the arguments the form
 // gives in place of its own. The new call and its result join the thread through the tool's usual
 // checks, the result telling the model the person ran it and what they changed; no reply follows.
-func (s *Service) Run(ctx context.Context, a store.Account, in wire.RunRequest) (wire.Conversation, error) {
+func (s *Service) Run(ctx context.Context, a accounts.Account, in wire.RunRequest) (wire.Conversation, error) {
 	c, err := s.conversations.Lookup(ctx, a.ID, in.ID)
 	if err != nil {
 		return c, err

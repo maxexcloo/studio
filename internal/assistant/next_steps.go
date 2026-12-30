@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -30,7 +31,7 @@ const (
 
 // nextStepsItem is the visible gallery item next-steps suggests changes to, and the key its
 // suggestions are kept under.
-func (s *Service) nextStepsItem(ctx context.Context, a store.Account, input Input) (store.Media, savedKey, error) {
+func (s *Service) nextStepsItem(ctx context.Context, a accounts.Account, input Input) (store.Media, savedKey, error) {
 	if input.MediaID < 1 || input.Mode != "" && input.Mode != ActionEdit && input.Mode != ActionRecreate && input.Mode != ActionAnimate {
 		return store.Media{}, savedKey{}, plugin.ErrToolArguments
 	}
@@ -50,7 +51,7 @@ func (s *Service) nextStepsItem(ctx context.Context, a store.Account, input Inpu
 
 // nextSteps writes fresh next steps for a gallery item. They are written apart from the caller, so
 // one that leaves only stops waiting: the item still gets them, and its viewers their event.
-func (s *Service) nextSteps(ctx context.Context, a store.Account, input Input) (Draft, error) {
+func (s *Service) nextSteps(ctx context.Context, a accounts.Account, input Input) (Draft, error) {
 	item, key, err := s.nextStepsItem(ctx, a, input)
 	if err != nil {
 		return Draft{}, err
@@ -91,7 +92,7 @@ func (s *Service) nextSteps(ctx context.Context, a store.Account, input Input) (
 // writeNextSteps suggests changes to an item or, for an image's animate mode, what animating it
 // could show, and keeps them for the viewer's menus. When cloudOnly is true (speculative preload),
 // it will not fall back onto a local Radiance chat model.
-func (s *Service) writeNextSteps(ctx context.Context, a store.Account, item store.Media, key savedKey, gen uint64, model string, cloudOnly bool) (Draft, error) {
+func (s *Service) writeNextSteps(ctx context.Context, a accounts.Account, item store.Media, key savedKey, gen uint64, model string, cloudOnly bool) (Draft, error) {
 	ctx, done := radiance.WithCall(radiance.WithJob(s.WriteFor(ctx, a), "next-steps"))
 	defer done()
 	combinedContext := s.combineContext(ctx, a.ID, item, key.context)
@@ -149,7 +150,7 @@ func (s *Service) writeNextSteps(ctx context.Context, a store.Account, item stor
 // motion ideas, asked for once more when they are too few to fill it, or changes where motion is nil. When an image is available it prefers a
 // vision-capable model so suggestions follow what actually rendered. While the cloud model is out,
 // or when its replies are unusable, local's Radiance model writes them unless cloudOnly is true.
-func (s *Service) suggestNext(ctx context.Context, a store.Account, local func() (string, error), instruction func(seeing bool) string, unwanted func(string) string, text, image string, motion *motionAsk, cloudOnly bool) ([]NextStep, error) {
+func (s *Service) suggestNext(ctx context.Context, a accounts.Account, local func() (string, error), instruction func(seeing bool) string, unwanted func(string) string, text, image string, motion *motionAsk, cloudOnly bool) ([]NextStep, error) {
 	var list []NextStep
 	var ideas []motionIdea
 	asked := false
@@ -228,13 +229,13 @@ func (NextStepsAnswer) TypeScript() string { return "AssistantDraft | { status: 
 // starts writing them and answers 202 at once, and a "next-steps" event brings them, so the viewer
 // can ask ahead as it opens the item without waiting on the model. A speculative ask, made as an
 // item merely shows, uses only the cloud assistant, so swiping never loads a Radiance chat model.
-func (s *Service) ServeNextSteps(w http.ResponseWriter, r *http.Request, a store.Account) {
+func (s *Service) ServeNextSteps(w http.ResponseWriter, r *http.Request, a accounts.Account) {
 	id, ok := plugin.PathID(w, r, "id", "media")
 	if !ok {
 		return
 	}
 	if !a.Access.Features["promptAssistant"] {
-		respond(w, store.FeatureError("promptAssistant"))
+		respond(w, accounts.FeatureError("promptAssistant"))
 		return
 	}
 	extraContext := strings.TrimSpace(r.URL.Query().Get("context"))
@@ -294,7 +295,7 @@ type nextStepsWritten struct {
 // tells the account's viewers. Speculative preloads use cloudOnly and stay silent on failure,
 // unless a menu asked meanwhile, which then has them written as any other ask would. Only
 // post-job background warming sets WithBackground, so swiping the viewer never loads an away model.
-func (s *Service) backgroundNextSteps(a store.Account, item store.Media, key savedKey, gen uint64, preload, background bool) {
+func (s *Service) backgroundNextSteps(a accounts.Account, item store.Media, key savedKey, gen uint64, preload, background bool) {
 	ctx, cancel := context.WithTimeout(s.Context, nextStepsBudget)
 	if background {
 		ctx = radiance.WithBackground(ctx)
@@ -315,7 +316,7 @@ func (s *Service) backgroundNextSteps(a store.Account, item store.Media, key sav
 }
 
 // tellNextSteps brings the account's viewers an item's next steps, or why Studio could not write them.
-func (s *Service) tellNextSteps(a store.Account, item store.Media, key savedKey, draft Draft, err error) {
+func (s *Service) tellNextSteps(a accounts.Account, item store.Media, key savedKey, draft Draft, err error) {
 	event := nextStepsWritten{MediaID: item.ID, Mode: string(key.mode), Context: key.context, Steps: draft.Steps, Motion: draft.Motion}
 	switch {
 	case errors.Is(err, ErrUnavailable):
@@ -363,7 +364,7 @@ func (s *Service) PreloadNextSteps(account int64, payload any) {
 	}
 	s.wg.Go(func() {
 		defer func() { <-s.preloadSem }()
-		a, err := s.Store.EnabledAccount(s.Context, account)
+		a, err := s.Store.Accounts.EnabledAccount(s.Context, account)
 		if err != nil || !a.Access.Features["promptAssistant"] {
 			return
 		}

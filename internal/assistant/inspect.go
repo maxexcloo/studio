@@ -12,7 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/safety"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // Inspection is what the vision model saw: "clear", or an "issue" it found; for a fault a person
@@ -32,15 +32,15 @@ type InspectRequest struct {
 	Fault string `json:"fault,omitempty"`
 }
 
-func (s *Service) ServeInspect(ctx context.Context, a store.Account, in InspectRequest) (Inspection, error) {
+func (s *Service) ServeInspect(ctx context.Context, a accounts.Account, in InspectRequest) (Inspection, error) {
 	return s.Inspect(ctx, a, in.MediaID, in.Fault)
 }
 
 // Inspect has the assistant's vision model look for a clear defect in a gallery image or a miss of
 // its prompt or, given the fault a person names, for where that is.
-func (s *Service) Inspect(ctx context.Context, a store.Account, id int64, fault string) (Inspection, error) {
+func (s *Service) Inspect(ctx context.Context, a accounts.Account, id int64, fault string) (Inspection, error) {
 	if !a.Access.Features["promptAssistant"] {
-		return Inspection{}, store.FeatureError("promptAssistant")
+		return Inspection{}, accounts.FeatureError("promptAssistant")
 	}
 	fault = strings.TrimSpace(fault)
 	if id < 1 || len([]rune(fault)) > MaxFault {
@@ -74,7 +74,7 @@ func (s *Service) Inspect(ctx context.Context, a store.Account, id int64, fault 
 
 // look asks about an image as chat's image reads do: a cloud model that reads images (AskVision),
 // else a Radiance one (LocalVision); ErrNoVision without either.
-func (s *Service) look(ctx context.Context, a store.Account, instruction, image string) (string, error) {
+func (s *Service) look(ctx context.Context, a accounts.Account, instruction, image string) (string, error) {
 	ctx, done := radiance.WithCall(radiance.WithJob(radiance.WithAccount(ctx, a), "inspect"))
 	defer done()
 	reply, ok, err := s.lookCloud(ctx, instruction, image)
@@ -90,7 +90,7 @@ func (s *Service) lookCloud(ctx context.Context, instruction, image string) (rep
 }
 
 // lookLocal is look's Radiance half.
-func (s *Service) lookLocal(ctx context.Context, a store.Account, instruction, image string) (string, error) {
+func (s *Service) lookLocal(ctx context.Context, a accounts.Account, instruction, image string) (string, error) {
 	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
 	if err != nil {
 		return "", err
@@ -111,7 +111,7 @@ func (s *Service) readLocal(ctx context.Context, models []radiance.Model, instru
 }
 
 // inspectImage looks for a clear defect, or a miss of the prompt, in an image.
-func (s *Service) inspectImage(ctx context.Context, a store.Account, prompt, image string) Inspection {
+func (s *Service) inspectImage(ctx context.Context, a accounts.Account, prompt, image string) Inspection {
 	input := []rune(prompt)
 	summary, _ := json.Marshal(string(input[:min(4096, len(input))]))
 	reply, err := s.look(ctx, a, prompts.Lines("Look for a significant visual defect or mismatch with the generation prompt, and name it in one short line in Australian English; an empty string when there is no clear problem.",

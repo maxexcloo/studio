@@ -8,7 +8,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // Offer is the tools one round offers the account's model: those it is sent, all it may call, those
@@ -22,7 +22,7 @@ type Offer struct {
 // Offer picks the tools a round offers the account's model, none where it can't call them or withTools is
 // false. outside are the person's connected tools, found those a search has offered and tasteOn whether
 // they have Taste on for Chats.
-func (s *Service) Offer(a store.Account, model radiance.Capabilities, withTools bool, outside map[string]plugin.Tool, found []string, tasteOn bool) Offer {
+func (s *Service) Offer(a accounts.Account, model radiance.Capabilities, withTools bool, outside map[string]plugin.Tool, found []string, tasteOn bool) Offer {
 	step := Offer{Offered: []radiance.ChatTool{}, Usable: map[string]plugin.Tool{}, Searchable: map[string]plugin.Tool{}}
 	if !model.Tools || !withTools {
 		return step
@@ -67,7 +67,7 @@ func (s *Service) Offer(a store.Account, model radiance.Capabilities, withTools 
 	return step
 }
 
-func Allowed(name string, tool plugin.Tool, a store.Account) bool {
+func Allowed(name string, tool plugin.Tool, a accounts.Account) bool {
 	// Chat offers no destructive tool: only an MCP client asks the user before deleting work.
 	if tool.MCPOnly || tool.Destructive || !tool.Allowed(a) {
 		return false
@@ -96,21 +96,21 @@ var coreTools = map[string]bool{
 }
 
 // shown is a tool as the model is offered it.
-func shown(name string, tool plugin.Tool, a store.Account) radiance.ChatTool {
-	schema := tool.Schema(a.Role == store.Administrator)
+func shown(name string, tool plugin.Tool, a accounts.Account) radiance.ChatTool {
+	schema := tool.Schema(a.Role == accounts.Administrator)
 	if name == "generate" {
 		schema = chatSchema(schema)
 	}
 	return radiance.ChatTool{Type: "function", Function: radiance.ToolDefinition{Name: name, Description: tool.Description, Parameters: schema}}
 }
 
-func (s *Service) List(_ context.Context, a store.Account, _ plugin.None) (map[string]wire.ListedTool, error) {
+func (s *Service) List(_ context.Context, a accounts.Account, _ plugin.None) (map[string]wire.ListedTool, error) {
 	out := map[string]wire.ListedTool{}
 	for name, tool := range s.Tools {
 		if !Allowed(name, tool, a) {
 			continue
 		}
-		schema := tool.Schema(a.Role == store.Administrator)
+		schema := tool.Schema(a.Role == accounts.Administrator)
 		out[name] = wire.ListedTool{ToolDefinition: radiance.ToolDefinition{Name: name, Description: tool.Description, Parameters: schema}, Title: tool.Title, Rerun: Rerunnable[name]}
 	}
 	return out, nil
