@@ -33,26 +33,6 @@ const (
 	followUpRunes = 400
 )
 
-// upTo lists, as SQL for a message's ID in ?1, it and the messages before it on its branch, for
-// `id IN branch`.
-const upTo = `WITH RECURSIVE branch(id) AS (SELECT ?1
-	UNION ALL SELECT m.parent FROM chat_messages m JOIN branch b ON m.id=b.id WHERE m.parent<>0) `
-
-// madeAt is the message whose result lists the job that made an item, or the nearest of its parents
-// the chat made, and that message's turn; without one, the end of the chat's branch.
-func madeAt(ctx context.Context, tx *sql.Tx, account int64, chat string, media int64) (id int64, turn string, err error) {
-	err = tx.QueryRowContext(ctx, `WITH RECURSIVE line(id,job,parent,depth) AS (SELECT id,job_id,parent_id,0 FROM media WHERE id=?2 AND account_id=?3
-			UNION ALL SELECT m.id,m.job_id,m.parent_id,l.depth+1 FROM media m JOIN line l ON m.id=l.parent WHERE m.account_id=?3 AND l.depth<50)
-		SELECT c.id,c.turn FROM line l JOIN jobs j ON j.id=l.job JOIN chat_messages c ON c.conversation_id=?1 AND c.role='tool' AND c.queue=''
-			AND EXISTS(SELECT 1 FROM json_tree(iif(json_valid(c.content),c.content,'null')) n
-				WHERE n.type='object' AND n.value->>'id' IN (j.id,j.retry_of) AND n.value->>'status' IS NOT NULL)
-		ORDER BY l.depth,c.id LIMIT 1`, chat, media, account).Scan(&id, &turn)
-	if errors.Is(err, sql.ErrNoRows) {
-		err = tx.QueryRowContext(ctx, `SELECT head,turn FROM chat_conversations WHERE id=?`, chat).Scan(&id, &turn)
-	}
-	return id, turn, err
-}
-
 // Origin is what Chat knows of an item whose origin is a chat or an Iterate trail, for
 // domains.Chats.
 func (s *Service) Origin(ctx context.Context, account int64, item, origin store.Media) []string {
@@ -74,50 +54,15 @@ func (s *Service) Origin(ctx context.Context, account int64, item, origin store.
 // on the way to made, a result of the chat, or to now for 0, the reply that made it, what the person
 // said next and the results they turned down but item.
 func (s *Service) Direction(ctx context.Context, account int64, chat string, item, made int64) ([]string, error) {
-	var title, instructions, summary, reply string
-	var summaryTo int64
-	var asked, followed []wire.Message
+	var led conversations.Led
 	var refused []string
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		if err := tx.QueryRowContext(ctx, `SELECT title,instructions,summary,summary_to FROM chat_conversations WHERE account_id=? AND id=?`,
-			account, chat).Scan(&title, &instructions, &summary, &summaryTo); err != nil {
+		var err error
+		if led, err = conversations.LedTo(ctx, tx, account, chat, made, followUps); err != nil {
 			return err
-		}
-		end, turn, err := madeAt(ctx, tx, account, chat, made)
-		if err != nil {
-			return err
-		}
-		rows, err := tx.QueryContext(ctx, upTo+"SELECT "+conversations.MessageFields+` FROM chat_messages WHERE id IN branch AND role='user' ORDER BY id`, end)
-		if err != nil {
-			return err
-		}
-		if asked, err = store.Collect(rows, func(rows *sql.Rows) (wire.Message, error) { return conversations.ScanMessage(rows) }); err != nil {
-			return err
-		}
-		// The summary covers this item's part of the chat only where it ends on the way to it.
-		if !slices.ContainsFunc(asked, func(m wire.Message) bool { return m.ID == summaryTo }) {
-			summary = ""
-		}
-		if made != 0 {
-			// What the reply said once it had made the item, else the last it said before.
-			err = tx.QueryRowContext(ctx, upTo+
-				`SELECT content FROM chat_messages WHERE conversation_id=?2 AND queue='' AND role='assistant' AND trim(content)<>''
-				 AND (id IN branch OR id>?1 AND turn=?3) ORDER BY id>?1 DESC, abs(id-?1) LIMIT 1`, end, chat, turn).Scan(&reply)
-			if err != nil && !errors.Is(err, sql.ErrNoRows) {
-				return err
-			}
-			// A result on a version of the chat no longer shown has nothing after it.
-			rows, err = tx.QueryContext(ctx, conversations.Branch+"SELECT "+conversations.MessageFields+` FROM chat_messages WHERE id IN branch AND ?2 IN branch
-				AND id>?2 AND role='user' AND queue='' ORDER BY id LIMIT ?3`, chat, end, followUps)
-			if err != nil {
-				return err
-			}
-			if followed, err = store.Collect(rows, func(rows *sql.Rows) (wire.Message, error) { return conversations.ScanMessage(rows) }); err != nil {
-				return err
-			}
 		}
 		// A prompt counts as turned down only when none of its results was kept.
-		rows, err = tx.QueryContext(ctx, `SELECT prompt,max(issue) FROM media WHERE account_id=? AND origin='chat' AND origin_ref=? AND prompt<>''
+		rows, err := tx.QueryContext(ctx, `SELECT prompt,max(issue) FROM media WHERE account_id=? AND origin='chat' AND origin_ref=? AND prompt<>''
 			GROUP BY prompt HAVING min(verdict='hide') AND NOT max(id=?) ORDER BY max(id) DESC LIMIT ?`, account, chat, item, turnedDown)
 		if err != nil {
 			return err
@@ -142,16 +87,16 @@ func (s *Service) Direction(ctx context.Context, account int64, chat string, ite
 			parts = append(parts, label+text)
 		}
 	}
-	add(assistant.ChatTitled, title)
-	add("Chat direction: ", instructions)
+	add(assistant.ChatTitled, led.Title)
+	add("Chat direction: ", led.Instructions)
 	characters, err := s.conversations.Kept(ctx, account, chat)
 	if err != nil {
 		return nil, err
 	}
 	add("Characters in the chat:\n", assistant.Described(characters))
-	requests := make([]string, 0, len(asked))
-	ids := make([]int64, 0, len(asked))
-	for _, m := range asked {
+	requests := make([]string, 0, len(led.Asked))
+	ids := make([]int64, 0, len(led.Asked))
+	for _, m := range led.Asked {
 		if request := s.request(ctx, account, m); request != "" {
 			requests, ids = append(requests, request), append(ids, m.ID)
 		}
@@ -159,10 +104,10 @@ func (s *Service) Direction(ctx context.Context, account int64, chat string, ite
 	first := recentRequests(requests, contextRoomRunes)
 	switch {
 	case first == 0:
-	case summary != "":
-		add("Earlier in the chat, in brief: ", summary)
+	case led.Summary != "":
+		add("Earlier in the chat, in brief: ", led.Summary)
 		// Requests the summary covers don't need repeating.
-		first = max(recentRequests(requests, contextRoomRunes-utf8.RuneCountInString(summary)), slices.Index(ids, summaryTo))
+		first = max(recentRequests(requests, contextRoomRunes-utf8.RuneCountInString(led.Summary)), slices.Index(ids, led.SummaryTo))
 	default:
 		// The request that opened the chat often holds its brief, so it outlasts those after it.
 		if room := contextRoomRunes - utf8.RuneCountInString(requests[0]); room >= contextRoomRunes/2 {
@@ -173,8 +118,8 @@ func (s *Service) Direction(ctx context.Context, account int64, chat string, ite
 	for _, text := range requests[first:] {
 		add(plugin.ChatAsked, text)
 	}
-	add(assistant.ChatReply, strings.Join(strings.Fields(reply), " "))
-	for _, m := range followed {
+	add(assistant.ChatReply, strings.Join(strings.Fields(led.Reply), " "))
+	for _, m := range led.Followed {
 		add(plugin.ChatFollowed, radiance.Line(s.request(ctx, account, m), followUpRunes))
 	}
 	add("Turned down in the chat:\n", strings.Join(refused, "\n"))

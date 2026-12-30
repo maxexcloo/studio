@@ -290,10 +290,10 @@ func matches(ctx context.Context, tx *sql.Tx, l listing, items []wire.Conversati
 	return err
 }
 
-// MessageFields are a message's columns as ScanMessage reads them.
-const MessageFields = "id,turn,content,json_set(value,'$.role',role),queue"
+// messageFields are a message's columns as scanMessage reads them.
+const messageFields = "id,turn,content,json_set(value,'$.role',role),queue"
 
-func ScanMessage(row interface{ Scan(...any) error }) (wire.Message, error) {
+func scanMessage(row interface{ Scan(...any) error }) (wire.Message, error) {
 	var m wire.Message
 	var raw string
 	if err := row.Scan(&m.ID, &m.Turn, &m.Content, &raw, &m.Queue); err != nil {
@@ -302,9 +302,9 @@ func ScanMessage(row interface{ Scan(...any) error }) (wire.Message, error) {
 	return m, json.Unmarshal([]byte(raw), &m)
 }
 
-// Branch lists, as SQL for a conversation's ID in ?1, the sent messages on the branch its head ends,
+// branch lists, as SQL for a conversation's ID in ?1, the sent messages on the branch its head ends,
 // for `id IN branch`; a branch's IDs rise from its first message to its head.
-const Branch = `WITH RECURSIVE branch(id) AS (SELECT head FROM chat_conversations WHERE id=?1 AND head<>0
+const branch = `WITH RECURSIVE branch(id) AS (SELECT head FROM chat_conversations WHERE id=?1 AND head<>0
 	UNION ALL SELECT m.parent FROM chat_messages m JOIN branch b ON m.id=b.id WHERE m.parent<>0) `
 
 // Records reads the messages on a conversation's branch after an ID, queued ones included, with
@@ -312,17 +312,17 @@ const Branch = `WITH RECURSIVE branch(id) AS (SELECT head FROM chat_conversation
 func (s *Service) Records(ctx context.Context, account int64, id string, after int64, history bool) ([]wire.Message, error) {
 	out := []wire.Message{}
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		query := Branch + "SELECT " + MessageFields + ` FROM chat_messages WHERE conversation_id=?1 AND id > ?3
+		query := branch + "SELECT " + messageFields + ` FROM chat_messages WHERE conversation_id=?1 AND id > ?3
 			AND (queue<>'' OR id IN branch) AND EXISTS (SELECT 1 FROM chat_conversations WHERE id=?1 AND account_id=?2) ORDER BY id LIMIT ` + strconv.Itoa(pageSize+1)
 		if history {
-			query = Branch + "SELECT " + MessageFields + ` FROM chat_messages WHERE conversation_id=?1 AND id IN branch
+			query = branch + "SELECT " + messageFields + ` FROM chat_messages WHERE conversation_id=?1 AND id IN branch
 				AND EXISTS (SELECT 1 FROM chat_conversations WHERE id=?1 AND account_id=?2) ORDER BY id`
 		}
 		rows, err := tx.QueryContext(ctx, query, id, account, after)
 		if err != nil {
 			return err
 		}
-		if out, err = store.Collect(rows, func(rows *sql.Rows) (wire.Message, error) { return ScanMessage(rows) }); err != nil || history {
+		if out, err = store.Collect(rows, func(rows *sql.Rows) (wire.Message, error) { return scanMessage(rows) }); err != nil || history {
 			return err
 		}
 		return forThread(ctx, tx, id, out)
@@ -338,14 +338,14 @@ const pageSize = 100
 // where a turn does while it can, so a call and its result, and a reply's parts, come together.
 func (s *Service) recordsBefore(ctx context.Context, account int64, id string, before int64) (out []wire.Message, next int64, err error) {
 	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, Branch+"SELECT "+MessageFields+` FROM chat_messages WHERE conversation_id=?1
+		rows, err := tx.QueryContext(ctx, branch+"SELECT "+messageFields+` FROM chat_messages WHERE conversation_id=?1
 			AND EXISTS (SELECT 1 FROM chat_conversations WHERE id=?1 AND account_id=?2)
 			AND (?3=0 AND queue<>'' OR id IN (SELECT id FROM branch WHERE ?3=0 OR id<?3 ORDER BY id DESC LIMIT ?4)) ORDER BY queue<>'',id`,
 			id, account, before, pageSize+1)
 		if err != nil {
 			return err
 		}
-		if out, err = store.Collect(rows, func(rows *sql.Rows) (wire.Message, error) { return ScanMessage(rows) }); err != nil {
+		if out, err = store.Collect(rows, func(rows *sql.Rows) (wire.Message, error) { return scanMessage(rows) }); err != nil {
 			return err
 		}
 		sent := slices.IndexFunc(out, func(m wire.Message) bool { return m.Queue != "" })

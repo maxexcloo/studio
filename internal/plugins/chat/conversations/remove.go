@@ -78,7 +78,7 @@ func (s *Service) Remove(ctx context.Context, a store.Account, in wire.MessagePa
 // within the deleted part go with it.
 // When another version takes its place, shown is the message the thread shows it after.
 func removeTurn(ctx context.Context, tx *sql.Tx, conversation string, id int64) (removed []int64, shown *int64, err error) {
-	rows, err := tx.QueryContext(ctx, Branch+`SELECT id,parent,role FROM chat_messages WHERE id IN branch ORDER BY id`, conversation)
+	rows, err := tx.QueryContext(ctx, branch+`SELECT id,parent,role FROM chat_messages WHERE id IN branch ORDER BY id`, conversation)
 	if err != nil {
 		return nil, nil, err
 	}
