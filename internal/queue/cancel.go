@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -55,7 +56,7 @@ func (q *Queue) cancel(ctx context.Context, account, id int64, waitingOnly bool)
 		return job, nil
 	}
 	if active.finishing {
-		return job, ErrFinishing
+		return job, failures.ErrFinishing
 	}
 	switch job.Status {
 	case "queued", "running":

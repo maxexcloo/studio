@@ -22,7 +22,7 @@ type Shape struct {
 	Rank          int
 	Width, Height int
 	// Quick is a Fast model, which Draft First drafts on. distilled is one run at the steps it was
-	// trained for (queue.Capabilities.Distilled): Dream never changes its guidance.
+	// trained for (capability.Set.Distilled): Dream never changes its guidance.
 	Quick, Distilled bool
 }
 

@@ -4,12 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -18,10 +18,6 @@ type AccountProvider interface {
 	Authorize(context.Context, store.Account, string) error
 	Admit(context.Context, *sql.Tx, store.Job) error
 }
-
-var ErrInvalidJob = errors.New("Invalid generation request")
-
-var ErrUnknownModel = errors.New("There is no such model")
 
 // Prepare completes a job's request before admission, as Library fills in the model's defaults
 // beneath the supplied settings.
@@ -77,7 +73,7 @@ func (q *Queue) expanded(ctx context.Context, job store.Job) (store.Job, error) 
 		return job, err
 	}
 	if slices.ContainsFunc(ClipParts(params), func(p ClipPart) bool { return p.Prompt == "" }) {
-		return job, Permanent{errUnwrittenParts}
+		return job, failures.Permanent{Err: errUnwrittenParts}
 	}
 	if job.History.Began() {
 		Note(&job, params, store.StepSent, job.Model, "")
@@ -221,7 +217,7 @@ func (q *Queue) checked(ctx context.Context, a store.Account, job store.Job, bat
 		return job, err
 	}
 	if q.providers[job.Route()] == nil {
-		return job, ErrUnknownKind
+		return job, failures.ErrUnknownKind
 	}
 	return prepared, nil
 }
@@ -255,7 +251,7 @@ func (q *Queue) CheckBatch(ctx context.Context, a store.Account, job store.Job, 
 // Prepare checks a job as Admit does and fills in the model's defaults without queueing it.
 func (q *Queue) Prepare(ctx context.Context, a store.Account, job store.Job) (store.Job, error) {
 	if q.providers[job.Route()] == nil {
-		return job, ErrUnknownKind
+		return job, failures.ErrUnknownKind
 	}
 	return q.prepare(ctx, a, job, 0)
 }
@@ -263,13 +259,13 @@ func (q *Queue) Prepare(ctx context.Context, a store.Account, job store.Job) (st
 func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job, batchImages int) (store.Job, error) {
 	if provider, ok := q.providers[job.Route()].(AccountProvider); ok {
 		if err := provider.Authorize(ctx, a, job.Model); err != nil {
-			return job, FieldError{"model", err}
+			return job, failures.FieldError{Field: "model", Err: err}
 		}
 	} else if err := q.db.CheckModel(ctx, a, job.Model); err != nil {
-		return job, FieldError{"model", err}
+		return job, failures.FieldError{Field: "model", Err: err}
 	}
 	if paced(job) && !q.knownModel(ctx, job.Model) {
-		return job, FieldError{"model", fmt.Errorf("%w: %s", ErrUnknownModel, job.Model)}
+		return job, failures.FieldError{Field: "model", Err: fmt.Errorf("%w: %s", failures.ErrUnknownModel, job.Model)}
 	}
 	params := map[string]json.RawMessage{}
 	if err := json.Unmarshal(job.Request, &params); err != nil {
@@ -289,7 +285,7 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job, bat
 		}
 	}
 	if err := roleReferences(&job); err != nil {
-		return job, FieldError{"request.references", err}
+		return job, failures.FieldError{Field: "request.references", Err: err}
 	}
 	q.frameVideo(ctx, a.ID, job, params)
 	// Radiance makes its own default count unless told.
@@ -303,7 +299,7 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job, bat
 	if job.Route() == "image" {
 		var count int
 		if json.Unmarshal(params["n"], &count) != nil || count < 1 || count > store.MaxImageCount {
-			return job, FieldError{"request.n", fmt.Errorf("%w: choose 1 to %d images", ErrInvalidJob, store.MaxImageCount)}
+			return job, failures.FieldError{Field: "request.n", Err: fmt.Errorf("%w: choose 1 to %d images", failures.ErrInvalidJob, store.MaxImageCount)}
 		}
 	}
 	if job.UpscaleAfter != nil {
@@ -311,7 +307,7 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job, bat
 			return job, err
 		}
 		if !validStrength(job.UpscaleAfter.Strength) {
-			return job, FieldError{"request.upscaleStrength", fmt.Errorf("%w: choose an upscale strength from 0 to 1", ErrInvalidJob)}
+			return job, failures.FieldError{Field: "request.upscaleStrength", Err: fmt.Errorf("%w: choose an upscale strength from 0 to 1", failures.ErrInvalidJob)}
 		}
 	}
 	// Hooks read who asked, such as Chat leaving a prompt Chat wrote unenhanced.
@@ -347,22 +343,22 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job, bat
 		return job, err
 	} else {
 		if err := q.validateReferences(ctx, a.ID, job); err != nil {
-			return job, FieldError{"request.references", err}
+			return job, failures.FieldError{Field: "request.references", Err: err}
 		}
 		if err := q.fitSpoken(ctx, a.ID, job, params); err != nil {
-			return job, FieldError{"request.references", err}
+			return job, failures.FieldError{Field: "request.references", Err: err}
 		}
 		if err := q.validateMask(ctx, a.ID, job, params); err != nil {
-			return job, FieldError{"request.mask", err}
+			return job, failures.FieldError{Field: "request.mask", Err: err}
 		}
 		if err := q.liftSize(ctx, job, params, sized); err != nil {
-			return job, FieldError{"request.size", err}
+			return job, failures.FieldError{Field: "request.size", Err: err}
 		}
 		if err := q.applyDraftSize(ctx, a, &job, params, batchImages); err != nil {
 			return job, err
 		}
 		if err := q.fitSize(ctx, job, params); err != nil {
-			return job, FieldError{"request.size", err}
+			return job, failures.FieldError{Field: "request.size", Err: err}
 		}
 		if err := q.fitBackground(ctx, job, params); err != nil {
 			return job, err
@@ -371,20 +367,20 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job, bat
 			return job, err
 		}
 		if err := q.checkSeconds(ctx, job, params); err != nil {
-			return job, FieldError{"request.seconds", err}
+			return job, failures.FieldError{Field: "request.seconds", Err: err}
 		}
 	}
 	if !a.Access.Features["loras"] {
 		var prompt string
 		_ = json.Unmarshal(params["prompt"], &prompt)
 		if hasAdapter(params["lora"]) || hasAdapter(params["loras"]) || strings.Contains(strings.ToLower(prompt), "<lora:") {
-			return job, FieldError{"request.loras", store.FeatureError("loras")}
+			return job, failures.FieldError{Field: "request.loras", Err: store.FeatureError("loras")}
 		}
 	}
 	if job.Kind != "upscale" {
 		var prompt string
 		if json.Unmarshal(params["prompt"], &prompt) != nil || strings.TrimSpace(prompt) == "" {
-			return job, FieldError{"request.prompt", fmt.Errorf("%w: describe what you want to create", ErrInvalidJob)}
+			return job, failures.FieldError{Field: "request.prompt", Err: fmt.Errorf("%w: describe what you want to create", failures.ErrInvalidJob)}
 		}
 	}
 	if err := q.checkWords(ctx, a.ID, job, params); err != nil {
@@ -432,7 +428,7 @@ func (q *Queue) checkWords(ctx context.Context, account int64, job store.Job, pa
 		texts = append(texts, item.Prompt, item.Caption)
 	}
 	if safety.Refused(texts...) {
-		return FieldError{"request.prompt", safety.ErrRefused}
+		return failures.FieldError{Field: "request.prompt", Err: safety.ErrRefused}
 	}
 	return nil
 }
@@ -445,16 +441,6 @@ func hasAdapter(raw json.RawMessage) bool {
 		return true
 	}
 }
-
-// FieldError names the request field a refused job got wrong, as a path such as
-// "request.references", so the composer can show the blocker beside it.
-type FieldError struct {
-	Field string
-	Err   error
-}
-
-func (e FieldError) Error() string { return e.Err.Error() }
-func (e FieldError) Unwrap() error { return e.Err }
 
 type batchKey struct{}
 

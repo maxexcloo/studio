@@ -10,7 +10,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/plugins/dream/writer"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -46,7 +46,7 @@ func TestLearntAvoidancesReachEveryDreamWriter(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := wire.Card{Kind: "video", Source: "explore", Prompt: "A woman runs.", Inputs: json.RawMessage(`{"model":"h3"}`), Clip: wire.ClipWriting{Excluded: []string{"hats", "music"}}}
-	s.writer.WriteClip(ctx, b, &c, map[string]queue.Capabilities{"h3": {Kind: "video", Audio: true}}, 8, "sometimes")
+	s.writer.WriteClip(ctx, b, &c, map[string]capability.Set{"h3": {Kind: "video", Audio: true}}, 8, "sometimes")
 	// H3's own section labels, such as its music line, are not what the clip shows.
 	if len(*sent) != 1 || !strings.Contains((*sent)[0], "anything equivalent, not even negated: hats, music") || c.Prompt != dreamtest.H3Prompt {
 		t.Errorf("the motion writer wasn't told, or a format label was refused: %d chats, %s", len(*sent), c.Prompt)

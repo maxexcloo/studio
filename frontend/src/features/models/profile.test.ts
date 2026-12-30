@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import sizing from "../../../../internal/queue/testdata/sizing_golden.json";
+import sizing from "../../../../internal/queue/capability/testdata/sizing_golden.json";
 import type { MediaModel } from "../../queries/models";
 import {
   ASPECTS,
@@ -100,7 +100,7 @@ test("a Fast model's minimum between two tiers is its first tier, which its draf
   expect(wh(dimensions("1:1", first!.pixels, caps))).toBe(wh(draftSize(caps)));
 });
 
-// The server makes the same sizes: internal/queue's TestSizingMatchesTheComposers reads these cases.
+// The server makes the same sizes: internal/queue/capability's TestSizingMatchesTheComposers reads these cases.
 test.each(sizing as SizingCase[])("$op $aspect$size is $want, as the server's", (c) => {
   const caps = c.caps ?? {};
   const made = {

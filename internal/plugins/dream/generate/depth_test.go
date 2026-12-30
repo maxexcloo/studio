@@ -12,7 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
 	"github.com/maxexcloo/studio/internal/plugins/dream/requests"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -46,13 +46,13 @@ func TestDeckMixAndTurns(t *testing.T) {
 	}
 	// Sides follow the model's grid: 16 unless its card says otherwise, 32 for Qwen-Image.
 	params := map[string]any{"size": "1024x1024"}
-	requests.ApplyLimits(params, wire.Project{Constraints: wire.Constraints{Aspects: []string{"landscape"}}}, "image", true, 0, queue.Capabilities{SizeMultiple: 32})
+	requests.ApplyLimits(params, wire.Project{Constraints: wire.Constraints{Aspects: []string{"landscape"}}}, "image", true, 0, capability.Set{SizeMultiple: 32})
 	if params["size"] != "1248x832" {
 		t.Fatalf("landscape size on a 32 grid: %v", params["size"])
 	}
 	// A request naming no size keeps the model's own canvas, not a megapixel.
 	params = map[string]any{}
-	requests.ApplyLimits(params, wire.Project{Constraints: wire.Constraints{Aspects: []string{"square"}}}, "image", true, 0, queue.Capabilities{DefaultSize: "1536x1536"})
+	requests.ApplyLimits(params, wire.Project{Constraints: wire.Constraints{Aspects: []string{"square"}}}, "image", true, 0, capability.Set{DefaultSize: "1536x1536"})
 	if params["size"] != "1536x1536" {
 		t.Fatalf("square size at the model's own canvas: %v", params["size"])
 	}

@@ -12,7 +12,8 @@ import (
 	"image/png"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/queue/capability"
+	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -20,29 +21,22 @@ import (
 // where the model repaints and black where it keeps the picture, as the composer's mask editor
 // draws it. Radiance's edits take the opposite form, repainting where the mask is transparent.
 
-// inpaints reports whether a model's card says its edits take a mask: an edit model whose card
-// says so, as models that edit by instruction only refuse masks.
-func inpaints(m radiance.Model) bool {
-	c := m.Capabilities
-	return c.ImageEdit && c.ImageMask != nil && *c.ImageMask
-}
-
 func decodeMask(raw json.RawMessage) (image.Image, error) {
 	var url string
 	if json.Unmarshal(raw, &url) != nil {
-		return nil, fmt.Errorf("%w: a mask is an image data URL", ErrInvalidJob)
+		return nil, fmt.Errorf("%w: a mask is an image data URL", failures.ErrInvalidJob)
 	}
 	header, data, ok := strings.Cut(url, ",")
 	if !ok || !strings.HasPrefix(header, "data:image/") || !strings.HasSuffix(header, ";base64") {
-		return nil, fmt.Errorf("%w: a mask is an image data URL", ErrInvalidJob)
+		return nil, fmt.Errorf("%w: a mask is an image data URL", failures.ErrInvalidJob)
 	}
 	decoded, err := base64.StdEncoding.DecodeString(data)
 	if err != nil {
-		return nil, fmt.Errorf("%w: a mask is an image data URL", ErrInvalidJob)
+		return nil, fmt.Errorf("%w: a mask is an image data URL", failures.ErrInvalidJob)
 	}
 	mask, _, err := image.Decode(bytes.NewReader(decoded))
 	if err != nil {
-		return nil, fmt.Errorf("%w: the mask is not a PNG or JPEG image", ErrInvalidJob)
+		return nil, fmt.Errorf("%w: the mask is not a PNG or JPEG image", failures.ErrInvalidJob)
 	}
 	return mask, nil
 }
@@ -54,28 +48,28 @@ func (q *Queue) validateMask(ctx context.Context, account int64, job store.Job, 
 		return nil
 	}
 	if job.Route() != "image" {
-		return fmt.Errorf("%w: only image edits take a mask", ErrInvalidJob)
+		return fmt.Errorf("%w: only image edits take a mask", failures.ErrInvalidJob)
 	}
 	card, seen, err := q.knownCard(ctx, job.Model)
 	if err != nil {
 		return err
 	}
-	if seen && !inpaints(card) {
-		return fmt.Errorf("%w: this model can't paint within a mask", ErrInvalidJob)
+	if seen && !capability.Inpaints(card) {
+		return fmt.Errorf("%w: this model can't paint within a mask", failures.ErrInvalidJob)
 	}
 	mask, err := decodeMask(raw)
 	if err != nil {
 		return err
 	}
 	if len(job.References) == 0 {
-		return fmt.Errorf("%w: a mask needs the picture it covers as the first reference", ErrInvalidJob)
+		return fmt.Errorf("%w: a mask needs the picture it covers as the first reference", failures.ErrInvalidJob)
 	}
 	picture, err := q.db.Media(ctx, account, job.References[0].ID)
 	if err != nil {
-		return ErrReference
+		return failures.ErrReference
 	}
 	if size := mask.Bounds().Size(); size.X != picture.Width || size.Y != picture.Height {
-		return fmt.Errorf("%w: the mask must be %d×%d, the first reference's size", ErrInvalidJob, picture.Width, picture.Height)
+		return fmt.Errorf("%w: the mask must be %d×%d, the first reference's size", failures.ErrInvalidJob, picture.Width, picture.Height)
 	}
 	return nil
 }

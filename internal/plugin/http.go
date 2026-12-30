@@ -12,7 +12,7 @@ import (
 	"strconv"
 
 	"github.com/maxexcloo/studio/internal/agent"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -61,7 +61,7 @@ func Respond(w http.ResponseWriter, err error, notFound string) bool {
 		return false
 	}
 	body := map[string]string{"error": message}
-	if field, ok := errors.AsType[queue.FieldError](err); ok {
+	if field, ok := errors.AsType[failures.FieldError](err); ok {
 		body["field"] = field.Field
 	}
 	JSON(w, status, body)
@@ -80,13 +80,13 @@ func answer(err error) (int, string) {
 		return failed.status, failed.message
 	case hasType[*radiance.HTTPError](err), radiance.MadeWay(err):
 		return answer(UpstreamError(err))
-	case errors.Is(err, queue.ErrJobState), errors.Is(err, queue.ErrLinkedJob), errors.Is(err, queue.ErrFinishing), hasType[ConflictError](err):
+	case errors.Is(err, failures.ErrJobState), errors.Is(err, failures.ErrLinkedJob), errors.Is(err, failures.ErrFinishing), hasType[ConflictError](err):
 		status = http.StatusConflict
 	case errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess), hasType[store.FeatureError](err):
 		status = http.StatusForbidden
-	case queue.Refusal(err), errors.Is(err, ErrToolArguments), hasType[InputError](err):
+	case failures.Refusal(err), errors.Is(err, ErrToolArguments), hasType[InputError](err):
 		status = http.StatusBadRequest
-	case errors.Is(err, queue.ErrUpscaleUnavailable):
+	case errors.Is(err, failures.ErrUpscaleUnavailable):
 		status = http.StatusServiceUnavailable
 	default:
 		return 0, ""

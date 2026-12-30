@@ -7,7 +7,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/generation"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -117,7 +117,7 @@ func NamedLoRAs(ctx context.Context, s plugin.Services, model string, asked []Lo
 
 // WantedSettings refuses a model, family, LoRA, LoRA role, shape, resolution or broad trait the
 // account's Taste marks never, so Chat and MCP enforce every Never rule Dream enforces.
-func WantedSettings(ctx context.Context, s plugin.Services, a store.Account, model string, settings store.Settings, card queue.Capabilities) error {
+func WantedSettings(ctx context.Context, s plugin.Services, a store.Account, model string, settings store.Settings, card capability.Set) error {
 	return asRefusal(services{s}.generation().WantedSettings(ctx, a, model, settings, card))
 }
 
@@ -130,6 +130,6 @@ func Shots(ctx context.Context, s plugin.Services, a store.Account, model, aspec
 
 // ClipLength is the lengths made by the model Shots makes clips on: the one named, or without one the
 // account's default. It is nil while that isn't known, as when Radiance doesn't answer.
-func ClipLength(ctx context.Context, s plugin.Services, a store.Account, model string) *queue.VideoLength {
+func ClipLength(ctx context.Context, s plugin.Services, a store.Account, model string) *capability.VideoLength {
 	return services{s}.generation().ClipLength(ctx, a, model)
 }

@@ -5,7 +5,7 @@ import {
   IMAGE_TIERS,
   STANDARD_PIXELS,
   VIDEO_ASPECTS,
-  type QueueCapabilities,
+  type CapabilitySet,
 } from "../../api/types.gen";
 import { modelState } from "../../data/core";
 import type { MediaModel } from "../../queries/models";
@@ -110,7 +110,7 @@ export function askedSize(kind: string, size: string) {
 }
 
 type Sizing = Pick<
-  QueueCapabilities,
+  CapabilitySet,
   "defaultSize" | "maxPixels" | "minPixels" | "sizeMultiple" | "speed"
 >;
 
@@ -137,7 +137,7 @@ export function draftPixels(caps?: Sizing) {
 export const isDraftSize = (pixels: number, caps?: Sizing) =>
   pixels <= draftPixels(caps) * (DRAFT_THRESHOLD / STANDARD_PIXELS);
 
-/** The size a draft is made at when none is set, as the server's (queue.Capabilities.Draft): the model's own where that is small enough, else its shape at a draft's pixels. */
+/** The size a draft is made at when none is set, as the server's (capability.Set.Draft): the model's own where that is small enough, else its shape at a draft's pixels. */
 export function draftSize(caps?: Sizing) {
   const own = ownSize(caps);
   if (own && own.pixels <= DRAFT_THRESHOLD && own.pixels >= (caps?.minPixels ?? 0)) return own;
@@ -171,7 +171,7 @@ export function tiers(kind: "image" | "video", caps?: Sizing) {
   ];
 }
 
-/** A size whose sides were rounded down, grown to the model's fewest pixels (queue.Capabilities.stepUp). */
+/** A size whose sides were rounded down, grown to the model's fewest pixels (capability.Set.stepUp). */
 function stepUp(width: number, height: number, r: number, caps?: Sizing) {
   const m = caps?.sizeMultiple || 16,
     max = caps?.maxPixels || Infinity;
@@ -190,7 +190,7 @@ function stepUp(width: number, height: number, r: number, caps?: Sizing) {
 
 /**
  * Width and height in a ratio at about `pixels`, within the model's limits, each side on its multiple,
- * step for step as the server sizes a picture (queue.Capabilities.Fit); sizing_golden.json holds the
+ * step for step as the server sizes a picture (capability.Set.Fit); sizing_golden.json holds the
  * two together.
  */
 function fit(r: number, pixels: number, caps?: Sizing) {
@@ -201,7 +201,7 @@ function fit(r: number, pixels: number, caps?: Sizing) {
   return stepUp(side(Math.sqrt(area * r)), side(Math.sqrt(area / r)), r, caps);
 }
 
-/** A size with at least the model's fewest pixels, at the same shape (queue.Capabilities.lift). */
+/** A size with at least the model's fewest pixels, at the same shape (capability.Set.lift). */
 function lift(w: number, h: number, caps?: Sizing) {
   const m = caps?.sizeMultiple || 16,
     least = floorOf(caps),
@@ -238,7 +238,7 @@ export function sizeOn(p: MediaModel, size: string, drafting = false) {
   return own && d.w === own.w && d.h === own.h ? "" : `${d.w}x${d.h}`;
 }
 
-/** Snaps a typed size onto the model's multiple, scaled to within its minimum and maximum keeping the shape (queue.Capabilities.fitted). */
+/** Snaps a typed size onto the model's multiple, scaled to within its minimum and maximum keeping the shape (capability.Set.Fitted). */
 export function customSize(w: number, h: number, caps: Sizing) {
   const m = caps.sizeMultiple || 16,
     sw = Math.round(w / m) * m,
@@ -249,7 +249,7 @@ export function customSize(w: number, h: number, caps: Sizing) {
   return `${d.w}x${d.h}`;
 }
 
-/** A draft's size as its model runs it: one under the model's minimum, as an older run or a recipe may bring, is lifted to it (queue.Capabilities.lifted). */
+/** A draft's size as its model runs it: one under the model's minimum, as an older run or a recipe may bring, is lifted to it (capability.Set.Lifted). */
 export function leastSize(size: string, caps?: Sizing) {
   const [w = 0, h = 0] = size.split("x").map(Number);
   if (!(w > 0 && h > 0)) return size;
@@ -264,7 +264,7 @@ const LONG_LENGTHS = [15, 20, 30, 45, 60, 90, 120];
  * The video lengths a model's card allows, in whole seconds, its default, and the longest it makes in
  * one go: any longer is made in parts, each continuing the last.
  */
-export function lengths(caps: QueueCapabilities) {
+export function lengths(caps: CapabilitySet) {
   const l = caps.length;
   if (!l) return { choices: [], fallback: 0, whole: 0 };
   const choices: number[] = [];
@@ -286,21 +286,21 @@ export function lengths(caps: QueueCapabilities) {
 export type VideoMode = "frames" | "references";
 
 /** A video model that takes start frames and reference media, but not together, offers one or the other. */
-export const takesBoth = (caps: QueueCapabilities) =>
+export const takesBoth = (caps: CapabilitySet) =>
   caps.kind === "video" &&
   !caps.keyframesWithRefs &&
   !!caps.startFrame &&
   !!(caps.videoReferences || caps.videoClips || caps.videoSounds);
 
 /** Whether a video draft fills reference media rather than frames. */
-const referenceMode = (caps: QueueCapabilities, mode: VideoMode) =>
+const referenceMode = (caps: CapabilitySet, mode: VideoMode) =>
   !(caps.startFrame || caps.endFrame) || (takesBoth(caps) && mode === "references");
 
 const numbered = (n = 0, label: string) =>
   Array.from({ length: n }, (_, i) => (n > 1 ? `${label} ${i + 1}` : label));
 
 /** Primary reference slots: an edit's source image, numbered image references, or a video's start/end frames. */
-export function slots(caps: QueueCapabilities, mode: VideoMode = "frames"): string[] {
+export function slots(caps: CapabilitySet, mode: VideoMode = "frames"): string[] {
   if (caps.kind !== "video")
     return Array.from({ length: caps.references ?? 0 }, (_, i) =>
       i === 0 && caps.edit ? "Image to Edit" : `Reference ${i + 1}`,
@@ -312,7 +312,7 @@ export function slots(caps: QueueCapabilities, mode: VideoMode = "frames"): stri
 }
 
 /** A video model's slots for reference pictures, clips and sounds, and for a song from audio, and an audio model's for the voices it clones. */
-export function clipSlots(caps: QueueCapabilities, mode: VideoMode = "frames") {
+export function clipSlots(caps: CapabilitySet, mode: VideoMode = "frames") {
   const on = caps.kind === "video" && (!!caps.keyframesWithRefs || referenceMode(caps, mode));
   return {
     pictures: on ? numbered(caps.videoReferences, "Reference") : [],
@@ -333,7 +333,7 @@ export const clipReferences = (
     song: number[];
     videoMode: VideoMode;
   },
-  caps: QueueCapabilities,
+  caps: CapabilitySet,
 ) => {
   const { pictures, clips, sounds, song } = clipSlots(caps, d.videoMode);
   return [
@@ -351,7 +351,7 @@ export const clipReferences = (
 /** The draft's voices an audio model clones, each with what it says. */
 export const voiceReferences = (
   d: { voices: number[]; transcripts: Record<string, string> },
-  caps: QueueCapabilities,
+  caps: CapabilitySet,
 ) =>
   d.voices.slice(0, clipSlots(caps).voices.length).map((id) => ({
     id,
@@ -362,7 +362,7 @@ export const voiceReferences = (
 /** The draft's pictures the model takes: an image's references, or a video's frames and reference pictures. */
 export const sentPictures = (
   d: { references: number[]; pictures: number[]; videoMode: VideoMode },
-  caps: QueueCapabilities,
+  caps: CapabilitySet,
 ) =>
   [
     ...d.references.slice(0, slots(caps, d.videoMode).length),

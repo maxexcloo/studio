@@ -15,7 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
@@ -33,7 +33,7 @@ func Labels(c wire.Card) []string {
 
 // Framed are the video models that can start from a picture, and end on one where roles name an end
 // frame; a model without a card is left to try.
-func Framed(models []string, cards map[string]queue.Capabilities, roles []string) []string {
+func Framed(models []string, cards map[string]capability.Set, roles []string) []string {
 	needsEnd := slices.Contains(roles, "end")
 	return slices.DeleteFunc(slices.Clone(models), func(m string) bool {
 		card, ok := cards[m]
@@ -58,7 +58,7 @@ const DefaultNegative = "blurry, low quality, artifacts"
 // FitModelParams keeps carried image parameters safe for the target model: drops guidance outside
 // the model's recommended range (so CFG-3 and CFG-1 models never bleed into one another) and scales
 // carried sizes to the target model's native pixel budget and size multiple.
-func FitModelParams(params map[string]any, card queue.Capabilities, crossModel bool) {
+func FitModelParams(params map[string]any, card capability.Set, crossModel bool) {
 	if g, set := core.Number(params["guidance_scale"]); set && len(card.GuidanceRange) == 2 {
 		if g < card.GuidanceRange[0] || g > card.GuidanceRange[1] {
 			delete(params, "guidance_scale")
@@ -107,7 +107,7 @@ func longShareFor(frequency string) float64 {
 
 // LongClip makes a clip long according to frequency (off, sometimes, often), only where the model's
 // card generates that length in a single window (MaxFrames) rather than rolling-window repetition.
-func LongClip(params map[string]any, card queue.Capabilities, frequency string) {
+func LongClip(params map[string]any, card capability.Set, frequency string) {
 	l := card.Length
 	share := longShareFor(frequency)
 	if l == nil || l.FPS <= 0 || share <= 0 || rand.Float64() >= share {
@@ -122,7 +122,7 @@ func LongClip(params map[string]any, card queue.Capabilities, frequency string) 
 // ClipSettings sets a clip's length: Settings › Models' length, else one the model's card makes
 // drawn from clipLengths, unless the card carries its source's; either is cut to the longest the
 // model makes. A clip drawn long stays long on a model that makes it.
-func ClipSettings(params map[string]any, card queue.Capabilities, seconds int) {
+func ClipSettings(params map[string]any, card capability.Set, seconds int) {
 	_, carried := params["seconds"]
 	had, _ := core.Number(params["seconds"])
 	l := card.Length
@@ -187,7 +187,7 @@ func Refit(request json.RawMessage, loras library.LoRAs, prompt, family string, 
 
 // ApplyLimits sets a request's LoRAs (adding a favourite when none is set), ranges, size and
 // transparency from a project's limits, whether or not the model's defaults name them.
-func ApplyLimits(params map[string]any, p wire.Project, kind string, loraAccess bool, index int, card queue.Capabilities) {
+func ApplyLimits(params map[string]any, p wire.Project, kind string, loraAccess bool, index int, card capability.Set) {
 	c := p.Constraints
 	loras, _ := params["loras"].([]any)
 	if c.NoLoRAs {

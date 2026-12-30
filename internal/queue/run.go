@@ -13,6 +13,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -175,7 +176,7 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 			if err == nil {
 				// A source that is gone or unreadable stays so.
 				if job, err = q.withReferences(ctx, job); err != nil {
-					err = Permanent{err}
+					err = failures.Permanent{Err: err}
 				}
 			}
 			if err == nil {
@@ -261,7 +262,7 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 			if err == nil {
 				job = done
 			} else if !errors.Is(err, media.ErrNoMedia) {
-				err = storageError{err}
+				err = failures.Unsaved{Err: err}
 			}
 			return err
 		})
@@ -289,8 +290,8 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 		return q.ctx.Err()
 	}
 	slog.Warn("generation job failed", "id", job.ID, "trace", radiance.Trace(ctx), "error", err)
-	job.Status, job.ErrorDetail, job.Temporary = "failed", radiance.Truncate(err.Error(), 2000), !permanent(err)
-	job.Error, job.ErrorCode = userJobError(err)
+	job.Status, job.ErrorDetail, job.Temporary = "failed", radiance.Truncate(err.Error(), 2000), !failures.Recurs(err)
+	job.Error, job.ErrorCode = failures.Explain(err)
 	return q.fail(active, job, err)
 }
 
@@ -312,7 +313,7 @@ func (q *Queue) fail(active *run, job store.Job, cause error) error {
 		active.mu.Lock()
 		active.job.RetryAt = failed.RetryAt
 		active.mu.Unlock()
-	} else if refusedAsAsked(cause) && failed.Retryable {
+	} else if failures.RefusedAsAsked(cause) && failed.Retryable {
 		held, err := q.db.HoldGroupModel(context.WithoutCancel(q.ctx), failed)
 		if err != nil {
 			slog.Warn("hold a run's model after its first jobs failed alike", "job", failed.ID, "error", err)
@@ -328,7 +329,7 @@ func (q *Queue) fail(active *run, job store.Job, cause error) error {
 // A run resumed after a restart, or refused before it was sent, has no time to record, and one
 // whose result Studio couldn't keep didn't fail.
 func (q *Queue) sample(active *run, err error) {
-	if active.sent.IsZero() || err != nil && (Refusal(err) || storageFault(err)) {
+	if active.sent.IsZero() || err != nil && (failures.Refusal(err) || failures.StorageFault(err)) {
 		return
 	}
 	job := active.job

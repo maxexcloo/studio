@@ -17,7 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
@@ -264,7 +264,7 @@ func (l library) prepare(ctx context.Context, account store.Account, job *store.
 		}
 		for _, lora := range named {
 			if restricted[lora.Name] {
-				return queue.FieldError{Field: "request.loras", Err: store.FeatureError("uncensoredModels")}
+				return failures.FieldError{Field: "request.loras", Err: store.FeatureError("uncensoredModels")}
 			}
 		}
 	}

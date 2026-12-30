@@ -12,7 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -334,7 +334,7 @@ func (s *Service) Assist(ctx context.Context, a store.Account, input Input) (Dra
 	messages := Written(a, instruction+extra+draftContext(input)+steering, text)
 	// Adapting changes no fact, so it needs no pictures to check the prompt against.
 	if writer.Capabilities.ImageInput && !adapting {
-		if messages[1].Images, err = s.ImageURLs(ctx, a.ID, input.ReferenceIDs[:min(queue.MaxReferences, len(input.ReferenceIDs))]); err != nil {
+		if messages[1].Images, err = s.ImageURLs(ctx, a.ID, input.ReferenceIDs[:min(capability.MaxReferences, len(input.ReferenceIDs))]); err != nil {
 			return Draft{}, err
 		}
 	}
@@ -389,7 +389,7 @@ const itemContextLead = "\nAdditional context and direction from the item's orig
 func draftContext(input Input) string {
 	var context string
 	if n := len(input.ReferenceIDs); n > 0 {
-		context += fmt.Sprintf("\nThe generation also uses %d reference image(s), attached when you can see images; the prompt may refer to them as reference image 1 and so on.", min(n, queue.MaxReferences))
+		context += fmt.Sprintf("\nThe generation also uses %d reference image(s), attached when you can see images; the prompt may refer to them as reference image 1 and so on.", min(n, capability.MaxReferences))
 	}
 	if len(input.LoRAs) > 0 {
 		names := make([]string, 0, len(input.LoRAs))

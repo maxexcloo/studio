@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/prompts"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -16,7 +17,7 @@ const characterSources = 2
 // model with these capabilities: an edit of the pictures there are of them where the model takes
 // any, else a picture from their appearance alone. Source is the picture they started from, 0 for
 // none. It is false for an unknown role.
-func CharacterPicture(c store.Character, role string, source int64, provider store.Provider, model string, caps Capabilities) (store.Job, bool) {
+func CharacterPicture(c store.Character, role string, source int64, provider store.Provider, model string, caps capability.Set) (store.Job, bool) {
 	i := slices.IndexFunc(prompts.Cards.Cards, func(card prompts.Card) bool { return card.Role == role })
 	if i < 0 {
 		return store.Job{}, false
@@ -35,7 +36,7 @@ func CharacterPicture(c store.Character, role string, source int64, provider sto
 		parts = append(parts, prompts.Cards.Keep)
 	}
 	parts = append(parts, card.Prompt)
-	ratio, _ := Ratio(card.Aspect)
+	ratio, _ := capability.Ratio(card.Aspect)
 	job := store.JobInput{
 		Settings: store.Settings{Size: caps.Fit(ratio, caps.Area()), References: references},
 		Prompt:   strings.TrimSpace(strings.Join(parts, "\n\n")),

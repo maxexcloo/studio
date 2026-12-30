@@ -24,7 +24,7 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/httpapi"
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	radianceapi "github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
@@ -96,7 +96,7 @@ func TestMasksInpaintWhereTheModelCan(t *testing.T) {
 	}
 	instruction.Store(true)
 	models := apitest.ReadJSON[struct {
-		Data []struct{ Capabilities queue.Capabilities }
+		Data []struct{ Capabilities capability.Set }
 	}](t, apitest.Request(t, f, "GET", "/api/models", "", nil, 200))
 	if len(models.Data) != 1 || models.Data[0].Capabilities.Inpaint {
 		t.Fatalf("an instruction edit model can't inpaint: %+v", models)

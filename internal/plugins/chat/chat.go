@@ -26,7 +26,8 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/chat/migrations"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/prompts"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/failures"
+	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
@@ -172,9 +173,9 @@ func answer(err error) error {
 	case errors.Is(err, conversations.ErrNoMessage):
 		return plugin.InputError(err.Error())
 	case errors.Is(err, errImages), errors.Is(err, conversations.ErrBlind):
-		return queue.FieldError{Field: "images", Err: err}
+		return failures.FieldError{Field: "images", Err: err}
 	case errors.Is(err, files.ErrFiles), errors.Is(err, files.ErrDocuments):
-		return queue.FieldError{Field: "files", Err: err}
+		return failures.FieldError{Field: "files", Err: err}
 	case errors.Is(err, conversations.ErrRunning), errors.Is(err, conversations.ErrIdle), errors.Is(err, conversations.ErrMade):
 		return plugin.ConflictError(err.Error())
 	case errors.Is(err, sql.ErrNoRows):
@@ -226,7 +227,7 @@ func (s *service) finish(ctx context.Context, a store.Account, c wire.Conversati
 func failed(err error) string {
 	refused, _ := errors.AsType[*radiance.HTTPError](err)
 	ended, _ := errors.AsType[*radiance.StreamError](err)
-	held, isHeld := errors.AsType[queue.HeldError](err)
+	held, isHeld := errors.AsType[fleet.HeldError](err)
 	switch {
 	case radiance.MadeWay(err):
 		return radiance.MadeWayReason

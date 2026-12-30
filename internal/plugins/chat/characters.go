@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -40,7 +40,7 @@ func (s *service) keepCharacters(ctx context.Context, account int64, id, raw str
 			ids = append(ids, saved[at].ID)
 		}
 	}
-	if len(ids) > queue.MaxReferences {
+	if len(ids) > capability.MaxReferences {
 		return map[string]string{"error": "Keep at most four characters"}, nil
 	}
 	if err := s.conversations.ChangeCharacters(ctx, account, id, ids); err != nil {

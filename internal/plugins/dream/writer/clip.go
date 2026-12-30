@@ -17,7 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/requests"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/prompts"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -27,7 +27,7 @@ import (
 // rolling-window seconds override is reset to single-window default, and an H3 clip opening on a
 // picture falls back to motion.Unwritten except on animate cards (which callers skip rather than
 // queuing a static still-image prompt).
-func (s *Service) WriteClip(ctx context.Context, a store.Account, c *wire.Card, cards map[string]queue.Capabilities, seconds int, longClips string) error {
+func (s *Service) WriteClip(ctx context.Context, a store.Account, c *wire.Card, cards map[string]capability.Set, seconds int, longClips string) error {
 	w := c.Clip
 	var in wire.Inputs
 	_ = json.Unmarshal(c.Inputs, &in)

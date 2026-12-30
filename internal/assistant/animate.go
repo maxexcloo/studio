@@ -19,6 +19,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/tools"
@@ -100,7 +101,7 @@ const animatedSeconds = 8
 
 // clipSeconds is the length an item is animated for: the account's own, else animatedSeconds where
 // the model makes it in one go, else the model's usual one, 0 when unknown.
-func (s *Service) clipSeconds(ctx context.Context, a store.Account, video queue.Capabilities, model string) (float64, error) {
+func (s *Service) clipSeconds(ctx context.Context, a store.Account, video capability.Set, model string) (float64, error) {
 	work, _, err := s.Store.Work(ctx)
 	if err != nil {
 		return 0, err

@@ -19,7 +19,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/requests"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/plugins/dream/writer"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -159,7 +159,7 @@ func TestLoveCardsPersistTheirIdeasAndPrompts(t *testing.T) {
 	}
 
 	clipCard := wire.Card{ID: clipCardID, Kind: "video", Members: 2, Source: "love", SourceID: &clipMediaID, Prompt: "the lantern sways", Inputs: readInputs(clipCardID)}
-	cards := map[string]queue.Capabilities{"h3": {Kind: "video"}}
+	cards := map[string]capability.Set{"h3": {Kind: "video"}}
 	if err := s.WriteLoveClip(ctx, a, &clipCard, []string{"h3"}, cards, 5, "never", learn.Leaning{}); err != nil {
 		t.Fatal(err)
 	}
@@ -220,7 +220,7 @@ func TestWriteClipResetsLongSecondsOnFallbackAndIsolatesLoveTake2(t *testing.T) 
 	if err := library.Migrate(ctx, s.Store); err != nil {
 		t.Fatal(err)
 	}
-	longCard := map[string]queue.Capabilities{"h3": {Kind: "video", Audio: true, Length: &queue.VideoLength{MinFrames: 49, MaxFrames: 241, MaxLongFrames: 1200, FrameStep: 8, FPS: 24}}}
+	longCard := map[string]capability.Set{"h3": {Kind: "video", Audio: true, Length: &capability.VideoLength{MinFrames: 49, MaxFrames: 241, MaxLongFrames: 1200, FrameStep: 8, FPS: 24}}}
 	c := wire.Card{Kind: "video", Source: "animate", Prompt: "a lantern sways", Inputs: json.RawMessage(`{"model":"h3","params":{"seconds":"30"}}`)}
 	if s.writer.WriteClip(ctx, a, &c, longCard, 8, "off") == nil {
 		t.Fatal("writeClip should report false when the writer fails")
@@ -251,7 +251,7 @@ func TestWriteClipResetsLongSecondsOnFallbackAndIsolatesLoveTake2(t *testing.T) 
 	}
 	// Run until take 2 rolls a long clip (35% chance on "often") on a single-window long model and
 	// verify take 1 stays at 5s.
-	singleWindowLong := map[string]queue.Capabilities{"h3": {Kind: "video", Audio: true, Length: &queue.VideoLength{MinFrames: 49, MaxFrames: 1200, MaxLongFrames: 1200, FrameStep: 8, FPS: 24}}}
+	singleWindowLong := map[string]capability.Set{"h3": {Kind: "video", Audio: true, Length: &capability.VideoLength{MinFrames: 49, MaxFrames: 1200, MaxLongFrames: 1200, FrameStep: 8, FPS: 24}}}
 	sawLong := false
 	for range 40 {
 		loveCard := wire.Card{ID: cardID, Kind: "video", Members: 2, Source: "love", SourceID: &clipID, Prompt: "the lantern sways", Inputs: json.RawMessage(`{}`)}
@@ -336,7 +336,7 @@ func TestDreamRespectsDislikesInClipsProblemsAndUsable(t *testing.T) {
 	}
 	c := wire.Card{Source: "explore", Prompt: "A woman runs along a boardwalk.", Inputs: json.RawMessage(`{"model":"h3"}`)}
 	finish(s, a, &c)
-	s.writer.WriteClip(ctx, a, &c, map[string]queue.Capabilities{"h3": {Kind: "video", Audio: true}}, 8, "sometimes")
+	s.writer.WriteClip(ctx, a, &c, map[string]capability.Set{"h3": {Kind: "video", Audio: true}}, 8, "sometimes")
 	if len(*sent) != 2 || !strings.Contains((*sent)[0], "Less of: low angle") || !strings.Contains((*sent)[1], `\"low angle\"`) || !strings.Contains((*sent)[1], "which their taste dislikes") || c.Prompt != dreamtest.H3Prompt {
 		t.Fatalf("writeClip should pass Taste and rewrite on soft dislikes: %d chats, prompt=%q, sent=%v", len(*sent), c.Prompt, *sent)
 	}
@@ -349,7 +349,7 @@ func TestDreamRespectsDislikesInClipsProblemsAndUsable(t *testing.T) {
 	}
 	c2 := wire.Card{Source: "explore", Prompt: "A low-angle view of a woman on a boardwalk.", Inputs: json.RawMessage(`{"model":"h3"}`)}
 	finish(s2, a2, &c2)
-	if s2.writer.WriteClip(ctx, a2, &c2, map[string]queue.Capabilities{"h3": {Kind: "video", Audio: true}}, 8, "sometimes") != nil || len(*sent2) != 1 {
+	if s2.writer.WriteClip(ctx, a2, &c2, map[string]capability.Set{"h3": {Kind: "video", Audio: true}}, 8, "sometimes") != nil || len(*sent2) != 1 {
 		t.Fatalf("writeClip should allow soft dislikes already in the source prompt: chats=%d", len(*sent2))
 	}
 

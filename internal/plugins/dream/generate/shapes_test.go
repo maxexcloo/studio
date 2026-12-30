@@ -7,6 +7,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -22,7 +23,7 @@ func TestShapesFallBackToTheCardsSize(t *testing.T) {
 	db, a := dreamtest.DreamStore(t)
 	s := New(&core.Service{Store: db, Core: dreamtest.Tasted(db, nil), Queue: queue.New(ctx, db, nil, nil, map[string]queue.Provider{"image": idle{}})})
 	model := radiancefake.ImageModel
-	shapes := s.Shapes(ctx, a, "image", store.ProviderRadiance, []string{model}, map[string]queue.Capabilities{model: {Kind: "image", DefaultSize: "1536x1024"}})
+	shapes := s.Shapes(ctx, a, "image", store.ProviderRadiance, []string{model}, map[string]capability.Set{model: {Kind: "image", DefaultSize: "1536x1024"}})
 	if got := shapes[model]; got.Width != 1536 || got.Height != 1024 {
 		t.Fatalf("shape %+v, want the card's 1536x1024", got)
 	}

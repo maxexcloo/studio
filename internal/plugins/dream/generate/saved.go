@@ -24,7 +24,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/plugins/dream/writer"
 	"github.com/maxexcloo/studio/internal/prompts"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -59,7 +59,7 @@ func SavedReason(in wire.SavedInput) string {
 // capabilities and families, and the LoRAs each may load, none on the cloud.
 type SavedModels struct {
 	Models    []string
-	Cards     map[string]queue.Capabilities
+	Cards     map[string]capability.Set
 	Families  map[string]string
 	Catalogue map[string][]string
 	// Seconds and LongClips are the account's clip settings.
@@ -340,7 +340,7 @@ func (s *Service) savedModel(ctx context.Context, tx *sql.Tx, a store.Account, k
 
 // savedShape gives a recreation its item's own shape, at the model's usual pixels; an inspired card
 // takes the model's.
-func savedShape(c *wire.Card, in wire.SavedInput, shape float64, card queue.Capabilities) map[string]any {
+func savedShape(c *wire.Card, in wire.SavedInput, shape float64, card capability.Set) map[string]any {
 	params := map[string]any{}
 	if !in.Recreate || shape < .25 || shape > 4 || c.Provider != store.ProviderRadiance {
 		return params

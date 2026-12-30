@@ -17,6 +17,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/testsqlite"
@@ -36,7 +37,9 @@ func (p pipes) Accept() (net.Conn, error) {
 		return nil, net.ErrClosed
 	}
 }
-func (p pipes) Close() error   { close(p.done); return nil }
+
+func (p pipes) Close() error { close(p.done); return nil }
+
 func (p pipes) Addr() net.Addr { return &net.TCPAddr{} }
 
 func (p pipes) dial(ctx context.Context, _, _ string) (net.Conn, error) {
@@ -115,7 +118,7 @@ func TestARunWhoseModelCannotLoadIsWithdrawnWithOrWithoutPreviews(t *testing.T) 
 				if err != nil {
 					t.Fatal(err)
 				}
-				time.Sleep((LoadFailLimit + 1) * HoldPoll)
+				time.Sleep((fleet.LoadFailLimit + 1) * fleet.HoldPoll)
 				synctest.Wait()
 				got, err := db.Job(t.Context(), account.ID, job.ID)
 				if err != nil || got.Status != "failed" || got.Error != "The model failed to load" {
@@ -175,7 +178,7 @@ func TestARunWaitsForAGraphicsCardToFree(t *testing.T) {
 				time.Sleep(5 * time.Minute)
 				synctest.Wait()
 				got, err := db.Job(t.Context(), account.ID, job.ID)
-				if err != nil || got.Status == "failed" || got.Waiting != WaitingForCard {
+				if err != nil || got.Status == "failed" || got.Waiting != fleet.WaitingForCard {
 					t.Fatalf("after five minutes the run is %s, %q: %v", got.Status, got.Waiting, err)
 				}
 				mu.Lock()
@@ -246,10 +249,10 @@ func TestALoadThatFailsOnIdleCardsIsNotSentAgain(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				time.Sleep((LoadFailLimit + 1) * HoldPoll)
+				time.Sleep((fleet.LoadFailLimit + 1) * fleet.HoldPoll)
 				synctest.Wait()
 				got, err := db.Job(t.Context(), account.ID, job.ID)
-				if err != nil || got.Status != "failed" || got.Error != loadFailed || sent.Load() != 1 {
+				if err != nil || got.Status != "failed" || got.Error != radiance.LoadFailure("load_failed") || sent.Load() != 1 {
 					t.Fatalf("the run is %s, %q, sent %d times: %v", got.Status, got.Error, sent.Load(), err)
 				}
 			})
@@ -279,7 +282,7 @@ func TestAJobLeavesAPoolMemberThatCannotLoad(t *testing.T) {
 			return job
 		}
 		job := admit()
-		time.Sleep((LoadFailLimit + 1) * HoldPoll)
+		time.Sleep((fleet.LoadFailLimit + 1) * fleet.HoldPoll)
 		synctest.Wait()
 		got, err := db.Job(t.Context(), account.ID, job.ID)
 		if err != nil || got.Status == "failed" {

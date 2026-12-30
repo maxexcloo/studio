@@ -12,7 +12,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/ideas"
 	"github.com/maxexcloo/studio/internal/prompts"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -79,7 +79,7 @@ func variationCount(n int) int {
 // vary writes distinct prompts from one, each from an idea of its own (package ideas): one of what the
 // change names or, without one, of whatever suits the prompt. An edit's are each an instruction for the
 // picture that prompt made. images are the picture, for a writer that sees it.
-func (s *Service) vary(ctx context.Context, a store.Account, input Input, models []radiance.Model, capabilities queue.Capabilities, images []string) (Draft, error) {
+func (s *Service) vary(ctx context.Context, a store.Account, input Input, models []radiance.Model, capabilities capability.Set, images []string) (Draft, error) {
 	change := strings.TrimSpace(input.Change)
 	brief, err := s.IdeasBrief(ctx, a, "writing", capabilities.Kind, input.Prompt, change, input.Context)
 	if err != nil {

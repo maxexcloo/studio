@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -31,7 +32,7 @@ func (p *Audio) check(ctx context.Context, db *store.Store, a store.Account, job
 		c = models[i].Capabilities.AudioCapabilities
 	}
 	if !c.Audio || c.AudioKind == "" {
-		return FieldError{"model", fmt.Errorf("%w: choose a model that makes audio", ErrInvalidJob)}
+		return failures.FieldError{Field: "model", Err: fmt.Errorf("%w: choose a model that makes audio", failures.ErrInvalidJob)}
 	}
 	text := func(key string) string {
 		var s string
@@ -42,17 +43,17 @@ func (p *Audio) check(ctx context.Context, db *store.Store, a store.Account, job
 	_ = json.Unmarshal(params["duration"], &duration)
 	switch {
 	case text("prompt") == "" && c.AudioKind == "music":
-		return FieldError{"request.prompt", fmt.Errorf("%w: write the lyrics", ErrInvalidJob)}
+		return failures.FieldError{Field: "request.prompt", Err: fmt.Errorf("%w: write the lyrics", failures.ErrInvalidJob)}
 	case text("prompt") == "":
-		return FieldError{"request.prompt", fmt.Errorf("%w: write the text to speak", ErrInvalidJob)}
+		return failures.FieldError{Field: "request.prompt", Err: fmt.Errorf("%w: write the text to speak", failures.ErrInvalidJob)}
 	case c.AudioInstructionsRequired && text("instructions") == "":
-		return FieldError{"request.instructions", fmt.Errorf("%w: this model needs instructions", ErrInvalidJob)}
+		return failures.FieldError{Field: "request.instructions", Err: fmt.Errorf("%w: this model needs instructions", failures.ErrInvalidJob)}
 	case text("instructions") != "" && !c.AudioInstructions:
-		return FieldError{"request.instructions", fmt.Errorf("%w: this model takes no instructions", ErrInvalidJob)}
+		return failures.FieldError{Field: "request.instructions", Err: fmt.Errorf("%w: this model takes no instructions", failures.ErrInvalidJob)}
 	case text("voice") != "" && !c.AudioVoice && !c.AudioVoiceLibrary:
-		return FieldError{"request.voice", fmt.Errorf("%w: this model takes no voice", ErrInvalidJob)}
+		return failures.FieldError{Field: "request.voice", Err: fmt.Errorf("%w: this model takes no voice", failures.ErrInvalidJob)}
 	case duration != nil && (*duration <= 0 || c.AudioMaxSeconds > 0 && *duration > c.AudioMaxSeconds):
-		return FieldError{"request.seconds", fmt.Errorf("%w: this model makes up to %g seconds", ErrInvalidJob, c.AudioMaxSeconds)}
+		return failures.FieldError{Field: "request.seconds", Err: fmt.Errorf("%w: this model makes up to %g seconds", failures.ErrInvalidJob, c.AudioMaxSeconds)}
 	}
 	return nil
 }
@@ -81,7 +82,7 @@ func (q *Queue) fitSpoken(ctx context.Context, account int64, job store.Job, par
 			return err
 		}
 		if spoken[i].Text = strings.TrimSpace(item.Prompt); spoken[i].Text == "" {
-			return fmt.Errorf("%w: write what audio reference %d says, word for word", ErrInvalidJob, i+1)
+			return fmt.Errorf("%w: write what audio reference %d says, word for word", failures.ErrInvalidJob, i+1)
 		}
 	}
 	var err error
@@ -94,7 +95,7 @@ func (q *Queue) fitSpoken(ctx context.Context, account int64, job store.Job, par
 func (q *Queue) withSpoken(ctx context.Context, job store.Job, params map[string]json.RawMessage) error {
 	spoken := store.SpokenOf(params)
 	if len(spoken) != len(job.References) {
-		return ErrReference
+		return failures.ErrReference
 	}
 	for i, ref := range job.References {
 		item, ok := q.reference(ctx, job.AccountID, job.Kind, ref)
@@ -103,7 +104,7 @@ func (q *Queue) withSpoken(ctx context.Context, job store.Job, params map[string
 		}
 		data, _, err := q.files.Clip(ctx, item)
 		if err != nil {
-			return Reason{fmt.Sprintf("Studio could not read reference %d", i+1), err}
+			return failures.Reason{Text: fmt.Sprintf("Studio could not read reference %d", i+1), Err: err}
 		}
 		spoken[i].Audio = "data:" + item.MIME + ";base64," + base64.StdEncoding.EncodeToString(data)
 	}

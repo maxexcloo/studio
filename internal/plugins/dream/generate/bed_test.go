@@ -18,6 +18,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/plugins/dream/writer"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -31,7 +32,7 @@ func TestNewClipsExploreWhilePicturesWait(t *testing.T) {
 	}
 	g.Image("a pier", dreamtest.Star)
 	g.Exec("INSERT INTO dream_projects(account_id,name,description,styles,avoid,options,enabled) VALUES (?,'Reef','a reef','','','{}',1)", g.A.ID)
-	frame := queue.Capabilities{StartFrame: true}
+	frame := capability.Set{StartFrame: true}
 	sources, models, plain := map[string]int{}, map[string]int{}, 0
 	const turns = 200
 	for i := range turns {
@@ -40,7 +41,7 @@ func TestNewClipsExploreWhilePicturesWait(t *testing.T) {
 				models: []string{"quick", "full"}, cloud: []string{"cloud"}, kindCount: i, draft: &writer.Writing{}, rng: rand.New(rand.NewPCG(uint64(i), 1)),
 				prompts: []taste.Liked{{Prompt: "a pier"}}, settings: wire.Personal{DraftFirst: true, Exploration: "balanced"},
 				steering: taste.Steering{On: true}, mix: learn.Mix{Kind: "video", Judged: map[string]learn.Tally{"model:full": {Liked: 1, Total: 20}}},
-				cards:  map[string]queue.Capabilities{"quick": frame, "full": frame},
+				cards:  map[string]capability.Set{"quick": frame, "full": frame},
 				shapes: map[string]requests.Shape{"quick": {Width: 832, Height: 480, Quick: true}, "full": {Rank: 2, Width: 832, Height: 480}}}.idea()
 			if c.Provider == store.ProviderCloud {
 				sources["cloud"]++
@@ -109,7 +110,7 @@ func TestTasteIdeasRotateOverusedLoRAs(t *testing.T) {
 // A less liked model is tried by turns clean, at another guidance within its range, and with other LoRAs.
 func TestExperimentsVaryHowAModelRuns(t *testing.T) {
 	t.Parallel()
-	b := builder{rng: dreamtest.Seeded(), learnt: learn.Learnt{Guidance: map[string]float64{"m": 3}}, cards: map[string]queue.Capabilities{"m": {GuidanceRange: []float64{2.5, 3.5}}}}
+	b := builder{rng: dreamtest.Seeded(), learnt: learn.Learnt{Guidance: map[string]float64{"m": 3}}, cards: map[string]capability.Set{"m": {GuidanceRange: []float64{2.5, 3.5}}}}
 	seen := map[string]int{}
 	for range 200 {
 		params := map[string]any{}
@@ -151,7 +152,7 @@ func TestWritersDesignAroundLibraryNotes(t *testing.T) {
 		t.Fatal(err)
 	}
 	clip := wire.Card{Kind: "video", Source: "explore", Prompt: "a gull", Inputs: json.RawMessage(`{"model":"m","params":{"loras":[{"name":"leap","weight":1}]}}`), Clip: wire.ClipWriting{Approach: lessLikedApproach}}
-	if err := s.writer.WriteClip(ctx, a, &clip, map[string]queue.Capabilities{"m": {Kind: "video"}}, 5, "off"); err != nil {
+	if err := s.writer.WriteClip(ctx, a, &clip, map[string]capability.Set{"m": {Kind: "video"}}, 5, "off"); err != nil {
 		t.Fatal(err)
 	}
 	for i, wants := range map[int][]string{0: {"What m does best, as data: Weathered harbours and rain"},

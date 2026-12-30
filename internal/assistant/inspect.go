@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/prompts"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
@@ -47,7 +47,7 @@ func (s *Service) Inspect(ctx context.Context, a store.Account, id int64, fault 
 		return Inspection{}, ErrInput
 	}
 	if safety.Refused(fault) {
-		return Inspection{}, queue.FieldError{Field: "fault", Err: safety.ErrRefused}
+		return Inspection{}, failures.FieldError{Field: "fault", Err: safety.ErrRefused}
 	}
 	item, err := s.Store.Media(ctx, a.ID, id)
 	if err != nil {

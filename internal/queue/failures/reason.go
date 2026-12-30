@@ -1,4 +1,6 @@
-package queue
+// Package failures says why Studio refuses a job or a run fails, in the words everyday screens show,
+// and what each failure means for a retry, a switch to another model or the model's own record.
+package failures
 
 import (
 	"cmp"
@@ -15,6 +17,7 @@ import (
 	"syscall"
 
 	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -58,15 +61,15 @@ func (u Unwritten) Unwrap() error { return Reason{Text: u.Text} }
 // ErrContent is a prompt or result a provider refused for its content.
 var ErrContent error = Reason{Text: "The provider refused this for its content"}
 
-// userJobError turns a failed run's error into a plain sentence safe for everyday screens and the
+// Explain turns a failed run's error into a plain sentence safe for everyday screens and the
 // code of a failure the app acts on. A server's own words never show: what isn't known here is
 // worded generally, and its report kept for administrators.
-func userJobError(err error) (reason, code string) {
+func Explain(err error) (reason, code string) {
 	response, answered := errors.AsType[*radiance.HTTPError](err)
 	switch {
 	case errors.Is(err, ErrContent):
 		code = store.ErrorContent
-	case memoryWait(err) || answered && outOfMemory.MatchString(response.Message):
+	case fleet.MemoryWait(err) || answered && outOfMemory.MatchString(response.Message):
 		code = store.ErrorMemory
 	}
 	return jobReason(err, response), code
@@ -82,7 +85,7 @@ func jobReason(err error, response *radiance.HTTPError) string {
 	if response != nil {
 		return responseReason(response)
 	}
-	if held, ok := errors.AsType[HeldError](err); ok {
+	if held, ok := errors.AsType[fleet.HeldError](err); ok {
 		return held.Error()
 	}
 	switch {
@@ -101,12 +104,12 @@ func jobReason(err error, response *radiance.HTTPError) string {
 		return "The run timed out"
 	case errors.Is(err, context.Canceled):
 		return "The run was stopped"
-	case hasErr[*url.Error](err), hasErr[net.Error](err), errors.Is(err, io.ErrUnexpectedEOF),
+	case Has[*url.Error](err), Has[net.Error](err), errors.Is(err, io.ErrUnexpectedEOF),
 		errors.Is(err, syscall.ECONNRESET), errors.Is(err, syscall.ECONNREFUSED):
 		return "Studio could not reach the generator — try again in a moment"
-	case hasErr[*os.SyscallError](err):
+	case Has[*os.SyscallError](err):
 		return "Studio could not access the media file"
-	case hasErr[*exec.Error](err), hasErr[*exec.ExitError](err):
+	case Has[*exec.Error](err), Has[*exec.ExitError](err):
 		return "Studio could not process the media file"
 	}
 	return "Studio could not finish this run — try again or switch models"
@@ -157,7 +160,7 @@ func responseReason(response *radiance.HTTPError) string {
 	return "The generator returned an error — try again or switch models"
 }
 
-func hasErr[T error](err error) bool {
+func Has[T error](err error) bool {
 	_, ok := errors.AsType[T](err)
 	return ok
 }

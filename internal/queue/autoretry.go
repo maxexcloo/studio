@@ -13,44 +13,17 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/queue/capability"
+	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
 )
-
-// Permanent marks a failure no rerun gets past, such as a prompt a provider's moderation refused.
-type Permanent struct{ Err error }
-
-func (e Permanent) Error() string { return e.Err.Error() }
-func (e Permanent) Unwrap() error { return e.Err }
-
-// permanent reports the failures Studio never runs again by itself, as they would only recur: a
-// prompt a provider refused or a source it can't read (Permanent), a result Studio couldn't keep,
-// and a request Studio or the generator refused as asked. Every other failure runs again.
-func permanent(err error) bool {
-	status := 0
-	if response, ok := errors.AsType[*radiance.HTTPError](err); ok {
-		status = response.Status
-	} else if response, ok := errors.AsType[*remote.Error](err); ok {
-		// The cloud's, whose moderation refusals its provider has already moved to a local model.
-		status = response.Status
-	}
-	return hasErr[Permanent](err) || storageFault(err) || Refusal(err) ||
-		status == http.StatusBadRequest || status == http.StatusRequestEntityTooLarge || status == http.StatusUnprocessableEntity
-}
 
 // unserved reports a request Radiance refused because it serves no such model or the model doesn't
 // make what was asked, which no retry on that model gets past.
 func unserved(job store.Job, err error) bool {
 	response, ok := errors.AsType[*radiance.HTTPError](err)
 	return ok && (response.Status == http.StatusNotFound || response.Status == http.StatusNotImplemented) && paced(job) && job.RadianceID == ""
-}
-
-// unloaded reports a run that ended because its model couldn't load, however often it was asked for.
-func unloaded(err error) bool {
-	held, ok := errors.AsType[HeldError](err)
-	response, answered := errors.AsType[*radiance.HTTPError](err)
-	return memoryWait(err) || ok && held.Failed || answered && radiance.LoadFailure(response.Code) != ""
 }
 
 // movable reports whether another working model can take a failed job as it was asked.
@@ -111,10 +84,10 @@ func (q *Queue) scheduleRetry(job store.Job, cause error) int64 {
 	// A model Radiance doesn't serve, or couldn't load however often the run asked while another
 	// could take the job, goes straight to that one: asking again would only have Radiance unload
 	// other models to fail the same load.
-	if job.RetryAttempts < maximum && (unserved(job, cause) || unloaded(cause) && q.movable(job)) {
+	if job.RetryAttempts < maximum && (unserved(job, cause) || failures.Unloaded(cause) && q.movable(job)) {
 		job.RetryAttempts = maximum
 	}
-	if job.RetryAttempts == maximum && hasErr[Unwritten](cause) {
+	if job.RetryAttempts == maximum && failures.Has[failures.Unwritten](cause) {
 		return 0
 	}
 	if job.RetryAttempts == maximum {
@@ -151,7 +124,7 @@ func (q *Queue) retryAfter(job store.Job, delay time.Duration) {
 			}
 		}
 	}
-	if errors.Is(err, ErrJobState) || errors.Is(err, sql.ErrNoRows) {
+	if errors.Is(err, failures.ErrJobState) || errors.Is(err, sql.ErrNoRows) {
 		return
 	}
 	if !errors.Is(err, errNoSwitch) {
@@ -227,7 +200,7 @@ func (q *Queue) nearest(ctx context.Context, kind, model string) ([]radiance.Mod
 	var candidates []radiance.Model
 	for id, card := range view.cards {
 		_, held := paused[id]
-		if id != model && card.Parent == "" && !members[id] && !held && !withheld[id] && card.State != "failed" && ModelCapabilities(card).Kind == kind {
+		if id != model && card.Parent == "" && !members[id] && !held && !withheld[id] && card.State != "failed" && capability.ModelCapabilities(card).Kind == kind {
 			candidates = append(candidates, card)
 		}
 	}

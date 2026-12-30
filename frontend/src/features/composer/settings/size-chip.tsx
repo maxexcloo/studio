@@ -1,6 +1,6 @@
 import { createSignal, For, Show, untrack } from "solid-js";
 
-import type { QueueCapabilities } from "../../../api/types.gen";
+import type { CapabilitySet } from "../../../api/types.gen";
 import { ready } from "../../../queries/client";
 import { useItem } from "../../../queries/media";
 import { Choice, PickerChip } from "../../../ui/picker-chip";
@@ -257,7 +257,7 @@ function SizePicker(props: {
 }
 
 /** A width and height of one's own, applied as typed once both make a size the model takes. */
-function CustomSize(props: { caps: QueueCapabilities; size: string }) {
+function CustomSize(props: { caps: CapabilitySet; size: string }) {
   const video = () => props.caps.kind === "video";
   // What is being typed; the size it was rounded to shows once the field is left.
   const [typed, setTyped] = createSignal<{ w?: string; h?: string }>({});

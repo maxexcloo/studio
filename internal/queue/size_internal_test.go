@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -144,8 +145,8 @@ func TestAnImageNeverRunsUnderItsModelsFewestPixels(t *testing.T) {
 	}
 	for _, size := range []string{"832x1248", "1024x1024", "1536x2304"} {
 		for _, images := range []int{0, 10} {
-			var field FieldError
-			if _, err := f.q.prepare(ctx, f.account, sized(size), images); !errors.Is(err, ErrInvalidJob) || !errors.As(err, &field) || field.Field != "request.size" {
+			var field failures.FieldError
+			if _, err := f.q.prepare(ctx, f.account, sized(size), images); !errors.Is(err, failures.ErrInvalidJob) || !errors.As(err, &field) || field.Field != "request.size" {
 				t.Errorf("%s in a run of %d: %v", size, images, err)
 			}
 		}
@@ -164,7 +165,7 @@ func TestAnImageNeverRunsUnderItsModelsFewestPixels(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.q.RetrySmaller(ctx, f.account, saved.ID); !errors.Is(err, ErrInvalidJob) {
+	if _, err := f.q.RetrySmaller(ctx, f.account, saved.ID); !errors.Is(err, failures.ErrInvalidJob) {
 		t.Errorf("a smaller retry: %v", err)
 	}
 	// With room above its fewest pixels, a size a step short of them takes the step.

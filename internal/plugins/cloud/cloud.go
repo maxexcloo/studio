@@ -17,6 +17,8 @@ import (
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
+	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
@@ -137,11 +139,11 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	var jobs map[string]queue.Provider
 	var tasks []func(context.Context)
 	if hasMedia {
-		shared.Generation = func(id string) (queue.Capabilities, bool) {
+		shared.Generation = func(id string) (capability.Set, bool) {
 			if kind, ok := c.knownKind(id); ok {
 				return capabilities(c.card(context.Background(), kind, id)), true
 			}
-			return queue.Capabilities{}, false
+			return capability.Set{}, false
 		}
 		shared.Kind = c.listed.kind
 		shared.Resolutions = func(id string) []string {
@@ -247,15 +249,15 @@ func (p provider) Admit(ctx context.Context, tx *sql.Tx, j store.Job) error {
 		Resolution string
 	}
 	if json.Unmarshal(j.Request, &request) != nil || strings.TrimSpace(request.Prompt) == "" || (request.N != nil && *request.N != 1) {
-		return fmt.Errorf("%w: cloud jobs require a prompt and make one result", queue.ErrInvalidJob)
+		return fmt.Errorf("%w: cloud jobs require a prompt and make one result", failures.ErrInvalidJob)
 	}
 	card := p.card(ctx, p.kind, j.Model)
 	if !takes(capabilities(card), j.References) {
-		return queue.FieldError{Field: "request.references", Err: fmt.Errorf("%w: %s doesn't take these references", queue.ErrInvalidJob, radiance.CloudModelName(j.Model))}
+		return failures.FieldError{Field: "request.references", Err: fmt.Errorf("%w: %s doesn't take these references", failures.ErrInvalidJob, radiance.CloudModelName(j.Model))}
 	}
 	allowed := resolutionsFor(card, j.References)
 	if r := request.Resolution; r != "" && allowed != nil && !slices.Contains(allowed, r) {
-		return queue.FieldError{Field: "request.resolution", Err: fmt.Errorf("%w: %s doesn't make %s here", queue.ErrInvalidJob, radiance.CloudModelName(j.Model), r)}
+		return failures.FieldError{Field: "request.resolution", Err: fmt.Errorf("%w: %s doesn't make %s here", failures.ErrInvalidJob, radiance.CloudModelName(j.Model), r)}
 	}
 	return nil
 }
@@ -359,9 +361,9 @@ type generationModel struct {
 	Name string `json:"name"`
 	Kind string `json:"kind"`
 	// Family is the key the model's prompting guide is filed under.
-	Family       string             `json:"family"`
-	FamilyName   string             `json:"familyName,omitempty"`
-	Capabilities queue.Capabilities `json:"capabilities"`
+	Family       string         `json:"family"`
+	FamilyName   string         `json:"familyName,omitempty"`
+	Capabilities capability.Set `json:"capabilities"`
 	// Aspects are the only shapes the model takes, where it lists them.
 	Aspects     []string `json:"aspects,omitempty"`
 	Qualities   []string `json:"qualities,omitempty"`
@@ -398,18 +400,18 @@ func (c *cloud) card(ctx context.Context, kind, id string) radiance.CloudCard {
 }
 
 // capabilities are what a cloud generation model takes, as Studio's screens and tools read them.
-func capabilities(card radiance.CloudCard) queue.Capabilities {
-	takes := queue.Capabilities{Kind: card.Kind, Edit: card.Edit, References: card.References, StartFrame: card.StartFrame, EndFrame: card.EndFrame,
+func capabilities(card radiance.CloudCard) capability.Set {
+	takes := capability.Set{Kind: card.Kind, Edit: card.Edit, References: card.References, StartFrame: card.StartFrame, EndFrame: card.EndFrame,
 		Audio: card.Audio}
 	if l := card.Length; l != nil {
-		takes.Length = &queue.VideoLength{MinFrames: l.MinFrames, MaxFrames: l.MaxFrames, FrameStep: l.FrameStep, FPS: l.FPS}
+		takes.Length = &capability.VideoLength{MinFrames: l.MinFrames, MaxFrames: l.MaxFrames, FrameStep: l.FrameStep, FPS: l.FPS}
 	}
 	return takes
 }
 
 // takes says whether a cloud model takes a job's references: a picture to edit, or a video's start
 // and, where it ends on one, end picture.
-func takes(c queue.Capabilities, refs []store.Reference) bool {
+func takes(c capability.Set, refs []store.Reference) bool {
 	roles := map[string]int{}
 	for _, ref := range refs {
 		roles[ref.Role]++

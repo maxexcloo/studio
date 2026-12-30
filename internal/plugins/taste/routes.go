@@ -15,7 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -173,7 +173,7 @@ func (s *service) prompts(ctx context.Context, a store.Account, in promptsForm) 
 	} else if err := s.Store.CheckModel(ctx, a, in.Model); err != nil {
 		return promptIdeas{}, err
 	}
-	references := in.ReferenceIDs[:min(queue.MaxReferences, len(in.ReferenceIDs))]
+	references := in.ReferenceIDs[:min(capability.MaxReferences, len(in.ReferenceIDs))]
 	kind := ""
 	if in.GenerationModel != "" || len(references) > 0 && !cloud {
 		var local bool

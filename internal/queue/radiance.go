@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"math"
 	"net/http"
 	"slices"
 	"strconv"
@@ -18,6 +17,9 @@ import (
 
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/queue/capability"
+	"github.com/maxexcloo/studio/internal/queue/failures"
+	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -37,58 +39,13 @@ func RadianceProviders(client *radiance.Client, videoInterval time.Duration) map
 	}
 }
 
-// cards reads Radiance's model cards by ID, each that states no capabilities with those Radiance
-// last listed for it.
-func cards(ctx context.Context, client *radiance.Client) (map[string]radiance.Model, error) {
-	raw, err := client.Models(ctx)
-	if err != nil {
-		return nil, err
-	}
-	var catalogue struct{ Data []json.RawMessage }
-	if err := json.Unmarshal(raw, &catalogue); err != nil {
-		return nil, err
-	}
-	cards := map[string]radiance.Model{}
-	for _, raw := range catalogue.Data {
-		card := radiance.Model{Card: raw}
-		if err := json.Unmarshal(raw, &card); err != nil {
-			return nil, err
-		}
-		cards[card.ID] = card
-	}
-	if client.Fits != nil {
-		recallCapabilities(ctx, client.Fits, cards)
-	}
-	return cards, nil
-}
-
-// recallCapabilities gives each card that states no capabilities those Radiance last listed for it,
-// as the catalogue does (radiance.Model.Recall).
-func recallCapabilities(ctx context.Context, db *store.Store, cards map[string]radiance.Model) {
-	var known map[string]json.RawMessage
-	for id, card := range cards {
-		if card.Stated() {
-			continue
-		}
-		if known == nil {
-			var err error
-			if known, err = db.ModelCapabilities(ctx); err != nil {
-				return
-			}
-		}
-		if card.Recall(known[id]) {
-			cards[id] = card
-		}
-	}
-}
-
 func (p imageProvider) fleet(ctx context.Context) (radiance.Fleet, map[string]radiance.Model, error) {
-	fleet, err := p.client.FleetLoad(ctx)
+	view, err := p.client.FleetLoad(ctx)
 	if err != nil {
-		return fleet, nil, err
+		return view, nil, err
 	}
-	cards, err := cards(ctx, p.client)
-	return fleet, cards, err
+	cards, err := fleet.Cards(ctx, p.client)
+	return view, cards, err
 }
 
 func (p imageProvider) preload(ctx context.Context, model string) error {
@@ -100,159 +57,10 @@ func (p imageProvider) invalidateFleet() {
 }
 
 func (p imageProvider) holdReason(db *store.Store, model string) func(context.Context) (string, string) {
-	return HoldReason(p.client, db, model)
+	return fleet.HoldReason(p.client, db, model)
 }
 
-// HoldReason asks Radiance why it holds a request for model it hasn't started: the model, or a
-// member of its pool while none is resident, loading, being restored, waiting for room or failed to load; empty
-// while it only waits its turn. failure is what the run fails with if the load keeps failing,
-// empty unless Radiance's last try to load the model failed. One that found no memory waits for it
-// only while other models hold some (crowded): on idle cards it would only fail again.
-func HoldReason(client *radiance.Client, db *store.Store, model string) func(context.Context) (why, failure string) {
-	return func(ctx context.Context) (string, string) {
-		fleet, err := client.FleetLoad(ctx)
-		if err != nil {
-			return "", ""
-		}
-		cards, _ := cards(ctx, client)
-		rows := modelRows(fleet, cards, model)
-		if slices.ContainsFunc(rows, resident) {
-			return "", ""
-		}
-		// A pool's failed member says nothing while another loads.
-		if i := slices.IndexFunc(rows, func(m radiance.FleetModel) bool { return m.State == "loading" || m.State == "waiting" }); i > 0 {
-			rows = rows[i:]
-		}
-		for _, m := range rows {
-			switch m.State {
-			case "loading":
-				return loadLine(radiance.NameOfCard(ctx, db, m.ID, cards[m.ID]), m), ""
-			case "waiting":
-				if m.WaitingFor == "host memory" {
-					return WaitingForMemory, ""
-				}
-				return WaitingForCard, ""
-			case "failed":
-				// Radiance's fleet fails a model it can't fit beside other models' memory as unsupported.
-				if m.ErrorCode == "unsupported" && hostCrowded(fleet, cards, m) {
-					return WaitingForMemory, radiance.LoadRefusal
-				}
-				failure := cmp.Or(radiance.LoadFailure(m.ErrorCode), loadFailed)
-				if m.ErrorCode == "insufficient_memory" {
-					if crowded(fleet, cards, m) {
-						return WaitingForCard, failure
-					}
-					failure = loadFailed
-				}
-				return failure, failure
-			}
-		}
-		return "", ""
-	}
-}
-
-// loadFailed is why a run fails whose model couldn't load for a reason of its own.
-var loadFailed = radiance.LoadFailure("load_failed")
-
-// beside are the other models of m's server, without adapters and pools, which repeat a model's row.
-func beside(fleet radiance.Fleet, cards map[string]radiance.Model, m radiance.FleetModel) []radiance.FleetModel {
-	return slices.DeleteFunc(slices.Clone(fleet.Models), func(o radiance.FleetModel) bool {
-		return o.Adapter || o.ID == m.ID || o.TextServer != m.TextServer || cards[o.ID].Virtual
-	})
-}
-
-// crowded reports whether other models leave m fewer free cards than it spans, so its load may find
-// memory once they go. A parked model is in the machine's memory and keeps no card. A model open on
-// cards Radiance doesn't name may hold any of them.
-func crowded(fleet radiance.Fleet, cards map[string]radiance.Model, m radiance.FleetModel) bool {
-	held := map[string]bool{}
-	for _, o := range beside(fleet, cards, m) {
-		if o.State == "parked" {
-			continue
-		}
-		if o.VRAMByCard == nil && (resident(o) || o.State == "loading") {
-			return true
-		}
-		for card, bytes := range o.VRAMByCard {
-			if bytes > 0 {
-				held[card] = true
-			}
-		}
-	}
-	if m.TP == 0 || len(fleet.Cards) == 0 || m.TextServer {
-		return len(held) > 0
-	}
-	free := 0
-	for _, c := range fleet.Cards {
-		if !held[strconv.Itoa(c.Card)] {
-			free++
-		}
-	}
-	return free < m.TP
-}
-
-// hostCrowded reports whether other models hold any of the machine's memory.
-func hostCrowded(fleet radiance.Fleet, cards map[string]radiance.Model, m radiance.FleetModel) bool {
-	return slices.ContainsFunc(beside(fleet, cards, m), func(o radiance.FleetModel) bool {
-		return slices.Contains([]string{"resident", "loading", "parked", "closing"}, o.State) || o.VRAM() > 0
-	})
-}
-
-// loadLine says Radiance is loading model m, named name, or restoring it from where it was parked:
-// how far that has got, else how long its last one took.
-func loadLine(name string, m radiance.FleetModel) string {
-	line, last := "Loading "+name, m.LoadSeconds
-	if m.Doing == "restoring" {
-		line, last = "Restoring "+name, m.RestoreSeconds
-	}
-	if detail := loadDetail(m.LoadProgress); detail != "" {
-		return line + detail
-	}
-	switch seconds := math.Round(last); {
-	case last <= 0:
-		return line
-	case seconds < 60:
-		return fmt.Sprintf("%s · Usually %.0f s", line, max(1, seconds))
-	}
-	return fmt.Sprintf("%s · Usually %.0f min", line, math.Round(last/60))
-}
-
-// FollowLoad gives show what reason says holds a request, empty for nothing, at once and every
-// LoadPoll until ctx ends.
-func FollowLoad(ctx context.Context, reason func(context.Context) (why, failure string), show func(why string)) {
-	ticker := time.NewTicker(LoadPoll)
-	defer ticker.Stop()
-	for {
-		why, _ := reason(ctx)
-		if ctx.Err() != nil {
-			return
-		}
-		show(why)
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-		}
-	}
-}
-
-// loadDetail is how far a model's load has got, as Radiance reports it: the share of its weights
-// read, or the phase before or after the read.
-func loadDetail(p *radiance.LoadProgress) string {
-	switch {
-	case p == nil:
-		return ""
-	case p.Phase == "reading" && p.TotalBytes > 0:
-		return fmt.Sprintf(" · %d%% Read", min(99, p.ReadBytes*100/p.TotalBytes))
-	case p.Phase == "preparing":
-		return " · Preparing"
-	case p.Phase == "starting":
-		return " · Starting"
-	}
-	return ""
-}
-
-// Run sends the job's image request, which fails with why Radiance held it once it has waited HoldLimit.
+// Run sends the job's image request, which fails with why Radiance held it once it has waited fleet.HoldLimit.
 func (p imageProvider) Run(ctx context.Context, job store.Job, reporter *Reporter) error {
 	request, err := parameters(job)
 	if err != nil {
@@ -266,7 +74,7 @@ func (p imageProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 	}
 	request["stream"] = json.RawMessage("true")
 	delete(request, "response_format")
-	cards, err := cards(ctx, p.client)
+	cards, err := fleet.Cards(ctx, p.client)
 	if err != nil {
 		return err
 	}
@@ -291,7 +99,7 @@ func (p imageProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 	if previews == 0 {
 		ctx = radiance.WithStarted(ctx, func() { _ = reporter.Started() })
 	}
-	reason := HoldReason(p.client, reporter.queue.db, model)
+	reason := fleet.HoldReason(p.client, reporter.queue.db, model)
 	first := time.Now()
 	refusals := 0
 	for _, size := range batches(n, limit) {
@@ -343,7 +151,7 @@ func (p imageProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 				return reporter.Progress(100 * ((previews+1)*saved + previews*size + completed) / ((previews + 1) * n))
 			})
 			watched()
-			if held, ok := errors.AsType[HeldError](context.Cause(attempt)); ok {
+			if held, ok := errors.AsType[fleet.HeldError](context.Cause(attempt)); ok {
 				err = held
 			}
 			stop(nil)
@@ -361,7 +169,7 @@ func (p imageProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 					return err
 				}
 			}
-			if memoryWait(err) {
+			if fleet.MemoryWait(err) {
 				refusals++
 				if err := reporter.rest(ctx, err, delay); err != nil {
 					return err
@@ -374,7 +182,7 @@ func (p imageProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 		}
 		saved += completed
 		if err == nil && completed != size {
-			return Reason{Text: fmt.Sprintf("The generator stopped after %d of %d images", saved, n)}
+			return failures.Reason{Text: fmt.Sprintf("The generator stopped after %d of %d images", saved, n)}
 		}
 		if err != nil {
 			return err
@@ -392,7 +200,7 @@ func defaultPartialImages(job store.Job, request map[string]json.RawMessage, car
 	var steps int
 	_ = json.Unmarshal(request["num_inference_steps"], &steps)
 	if steps <= 0 {
-		steps = cmp.Or(card.Capabilities.ImageFixedSteps, int(requestDefault(card, "num_inference_steps")), card.Capabilities.ImageDefaultSteps)
+		steps = cmp.Or(card.Capabilities.ImageFixedSteps, int(capability.RequestDefault(card, "num_inference_steps")), card.Capabilities.ImageDefaultSteps)
 	}
 	switch {
 	case job.Origin == "chat" && steps > 0 && steps <= 10:
@@ -423,7 +231,7 @@ func nameNegative(request map[string]json.RawMessage, card radiance.Model) {
 		raw = request["true_cfg_scale"]
 	}
 	var guidance float64
-	if json.Unmarshal(raw, &guidance) == nil && guided(card, guidance) {
+	if json.Unmarshal(raw, &guidance) == nil && capability.Guided(card, guidance) {
 		request["negative_prompt"] = json.RawMessage(`""`)
 	}
 }
@@ -486,7 +294,7 @@ func (p videoProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 	if err != nil {
 		return err
 	}
-	reason := HoldReason(p.client, reporter.queue.db, cmp.Or(job.Member, job.Model))
+	reason := fleet.HoldReason(p.client, reporter.queue.db, cmp.Or(job.Member, job.Model))
 	parts := ClipParts(request)
 	delete(request, partsField)
 	if len(parts) > 0 {
@@ -550,7 +358,7 @@ func (p videoProvider) alignFrames(ctx context.Context, job store.Job, request m
 	if !start && !end {
 		return request, nil
 	}
-	cards, err := cards(ctx, p.client)
+	cards, err := fleet.Cards(ctx, p.client)
 	if err != nil {
 		return nil, err
 	}
@@ -586,7 +394,7 @@ func frameLine(card radiance.Model, prompting store.Prompting, start, end bool, 
 // rounded up to the next length the card states.
 func clipSeconds(card radiance.Model, raw json.RawMessage) (float64, bool) {
 	seconds, err := requestSeconds(raw)
-	length := videoLength(card)
+	length := capability.LengthOf(card)
 	if err != nil || length == nil {
 		return seconds, err == nil
 	}
@@ -609,32 +417,10 @@ const refusalTries = 5
 // after its Retry-After, or refusalTries times, each wait twice the last, while the load finds no
 // memory, as every try may unload a model that is working.
 func resend(err error, refusals int) (time.Duration, bool) {
-	if memoryWait(err) {
+	if fleet.MemoryWait(err) {
 		return refusalDelay << refusals, refusals < refusalTries
 	}
 	return radiance.Again(err)
-}
-
-// memoryWait reports a run that failed only because its model couldn't load beside what other
-// models hold: Radiance refusing the load, finding too little memory, or holding it waiting for
-// memory past HoldLimit or LoadFailLimit. Another try may well succeed once that memory is freed.
-// A load that found no memory with no other model holding any fails as loadFailed instead (HoldReason).
-func memoryWait(err error) bool {
-	return hostMemory(err) || cardMemory(err)
-}
-
-// hostMemory reports a memoryWait for the machine's own memory.
-func hostMemory(err error) bool {
-	held, ok := errors.AsType[HeldError](err)
-	return radiance.Refused(err) || ok && (held.Why == WaitingForMemory || held.Why == radiance.LoadRefusal)
-}
-
-// cardMemory reports a memoryWait for a graphics card's.
-func cardMemory(err error) bool {
-	const code = "insufficient_memory"
-	response, answered := errors.AsType[*radiance.HTTPError](err)
-	held, ok := errors.AsType[HeldError](err)
-	return answered && response.Code == code || ok && (held.Why == WaitingForCard || held.Why == radiance.LoadFailure(code))
 }
 
 // submitVideo is a video job's submit, which tries again while Radiance is loading or unreachable.
@@ -650,7 +436,7 @@ func submitVideo(ctx context.Context, reporter *Reporter, reason func(context.Co
 				defer stop(nil)
 				defer reporter.watchHold(ctx, stop, reason, false)()
 				video, err := start(ctx)
-				if held, ok := errors.AsType[HeldError](context.Cause(ctx)); ok {
+				if held, ok := errors.AsType[fleet.HeldError](context.Cause(ctx)); ok {
 					return "", held
 				}
 				if err == nil && video.ID == "" {
@@ -665,7 +451,7 @@ func submitVideo(ctx context.Context, reporter *Reporter, reason func(context.Co
 			if reporter.Yield() {
 				return id, err
 			}
-			if memoryWait(err) {
+			if fleet.MemoryWait(err) {
 				refusals++
 				if err := reporter.rest(ctx, err, delay); err != nil {
 					return "", err
@@ -696,7 +482,7 @@ func followVideo(ctx context.Context, client *radiance.Client, interval time.Dur
 				return claimErr
 			}
 			if !again {
-				return Reason{"The generator lost this video twice — try again", err}
+				return failures.Reason{Text: "The generator lost this video twice — try again", Err: err}
 			}
 			if id, err = submit(); err != nil {
 				return err

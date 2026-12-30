@@ -19,11 +19,11 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/queue/failures"
+	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
-
-var ErrUpscaleUnavailable = errors.New("Upscaling is unavailable")
 
 // UpscaleEngine is a Radiance model that upscales, the long sides and factors it can reach, and
 // whether it also upscales clips.
@@ -104,7 +104,7 @@ func (p *Upscale) catalogue(ctx context.Context, a store.Account) ([]radiance.Mo
 		if ctx.Err() == nil {
 			slog.Warn("list the models that upscale", "error", err)
 		}
-		return nil, ErrUpscaleUnavailable
+		return nil, failures.ErrUpscaleUnavailable
 	}
 	return models, nil
 }
@@ -237,7 +237,7 @@ func afterSize(size string) (upscaleInput, error) {
 		in.Target, err = strconv.Atoi(size)
 	}
 	if err != nil || in.Scale != 0 && in.Scale != 2 && in.Scale != 4 || in.Target != 0 && !slices.Contains(upscaleTargets, in.Target) {
-		return in, FieldError{"request.upscaleSize", fmt.Errorf("%w: choose an upscale size of 2x, 4x, 2048 or 4096", ErrInvalidJob)}
+		return in, failures.FieldError{Field: "request.upscaleSize", Err: fmt.Errorf("%w: choose an upscale size of 2x, 4x, 2048 or 4096", failures.ErrInvalidJob)}
 	}
 	return in, nil
 }
@@ -250,13 +250,13 @@ func (p *Upscale) Admit(context.Context, *sql.Tx, store.Job) error { return nil 
 // check reads an upscale's request and source and that its model can make it.
 func (p *Upscale) check(ctx context.Context, a store.Account, job store.Job, params map[string]json.RawMessage) error {
 	if job.ParentID == nil {
-		return FieldError{"parentId", fmt.Errorf("%w: choose the image to upscale", ErrInvalidJob)}
+		return failures.FieldError{Field: "parentId", Err: fmt.Errorf("%w: choose the image to upscale", failures.ErrInvalidJob)}
 	}
 	source, err := p.db.Media(ctx, a.ID, *job.ParentID)
 	// A Dream result stays hidden until it is judged, yet Upscale is on its card.
 	waiting := source.Origin == "dream" && source.Action != "upscale"
 	if errors.Is(err, sql.ErrNoRows) || err == nil && source.Hidden && !waiting {
-		return FieldError{"parentId", fmt.Errorf("%w: choose an image in your gallery to upscale", ErrInvalidJob)}
+		return failures.FieldError{Field: "parentId", Err: fmt.Errorf("%w: choose an image in your gallery to upscale", failures.ErrInvalidJob)}
 	}
 	if err != nil {
 		return err
@@ -271,19 +271,19 @@ func (p *Upscale) check(ctx context.Context, a store.Account, job store.Job, par
 	}
 	i := slices.IndexFunc(models, func(m radiance.Model) bool { return m.ID == job.Model && m.Capabilities.ImageUpscale })
 	if i < 0 {
-		return FieldError{"model", fmt.Errorf("%w: choose a model that upscales", ErrInvalidJob)}
+		return failures.FieldError{Field: "model", Err: fmt.Errorf("%w: choose a model that upscales", failures.ErrInvalidJob)}
 	}
 	if request.Strength != nil && !models[i].Capabilities.UpscaleStrength {
-		return FieldError{"request.strength", fmt.Errorf("%w: this upscaler doesn't take a strength", ErrInvalidJob)}
+		return failures.FieldError{Field: "request.strength", Err: fmt.Errorf("%w: this upscaler doesn't take a strength", failures.ErrInvalidJob)}
 	}
 	if source.Kind == "video" {
 		switch {
 		case !upscalesVideo(models[i]):
-			return FieldError{"model", fmt.Errorf("%w: choose a model that upscales videos", ErrInvalidJob)}
+			return failures.FieldError{Field: "model", Err: fmt.Errorf("%w: choose a model that upscales videos", failures.ErrInvalidJob)}
 		case source.MIME != "video/mp4" && source.MIME != "video/quicktime":
-			return FieldError{"parentId", fmt.Errorf("%w: Radiance upscales MP4 and MOV videos only", ErrInvalidJob)}
+			return failures.FieldError{Field: "parentId", Err: fmt.Errorf("%w: Radiance upscales MP4 and MOV videos only", failures.ErrInvalidJob)}
 		case request.Target != 0:
-			return FieldError{"request.target", fmt.Errorf("%w: a video upscale takes a scale, not a target", ErrInvalidJob)}
+			return failures.FieldError{Field: "request.target", Err: fmt.Errorf("%w: a video upscale takes a scale, not a target", failures.ErrInvalidJob)}
 		}
 		c := models[i].Capabilities
 		fps, err := p.files.FrameRate(ctx, source)
@@ -293,26 +293,26 @@ func (p *Upscale) check(ctx context.Context, a store.Account, job store.Job, par
 		width, height := request.factor()*source.Width, request.factor()*source.Height
 		switch {
 		case len(c.UpscaleScales) > 0 && !slices.Contains(c.UpscaleScales, request.factor()):
-			return FieldError{"request.scale", fmt.Errorf("%w: this upscaler doesn't take %dx", ErrInvalidJob, request.factor())}
+			return failures.FieldError{Field: "request.scale", Err: fmt.Errorf("%w: this upscaler doesn't take %dx", failures.ErrInvalidJob, request.factor())}
 		case c.UpscaleMaxFrames > 0 && int(math.Round(source.Duration*fps)) > c.UpscaleMaxFrames:
-			return FieldError{"parentId", fmt.Errorf("%w: this upscaler takes videos of up to %d frames, and this one has %.0f", ErrInvalidJob, c.UpscaleMaxFrames, source.Duration*fps)}
+			return failures.FieldError{Field: "parentId", Err: fmt.Errorf("%w: this upscaler takes videos of up to %d frames, and this one has %.0f", failures.ErrInvalidJob, c.UpscaleMaxFrames, source.Duration*fps)}
 		case c.UpscaleMaxClipSide > 0 && (width > c.UpscaleMaxClipSide || height > c.UpscaleMaxClipSide):
-			return FieldError{"parentId", fmt.Errorf("%w: this upscaler makes videos up to %d px a side, and this one would be %dx%d", ErrInvalidJob, c.UpscaleMaxClipSide, width, height)}
+			return failures.FieldError{Field: "parentId", Err: fmt.Errorf("%w: this upscaler makes videos up to %d px a side, and this one would be %dx%d", failures.ErrInvalidJob, c.UpscaleMaxClipSide, width, height)}
 		case c.UpscaleClipMultiple > 0 && (width%c.UpscaleClipMultiple != 0 || height%c.UpscaleClipMultiple != 0):
-			return FieldError{"parentId", fmt.Errorf("%w: this upscaler makes videos whose sides are multiples of %d, and this one would be %dx%d", ErrInvalidJob, c.UpscaleClipMultiple, width, height)}
+			return failures.FieldError{Field: "parentId", Err: fmt.Errorf("%w: this upscaler makes videos whose sides are multiples of %d, and this one would be %dx%d", failures.ErrInvalidJob, c.UpscaleClipMultiple, width, height)}
 		}
 		return nil
 	}
 	if source.Kind != "image" {
-		return FieldError{"parentId", fmt.Errorf("%w: upscaling takes images and videos only", ErrInvalidJob)}
+		return failures.FieldError{Field: "parentId", Err: fmt.Errorf("%w: upscaling takes images and videos only", failures.ErrInvalidJob)}
 	}
 	width, height := upscaleSize(source, request)
 	scale := upscaleScale(source, width, height)
 	switch {
 	case request.Target != 0 && request.Target <= max(source.Width, source.Height):
-		return FieldError{"request.target", fmt.Errorf("%w: the image is already %d px on its long side", ErrInvalidJob, max(source.Width, source.Height))}
+		return failures.FieldError{Field: "request.target", Err: fmt.Errorf("%w: the image is already %d px on its long side", failures.ErrInvalidJob, max(source.Width, source.Height))}
 	case !slices.Contains(models[i].Capabilities.UpscaleScales, scale):
-		return FieldError{"request.target", fmt.Errorf("%w: this upscaler can't enlarge this image to %dx%d", ErrInvalidJob, width, height)}
+		return failures.FieldError{Field: "request.target", Err: fmt.Errorf("%w: this upscaler can't enlarge this image to %dx%d", failures.ErrInvalidJob, width, height)}
 	}
 	return nil
 }
@@ -346,17 +346,17 @@ func upscaleRequest(params map[string]json.RawMessage) (upscaleInput, error) {
 	decoder := json.NewDecoder(bytes.NewReader(body))
 	decoder.DisallowUnknownFields()
 	if decoder.Decode(&request) != nil {
-		return request, FieldError{"request", fmt.Errorf("%w: an upscale takes only a target or a scale, and a strength", ErrInvalidJob)}
+		return request, failures.FieldError{Field: "request", Err: fmt.Errorf("%w: an upscale takes only a target or a scale, and a strength", failures.ErrInvalidJob)}
 	}
 	switch {
 	case request.Target != 0 && request.Scale != 0:
-		return request, FieldError{"request.scale", fmt.Errorf("%w: choose a target or a scale, not both", ErrInvalidJob)}
+		return request, failures.FieldError{Field: "request.scale", Err: fmt.Errorf("%w: choose a target or a scale, not both", failures.ErrInvalidJob)}
 	case request.Target != 0 && !slices.Contains(upscaleTargets, request.Target):
-		return request, FieldError{"request.target", fmt.Errorf("%w: choose an upscale target of 2048 or 4096", ErrInvalidJob)}
+		return request, failures.FieldError{Field: "request.target", Err: fmt.Errorf("%w: choose an upscale target of 2048 or 4096", failures.ErrInvalidJob)}
 	case request.Scale != 0 && request.Scale != 2 && request.Scale != 4:
-		return request, FieldError{"request.scale", fmt.Errorf("%w: choose an upscale scale of 2 or 4", ErrInvalidJob)}
+		return request, failures.FieldError{Field: "request.scale", Err: fmt.Errorf("%w: choose an upscale scale of 2 or 4", failures.ErrInvalidJob)}
 	case !validStrength(request.Strength):
-		return request, FieldError{"request.strength", fmt.Errorf("%w: choose an upscale strength from 0 to 1", ErrInvalidJob)}
+		return request, failures.FieldError{Field: "request.strength", Err: fmt.Errorf("%w: choose an upscale strength from 0 to 1", failures.ErrInvalidJob)}
 	}
 	return request, nil
 }
@@ -395,12 +395,12 @@ func (p *Upscale) Run(ctx context.Context, job store.Job, reporter *Reporter) er
 		return err
 	}
 	if job.ParentID == nil {
-		return Permanent{Reason{Text: "The upscale has no source image"}}
+		return failures.Permanent{Err: failures.Reason{Text: "The upscale has no source image"}}
 	}
 	source, err := p.db.Media(ctx, job.AccountID, *job.ParentID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return Permanent{Reason{"The upscale's source is no longer in the gallery", err}}
+			return failures.Permanent{Err: failures.Reason{Text: "The upscale's source is no longer in the gallery", Err: err}}
 		}
 		return err
 	}
@@ -421,7 +421,7 @@ func (p *Upscale) Run(ctx context.Context, job store.Job, reporter *Reporter) er
 	}
 	png, err := p.files.PNG(ctx, source, 0)
 	if err != nil {
-		return Permanent{Reason{"Studio could not read the image to upscale", err}}
+		return failures.Permanent{Err: failures.Reason{Text: "Studio could not read the image to upscale", Err: err}}
 	}
 	width, height := upscaleSize(source, request)
 	// Radiance answers only once the image is done, so the job reports no progress until then,
@@ -444,11 +444,11 @@ func (p *Upscale) Run(ctx context.Context, job store.Job, reporter *Reporter) er
 // upscaleVideo queues a clip's upscale on Radiance, or follows the one already queued, as any video
 // job.
 func (p *Upscale) upscaleVideo(ctx context.Context, job store.Job, source store.Media, request upscaleInput, reporter *Reporter) error {
-	reason := HoldReason(p.client, p.db, job.Model)
+	reason := fleet.HoldReason(p.client, p.db, job.Model)
 	submit := submitVideo(ctx, reporter, reason, func(ctx context.Context) (radiance.Video, error) {
 		clip, err := p.files.Open(source, false)
 		if err != nil {
-			return radiance.Video{}, Permanent{Reason{"Studio could not read the video to upscale", err}}
+			return radiance.Video{}, failures.Permanent{Err: failures.Reason{Text: "Studio could not read the video to upscale", Err: err}}
 		}
 		defer clip.Close()
 		return p.client.StartVideoUpscale(ctx, job.Model, clip, source.MIME, request.factor(), request.Strength)

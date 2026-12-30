@@ -13,7 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -77,7 +77,7 @@ var actionGuides = map[ChangeAction]func(kind string) string{
 	},
 }
 
-func (s *Service) askChange(ctx context.Context, a store.Account, input Input, models []radiance.Model, capabilities queue.Capabilities) (Draft, error) {
+func (s *Service) askChange(ctx context.Context, a store.Account, input Input, models []radiance.Model, capabilities capability.Set) (Draft, error) {
 	offered := []ChangeAction{ActionEdit, ActionRecreate, ActionAnimate}
 	// A video model edits only where it takes a clip to change.
 	if capabilities.Kind == "video" && capabilities.VideoClips == 0 {
@@ -178,7 +178,7 @@ Only when the person lists several separate changes to make one picture each of,
 	if open {
 		if len(visionImages) == 0 && len(input.ReferenceIDs) > 0 {
 			if writer, err := s.Model(ctx, a, input.Model); err == nil && writer.Capabilities.ImageInput {
-				if visionImages, err = s.ImageURLs(ctx, a.ID, input.ReferenceIDs[:min(queue.MaxReferences, len(input.ReferenceIDs))]); err != nil {
+				if visionImages, err = s.ImageURLs(ctx, a.ID, input.ReferenceIDs[:min(capability.MaxReferences, len(input.ReferenceIDs))]); err != nil {
 					return Draft{}, err
 				}
 			}

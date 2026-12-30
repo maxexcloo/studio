@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
@@ -54,7 +55,7 @@ func tasted(t *testing.T, replies ...string) (*Service, store.Account, *[][]radi
 // choose, variations and More Like This among them, sees both.
 func TestOnlyDirectChangesSeeTastesLimitsAlone(t *testing.T) {
 	t.Parallel()
-	image := queue.Capabilities{Kind: "image"}
+	image := capability.Set{Kind: "image"}
 	change := func(mode ChangeAction) func(*testing.T, *Service, store.Account) error {
 		return func(t *testing.T, s *Service, a store.Account) error {
 			_, err := s.askChange(t.Context(), a, Input{Model: "cloud/talker", Mode: mode, Prompt: redShed, Change: "at dusk"}, nil, image)
@@ -151,7 +152,7 @@ func TestAChangeKeepsTheSubject(t *testing.T) {
 	}
 	for _, prompt := range []string{redShed, "A ginger cat asleep on a windowsill"} {
 		if _, err := s.askChange(t.Context(), a, Input{Model: "cloud/talker", Mode: ActionRecreate, Prompt: prompt, Change: direction, template: paparazzi},
-			nil, queue.Capabilities{Kind: "image"}); err != nil {
+			nil, capability.Set{Kind: "image"}); err != nil {
 			t.Fatal(err)
 		}
 	}

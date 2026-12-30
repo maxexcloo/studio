@@ -14,7 +14,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/motion"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
@@ -218,7 +218,7 @@ func TestEachModifierChangesTheWrittenInstruction(t *testing.T) {
 	if strings.Contains(plain, "may cut") || !strings.Contains(brief(cuts), "cut") || strings.Contains(brief(cuts), "one continuous take from") {
 		t.Errorf("Quick Cuts should be what cuts a clip:\n%s", brief(cuts))
 	}
-	if cuts.Suits(queue.Capabilities{Kind: "video", Audio: true}) || !cuts.Suits(queue.Capabilities{Kind: "video", Cuts: true}) {
+	if cuts.Suits(capability.Set{Kind: "video", Audio: true}) || !cuts.Suits(capability.Set{Kind: "video", Cuts: true}) {
 		t.Error("Quick Cuts needs a model that can cut")
 	}
 }
@@ -230,14 +230,14 @@ func TestShapeIsForScreensOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	caps := queue.Capabilities{Kind: "image"}
+	caps := capability.Set{Kind: "image"}
 	if s, _ := selfie.Shape(caps, store.ProviderCloud); s.Aspect != "9:16" || s.Size != "" {
 		t.Fatalf("a cloud model takes the aspect: %+v", s)
 	}
 	if s, words := (Template{}).Shape(caps, store.ProviderCloud); s.Aspect != "" || s.Size != "" || words != "" {
 		t.Fatalf("any other template keeps the picture's shape: %+v %q", s, words)
 	}
-	if s, words := selfie.Shape(queue.Capabilities{Kind: "video"}, store.ProviderRadiance); s.Size != "" || words != "" {
+	if s, words := selfie.Shape(capability.Set{Kind: "video"}, store.ProviderRadiance); s.Size != "" || words != "" {
 		t.Fatalf("a clip keeps its shape: %+v %q", s, words)
 	}
 	ways := map[string]string{"9:16": "a vertical 9:16 picture", "16:9": "a horizontal 16:9 picture"}

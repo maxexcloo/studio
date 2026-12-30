@@ -12,7 +12,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -67,7 +67,7 @@ const (
 func (Need) Choices() []Need { return []Need{NeedCuts, NeedSound} }
 
 // Suits reports whether a video model has what a modifier needs.
-func (t Template) Suits(c queue.Capabilities) bool {
+func (t Template) Suits(c capability.Set) bool {
 	return (t.Needs != NeedCuts || c.Cuts) && (t.Needs != NeedSound || c.Audio)
 }
 
@@ -154,8 +154,8 @@ var errFolder error = plugin.InputError("Choose a folder for this template")
 // Shape is the size or aspect a template made for one screen asks an image model for on Recreate,
 // and what to tell its writer of it, both empty for any other. The writer otherwise words the
 // picture it is shown.
-func (t Template) Shape(c queue.Capabilities, provider store.Provider) (s store.Settings, words string) {
-	ratio, ok := queue.Ratio(t.Aspect)
+func (t Template) Shape(c capability.Set, provider store.Provider) (s store.Settings, words string) {
+	ratio, ok := capability.Ratio(t.Aspect)
 	switch {
 	case !ok || c.Kind != "image":
 		return s, ""

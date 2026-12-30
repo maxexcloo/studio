@@ -11,7 +11,7 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -36,7 +36,7 @@ func Rule(err error) string {
 	switch {
 	case errors.Is(err, ErrToolArguments):
 		return "arguments"
-	case queue.Refusal(err):
+	case failures.Refusal(err):
 		return "queue"
 	}
 	return ""
@@ -175,15 +175,15 @@ func ToolRefusal(err error) string {
 	if refused, ok := errors.AsType[ToolError](err); ok {
 		return refused.Message
 	}
-	if field, ok := errors.AsType[queue.FieldError](err); ok {
+	if field, ok := errors.AsType[failures.FieldError](err); ok {
 		return field.Field + ": " + err.Error()
 	}
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return "Studio could not find that item"
-	case errors.Is(err, queue.ErrInvalidJob), errors.Is(err, queue.ErrReference),
-		errors.Is(err, queue.ErrUnknownKind), hasType[store.FeatureError](err), errors.Is(err, queue.ErrJobState),
-		errors.Is(err, queue.ErrLinkedJob), errors.Is(err, store.ErrModelAccess), errors.Is(err, store.ErrForbidden):
+	case errors.Is(err, failures.ErrInvalidJob), errors.Is(err, failures.ErrReference),
+		errors.Is(err, failures.ErrUnknownKind), hasType[store.FeatureError](err), errors.Is(err, failures.ErrJobState),
+		errors.Is(err, failures.ErrLinkedJob), errors.Is(err, store.ErrModelAccess), errors.Is(err, store.ErrForbidden):
 		return err.Error()
 	case errors.Is(err, ErrToolArguments):
 		// The reason alone, as a sentence: a Chat card shows it to the person as it stands.

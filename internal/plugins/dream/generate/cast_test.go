@@ -12,7 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -41,15 +41,15 @@ func TestCastPicturesJoinJobsWithinTheModelsLimit(t *testing.T) {
 	raw, _ := json.Marshal(wire.Inputs{Model: "m", Characters: []int64{mara.ID, ines.ID}})
 	for _, test := range []struct {
 		name, kind string
-		card       queue.Capabilities
+		card       capability.Set
 		want       []int64
 	}{
-		{"text only", "image", queue.Capabilities{Kind: "image", DefaultSize: "1024x1024"}, nil},
-		{"two references", "image", queue.Capabilities{Kind: "image", Edit: true, References: 2, DefaultSize: "1024x1024"}, []int64{second, face}},
-		{"four references", "image", queue.Capabilities{Kind: "image", Edit: true, References: 4, DefaultSize: "1024x1024"}, []int64{second, face, sheet}},
+		{"text only", "image", capability.Set{Kind: "image", DefaultSize: "1024x1024"}, nil},
+		{"two references", "image", capability.Set{Kind: "image", Edit: true, References: 2, DefaultSize: "1024x1024"}, []int64{second, face}},
+		{"four references", "image", capability.Set{Kind: "image", Edit: true, References: 4, DefaultSize: "1024x1024"}, []int64{second, face, sheet}},
 		// A clip's one start picture is no reference.
-		{"start frame", "video", queue.Capabilities{Kind: "video", References: 1, StartFrame: true}, nil},
-		{"video references", "video", queue.Capabilities{Kind: "video", VideoReferences: 1}, []int64{second}},
+		{"start frame", "video", capability.Set{Kind: "video", References: 1, StartFrame: true}, nil},
+		{"video references", "video", capability.Set{Kind: "video", VideoReferences: 1}, []int64{second}},
 	} {
 		var id int64
 		if err := db.Write(ctx, func(tx *sql.Tx) error {
@@ -59,7 +59,7 @@ func TestCastPicturesJoinJobsWithinTheModelsLimit(t *testing.T) {
 			t.Fatal(err)
 		}
 		jobs, err := s.MakeJobs(ctx, a, wire.Card{ID: id, Kind: test.kind, Provider: store.ProviderRadiance, Members: 1, Source: "project", Prompt: "a reef", Inputs: raw},
-			[]string{"m"}, nil, map[string]queue.Capabilities{"m": test.card}, 5, learn.Leaning{})
+			[]string{"m"}, nil, map[string]capability.Set{"m": test.card}, 5, learn.Leaning{})
 		if err != nil || len(jobs) != 1 {
 			t.Fatalf("%s: %v", test.name, err)
 		}

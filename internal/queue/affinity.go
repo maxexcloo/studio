@@ -8,6 +8,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -65,21 +66,6 @@ type deferral struct {
 	model string
 }
 
-// modelRows are the fleet rows a request for model reaches: the model's by ID or alias, else
-// its pool members'.
-func modelRows(fleet radiance.Fleet, cards map[string]radiance.Model, model string) []radiance.FleetModel {
-	ids := append([]string{model}, cards[model].Pool...)
-	var rows []radiance.FleetModel
-	for _, m := range fleet.Models {
-		if !m.Adapter && slices.ContainsFunc(ids, func(id string) bool { return m.ID == id || slices.Contains(m.Aliases, id) }) {
-			rows = append(rows, m)
-		}
-	}
-	return rows
-}
-
-func resident(m radiance.FleetModel) bool { return m.State == "resident" }
-
 // ensureFleet reads Radiance's fleet before scheduling when what the queue holds is missing,
 // stale, or dirty after a model started or finished, so affinity sees which models are resident.
 func (q *Queue) ensureFleet(ctx context.Context) {
@@ -122,7 +108,7 @@ func (q *Queue) knownModel(ctx context.Context, model string) bool {
 		return true
 	}
 	_, listed := q.view.cards[model]
-	return listed || len(modelRows(q.view.fleet, q.view.cards, model)) > 0
+	return listed || len(fleet.Rows(q.view.fleet, q.view.cards, model)) > 0
 }
 
 // warm reports whether Radiance's fleet is known and shows a model a request for model reaches
@@ -131,7 +117,7 @@ func (q *Queue) warm(model string) (known, warm bool) {
 	if q.view == nil || time.Since(q.view.at) > fleetStale {
 		return false, false
 	}
-	return true, slices.ContainsFunc(modelRows(q.view.fleet, q.view.cards, model), resident)
+	return true, slices.ContainsFunc(fleet.Rows(q.view.fleet, q.view.cards, model), fleet.Resident)
 }
 
 // loaded reports whether model runs now or is resident, or ran last while Radiance's fleet isn't
@@ -159,7 +145,7 @@ func (q *Queue) heat(model string) int {
 	if known, warm := q.warm(model); !known || warm {
 		return heatResident
 	}
-	if slices.ContainsFunc(modelRows(q.view.fleet, q.view.cards, model), func(m radiance.FleetModel) bool { return m.State == "parked" }) {
+	if slices.ContainsFunc(fleet.Rows(q.view.fleet, q.view.cards, model), func(m radiance.FleetModel) bool { return m.State == "parked" }) {
 		return heatParked
 	}
 	return heatCold

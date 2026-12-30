@@ -22,6 +22,7 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/updater"
@@ -386,7 +387,7 @@ func (a API) authenticated(next http.HandlerFunc) http.HandlerFunc {
 		default:
 			a.Background.Touch()
 			ctx := plugin.WithSession(context.WithValue(r.Context(), sessionKey{}, session), session.Key)
-			next(w, r.WithContext(queue.ShowLoads(radiance.WithTrace(ctx), a.Events.Publish, a.Radiance, a.DB, session.Account)))
+			next(w, r.WithContext(fleet.ShowLoads(radiance.WithTrace(ctx), a.Events.Publish, a.Radiance, a.DB, session.Account)))
 		}
 	}
 }

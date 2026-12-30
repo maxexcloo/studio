@@ -13,7 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/prompts"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
@@ -27,7 +27,7 @@ func TestAskChangeRewritesRelativePhrases(t *testing.T) {
 		asked = append(asked, messages)
 		return radiance.ChatMessage{Role: "assistant", Content: replies[len(asked)-1]}, nil
 	})
-	draft, err := s.askChange(t.Context(), a, Input{Model: "cloud/talker", Mode: ActionRecreate, Prompt: "a clown with a mouth", Change: "Bigger mouth"}, nil, queue.Capabilities{Kind: "image"})
+	draft, err := s.askChange(t.Context(), a, Input{Model: "cloud/talker", Mode: ActionRecreate, Prompt: "a clown with a mouth", Change: "Bigger mouth"}, nil, capability.Set{Kind: "image"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +45,7 @@ func TestIterateWriterChangesThePromptInPlace(t *testing.T) {
 		`{"prompt":"a poster with a small, neat headline in one corner","seed":3}`)
 	draft, err := s.askChange(t.Context(), a, Input{Model: "cloud/talker", GenerationModel: "flux", Mode: ActionRecreate,
 		Prompt: "a poster with a bold headline across the top", Change: "smaller text", Settings: map[string]json.RawMessage{"seed": json.RawMessage("1")}},
-		nil, queue.Capabilities{Kind: "image"})
+		nil, capability.Set{Kind: "image"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +86,7 @@ func TestEditAndRecreateAreWrittenInTheirOwnFormFromTheGuide(t *testing.T) {
 	ask := func(mode ChangeAction, media int64) string {
 		t.Helper()
 		if _, err := s.askChange(t.Context(), a, Input{Model: "cloud/talker", GenerationModel: "flux", Mode: mode, MediaID: media,
-			Prompt: "a woman in a red coat", Change: "navy coat"}, nil, queue.Capabilities{Kind: "image"}); err != nil {
+			Prompt: "a woman in a red coat", Change: "navy coat"}, nil, capability.Set{Kind: "image"}); err != nil {
 			t.Fatal(err)
 		}
 		return (*asked)[len(*asked)-1][0].Content
@@ -119,7 +119,7 @@ func TestTheWriterIsToldTheShapeATemplateSets(t *testing.T) {
 	ask := func(mode ChangeAction, template library.Template) (Draft, string) {
 		t.Helper()
 		draft, err := s.askChange(t.Context(), a, Input{Model: "cloud/talker", Mode: mode, Prompt: "a woman",
-			Settings: map[string]json.RawMessage{"size": json.RawMessage(`"1536x1024"`)}, Change: "Change it.", template: template}, nil, queue.Capabilities{Kind: "image"})
+			Settings: map[string]json.RawMessage{"size": json.RawMessage(`"1536x1024"`)}, Change: "Change it.", template: template}, nil, capability.Set{Kind: "image"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -144,7 +144,7 @@ func TestPickForMeNamesItsChoiceInTheSummary(t *testing.T) {
 	s, a, _ := replying(t, reply, reply)
 	for pick, want := range map[bool]string{true: "Streetwear: layers and trainers", false: ""} {
 		draft, err := s.askChange(t.Context(), a, Input{Model: "cloud/talker", Mode: ActionEdit, Prompt: "a woman", Change: "Choose one.",
-			template: library.Template{Pick: pick}}, nil, queue.Capabilities{Kind: "image"})
+			template: library.Template{Pick: pick}}, nil, capability.Set{Kind: "image"})
 		if err != nil || draft.Summary != want || draft.Patch["summary"] != nil {
 			t.Fatalf("pick %v: %+v %v", pick, draft, err)
 		}
@@ -178,7 +178,7 @@ func TestVaryWritesDistinctPrompts(t *testing.T) {
 			s, a, asked := compiling(t, []string{"a red coat", "a linen suit", "a scarlet coat"}, func(idea string) string {
 				return "a woman in " + strings.Replace(idea, "scarlet", "red", 1)
 			})
-			draft, err := s.vary(t.Context(), a, Input{Model: "cloud/talker", Prompt: "a woman", Change: c.change}, nil, queue.Capabilities{Kind: "image"}, nil)
+			draft, err := s.vary(t.Context(), a, Input{Model: "cloud/talker", Prompt: "a woman", Change: c.change}, nil, capability.Set{Kind: "image"}, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -208,7 +208,7 @@ func TestVaryTurnsAwayPromptsThatAskForAVariation(t *testing.T) {
 		}
 		return "a woman in " + idea
 	})
-	draft, err := s.vary(t.Context(), a, Input{Model: "cloud/talker", Prompt: "a woman", Change: "random outfit", Variants: 2}, nil, queue.Capabilities{Kind: "image"}, nil)
+	draft, err := s.vary(t.Context(), a, Input{Model: "cloud/talker", Prompt: "a woman", Change: "random outfit", Variants: 2}, nil, capability.Set{Kind: "image"}, nil)
 	if err != nil || !slices.Equal(draft.Variations, []string{"a woman in a red coat", "a woman in a linen suit"}) {
 		t.Fatalf("draft = %+v %v", draft, err)
 	}
@@ -224,7 +224,7 @@ func TestAskChangeVariesOnlyWhenAsked(t *testing.T) {
 	t.Parallel()
 	ask := func(mode ChangeAction, change, reply string) (Draft, [][]radiance.ChatMessage) {
 		s, a, asked := replying(t, reply)
-		draft, err := s.askChange(t.Context(), a, Input{Model: "cloud/talker", Mode: mode, Prompt: "a woman", Change: change, Variants: 4}, nil, queue.Capabilities{Kind: "image"})
+		draft, err := s.askChange(t.Context(), a, Input{Model: "cloud/talker", Mode: mode, Prompt: "a woman", Change: change, Variants: 4}, nil, capability.Set{Kind: "image"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -298,7 +298,7 @@ func TestVaryAppliesWritingTaste(t *testing.T) {
 	s, a, asked := compiling(t, []string{"a neon sign", "a red coat", "a linen suit"}, func(idea string) string { return "a woman in " + idea })
 	s.Enabled = func(id string) bool { return id == "taste" }
 	s.Core = domains.New(domains.Offers{Taste: domainstest.Taste{Steers: taste.Steering{Never: taste.Side{Refs: []taste.Ref{{Kind: "words", ID: "neon", Never: true}}}}}})
-	draft, err := s.vary(t.Context(), a, Input{Model: "cloud/talker", Prompt: "a woman", Change: "outfits", Variants: 2}, nil, queue.Capabilities{Kind: "image"}, nil)
+	draft, err := s.vary(t.Context(), a, Input{Model: "cloud/talker", Prompt: "a woman", Change: "outfits", Variants: 2}, nil, capability.Set{Kind: "image"}, nil)
 	if err != nil || !slices.Equal(draft.Variations, []string{"a woman in a red coat", "a woman in a linen suit"}) || strings.Contains(asked()[0][0].Content, "neon") {
 		t.Fatalf("vary should leave out what Taste never includes, without naming it: %+v %v", draft, err)
 	}

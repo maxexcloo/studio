@@ -11,29 +11,13 @@ import (
 	"fmt"
 	"image"
 	"image/png"
-	"slices"
-	"strconv"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/queue/capability"
+	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
-
-var ErrReference = errors.New("Choose available references owned by this account")
-
-// ErrSourceGone is the ErrReference of an item that can't run again, as what it was made from is
-// deleted.
-var ErrSourceGone error = sourceGone{}
-
-type sourceGone struct{}
-
-func (sourceGone) Error() string {
-	return "What this was made from has been deleted, so it can't run again"
-}
-func (sourceGone) Is(target error) bool { return target == ErrReference }
-
-// MaxReferences is how many reference images an image job takes when its model's card doesn't say.
-const MaxReferences = 4
 
 // defaultRoles is the role a reference plays when the job names none: an image job's are edit
 // pictures, a video's is its first frame and an audio job's are clips whose voice it clones.
@@ -45,116 +29,11 @@ func roleReferences(job *store.Job) error {
 	fallback, known := defaultRoles[job.Kind]
 	for i, ref := range job.References {
 		if !known || ref.ID <= 0 {
-			return ErrReference
+			return failures.ErrReference
 		}
 		job.References[i].Role = cmp.Or(ref.Role, fallback)
 	}
 	return nil
-}
-
-// videoInputs is what a video model's card says it reads: keyframes (first_frame and last_frame
-// file parts), reference media under ref2va (pictures as ref_image_N, clips as ref_video_N and
-// sounds as ref_audio_N), a song or a video's sound as its soundtrack (guide_audio) and, unless the card says
-// otherwise, a start picture (input_reference).
-type videoInputs struct {
-	images, videos, audios int
-	keyframes              bool
-	keyframesWithRefs      bool
-	noPicture              bool
-	song                   bool
-}
-
-func videoInputsOf(m radiance.Model) videoInputs {
-	c := m.Capabilities
-	keyframes := c.VideoKeyframes != nil && *c.VideoKeyframes
-	return videoInputs{images: c.VideoMaxRefs, videos: c.VideoMaxRefVideos, audios: c.VideoMaxRefAudios,
-		keyframes: keyframes, keyframesWithRefs: keyframes && c.VideoKeyframesWithRefs, noPicture: c.VideoImageCond != nil && !*c.VideoImageCond, song: c.VideoGuideAudio}
-}
-
-// clipRole says whether a video reference role takes a video rather than a picture: a clip
-// ("video") or its sound alone ("audio").
-func clipRole(role string) bool { return role == "video" || role == "audio" }
-
-// referenceFields names the Radiance field each reference fills, from its role and the model's
-// card. An image job's references are edit pictures (images). A video's start is a first_frame
-// for a keyframe model and otherwise input_reference; its end is a last_frame; its references are
-// ref_image_N, its videos ref_video_N and its audios ref_audio_N. Keyframes and reference media
-// don't mix; a song (guide_audio) goes with either.
-func referenceFields(kind string, roles []string, video videoInputs) ([]string, error) {
-	fields := make([]string, len(roles))
-	count := map[string]int{}
-	for i, role := range roles {
-		count[role]++
-		switch {
-		case kind == "image" && role == "reference":
-			fields[i] = "images"
-		case kind == "video" && role == "start" && count[role] == 1 && video.keyframes:
-			fields[i] = "first_frame"
-		case kind == "video" && role == "start" && video.noPicture:
-			return nil, fmt.Errorf("%w: this model makes video from text only, not from a picture", ErrInvalidJob)
-		case kind == "video" && role == "start" && count[role] == 1:
-			fields[i] = "input_reference"
-		case kind == "video" && role == "end" && count[role] == 1 && video.keyframes:
-			fields[i] = "last_frame"
-		case kind == "video" && role == "reference" && count[role] <= video.images:
-			fields[i] = "ref_image_" + strconv.Itoa(count[role])
-		case kind == "video" && role == "video" && count[role] <= video.videos:
-			fields[i] = "ref_video_" + strconv.Itoa(count[role])
-		case kind == "video" && role == "audio" && count[role] <= video.audios:
-			fields[i] = "ref_audio_" + strconv.Itoa(count[role])
-		case kind == "video" && role == "song" && count[role] == 1 && video.song:
-			fields[i] = "guide_audio"
-		case kind == "image":
-			return nil, fmt.Errorf("%w: Radiance takes image references only in the \"reference\" role", ErrInvalidJob)
-		default:
-			return nil, fmt.Errorf("%w: this model takes %s", ErrInvalidJob, video.describe())
-		}
-	}
-	if !video.keyframesWithRefs && count["reference"]+count["video"]+count["audio"] > 0 && count["start"]+count["end"] > 0 {
-		return nil, fmt.Errorf("%w: Radiance takes a video's \"start\" and \"end\" references or its \"reference\", \"video\" and \"audio\" ones, not both", ErrInvalidJob)
-	}
-	return fields, nil
-}
-
-// audioFields names the field an audio job's references fill, all the one list, refusing more than
-// the model clones a voice from.
-func audioFields(references []store.Reference, most int) ([]string, error) {
-	switch {
-	case most <= 0:
-		return nil, fmt.Errorf("%w: this model takes no audio references", ErrInvalidJob)
-	case len(references) > most:
-		return nil, fmt.Errorf("%w: this model takes up to %d audio references", ErrInvalidJob, most)
-	case slices.ContainsFunc(references, func(ref store.Reference) bool { return ref.Role != "reference" }):
-		return nil, fmt.Errorf("%w: Radiance takes audio references only in the \"reference\" role", ErrInvalidJob)
-	}
-	return slices.Repeat([]string{"references"}, len(references)), nil
-}
-
-// describe names the video references a model takes, for a refusal.
-func (v videoInputs) describe() string {
-	var takes []string
-	switch {
-	case v.keyframes:
-		takes = append(takes, "one \"start\" and one \"end\" video reference")
-	case !v.noPicture:
-		takes = append(takes, "one video reference, in the \"start\" role")
-	}
-	if v.images > 0 {
-		takes = append(takes, "up to "+strconv.Itoa(v.images)+" in the \"reference\" role")
-	}
-	if v.videos > 0 {
-		takes = append(takes, "up to "+strconv.Itoa(v.videos)+" in the \"video\" role")
-	}
-	if v.audios > 0 {
-		takes = append(takes, "up to "+strconv.Itoa(v.audios)+" in the \"audio\" role")
-	}
-	if v.song {
-		takes = append(takes, "one in the \"song\" role")
-	}
-	if len(takes) == 0 {
-		return "no video references"
-	}
-	return strings.Join(takes, ", or ")
 }
 
 type cardCacheKey struct{}
@@ -198,30 +77,30 @@ func (q *Queue) referenceFieldsFor(ctx context.Context, job store.Job) ([]string
 		return nil, nil
 	}
 	if job.Kind != "audio" && job.Kind != "image" && job.Kind != "video" {
-		return nil, ErrReference
+		return nil, failures.ErrReference
 	}
 	card, known, err := q.knownCard(ctx, job.Model)
 	if err != nil {
 		return nil, err
 	}
 	if job.Kind == "audio" {
-		return audioFields(job.References, card.Capabilities.AudioMaxReferences)
+		return capability.AudioFields(job.References, card.Capabilities.AudioMaxReferences)
 	}
 	// Radiance refuses each edit on a model that edits no pictures, so none is queued.
 	if job.Kind == "image" && job.Provider != store.ProviderCloud && known && !card.Capabilities.ImageEdit {
-		return nil, fmt.Errorf("%w: this model edits no pictures; choose a model that edits", ErrInvalidJob)
+		return nil, fmt.Errorf("%w: this model edits no pictures; choose a model that edits", failures.ErrInvalidJob)
 	}
-	if limit := cmp.Or(int(card.Capabilities.ImageMaxRefs), MaxReferences); job.Kind == "image" && len(job.References) > limit {
-		return nil, fmt.Errorf("%w: this model takes up to %d references", ErrInvalidJob, limit)
+	if limit := cmp.Or(int(card.Capabilities.ImageMaxRefs), capability.MaxReferences); job.Kind == "image" && len(job.References) > limit {
+		return nil, fmt.Errorf("%w: this model takes up to %d references", failures.ErrInvalidJob, limit)
 	}
 	roles := make([]string, len(job.References))
 	for i, ref := range job.References {
 		roles[i] = ref.Role
 	}
-	inputs := videoInputsOf(card)
+	inputs := capability.VideoInputsOf(card)
 	// A cloud video starts and ends on pictures; the Cloud plugin sends each model those it takes.
-	inputs.keyframes = inputs.keyframes || job.Provider == store.ProviderCloud
-	return referenceFields(job.Kind, roles, inputs)
+	inputs.Keyframes = inputs.Keyframes || job.Provider == store.ProviderCloud
+	return capability.ReferenceFields(job.Kind, roles, inputs)
 }
 
 func (q *Queue) validateReferences(ctx context.Context, account int64, job store.Job) error {
@@ -241,18 +120,18 @@ func (q *Queue) validateReferences(ctx context.Context, account int64, job store
 func (q *Queue) lost(ctx context.Context, account int64, job store.Job, ref store.Reference) error {
 	if job.ParentID != nil && *job.ParentID != ref.ID {
 		if _, err := q.db.Media(ctx, account, ref.ID); errors.Is(err, sql.ErrNoRows) {
-			return ErrSourceGone
+			return failures.ErrSourceGone
 		}
 	}
-	return ErrReference
+	return failures.ErrReference
 }
 
-// SourceKept returns ErrSourceGone once any picture or clip an item was made from is deleted, as a
+// SourceKept returns failures.ErrSourceGone once any picture or clip an item was made from is deleted, as a
 // run of it needs them all.
 func (q *Queue) SourceKept(ctx context.Context, account int64, item store.Media) error {
 	for _, ref := range item.Settings.References {
 		if _, err := q.db.Media(ctx, account, ref.ID); errors.Is(err, sql.ErrNoRows) {
-			return ErrSourceGone
+			return failures.ErrSourceGone
 		} else if err != nil {
 			return err
 		}
@@ -269,7 +148,7 @@ func (q *Queue) reference(ctx context.Context, account int64, kind string, ref s
 	switch {
 	case kind == "audio" || ref.Role == "song" && item.Kind == "audio":
 		want = "audio"
-	case ref.Role == "song" || clipRole(ref.Role):
+	case ref.Role == "song" || capability.ClipRole(ref.Role):
 		want = "video"
 	}
 	return item, err == nil && item.Kind == want
@@ -319,16 +198,16 @@ func (q *Queue) withReferences(ctx context.Context, job store.Job) (store.Job, e
 		if !ok {
 			return job, q.lost(ctx, job.AccountID, job, ref)
 		}
-		if clipRole(ref.Role) || ref.Role == "song" {
+		if capability.ClipRole(ref.Role) || ref.Role == "song" {
 			// Radiance reads a clip's, sound's or song's file as it is, taking a sound from its audio track.
 			data, sound, err := q.files.Clip(ctx, item)
 			if err != nil {
-				return job, Reason{fmt.Sprintf("Studio could not read reference %d", i+1), err}
+				return job, failures.Reason{Text: fmt.Sprintf("Studio could not read reference %d", i+1), Err: err}
 			}
 			params[fields[i]], _ = json.Marshal("data:" + item.MIME + ";base64," + base64.StdEncoding.EncodeToString(data))
 			if ref.Role == "song" {
 				if item.Kind == "video" && !sound {
-					return job, Reason{Text: fmt.Sprintf("Reference %d has no sound", i+1)}
+					return job, failures.Reason{Text: fmt.Sprintf("Reference %d has no sound", i+1)}
 				}
 				continue
 			}
@@ -352,11 +231,11 @@ func (q *Queue) withReferences(ctx context.Context, job store.Job) (store.Job, e
 		}
 		data, err := q.files.PNG(ctx, item, limit)
 		if err != nil {
-			return job, Reason{fmt.Sprintf("Studio could not read reference %d", i+1), err}
+			return job, failures.Reason{Text: fmt.Sprintf("Studio could not read reference %d", i+1), Err: err}
 		}
 		if masked && i == 0 {
 			if first, err = png.DecodeConfig(bytes.NewReader(data)); err != nil {
-				return job, Reason{"Studio could not read reference 1", err}
+				return job, failures.Reason{Text: "Studio could not read reference 1", Err: err}
 			}
 		}
 		url := "data:image/png;base64," + base64.StdEncoding.EncodeToString(data)

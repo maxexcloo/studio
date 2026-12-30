@@ -12,13 +12,11 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/maxexcloo/studio/internal/queue/capability"
+	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
-
-var ErrJobState = errors.New("The job cannot be changed in its current state")
-
-var ErrLinkedJob = errors.New("This job belongs to a Dream card or comparison; run it again there")
 
 // dispatch starts a committed job unless a pause, hold or busy model keeps it waiting. When the
 // hold can't be read, the job stays queued: a later resume or release starts it.
@@ -292,7 +290,7 @@ func (q *Queue) letGo(ctx context.Context, account, id int64) error {
 func (q *Queue) retry(ctx context.Context, a store.Account, id int64, retryAttempts int, switches bool) (store.Job, error) {
 	return q.rerun(ctx, a, id, func(old store.Job) (store.Job, error) {
 		if old.Status != "failed" && old.Status != "cancelled" {
-			return old, ErrJobState
+			return old, failures.ErrJobState
 		}
 		fresh := again(old)
 		fresh.RetryAttempts = retryAttempts
@@ -326,11 +324,11 @@ func (q *Queue) RetrySmaller(ctx context.Context, a store.Account, id int64) (st
 		var params map[string]json.RawMessage
 		var size string
 		if old.Status != "failed" || json.Unmarshal(old.Request, &params) != nil || json.Unmarshal(params["size"], &size) != nil {
-			return old, ErrJobState
+			return old, failures.ErrJobState
 		}
 		width, height := radiance.Size(size)
 		if width <= 0 || height <= 0 {
-			return old, ErrJobState
+			return old, failures.ErrJobState
 		}
 		width, height = width*3/4, height*3/4
 		// A job run again is lifted to its model's fewest pixels, which would run this one as it failed.
@@ -339,7 +337,7 @@ func (q *Queue) RetrySmaller(ctx context.Context, a store.Account, id int64) (st
 			if err != nil {
 				return old, err
 			}
-			if err := ModelCapabilities(card).CheckLeast(width, height); err != nil {
+			if err := capability.ModelCapabilities(card).CheckLeast(width, height); err != nil {
 				return old, err
 			}
 		}
@@ -355,11 +353,11 @@ func (q *Queue) RetrySmaller(ctx context.Context, a store.Account, id int64) (st
 func (q *Queue) RunLocally(ctx context.Context, a store.Account, id int64) (store.Job, error) {
 	return q.rerun(ctx, a, id, func(old store.Job) (store.Job, error) {
 		if old.Status != "failed" || old.Provider != store.ProviderCloud || old.Kind != "video" {
-			return old, ErrJobState
+			return old, failures.ErrJobState
 		}
 		local, ok := q.fallback(ctx, a, old, FallbackAsked)
 		if !ok {
-			return old, fmt.Errorf("%w: no local video model can make this", ErrJobState)
+			return old, fmt.Errorf("%w: no local video model can make this", failures.ErrJobState)
 		}
 		return local, nil
 	})
@@ -379,7 +377,7 @@ func (q *Queue) rerun(ctx context.Context, a store.Account, id int64, next func(
 	fresh.RetryOf = cmp.Or(old.RetryOf, old.ID)
 	fresh.Enhance = cmp.Or(fresh.Enhance, unenhanced)
 	if !old.Retryable {
-		return old, ErrLinkedJob
+		return old, failures.ErrLinkedJob
 	}
 	// A pause left on a group that has since finished doesn't hold its retry.
 	if err := q.db.ClearGroupHold(ctx, a.ID, old.GroupID); err != nil {
@@ -390,7 +388,7 @@ func (q *Queue) rerun(ctx context.Context, a store.Account, id int64, next func(
 		return old, err
 	}
 	if !claimed {
-		return old, ErrJobState
+		return old, failures.ErrJobState
 	}
 	job, err := q.Admit(ctx, a, fresh)
 	if err != nil {
@@ -411,16 +409,6 @@ type RetryOutcome struct {
 	Error string     `json:"error,omitempty"`
 }
 
-// Refusal reports whether err says why Studio refused a job in words the person can act on.
-func Refusal(err error) bool {
-	_, feature := errors.AsType[store.FeatureError](err)
-	_, field := errors.AsType[FieldError](err)
-	return errors.Is(err, ErrFinishing) || errors.Is(err, ErrInvalidJob) || errors.Is(err, ErrJobState) ||
-		errors.Is(err, ErrLinkedJob) || errors.Is(err, ErrReference) || errors.Is(err, ErrUnknownKind) ||
-		errors.Is(err, store.ErrForbidden) || errors.Is(err, store.ErrModelAccess) ||
-		feature || field
-}
-
 // RetryEach submits a fresh attempt of each job and archives the original, so it leaves the
 // failed list. A job that cannot be retried keeps its place and reports why.
 func (q *Queue) RetryEach(ctx context.Context, a store.Account, ids []int64) []RetryOutcome {
@@ -439,7 +427,7 @@ func retried(id int64, job store.Job, err error) RetryOutcome {
 		outcome.Job = &job
 	case errors.Is(err, sql.ErrNoRows):
 		outcome.Error = "Job not found"
-	case Refusal(err):
+	case failures.Refusal(err):
 		outcome.Error = err.Error()
 	default:
 		slog.Error("retry job", "job", id, "error", err)
@@ -449,7 +437,7 @@ func retried(id int64, job store.Job, err error) RetryOutcome {
 }
 
 // errStays is a held job no other model can make, which stays as it is.
-var errStays = fmt.Errorf("%w: no other model can make this", ErrJobState)
+var errStays = fmt.Errorf("%w: no other model can make this", failures.ErrJobState)
 
 // RetryHeld runs a run's held models again: their failed jobs and then those waiting, on the same
 // model, or each on the closest working one when switches is set. A model stays held while jobs
@@ -468,7 +456,7 @@ func (q *Queue) RetryHeld(ctx context.Context, a store.Account, group int64, swi
 			j.Status == "failed" && !j.Retryable
 	})
 	if len(jobs) == 0 {
-		return nil, fmt.Errorf("%w: nothing in this run is paused", ErrJobState)
+		return nil, fmt.Errorf("%w: nothing in this run is paused", failures.ErrJobState)
 	}
 	if !switches {
 		if err := q.db.ReleaseGroupModels(ctx, a.ID, group, ""); err != nil {
@@ -549,7 +537,7 @@ func (q *Queue) Move(ctx context.Context, account int64, ids []int64, position i
 	defer q.creating.Unlock()
 	for _, id := range ids {
 		if q.activeRun(id) != nil {
-			return nil, ErrJobState
+			return nil, failures.ErrJobState
 		}
 	}
 	waiting, err := q.db.MoveWaiting(ctx, account, ids, position)
@@ -648,7 +636,7 @@ func (q *Queue) cancelEach(ctx context.Context, account int64, list []store.Job,
 			continue
 		}
 		job, err := q.cancel(ctx, account, job.ID, waitingOnly)
-		if errors.Is(err, sql.ErrNoRows) || errors.Is(err, ErrFinishing) {
+		if errors.Is(err, sql.ErrNoRows) || errors.Is(err, failures.ErrFinishing) {
 			continue
 		}
 		if err != nil {

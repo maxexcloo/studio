@@ -1,4 +1,4 @@
-package queue
+package failures
 
 import (
 	"context"
@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -41,7 +42,7 @@ func TestAFailedRunIsActionable(t *testing.T) {
 		{&radiance.HTTPError{Status: 500, Code: "weights_unavailable", Message: "no such file"}, "Model files missing"},
 		{FieldError{"model", fmt.Errorf("%w: fixture-model", ErrUnknownModel)}, noModel},
 		{Permanent{Reason{"The upscale's source is no longer in the gallery", sql.ErrNoRows}}, "The upscale's source is no longer in the gallery"},
-		{errors.Join(Reason{Text: "The cloud provider refused Studio's credentials"}, errNoSwitch), "The cloud provider refused Studio's credentials"},
+		{errors.Join(Reason{Text: "The cloud provider refused Studio's credentials"}, errors.New("no other model can take this job")), "The cloud provider refused Studio's credentials"},
 		{fmt.Errorf("%w: the provider's own words", ErrContent), "The provider refused this for its content"},
 		{errors.New("engine: unexpected state 7"), "Studio could not finish this run — try again or switch models"},
 		{&radiance.HTTPError{Status: 400, Message: "cannot read /srv/media/a.png"}, refused},
@@ -62,7 +63,7 @@ func TestAFailedRunIsActionable(t *testing.T) {
 		{post(context.DeadlineExceeded), "The run timed out"},
 		{post(context.Canceled), "The run was stopped"},
 	} {
-		if got, _ := userJobError(c.err); got != c.want {
+		if got, _ := Explain(c.err); got != c.want {
 			t.Errorf("%v showed as %q, want %q", c.err, got, c.want)
 		}
 	}
@@ -78,12 +79,12 @@ func TestAFailedRunCarriesItsCode(t *testing.T) {
 		{&radiance.HTTPError{Status: 503, Code: "insufficient_memory"}, store.ErrorMemory},
 		{&radiance.HTTPError{Status: 500, Code: "unsupported", Message: "model 'fixture-model' could not be loaded"}, store.ErrorMemory},
 		{&radiance.HTTPError{Status: 500, Message: "CUDA out of memory"}, store.ErrorMemory},
-		{HeldError{Why: WaitingForMemory}, store.ErrorMemory},
+		{fleet.HeldError{Why: fleet.WaitingForMemory}, store.ErrorMemory},
 		{Permanent{fmt.Errorf("%w: the provider's own words", ErrContent)}, store.ErrorContent},
 		{&radiance.HTTPError{Status: 400, Message: "size: must be one of 1024x1024"}, ""},
-		{HeldError{Why: "Loading Fixture"}, ""},
+		{fleet.HeldError{Why: "Loading Fixture"}, ""},
 	} {
-		if _, got := userJobError(c.err); got != c.want {
+		if _, got := Explain(c.err); got != c.want {
 			t.Errorf("%v has code %q, want %q", c.err, got, c.want)
 		}
 	}

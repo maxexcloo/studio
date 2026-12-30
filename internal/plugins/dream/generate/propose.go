@@ -19,7 +19,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/requests"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/plugins/dream/writer"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -97,7 +97,7 @@ func exploreShare(ctx context.Context, tx *sql.Tx, account int64, exploration st
 }
 
 func (s *Service) Propose(ctx context.Context, a store.Account, state wire.AccountState, kind string, provider store.Provider, models, cloud []string,
-	cards map[string]queue.Capabilities, available int, catalogue map[string][]string, families map[string]string,
+	cards map[string]capability.Set, available int, catalogue map[string][]string, families map[string]string,
 	fits func(model string, stack []string) bool, shapes map[string]requests.Shape, lean learn.Leaning, full func(source string) bool, before wire.Card) (wire.Card, error) {
 	// before is the card written ahead that a new one would run in place of: only the cards that go
 	// first are drafted then, and of those only More Like This builds on liked prompts.
@@ -409,7 +409,7 @@ func (s *Service) modifiers(ctx context.Context, a store.Account) ([]library.Tem
 
 // Shapes reads each model's tier and frame from its defaults, the frame from its card where the
 // defaults name none. cards are the Radiance models' capabilities, none for a cloud provider.
-func (s *Service) Shapes(ctx context.Context, a store.Account, kind string, provider store.Provider, models []string, cards map[string]queue.Capabilities) map[string]requests.Shape {
+func (s *Service) Shapes(ctx context.Context, a store.Account, kind string, provider store.Provider, models []string, cards map[string]capability.Set) map[string]requests.Shape {
 	out := map[string]requests.Shape{}
 	for _, model := range models {
 		prepared, err := s.Queue.Prepare(ctx, a, store.Job{Kind: kind, Provider: provider, Model: model, Request: json.RawMessage(`{"prompt":"x"}`)})
@@ -421,7 +421,7 @@ func (s *Service) Shapes(ctx context.Context, a store.Account, kind string, prov
 		steps, _ := core.Number(params["num_inference_steps"])
 		size, _ := params["size"].(string)
 		width, height := radiance.Size(cmp.Or(size, cards[model].DefaultSize))
-		rank := slices.Index(queue.Tiers, cards[model].Tier(int(steps)))
+		rank := slices.Index(capability.Tiers, cards[model].Tier(int(steps)))
 		out[model] = requests.Shape{Rank: rank, Width: width, Height: height,
 			Quick: cards[model].Speed == store.SpeedFast, Distilled: cards[model].Distilled(int(steps))}
 	}

@@ -1,4 +1,4 @@
-import type { LibraryTemplate, QueueCapabilities } from "../api/types.gen";
+import type { LibraryTemplate, CapabilitySet } from "../api/types.gen";
 import { firstLine, recordLine } from "../lib/record-line";
 import type { MenuItem } from "../ui/menu";
 import { byLabel } from "../ui/menu-items";
@@ -63,7 +63,7 @@ export const allows = (s: LibraryTemplate, action: "edit" | "recreate") =>
   !s.actions?.length || s.actions.includes(action);
 
 /** Whether a video model has what a modifier needs of it. */
-export const suits = (s: LibraryTemplate, caps: QueueCapabilities | undefined) =>
+export const suits = (s: LibraryTemplate, caps: CapabilitySet | undefined) =>
   !s.needs || !!(s.needs === "cuts" ? caps?.cuts : caps?.audio);
 
 /** The modifiers left once `s` is ticked: those it can't join go, whichever of the two says so. */

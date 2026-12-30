@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -123,12 +124,12 @@ func TestAnUnsavedResultIsNoFailureOfItsModel(t *testing.T) {
 		err  error
 		want bool
 	}{
-		{Permanent{storageError{full}}, true},
-		{storageError{errors.New("no thumbnail")}, true},
+		{failures.Permanent{Err: failures.Unsaved{Err: full}}, true},
+		{failures.Unsaved{Err: errors.New("no thumbnail")}, true},
 		{full, true},
-		{Permanent{Reason{"Studio could not read the image to upscale", full}}, false},
+		{failures.Permanent{Err: failures.Reason{Text: "Studio could not read the image to upscale", Err: full}}, false},
 	} {
-		if got := storageFault(c.err); got != c.want || breaks(c.err) || !permanent(c.err) {
+		if got := failures.StorageFault(c.err); got != c.want || failures.Breaks(c.err) || !failures.Recurs(c.err) {
 			t.Errorf("%#v is a storage failure: %v, want %v, and never the model's nor retried", c.err, got, c.want)
 		}
 	}

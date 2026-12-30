@@ -45,6 +45,7 @@ import (
 	"github.com/maxexcloo/studio/internal/ideas"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -175,7 +176,7 @@ type Cloud struct {
 	Models func(ctx context.Context) ([]radiance.Model, error)
 	// Generation is what a cloud generation model makes and takes, and whether the ID names one; nil
 	// without the Cloud plugin.
-	Generation func(id string) (queue.Capabilities, bool)
+	Generation func(id string) (capability.Set, bool)
 	// GenerationModels lists the gateway's image and video models; nil without the Cloud plugin.
 	GenerationModels func(ctx context.Context) ([]string, error)
 	// Kind is the kind of media a model the gateway lists makes, empty for any other. It answers from

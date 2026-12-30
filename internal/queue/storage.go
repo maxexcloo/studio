@@ -7,24 +7,12 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/media"
-	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
 // WaitingForStorage is why every job waits while Studio can't write to its data folder.
 const WaitingForStorage = "Waiting for Storage"
-
-// storageError is a finished result Studio couldn't keep though its data folder works. Making it
-// again would only meet the same, and it says nothing of the model.
-type storageError struct{ err error }
-
-func (e storageError) Error() string { return e.err.Error() }
-func (e storageError) Unwrap() error { return e.err }
-
-// storageFault reports a failure of Studio's own to keep a result, as against the generator's.
-func storageFault(err error) bool {
-	return hasErr[storageError](err) || !hasErr[Permanent](err) && radiance.FileError(err)
-}
 
 // keep runs save, a step in keeping active's result, until it works or fails for another reason
 // than Studio's storage. While the data folder can't be written it waits for as long as that
@@ -33,7 +21,7 @@ func storageFault(err error) bool {
 func (q *Queue) keep(ctx context.Context, active *run, save func() error) error {
 	for try := 0; ; {
 		err := save()
-		if err == nil || ctx.Err() != nil || !storageFault(err) {
+		if err == nil || ctx.Err() != nil || !failures.StorageFault(err) {
 			return err
 		}
 		slog.Warn("keep a job's result", "model", active.model, "error", err)
@@ -50,7 +38,7 @@ func (q *Queue) keep(ctx context.Context, active *run, save func() error) error 
 			if errors.Is(err, media.ErrJoin) {
 				reason = media.ErrJoin.Error()
 			}
-			return storageError{Reason{reason, err}}
+			return failures.Unsaved{Err: failures.Reason{Text: reason, Err: err}}
 		}
 		if err := wait(ctx, q.saveDelays[try]); err != nil {
 			return err

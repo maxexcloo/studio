@@ -13,6 +13,8 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
+	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -114,7 +116,7 @@ type call struct {
 	// draft says the model wasn't named and makes drafts.
 	draft   bool
 	entries []ModelEntry
-	cards   map[string]queue.Capabilities
+	cards   map[string]capability.Set
 	count   int
 	mask    string
 	enhance map[string]string
@@ -252,8 +254,8 @@ func (c *call) settled(ctx context.Context) error {
 	if len(c.req.Title) > store.MaxTitle || slices.ContainsFunc(c.req.Titles, func(title string) bool { return len(title) > store.MaxTitle }) {
 		return invalid(fmt.Sprintf("keep each title to %d bytes", store.MaxTitle))
 	}
-	if len(c.req.Models) == 0 && c.req.Tier != "" && queue.SpeedOf(c.req.Tier) == "" {
-		return invalid("choose a tier of " + strings.Join(queue.Speeds, " or "))
+	if len(c.req.Models) == 0 && c.req.Tier != "" && capability.SpeedOf(c.req.Tier) == "" {
+		return invalid("choose a tier of " + strings.Join(capability.Speeds, " or "))
 	}
 	return nil
 }
@@ -276,7 +278,7 @@ func (c *call) choose(ctx context.Context) error {
 		}
 		c.models, c.switched = []string{model}, moved
 	}
-	c.cards = map[string]queue.Capabilities{}
+	c.cards = map[string]capability.Set{}
 	local := slices.ContainsFunc(c.models, func(m string) bool { return c.Queue.ProviderOf(c.req.Kind, m) != store.ProviderCloud })
 	if c.req.Aspect != "" || c.req.Resolution != "" || c.req.Kind == "image" || local {
 		if c.entries, err = c.catalogue(ctx, c.a, c.req.Kind); err != nil {
@@ -474,7 +476,7 @@ func (c *call) check(ctx context.Context) error {
 
 // unlisted is an admission error, one for an unknown model naming the listed ones it resembles.
 func (c *call) unlisted(err error) error {
-	if errors.Is(err, queue.ErrUnknownModel) {
+	if errors.Is(err, failures.ErrUnknownModel) {
 		return unknownModels(err, c.entries, c.req.Kind, c.models)
 	}
 	return err
@@ -572,8 +574,8 @@ func (s Service) settle(ctx context.Context, a store.Account, args *Request) err
 
 // Cast are the saved characters a call names.
 func (s Service) Cast(ctx context.Context, a store.Account, names []string) ([]store.Character, error) {
-	if len(names) > queue.MaxReferences {
-		return nil, invalid(fmt.Sprintf("name at most %d characters", queue.MaxReferences))
+	if len(names) > capability.MaxReferences {
+		return nil, invalid(fmt.Sprintf("name at most %d characters", capability.MaxReferences))
 	}
 	out := make([]store.Character, len(names))
 	for i, name := range names {
@@ -627,7 +629,7 @@ func (s Service) unnamedModel(ctx context.Context, a store.Account, args Request
 // in the call or as the default, runs at its stock size.
 func (s Service) drafts(ctx context.Context, a store.Account, args Request, pictured bool) (bool, error) {
 	if args.Tier != "" {
-		return queue.SpeedOf(args.Tier) == store.SpeedFast, nil
+		return capability.SpeedOf(args.Tier) == store.SpeedFast, nil
 	}
 	kind := "image"
 	if len(args.References) > 0 || pictured {

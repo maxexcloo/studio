@@ -16,7 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/requests"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/plugins/dream/writer"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -87,7 +87,7 @@ func (s *Service) WriteLovePrompts(ctx context.Context, a store.Account, c *wire
 // so the takes differ by more than their seed, or says why it couldn't. Where the liked clip's model
 // can't run now only its pictures carry over: another is drawn and the first take's prompt adapted to it.
 // Each take is labelled by what sets it apart, and the card's reason says why there are two.
-func (s *Service) WriteLoveClip(ctx context.Context, a store.Account, c *wire.Card, selected []string, cards map[string]queue.Capabilities, seconds int, longClips string, lean learn.Leaning) error {
+func (s *Service) WriteLoveClip(ctx context.Context, a store.Account, c *wire.Card, selected []string, cards map[string]capability.Set, seconds int, longClips string, lean learn.Leaning) error {
 	var in wire.Inputs
 	_ = json.Unmarshal(c.Inputs, &in)
 	if c.SourceID == nil || len(in.Prompts) >= c.Members {

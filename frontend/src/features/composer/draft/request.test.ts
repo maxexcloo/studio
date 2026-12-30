@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import type { QueueCapabilities } from "../../../api/types.gen";
+import type { CapabilitySet } from "../../../api/types.gen";
 import type { MediaModel } from "../../../queries/models";
 import { lengths, takesBoth } from "../../models/profile";
 import type { Draft } from "./draft";
@@ -49,7 +49,7 @@ const draft: Draft = {
   enhance: "improve:tidy",
 };
 
-const model = (caps: QueueCapabilities, more: Partial<MediaModel> = {}): MediaModel => ({
+const model = (caps: CapabilitySet, more: Partial<MediaModel> = {}): MediaModel => ({
   id: "m",
   name: "M",
   state: "resident",
@@ -60,7 +60,7 @@ const model = (caps: QueueCapabilities, more: Partial<MediaModel> = {}): MediaMo
 });
 
 // Each optional capability, with the request fields it lets through.
-const switches: [Partial<QueueCapabilities>, string[]][] = [
+const switches: [Partial<CapabilitySet>, string[]][] = [
   [{ negative: true }, ["negative"]],
   [{ loras: true }, ["loras"]],
   [{ fixedSteps: 4 }, []],

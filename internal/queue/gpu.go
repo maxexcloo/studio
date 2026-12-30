@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/queue/capability"
+	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -131,7 +133,7 @@ func (q *Queue) fleetRow(id string) radiance.FleetModel {
 // within memberRest and it hasn't opened since. q.mu is held.
 func (q *Queue) down(id string) bool {
 	row := q.fleetRow(id)
-	if resident(row) {
+	if fleet.Resident(row) {
 		return false
 	}
 	if _, paused := q.paused[id]; paused {
@@ -178,7 +180,7 @@ func (q *Queue) sibling(job store.Job) string {
 		if id == job.Member || row.ID == "" || q.down(id) || !makes(card, job) || job.Kind == "video" && !makesVideos(card, pool) {
 			continue
 		}
-		if resident(row) {
+		if fleet.Resident(row) {
 			return id
 		}
 		found = cmp.Or(found, id)
@@ -194,7 +196,7 @@ func makesVideos(card, pool radiance.Model) bool {
 	}
 	c, p := card.Capabilities, pool.Capabilities
 	return c.Video && c.VideoMaxFrames >= p.VideoMaxFrames && c.VideoMaxLongFrames >= p.VideoMaxLongFrames &&
-		videoInputsOf(card) == videoInputsOf(pool)
+		capability.VideoInputsOf(card) == capability.VideoInputsOf(pool)
 }
 
 // keepsWarm reports whether job is a background image Automatic places, which may stay on the member
@@ -219,7 +221,7 @@ func (q *Queue) textHoldsCard() bool {
 // holdsCard is textHoldsCard of one model; q.mu is held.
 func (q *Queue) holdsCard(m radiance.FleetModel) bool {
 	c := q.view.cards[m.ID].Capabilities
-	return !m.Adapter && !m.TextServer && m.TP <= 1 && (resident(m) || m.State == "loading") &&
+	return !m.Adapter && !m.TextServer && m.TP <= 1 && (fleet.Resident(m) || m.State == "loading") &&
 		(c.Chat || c.AudioInput || c.AudioKind == "speech")
 }
 
@@ -326,7 +328,7 @@ func (q *Queue) LoadTime(model string) time.Duration {
 		return 0
 	}
 	var seconds float64
-	for _, m := range modelRows(q.view.fleet, q.view.cards, model) {
+	for _, m := range fleet.Rows(q.view.fleet, q.view.cards, model) {
 		seconds = max(seconds, m.LoadSeconds)
 	}
 	return time.Duration(seconds * float64(time.Second))
@@ -450,7 +452,7 @@ type fleetPreloader interface {
 	invalidateFleet()
 }
 
-// holdReason is HoldReason for model on the queue's own Radiance, nil without one.
+// holdReason is fleet.HoldReason for model on the queue's own Radiance, nil without one.
 func (q *Queue) holdReason(model string) func(context.Context) (why, failure string) {
 	for _, provider := range q.providers {
 		if p, ok := provider.(interface {

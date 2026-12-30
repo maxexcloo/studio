@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -203,7 +204,7 @@ func (q *Queue) followLoad(ctx context.Context, e *expansion, model string) (unf
 	ctx, cancel := context.WithCancel(ctx)
 	if reason := q.holdReason(model); model != "" && reason != nil {
 		q.wg.Go(func() {
-			FollowLoad(ctx, reason, func(why string) {
+			fleet.FollowLoad(ctx, reason, func(why string) {
 				q.mu.Lock()
 				moved := why != "" && why != e.why && ctx.Err() == nil
 				if moved {

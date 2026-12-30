@@ -15,7 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
@@ -59,7 +59,7 @@ func TestModelsAreCompactAndSayWhatToChooseBy(t *testing.T) {
 	s := Service{Services: plugin.Services{Store: db, Radiance: radiance.New(upstream.URL, ""), Enabled: func(string) bool { return true },
 		Cloud: &plugin.Cloud{
 			GenerationModels: func(context.Context) ([]string, error) { return []string{cloud}, nil },
-			Generation:       func(string) (queue.Capabilities, bool) { return queue.Capabilities{Kind: "image"}, true },
+			Generation:       func(string) (capability.Set, bool) { return capability.Set{Kind: "image"}, true },
 		},
 		Core: domains.New(domains.Offers{Taste: tastes})}}
 	list := func(kind string, guides bool) (map[string]ModelEntry, string) {
@@ -112,7 +112,7 @@ func TestModelsAreCompactAndSayWhatToChooseBy(t *testing.T) {
 		}
 		// What models leaves out is what generate refuses.
 		for _, id := range c.gone {
-			if s.WantedSettings(ctx, a, id, store.Settings{}, queue.Capabilities{}) == nil {
+			if s.WantedSettings(ctx, a, id, store.Settings{}, capability.Set{}) == nil {
 				t.Errorf("never %s: generate takes %s", name, id)
 			}
 		}
