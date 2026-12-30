@@ -86,22 +86,19 @@ func unknownField(name string, t reflect.Type) string {
 		t = t.Elem()
 	}
 	message := fmt.Sprintf("unknown field %q", name)
-	if t.Kind() != reflect.Struct || t.NumField() == 0 {
+	var takes []argument
+	if t.Kind() == reflect.Struct {
+		takes = argumentsOf(t)
+	}
+	if len(takes) == 0 {
 		return message + "; this tool takes no arguments"
 	}
 	var fields []string
 	best, distance := "", -1
-	for f := range t.Fields() {
-		tag, _, _ := strings.Cut(f.Tag.Get("json"), ",")
-		if !f.IsExported() || tag == "-" {
-			continue
-		}
-		if tag == "" {
-			tag = f.Name
-		}
-		fields = append(fields, tag+" ("+argumentType(f.Type)+")")
-		if d := levenshtein(strings.ToLower(name), strings.ToLower(tag)); distance < 0 || d < distance {
-			best, distance = tag, d
+	for _, f := range takes {
+		fields = append(fields, f.name+" ("+argumentType(f.Type)+")")
+		if d := levenshtein(strings.ToLower(name), strings.ToLower(f.name)); distance < 0 || d < distance {
+			best, distance = f.name, d
 		}
 	}
 	message += "; the tool takes: " + strings.Join(fields, ", ")

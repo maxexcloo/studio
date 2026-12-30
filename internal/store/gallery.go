@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -599,10 +600,10 @@ func filterWhere(account int64, filter GalleryFilter) ([]string, []any) {
 		add("kind = ?", filter.Kind)
 	}
 	if len(filter.Models) > 0 {
-		where = append(where, resolved("model", "media.model")+" IN ("+list(filter.Models)+")")
+		where = append(where, models.Resolved("model", "media.model")+" IN ("+list(filter.Models)+")")
 	}
 	if len(filter.Families) > 0 {
-		model := resolved("model", "media.model")
+		model := models.Resolved("model", "media.model")
 		var parts []string
 		if len(filter.FamilyModels) > 0 {
 			parts = append(parts, model+" IN ("+list(filter.FamilyModels)+")")
@@ -623,7 +624,7 @@ func filterWhere(account int64, filter GalleryFilter) ([]string, []any) {
 		args = append(args, string(chosen))
 	}
 	if len(filter.LoRAs) > 0 {
-		where = append(where, "EXISTS (SELECT 1 FROM media_loras l WHERE l.media_id = media.id AND "+resolved("lora", "l.name")+" IN ("+list(filter.LoRAs)+"))")
+		where = append(where, "EXISTS (SELECT 1 FROM media_loras l WHERE l.media_id = media.id AND "+models.Resolved("lora", "l.name")+" IN ("+list(filter.LoRAs)+"))")
 	}
 	if len(filter.Tags) > 0 {
 		where = append(where, "EXISTS (SELECT 1 FROM media_tags t WHERE t.media_id = media.id AND t.tag IN ("+list(filter.Tags)+"))")

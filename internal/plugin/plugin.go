@@ -49,6 +49,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/models"
 )
 
 type Plugin interface {
@@ -113,13 +114,13 @@ func (s Services) On(id string) bool { return s.Enabled != nil && s.Enabled(id) 
 
 // StudioModels are Administration › Models' as they stand now, or the ones Studio started with where
 // nothing has set them since.
-func (s Services) StudioModels() store.Models {
+func (s Services) StudioModels() models.Roles {
 	if s.Store != nil {
-		if models, ok := s.Store.Models(); ok {
+		if models, ok := s.Store.Models.Roles(); ok {
 			return models
 		}
 	}
-	return store.Models(s.Models)
+	return models.Roles(s.Models)
 }
 
 // OwnWriter is the text model the account's writing goes to before Studio's: its own, or an

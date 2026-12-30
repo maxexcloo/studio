@@ -462,8 +462,10 @@ test("Models holds the default models, picked as the composer picks one @shared"
     .locator("xpath=../..")
     .getByRole("button")
     .click();
-  await expect(page.getByRole("textbox", { name: "Search Models", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Use Default", exact: true })).toBeDisabled();
+  // Another spec may have left a row of the page with a Use Default of its own.
+  const picker = page.getByRole("dialog", { name: "Image Model", exact: true });
+  await expect(picker.getByRole("textbox", { name: "Search Models", exact: true })).toBeVisible();
+  await expect(picker.getByRole("button", { name: "Use Default", exact: true })).toBeDisabled();
 });
 
 test("Administration › Models holds a model for each role, and an old address leads there @shared", async ({

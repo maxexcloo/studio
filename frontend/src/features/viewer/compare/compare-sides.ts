@@ -22,7 +22,7 @@ export const firstResults = (c: CompareComparison) => {
 };
 
 /** The LoRA and strength a label stored as "lora-id 0.8" names. */
-export function strengthOfLabel(label: string) {
+function strengthOfLabel(label: string) {
   const m = /^(.+) (-?\d+(?:\.\d+)?)$/.exec(label);
   return m ? { name: m[1]!, strength: Number(m[2]) } : undefined;
 }

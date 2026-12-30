@@ -5,6 +5,8 @@ import (
 	"maps"
 	"path/filepath"
 	"testing"
+
+	"github.com/maxexcloo/studio/internal/store/models"
 )
 
 // A model's uses are the gallery items it made for the account, counted together under every spelling
@@ -25,7 +27,7 @@ func TestModelUsesCountWhatTheAccountMade(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ReplaceLibraryNames(ctx, []LibraryName{{Kind: "model", Alias: "old-name", ID: "gum", Name: "Gum"}, {Kind: "model", Alias: "gum", ID: "gum", Name: "Gum"}}); err != nil {
+	if err := s.Models.ReplaceLibraryNames(ctx, []models.LibraryName{{Kind: "model", Alias: "old-name", ID: "gum", Name: "Gum"}, {Kind: "model", Alias: "gum", ID: "gum", Name: "Gum"}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Write(ctx, func(tx *sql.Tx) error {

@@ -92,11 +92,11 @@ func (a API) models(ctx context.Context, account store.Account, _ plugin.None) (
 	if err != nil {
 		return catalogue{}, unread
 	}
-	unreviewed, err := a.DB.Unreviewed(ctx, "models")
+	unreviewed, err := a.DB.Models.Unreviewed(ctx, "models")
 	if err != nil {
 		return catalogue{}, unread
 	}
-	disabled, err := a.DB.Disabled(ctx, "models")
+	disabled, err := a.DB.Models.Disabled(ctx, "models")
 	if err != nil {
 		return catalogue{}, unread
 	}

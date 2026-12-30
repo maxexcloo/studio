@@ -484,7 +484,7 @@ func (l library) normalise(ctx context.Context, c catalogue, apply bool) (normal
 			return normalisation{}, err
 		}
 		if r.where == rolesSaved {
-			l.Store.RenameModels(mapped)
+			l.Store.Models.RenameRoles(mapped)
 		}
 	}
 	out := normalisation{Mapped: []remap{}, Orphaned: []remap{}, Applied: apply}

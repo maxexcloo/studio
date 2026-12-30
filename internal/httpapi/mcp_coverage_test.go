@@ -294,6 +294,44 @@ var reach = map[string]string{
 	"PATCH /api/plugins/taste/accounts/{id}/profile": "edit_taste",
 }
 
+// toolsOf is a plugin that adds nothing and keeps hold of every tool Studio registers.
+type toolsOf struct{ registered map[string]plugin.Tool }
+
+func (p *toolsOf) Configure(s plugin.Services, _ map[string]any) (plugin.Contribution, error) {
+	p.registered = s.Tools
+	return plugin.Contribution{}, nil
+}
+
+// everyTool starts a Studio with every plugin that adds tools, and answers with them all by name.
+func everyTool(t *testing.T) (apitest.Fixture, map[string]plugin.Tool) {
+	t.Helper()
+	var tools toolsOf
+	upstream := httptest.NewServer(radiancefake.New())
+	t.Cleanup(upstream.Close)
+	f := apitest.PluginStudio(t, upstream.URL,
+		map[string]plugin.Plugin{"mcp": mcp.Plugin{}, "chat": chat.Plugin{}, "compare": compare.Plugin{}, "dream": dream.Plugin{},
+			"taste": taste.Plugin{}, "shares": shares.Plugin{}, "storyboard": storyboard.Plugin{}, "push": push.Plugin{}, "civitai": civitai.Plugin{}, "reddit": reddit.Plugin{}, "tools": &tools},
+		map[string]config.Plugin{"mcp": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}},
+			"chat": {Enabled: true}, "compare": {Enabled: true}, "taste": {Enabled: true}, "shares": {Enabled: true}, "storyboard": {Enabled: true}, "push": {Enabled: true},
+			"dream":   {Enabled: true},
+			"tools":   {Enabled: true},
+			"civitai": {Enabled: true, Settings: map[string]any{"url": upstream.URL, "api-key-env": "STUDIO_TEST_CIVITAI"}},
+			"reddit":  {Enabled: true, Settings: map[string]any{"redlib-url": upstream.URL}}},
+		func(s *plugin.Services) {
+			s.DataDir, s.Agent = t.TempDir(), agent.NewClient(upstream.URL, "fixture-key")
+			s.Admin.Benchmarks = func(context.Context, store.Account, plugin.BenchmarkQuery) (any, error) { return nil, nil }
+		})
+	return f, tools.registered
+}
+
+// mcpHeaders are what a client of the account's own sends to MCP.
+func mcpHeaders(t *testing.T, f apitest.Fixture) map[string]string {
+	t.Helper()
+	token := apitest.ReadJSON[struct{ Token string }](t, apitest.Request(t, f, "POST", "/api/plugins/mcp/tokens", `{"label":"Agent"}`, nil, 201))
+	return map[string]string{"Authorization": "Bearer " + token.Token, "Content-Type": "application/json",
+		"Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-11-25"}
+}
+
 // Every route that changes something has a Chat or MCP tool that does the same, or a stated reason
 // it has none, so a new feature can't miss them.
 func TestEveryChangeHasATool(t *testing.T) {
@@ -312,26 +350,10 @@ func TestEveryChangeHasATool(t *testing.T) {
 		}
 	}
 
-	upstream := httptest.NewServer(radiancefake.New())
-	t.Cleanup(upstream.Close)
-	f := apitest.PluginStudio(t, upstream.URL,
-		map[string]plugin.Plugin{"mcp": mcp.Plugin{}, "chat": chat.Plugin{}, "compare": compare.Plugin{}, "dream": dream.Plugin{},
-			"taste": taste.Plugin{}, "shares": shares.Plugin{}, "storyboard": storyboard.Plugin{}, "push": push.Plugin{}, "civitai": civitai.Plugin{}, "reddit": reddit.Plugin{}},
-		map[string]config.Plugin{"mcp": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}},
-			"chat": {Enabled: true}, "compare": {Enabled: true}, "taste": {Enabled: true}, "shares": {Enabled: true}, "storyboard": {Enabled: true}, "push": {Enabled: true},
-			"dream":   {Enabled: true},
-			"civitai": {Enabled: true, Settings: map[string]any{"url": upstream.URL, "api-key-env": "STUDIO_TEST_CIVITAI"}},
-			"reddit":  {Enabled: true, Settings: map[string]any{"redlib-url": upstream.URL}}},
-		func(s *plugin.Services) {
-			s.DataDir, s.Agent = t.TempDir(), agent.NewClient(upstream.URL, "fixture-key")
-			s.Admin.Benchmarks = func(context.Context, store.Account, plugin.BenchmarkQuery) (any, error) { return nil, nil }
-		})
-	token := apitest.ReadJSON[struct{ Token string }](t, apitest.Request(t, f, "POST", "/api/plugins/mcp/tokens", `{"label":"Agent"}`, nil, 201))
-	headers := map[string]string{"Authorization": "Bearer " + token.Token, "Content-Type": "application/json",
-		"Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-11-25"}
+	f, _ := everyTool(t)
 	list := apitest.ReadJSON[struct {
 		Result struct{ Tools []struct{ Name string } }
-	}](t, apitest.Request(t, f, "POST", "/mcp", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, headers, 200))
+	}](t, apitest.Request(t, f, "POST", "/mcp", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, mcpHeaders(t, f), 200))
 	tools := map[string]bool{}
 	for _, tool := range list.Result.Tools {
 		tools[tool.Name] = true

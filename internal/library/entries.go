@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/models"
 )
 
 const modelKind = "models"
@@ -93,7 +94,7 @@ func (l library) scope(kind string, account store.Account) (int64, bool) {
 
 // byName turns Uncensored on for a model whose ID says it is.
 func (e *Entry) byName() {
-	e.Named = e.Kind == modelKind && store.NamedUncensored(e.ID)
+	e.Named = e.Kind == modelKind && models.NamedUncensored(e.ID)
 	e.Uncensored = e.Uncensored || e.Named
 }
 
@@ -282,7 +283,7 @@ func validate(e *Entry) error {
 			return plugin.InputError("Give the shape as width:height, such as 9:16")
 		}
 	case "guides":
-		var says store.GuidePrompting
+		var says models.GuidePrompting
 		if json.Unmarshal(e.Data, &says) != nil {
 			return errInvalid
 		}

@@ -40,7 +40,7 @@ func (s Service) loraModel(ctx context.Context, a store.Account, kind, tier, cho
 	if err != nil {
 		return "", err
 	}
-	withheld, err := s.Store.Withheld(ctx, "models")
+	withheld, err := s.Store.Models.Withheld(ctx, "models")
 	if err != nil {
 		return "", err
 	}

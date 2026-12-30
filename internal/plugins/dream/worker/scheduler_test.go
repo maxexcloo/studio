@@ -25,15 +25,16 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 // dreaming is a Library that lets Dream use only these models.
-func dreaming(models ...string) func(context.Context) ([]store.DreamModel, error) {
-	return func(context.Context) (out []store.DreamModel, err error) {
-		for _, id := range models {
-			out = append(out, store.DreamModel{ID: id, On: new(true)})
+func dreaming(ids ...string) func(context.Context) ([]models.DreamModel, error) {
+	return func(context.Context) (out []models.DreamModel, err error) {
+		for _, id := range ids {
+			out = append(out, models.DreamModel{ID: id, On: new(true)})
 		}
 		return out, nil
 	}

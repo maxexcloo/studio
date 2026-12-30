@@ -262,7 +262,7 @@ func (s *Service) finishedMotion(ctx context.Context, a store.Account, job store
 	if err != nil {
 		slog.Warn("Look up a clip's model", "job", job.ID, "model", job.Model, "error", err)
 	}
-	prompting, err := s.Store.Prompting(ctx, radiance.Kin(models, job.Model))
+	prompting, err := s.Store.Models.Prompting(ctx, radiance.Kin(models, job.Model))
 	if err != nil {
 		slog.Warn("Look up a clip's prompt format", "job", job.ID, "model", job.Model, "error", err)
 		return false

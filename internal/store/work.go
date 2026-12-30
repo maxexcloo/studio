@@ -16,41 +16,8 @@ const (
 // IsSpeed reports whether a model choice names a class rather than a model.
 func IsSpeed(model string) bool { return model == SpeedFast || model == SpeedQuality }
 
-// Models are Studio's model for each role, Administration › Models: config.Models as it stands now.
-// Its fields match config.Models's, so one converts to the other.
-type Models struct {
-	ImageFast, ImageQuality, VideoFast, VideoQuality string
-	Text, BackgroundText                             string
-	Vision, Embedding, Mask                          string
-}
-
-// SetModels sets Studio's models as it starts and as an administrator changes them.
-func (s *Store) SetModels(m Models) { s.models.Store(&m) }
-
-// Models are Studio's models now; ok is false where nothing has set them.
-func (s *Store) Models() (m Models, ok bool) {
-	if set := s.models.Load(); set != nil {
-		return *set, true
-	}
-	return m, false
-}
-
-// RenameModels has the models named take their new names, as their saved settings did.
-func (s *Store) RenameModels(names map[string]string) {
-	m, ok := s.Models()
-	if !ok {
-		return
-	}
-	for _, model := range []*string{&m.ImageFast, &m.ImageQuality, &m.VideoFast, &m.VideoQuality, &m.Text, &m.BackgroundText, &m.Vision, &m.Embedding, &m.Mask} {
-		if name := names[*model]; name != "" {
-			*model = name
-		}
-	}
-	s.SetModels(m)
-}
-
 // WorkDefaults are what new work starts with: Studio's models, which Administration › Models holds
-// (Models), and its starting image count (0 for one) and video length, Dream's too (0 for each
+// (models.Roles), and its starting image count (0 for one) and video length, Dream's too (0 for each
 // model's own), which Administration › Generation does. An account's own go over them (For). A blank
 // image or video model is Fast's, and a blank class's leaves the choice to Studio.
 type WorkDefaults struct {
@@ -102,7 +69,7 @@ func (s *Store) ShownWork(ctx context.Context, a Account, w WorkDefaults) (WorkD
 	if a.Access.Features["uncensoredModels"] {
 		return w, nil
 	}
-	restricted, err := s.RestrictedModels(ctx)
+	restricted, err := s.Models.RestrictedModels(ctx)
 	if err != nil {
 		return WorkDefaults{}, err
 	}
@@ -154,7 +121,7 @@ var ErrWorkDefaults = fmt.Errorf("Choose an image count of 0 to %d and a video l
 func (s *Store) Work(ctx context.Context) (WorkDefaults, int64, error) {
 	var saved savedWork
 	version, err := s.Setting(ctx, "work", &saved)
-	models, _ := s.Models()
+	models, _ := s.Models.Roles()
 	return WorkDefaults{
 		ImageModelFast: models.ImageFast, ImageModelQuality: models.ImageQuality,
 		VideoModelFast: models.VideoFast, VideoModelQuality: models.VideoQuality,
@@ -239,4 +206,33 @@ func deref[T any](p *T) (v T) {
 // Valid reports whether the defaults hold a count of 0 to MaxImageCount and a length of 0 to MaxVideoSeconds.
 func (w WorkDefaults) Valid() bool {
 	return w.ImageCount >= 0 && w.ImageCount <= MaxImageCount && w.VideoSeconds >= 0 && w.VideoSeconds <= MaxVideoSeconds
+}
+
+// UncensoredVersions is the uncensored version each model's Library record names, by the model, for
+// an account that prefers them (WorkOverrides.PreferUncensored) and may use them. It is nil for any other, and
+// leaves out versions turned off. Whether one can run is its caller's to check.
+func (s *Store) UncensoredVersions(ctx context.Context, a Account) (map[string]string, error) {
+	if !a.Access.Features["uncensoredModels"] {
+		return nil, nil
+	}
+	prefs, err := s.Preferences(ctx, a.ID)
+	if err != nil || !prefs.prefersUncensored() {
+		return nil, err
+	}
+	rows, err := s.ReadDB.QueryContext(ctx, `SELECT m.id,m.data->>'$.uncensoredVersion' FROM library_items m
+		WHERE m.owner_id=0 AND m.kind='models' AND m.data->>'$.uncensoredVersion'<>'' AND NOT EXISTS (SELECT 1 FROM library_items v
+			WHERE v.owner_id=0 AND v.kind='models' AND v.id=m.data->>'$.uncensoredVersion' AND v.data->>'$.enabled'=0)`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	versions := map[string]string{}
+	for rows.Next() {
+		var model, version string
+		if err := rows.Scan(&model, &version); err != nil {
+			return nil, err
+		}
+		versions[model] = version
+	}
+	return versions, rows.Err()
 }

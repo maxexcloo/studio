@@ -67,7 +67,7 @@ func TestTextServerOutageKeepsItsModelsRecords(t *testing.T) {
 		}](t, apitest.Request(t, f, "GET", "/api/library/items/models", "", nil, 200)).Items {
 			listed = listed || e.ID == "text-talker"
 		}
-		restricted, err := f.DB.RestrictedModels(t.Context())
+		restricted, err := f.DB.Models.RestrictedModels(t.Context())
 		if err != nil {
 			t.Fatal(err)
 		}

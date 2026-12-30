@@ -6,20 +6,20 @@ import (
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/models"
 )
 
 // Structured reports whether a model's clips take a prompt format of their own, which prose must be
 // put into before one runs.
-func Structured(p store.Prompting) bool { return p.Format == h3.Sections }
+func Structured(p models.Prompting) bool { return p.Format == h3.Sections }
 
 // Adapted reports whether prompt already has the format the model's prompts take.
-func Adapted(prompt string, p store.Prompting) bool {
+func Adapted(prompt string, p models.Prompting) bool {
 	return Structured(p) == strings.Contains(prompt, h3.Description)
 }
 
 // FormProblem asks for prompt again where it lacks the format the model takes its prompts in, or is "".
-func FormProblem(prompt string, p store.Prompting) string {
+func FormProblem(prompt string, p models.Prompting) string {
 	if Structured(p) && !Adapted(prompt, p) {
 		return "Your prompt lacks the sections the model's guide asks for; write them all, in its order."
 	}

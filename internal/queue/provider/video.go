@@ -23,6 +23,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/models"
 )
 
 type videoProvider struct {
@@ -105,17 +106,17 @@ func (p videoProvider) alignFrames(ctx context.Context, job store.Job, request m
 	if err != nil {
 		return nil, err
 	}
-	models := slices.Collect(maps.Values(cards))
-	var prompting store.Prompting
+	listed := slices.Collect(maps.Values(cards))
+	var prompting models.Prompting
 	if p.client.Fits != nil {
-		if prompting, err = p.client.Fits.Prompting(ctx, radiance.Kin(models, job.Model)); err != nil {
+		if prompting, err = p.client.Fits.Models.Prompting(ctx, radiance.Kin(listed, job.Model)); err != nil {
 			return nil, err
 		}
 	}
 	return frameLine(cards[job.Model], prompting, start, end, refImages, request), nil
 }
 
-func frameLine(card radiance.Model, prompting store.Prompting, start, end bool, refImages int, request map[string]json.RawMessage) map[string]json.RawMessage {
+func frameLine(card radiance.Model, prompting models.Prompting, start, end bool, refImages int, request map[string]json.RawMessage) map[string]json.RawMessage {
 	if prompting.Format != h3.Sections {
 		return request
 	}

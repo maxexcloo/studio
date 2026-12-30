@@ -137,7 +137,7 @@ func (s *Service) animateBrief(ctx context.Context, a store.Account, models []ra
 	if err != nil || video.Kind != "video" {
 		return animateBrief{}, ErrGeneration
 	}
-	prompting, err := s.Store.Prompting(ctx, radiance.Kin(models, input.GenerationModel))
+	prompting, err := s.Store.Models.Prompting(ctx, radiance.Kin(models, input.GenerationModel))
 	if err != nil {
 		return animateBrief{}, err
 	}
@@ -439,7 +439,7 @@ func (s *Service) Animate(ctx context.Context, a store.Account, input AnimateInp
 	// A raw prose prompt sent to a model with a format of its own (for example from Chat's animate
 	// tool) goes through the motion writer as a custom direction; one already in that format stays.
 	if input.Prompt != "" && a.Access.Features["promptAssistant"] {
-		prompting, err := s.Store.Prompting(ctx, radiance.Kin(models, input.GenerationModel))
+		prompting, err := s.Store.Models.Prompting(ctx, radiance.Kin(models, input.GenerationModel))
 		if err != nil {
 			return result, err
 		}
