@@ -14,7 +14,11 @@ import (
 // parts are Chat's packages in the order they may import one another, each only those before it. The
 // root, which wires them, may import any, and test helpers what they need, though no shipped code
 // imports those.
-var parts = []string{"wire/chat", "migrations", "files", "conversations", "presets", "calls", "origin", "writer", "briefing", "answering"}
+var parts = []string{"wire/chat", "migrations", "files", "conversations", "presets", "calls", "origin", "writer", "briefing", "answering", "runner", "turn"}
+
+// models are the parts that tell text models what to do and call them, with all of Chat each may import. None may
+// know Chat's storage, tools or turns, so they can be lifted out of Chat whole.
+var models = map[string][]string{"writer": {"wire/chat"}, "briefing": {"wire/chat", "writer"}, "answering": {"wire/chat"}}
 
 func TestPartsImportOnlyThoseBefore(t *testing.T) {
 	t.Parallel()
@@ -46,6 +50,8 @@ func TestPartsImportOnlyThoseBefore(t *testing.T) {
 				t.Errorf("%s imports the root", path)
 			} else if part, ok := strings.CutPrefix(name, root+"/"); ok && !slices.Contains(parts[:at], part) {
 				t.Errorf("%s imports %s, which is no part before it", path, part)
+			} else if may, apart := models[dir]; ok && apart && !slices.Contains(may, part) {
+				t.Errorf("%s imports %s, which would tie its models' work to the rest of Chat", path, part)
 			}
 		}
 		return nil

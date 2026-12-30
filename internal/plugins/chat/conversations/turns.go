@@ -42,7 +42,7 @@ func Saying(items ...wire.Message) Change {
 // Sending starts a turn with a queued message, moving it to the end of the conversation.
 func Sending(id int64) Change {
 	return func(ctx context.Context, tx *sql.Tx, c wire.Conversation) (*int64, []wire.Message, error) {
-		m, err := ScanMessage(tx.QueryRowContext(ctx, "DELETE FROM chat_messages WHERE conversation_id=? AND id=? AND queue<>'' RETURNING "+MessageFields, c.ID, id))
+		m, err := scanMessage(tx.QueryRowContext(ctx, "DELETE FROM chat_messages WHERE conversation_id=? AND id=? AND queue<>'' RETURNING "+messageFields, c.ID, id))
 		if errors.Is(err, sql.ErrNoRows) {
 			err = assistant.ErrInput
 		}
@@ -56,7 +56,7 @@ func Resending(id int64, user wire.Message) Change {
 	return func(ctx context.Context, tx *sql.Tx, c wire.Conversation) (*int64, []wire.Message, error) {
 		var role string
 		var before int64
-		err := tx.QueryRowContext(ctx, Branch+`SELECT role,parent FROM chat_messages WHERE conversation_id=?1 AND id=?2 AND id IN branch`,
+		err := tx.QueryRowContext(ctx, branch+`SELECT role,parent FROM chat_messages WHERE conversation_id=?1 AND id=?2 AND id IN branch`,
 			c.ID, id).Scan(&role, &before)
 		if errors.Is(err, sql.ErrNoRows) || err == nil && role != "user" {
 			err = assistant.ErrInput
@@ -69,7 +69,7 @@ func Resending(id int64, user wire.Message) Change {
 func Regenerating(id int64) Change {
 	return func(ctx context.Context, tx *sql.Tx, c wire.Conversation) (*int64, []wire.Message, error) {
 		var user int64
-		err := tx.QueryRowContext(ctx, Branch+`SELECT id FROM chat_messages WHERE id IN branch AND role='user'
+		err := tx.QueryRowContext(ctx, branch+`SELECT id FROM chat_messages WHERE id IN branch AND role='user'
 			AND (?2=0 OR id=?2 OR (id<?2 AND EXISTS (SELECT 1 FROM chat_messages WHERE id=?2 AND id IN branch AND role='assistant')))
 			ORDER BY id DESC LIMIT 1`, c.ID, id).Scan(&user)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -197,7 +197,7 @@ func (s *Service) StartTurn(ctx context.Context, a store.Account, c wire.Convers
 		}
 		if !chosen.Capabilities.ImageInput {
 			var images bool
-			err = tx.QueryRowContext(ctx, Branch+`SELECT COALESCE(json_array_length(value,'$.images'),0)>0 FROM chat_messages
+			err = tx.QueryRowContext(ctx, branch+`SELECT COALESCE(json_array_length(value,'$.images'),0)>0 FROM chat_messages
 				WHERE id IN branch AND role='user' ORDER BY id DESC LIMIT 1`, c.ID).Scan(&images)
 			if err == nil && images {
 				err = ErrBlind
@@ -205,7 +205,7 @@ func (s *Service) StartTurn(ctx context.Context, a store.Account, c wire.Convers
 		}
 		if err == nil && !chosen.Capabilities.Documents {
 			var pdfs bool
-			err = tx.QueryRowContext(ctx, Branch+`SELECT EXISTS (SELECT 1 FROM json_each(chat_messages.value,'$.files') f WHERE f.value->>'mime'=?2) FROM chat_messages
+			err = tx.QueryRowContext(ctx, branch+`SELECT EXISTS (SELECT 1 FROM json_each(chat_messages.value,'$.files') f WHERE f.value->>'mime'=?2) FROM chat_messages
 				WHERE id IN branch AND role='user' ORDER BY id DESC LIMIT 1`, c.ID, files.PDF).Scan(&pdfs)
 			if err == nil && pdfs {
 				err = files.ErrDocuments
@@ -313,8 +313,8 @@ func (s *Service) QueueMessage(ctx context.Context, account int64, id string, qu
 func (s *Service) SteerQueued(ctx context.Context, conversation string, id int64) (m wire.Message, err error) {
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 		var err error
-		m, err = ScanMessage(tx.QueryRowContext(ctx, `UPDATE chat_messages SET queue='steer' WHERE conversation_id=?1 AND id=?2 AND queue<>''
-			AND EXISTS (SELECT 1 FROM chat_conversations WHERE id=?1 AND status='running') RETURNING `+MessageFields, conversation, id))
+		m, err = scanMessage(tx.QueryRowContext(ctx, `UPDATE chat_messages SET queue='steer' WHERE conversation_id=?1 AND id=?2 AND queue<>''
+			AND EXISTS (SELECT 1 FROM chat_conversations WHERE id=?1 AND status='running') RETURNING `+messageFields, conversation, id))
 		return err
 	})
 	return m, err
@@ -334,11 +334,11 @@ func (s *Service) Steered(ctx context.Context, account int64, c wire.Conversatio
 	var removed []int64
 	var saved []wire.Message
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, "DELETE FROM chat_messages WHERE conversation_id=? AND queue='steer' RETURNING "+MessageFields, c.ID)
+		rows, err := tx.QueryContext(ctx, "DELETE FROM chat_messages WHERE conversation_id=? AND queue='steer' RETURNING "+messageFields, c.ID)
 		if err != nil {
 			return err
 		}
-		items, err := store.Collect(rows, func(rows *sql.Rows) (wire.Message, error) { return ScanMessage(rows) })
+		items, err := store.Collect(rows, func(rows *sql.Rows) (wire.Message, error) { return scanMessage(rows) })
 		if err != nil || len(items) == 0 {
 			return err
 		}

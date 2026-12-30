@@ -3,29 +3,50 @@
 //
 // Of Taste, Chat follows the Always and Never rules, and the rest only once Chats is turned on in
 // Taste. Chat has no image model selector.
+//
+// Its parts are packages of their own, which this one makes and gives their routes, tools and tasks. Each
+// imports only those before it, which TestPartsImportOnlyThoseBefore checks:
+//
+//   - wire: what the routes and events send and take.
+//   - migrations: Chat's schema changes.
+//   - files: the files messages attach, and how a model reads them.
+//   - conversations: what is stored of conversations and messages, and what a running reply shows on one.
+//   - presets: what a chat can start from, and the tool that changes it.
+//   - calls: the tools a model is offered, those only Chat has, and what is checked in a call before it runs.
+//   - origin: what Chat tells the rest of Studio, and what a chat asked for and made.
+//   - writer: all that text models write but a reply, such as scenes, titles, next messages and summaries.
+//   - briefing: a reply's instructions and what goes with them, and how much of the thread fits.
+//   - answering: getting a reply out of a model, waiting for it and trying again.
+//   - runner: running tool calls, queueing a generate call's prompts one by one and naming its run.
+//   - turn: a turn from the person's message to its saved reply: starting, steering, stopping and resuming.
+//
+// Most of what a text model is told is writer's, briefing's and answering's, which know none of Chat's storage,
+// tools or turns. The rest sits with what it speaks of: tools' descriptions and Chat's own calls' results in calls,
+// what a call that was cut short or had prompts turned down hears in runner, a message Studio withheld in turn
+// (prompt.go), an attached file's text in files, and the direction other writers are given in origin.
 package chat
 
 import (
-	"cmp"
 	"context"
 	"database/sql"
 	"errors"
-	"log/slog"
-	"net/http"
-	"strings"
 
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat/answering"
+	"github.com/maxexcloo/studio/internal/plugins/chat/briefing"
+	"github.com/maxexcloo/studio/internal/plugins/chat/calls"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
 	"github.com/maxexcloo/studio/internal/plugins/chat/files"
 	"github.com/maxexcloo/studio/internal/plugins/chat/migrations"
+	"github.com/maxexcloo/studio/internal/plugins/chat/origin"
+	"github.com/maxexcloo/studio/internal/plugins/chat/presets"
+	"github.com/maxexcloo/studio/internal/plugins/chat/runner"
+	"github.com/maxexcloo/studio/internal/plugins/chat/turn"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
+	"github.com/maxexcloo/studio/internal/plugins/chat/writer"
 	"github.com/maxexcloo/studio/internal/queue/failures"
-	"github.com/maxexcloo/studio/internal/queue/fleet"
-	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -38,70 +59,51 @@ func (Plugin) Description() string {
 // On runs the plugin unless the configuration turns it off.
 func (Plugin) On() bool { return true }
 
-// errToolRounds ends a turn whose model kept calling tools instead of replying.
-var errToolRounds = errors.New("Chat reached its tool-round limit")
-
-var errBlank = errors.New("The model sent an empty reply — try again or switch models")
-
-var errImages = errors.New("Choose up to 8 of your own images")
-
 func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.Contribution, error) {
 	if len(settings) != 0 {
 		return plugin.Contribution{}, errors.New("Chat has no plugin settings")
 	}
-	s := newService(assistant.New(deps))
-	tasks := []func(context.Context){s.shutdown, s.resume, s.files.Tidy}
+	// This assistant is Chat's own, for its writing alone: the core's runs everything in the background.
+	a := assistant.New(deps)
+	files := files.New(a)
+	conversations := conversations.New(a, files)
+	presets := presets.New(a)
+	calls := calls.New(a, conversations)
+	origin := origin.New(a, conversations, files)
+	writer := writer.New(a, conversations)
+	turns := turn.New(a, turn.Parts{Files: files, Conversations: conversations, Calls: calls, Origin: origin, Writer: writer,
+		Briefing: briefing.New(a), Answering: answering.New(a, conversations), Runner: runner.New(a, conversations, calls, writer)})
 	return plugin.Contribution{
-		Migrations: migrations.Files, Tools: map[string]plugin.Tool{"chat_presets": s.presets.Tool()},
-		Offers: domains.Offers{Chats: s.origin},
-		Tasks:  tasks,
+		Migrations: migrations.Files, Tools: map[string]plugin.Tool{"chat_presets": presets.Tool()},
+		Offers: domains.Offers{Chats: origin},
+		Tasks:  []func(context.Context){turns.Shutdown, turns.Resume, files.Tidy},
 		Routes: []plugin.Route{
-			{Method: "GET", Path: "/conversations", Handler: handle(200, s.conversations.List)},
-			{Method: "POST", Path: "/conversations", Handler: handle(201, s.createConversation)},
-			{Method: "GET", Path: "/conversations/{id}", Handler: handle(200, s.conversations.Open)},
-			{Method: "PUT", Path: "/conversations/{id}", Handler: handle(200, s.conversations.Edit)},
-			{Method: "DELETE", Path: "/conversations/{id}", Handler: handle(200, s.conversations.Delete)},
-			{Method: "POST", Path: "/conversations/{id}/calls/{callId}/run", Handler: handle(202, s.runCall)},
-			{Method: "POST", Path: "/conversations/{id}/calls/{callId}/allow", Handler: handle(202, s.allowCall)},
-			{Method: "PUT", Path: "/conversations/{id}/draft", Handler: handle(200, s.conversations.SetUnsent)},
-			{Method: "POST", Path: "/conversations/{id}/fork", Handler: handle(201, s.conversations.Fork)},
-			{Method: "POST", Path: "/conversations/{id}/messages", Handler: handle(202, s.start)},
-			{Method: "PUT", Path: "/conversations/{id}/messages/{messageId}", Handler: handle(202, s.resend)},
-			{Method: "DELETE", Path: "/conversations/{id}/messages/{messageId}", Handler: handle(200, s.conversations.Remove)},
-			{Method: "POST", Path: "/conversations/{id}/messages/{messageId}/steer", Handler: handle(202, s.steer)},
-			{Method: "POST", Path: "/conversations/{id}/messages/{messageId}/version", Handler: handle(200, s.conversations.Version)},
-			{Method: "PUT", Path: "/conversations/{id}/read", Handler: handle(200, s.conversations.MarkRead)},
-			{Method: "POST", Path: "/conversations/{id}/regenerate", Handler: handle(202, s.regenerate)},
-			{Method: "POST", Path: "/conversations/{id}/stop", Handler: handle(202, s.stop)},
-			{Method: "POST", Path: "/files", Handler: plugin.Raw[wire.FileUpload, wire.File]("json", s.files.Upload)},
-			{Method: "GET", Path: "/files/{fileId}", Handler: plugin.Raw[plugin.None, plugin.File]("binary", s.files.Serve)},
-			{Method: "GET", Path: "/presets", Handler: handle(200, s.presets.Shared)},
-			{Method: "PUT", Path: "/presets", Handler: handle(200, s.presets.Save)},
-			{Method: "DELETE", Path: "/presets", Handler: handle(200, s.presets.Delete)},
-			{Method: "GET", Path: "/reads", Handler: handle(200, s.conversations.Reads)},
-			{Method: "GET", Path: "/tools", Handler: handle(200, s.calls.List)},
+			{Method: "GET", Path: "/conversations", Handler: handle(200, conversations.List)},
+			{Method: "POST", Path: "/conversations", Handler: handle(201, turns.Create)},
+			{Method: "GET", Path: "/conversations/{id}", Handler: handle(200, conversations.Open)},
+			{Method: "PUT", Path: "/conversations/{id}", Handler: handle(200, conversations.Edit)},
+			{Method: "DELETE", Path: "/conversations/{id}", Handler: handle(200, conversations.Delete)},
+			{Method: "POST", Path: "/conversations/{id}/calls/{callId}/run", Handler: handle(202, turns.Run)},
+			{Method: "POST", Path: "/conversations/{id}/calls/{callId}/allow", Handler: handle(202, turns.Allow)},
+			{Method: "PUT", Path: "/conversations/{id}/draft", Handler: handle(200, conversations.SetUnsent)},
+			{Method: "POST", Path: "/conversations/{id}/fork", Handler: handle(201, conversations.Fork)},
+			{Method: "POST", Path: "/conversations/{id}/messages", Handler: handle(202, turns.Start)},
+			{Method: "PUT", Path: "/conversations/{id}/messages/{messageId}", Handler: handle(202, turns.Resend)},
+			{Method: "DELETE", Path: "/conversations/{id}/messages/{messageId}", Handler: handle(200, conversations.Remove)},
+			{Method: "POST", Path: "/conversations/{id}/messages/{messageId}/steer", Handler: handle(202, turns.Steer)},
+			{Method: "POST", Path: "/conversations/{id}/messages/{messageId}/version", Handler: handle(200, conversations.Version)},
+			{Method: "PUT", Path: "/conversations/{id}/read", Handler: handle(200, conversations.MarkRead)},
+			{Method: "POST", Path: "/conversations/{id}/regenerate", Handler: handle(202, turns.Regenerate)},
+			{Method: "POST", Path: "/conversations/{id}/stop", Handler: handle(202, turns.Stop)},
+			{Method: "POST", Path: "/files", Handler: plugin.Raw[wire.FileUpload, wire.File]("json", files.Upload)},
+			{Method: "GET", Path: "/files/{fileId}", Handler: plugin.Raw[plugin.None, plugin.File]("binary", files.Serve)},
+			{Method: "GET", Path: "/presets", Handler: handle(200, presets.Shared)},
+			{Method: "PUT", Path: "/presets", Handler: handle(200, presets.Save)},
+			{Method: "DELETE", Path: "/presets", Handler: handle(200, presets.Delete)},
+			{Method: "GET", Path: "/reads", Handler: handle(200, conversations.Reads)},
+			{Method: "GET", Path: "/tools", Handler: handle(200, calls.List)},
 		},
 	}, nil
-}
-
-func (s *service) shutdown(ctx context.Context) {
-	<-ctx.Done()
-	s.mu.Lock()
-	s.stopping = true
-	s.mu.Unlock()
-	s.wg.Wait()
-}
-
-// mayUse checks that the account may still chat with a model.
-func (s *service) mayUse(ctx context.Context, a store.Account, id string) error {
-	if !radiance.CloudModel(id) {
-		return s.Store.CheckModel(ctx, a, id)
-	}
-	models, err := s.CloudModels(ctx, a)
-	if err == nil {
-		_, err = assistant.ChatModel(models, id)
-	}
-	return err
 }
 
 // handle serves a call as a route, answering Chat's own errors.
@@ -117,7 +119,7 @@ func answer(err error) error {
 	switch {
 	case errors.Is(err, conversations.ErrNoMessage):
 		return plugin.InputError(err.Error())
-	case errors.Is(err, errImages), errors.Is(err, conversations.ErrBlind):
+	case errors.Is(err, turn.ErrImages), errors.Is(err, conversations.ErrBlind):
 		return failures.FieldError{Field: "images", Err: err}
 	case errors.Is(err, files.ErrFiles), errors.Is(err, files.ErrDocuments):
 		return failures.FieldError{Field: "files", Err: err}
@@ -127,98 +129,4 @@ func answer(err error) error {
 		return plugin.Missing(err, wire.NotFound)
 	}
 	return assistant.Answer(err)
-}
-
-func (s *service) finish(ctx context.Context, a store.Account, c wire.Conversation, last *wire.Message, failure error) {
-	// A stopped turn leaves the conversation idle, its partial reply saved.
-	stopped := failure != nil && errors.Is(context.Cause(ctx), answering.ErrStopped)
-	// A turn Studio's shutdown cut stays running, and resumes when Studio starts again.
-	if failure != nil && !stopped && s.Context.Err() != nil {
-		return
-	}
-	if ctx.Err() != nil {
-		ctx = context.WithoutCancel(ctx)
-	}
-	status, message := "idle", ""
-	if failure != nil && !stopped {
-		status, message = "failed", failed(failure)
-		slog.Warn("Chat reply interrupted", "conversation", c.ID, "trace", radiance.Trace(ctx), "error", failure)
-	}
-	if stopped {
-		// A reply stopped before its first word is kept empty, so the thread still shows it stopped.
-		if last == nil {
-			last = &wire.Message{ChatMessage: radiance.ChatMessage{Role: "assistant"}, Stats: &wire.Stats{Model: c.Model}}
-		}
-		if last.Stats != nil {
-			last.Stats.Stopped = true
-		}
-	}
-	records, err := s.conversations.EndTurn(ctx, a.ID, c, status, message, last)
-	if err != nil {
-		slog.Error("save Chat reply", "conversation", c.ID, "error", err)
-		return
-	}
-	for _, m := range records {
-		conversations.MessageSaved.Publish(s.Publish, a.ID, wire.ThreadMessage{ConversationID: c.ID, Message: m})
-	}
-	if stopped {
-		status = "stopped"
-	}
-	plugin.ChatTurnEnded.Publish(s.Publish, a.ID, plugin.ChatTurn{ConversationID: c.ID, Turn: c.Turn, Status: status, Error: message, Title: c.Title})
-}
-
-// failed says why a reply failed: one plain sentence for the thread to show beside Retry, then on
-// the next line, when there is one, the reason as reported, which the thread keeps folded away.
-func failed(err error) string {
-	refused, _ := errors.AsType[*radiance.HTTPError](err)
-	ended, _ := errors.AsType[*radiance.StreamError](err)
-	held, isHeld := errors.AsType[fleet.HeldError](err)
-	switch {
-	case radiance.MadeWay(err):
-		return radiance.MadeWayReason
-	case ended != nil && ended.Upstream == "" && radiance.LoadFailure(ended.Code) != "":
-		return ended.Error()
-	case ended != nil && radiance.IsBillingError(0, ended.Message, ended.Code):
-		return radiance.BillingErrorMessage
-	case ended != nil:
-		return assistant.Because(cmp.Or(ended.Upstream, "Radiance")+" stopped this reply", ended.Error())
-	case isHeld:
-		return held.Error()
-	case errors.Is(err, assistant.ErrModel), errors.Is(err, errBlank), errors.Is(err, safety.ErrRefused):
-		return err.Error()
-	case errors.Is(err, errToolRounds):
-		return "Reached the tool-round limit — send a follow-up to continue"
-	case errors.Is(err, radiance.ErrUnusable):
-		return "The model returned an unreadable reply — try again or switch models"
-	case refused != nil && refused.Upstream == "" && radiance.LoadFailure(refused.Code) != "":
-		return refused.Error()
-	case errors.Is(err, context.Canceled):
-		return "Studio stopped during this reply"
-	case refused != nil && radiance.IsBillingError(refused.Status, refused.Message, refused.Code):
-		return radiance.BillingErrorMessage
-	case refused != nil && refused.Status == http.StatusBadGateway && refused.Upstream != "":
-		return radiance.GatewayErrorMessage
-	case refused != nil && (refused.Status == http.StatusTooManyRequests || refused.Status == http.StatusServiceUnavailable && refused.Message != ""):
-		return "The model is busy"
-	case refused != nil && refused.Status == http.StatusBadRequest && answering.TooLong.MatchString(refused.Message):
-		return "Too long for this model"
-	case refused != nil && radiance.SafeMessage(refused.Message) != "":
-		return assistant.Because("The model could not reply", refused.Message)
-	case refused != nil && refused.Status >= http.StatusBadGateway && refused.Status <= http.StatusGatewayTimeout:
-		return "The model server returned a temporary error — try again"
-	case refused != nil && refused.Status >= http.StatusInternalServerError:
-		return "The model server returned an error"
-	case refused != nil:
-		return "The model refused this message — edit it or switch models"
-	case errors.Is(err, context.DeadlineExceeded):
-		return "The model took too long to reply"
-	case errors.Is(err, radiance.ErrEnded):
-		if strings.Contains(err.Error(), "Cloud gateway") {
-			return "Cloud gateway stopped this reply"
-		}
-		return "Radiance stopped this reply"
-	case radiance.Lost(err):
-		return "Could not reach the model — try again in a moment"
-	}
-	return "Studio could not finish this reply"
 }

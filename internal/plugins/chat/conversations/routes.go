@@ -244,7 +244,7 @@ func (s *Service) Fork(ctx context.Context, a store.Account, in wire.ForkRequest
 		UpdatedAt: time.Now().UnixMilli(), Instructions: c.Instructions, Thinking: c.Thinking, Variety: c.Variety, Servers: c.Servers, Characters: c.Characters,
 		Temperature: c.Temperature, TopP: c.TopP, FallbackModel: c.FallbackModel}
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
-		err := tx.QueryRowContext(ctx, Branch+`SELECT turn FROM chat_messages WHERE id=?2 AND id IN branch AND role IN ('user','assistant')`,
+		err := tx.QueryRowContext(ctx, branch+`SELECT turn FROM chat_messages WHERE id=?2 AND id IN branch AND role IN ('user','assistant')`,
 			c.ID, in.MessageID).Scan(&f.Turn)
 		if errors.Is(err, sql.ErrNoRows) {
 			return assistant.ErrInput
@@ -260,7 +260,7 @@ func (s *Service) Fork(ctx context.Context, a store.Account, in wire.ForkRequest
 			return err
 		}
 		// The fork copies the branch the thread shows, as one branch.
-		rows, err := tx.QueryContext(ctx, Branch+`SELECT turn,role,content,value FROM chat_messages WHERE id IN branch AND id < COALESCE((SELECT MIN(id)
+		rows, err := tx.QueryContext(ctx, branch+`SELECT turn,role,content,value FROM chat_messages WHERE id IN branch AND id < COALESCE((SELECT MIN(id)
 			FROM chat_messages WHERE id IN branch AND id>?2 AND role<>'tool'),9223372036854775807) ORDER BY id`, c.ID, in.MessageID)
 		if err != nil {
 			return err

@@ -22,7 +22,7 @@ type Brief struct {
 	live   string
 	// TasteOn is whether the person has their taste on for Chats, not only its rules.
 	TasteOn bool
-	// outside are the tools of the chat's MCP servers.
+	// Outside are the tools of the chat's MCP servers.
 	Outside map[string]plugin.Tool
 }
 
@@ -102,12 +102,12 @@ func (s *Service) Compose(ctx context.Context, account int64, c wire.Conversatio
 
 // Thread is the messages a turn's rounds send.
 type Thread struct {
-	// records are the thread's messages, and trimmed each as it is sent.
+	// Records are the thread's messages, and Trimmed each as it is sent.
 	Records []wire.Message
 	Trimmed []radiance.ChatMessage
-	// summary is the gist of the messages left out.
+	// Summary is the gist of the messages left out.
 	Summary string
-	// deferred names the built-in tools find_tools finds, and last says the round offers no tools.
+	// Deferred names the built-in tools find_tools finds, and Last says the round offers no tools.
 	Deferred []string
 	Last     bool
 }

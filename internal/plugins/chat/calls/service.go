@@ -1,5 +1,5 @@
 // Package calls is the tools a chat's model may call: which it is offered, those that belong to the chat itself
-// and what is checked and tidied in a call before it runs. What runs them is another part's.
+// and what is checked and tidied in a call before it runs. Package runner runs them.
 package calls
 
 import (

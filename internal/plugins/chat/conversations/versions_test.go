@@ -45,9 +45,9 @@ func TestVersionsKeepFlatChats(t *testing.T) {
 	// Before versions a thread read every message in order.
 	var before []wire.Message
 	err = db.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, "SELECT "+MessageFields+" FROM chat_messages WHERE conversation_id='c' ORDER BY id")
+		rows, err := tx.QueryContext(ctx, "SELECT "+messageFields+" FROM chat_messages WHERE conversation_id='c' ORDER BY id")
 		if err == nil {
-			before, err = store.Collect(rows, func(rows *sql.Rows) (wire.Message, error) { return ScanMessage(rows) })
+			before, err = store.Collect(rows, func(rows *sql.Rows) (wire.Message, error) { return scanMessage(rows) })
 		}
 		return err
 	})

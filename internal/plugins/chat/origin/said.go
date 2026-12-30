@@ -10,20 +10,12 @@ import (
 	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/plugins/chat/calls"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
-	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
 // Thread reads a chat's title and the messages on the branch it shows, for domains.Chats.
 func (*Service) Thread(ctx context.Context, tx *sql.Tx, account int64, chat string) (title string, messages []domains.ThreadMessage, err error) {
-	if err = tx.QueryRowContext(ctx, `SELECT title FROM chat_conversations WHERE id=? AND account_id=?`, chat, account).Scan(&title); err != nil {
-		return "", nil, err
-	}
-	rows, err := tx.QueryContext(ctx, conversations.Branch+`SELECT `+conversations.MessageFields+` FROM chat_messages WHERE id IN branch ORDER BY id`, chat)
-	if err != nil {
-		return "", nil, err
-	}
-	records, err := store.Collect(rows, func(rows *sql.Rows) (wire.Message, error) { return conversations.ScanMessage(rows) })
+	title, records, err := conversations.Shown(ctx, tx, account, chat)
 	if err != nil {
 		return "", nil, err
 	}
@@ -57,17 +49,7 @@ func (*Service) Said(ctx context.Context, tx *sql.Tx, account int64, chat string
 	for i, m := range messages {
 		ids[i], media[m.ID] = m.ID, m.Media
 	}
-	list, err := json.Marshal(ids)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := tx.QueryContext(ctx, `SELECT `+conversations.MessageFields+` FROM chat_messages WHERE conversation_id=?1 AND queue=''
-		AND id IN (SELECT value FROM json_each(?3)) AND EXISTS (SELECT 1 FROM chat_conversations WHERE id=?1 AND account_id=?2) ORDER BY id`,
-		chat, account, string(list))
-	if err != nil {
-		return nil, err
-	}
-	records, err := store.Collect(rows, func(rows *sql.Rows) (wire.Message, error) { return conversations.ScanMessage(rows) })
+	records, err := conversations.Sent(ctx, tx, account, chat, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -118,30 +100,11 @@ func madeBy(ctx context.Context, tx *sql.Tx, account int64, result string) ([]in
 
 // Conversations reads the account's chats ids name for domains.Chats, most recently updated first.
 func (*Service) Conversations(ctx context.Context, tx *sql.Tx, account int64, ids []string) ([]domains.Conversation, error) {
-	list, err := json.Marshal(ids)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := tx.QueryContext(ctx, `SELECT id,title,instructions FROM chat_conversations
-		WHERE account_id=? AND id IN (SELECT value FROM json_each(?)) ORDER BY updated_at DESC`, account, string(list))
-	if err != nil {
-		return nil, err
-	}
-	return store.Collect(rows, scanNamed)
+	return conversations.Named(ctx, tx, account, ids)
 }
 
 // RecentConversations reads the account's latest chats for domains.Chats, leaving out any without a
 // message the person sent.
 func (*Service) RecentConversations(ctx context.Context, tx *sql.Tx, account, since int64, limit int) ([]domains.Conversation, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT id,title,instructions FROM chat_conversations c WHERE account_id=? AND updated_at>=? AND head<>0
-		AND EXISTS(SELECT 1 FROM chat_messages m WHERE m.conversation_id=c.id AND m.role='user' AND m.queue='' AND trim(m.content)<>'')
-		ORDER BY updated_at DESC,id LIMIT ?`, account, since, limit)
-	if err != nil {
-		return nil, err
-	}
-	return store.Collect(rows, scanNamed)
-}
-
-func scanNamed(rows *sql.Rows) (c domains.Conversation, err error) {
-	return c, rows.Scan(&c.ID, &c.Title, &c.Instructions)
+	return conversations.Recent(ctx, tx, account, since, limit)
 }
