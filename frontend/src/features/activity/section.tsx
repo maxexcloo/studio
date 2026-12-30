@@ -2,8 +2,8 @@ import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, For, Show, untrack } from "solid-js";
 
 import { useMove } from "../../queries/jobs";
-import { Group, GroupHeader, Reveal } from "../../ui/group";
-import { createReorder, Grip, type Drag } from "../../ui/reorder";
+import { Group, GroupHeader, Reveal } from "../../ui/rows/group";
+import { createReorder, Grip, type Drag } from "../../ui/rows/reorder";
 import {
   BUCKET_LABELS,
   placedBlock,

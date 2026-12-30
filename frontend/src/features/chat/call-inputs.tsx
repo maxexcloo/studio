@@ -3,8 +3,8 @@ import { createSignal, For, Show } from "solid-js";
 import { thumbUrl } from "../../api/media";
 import { strengthFirst } from "../../lib/format";
 import { useLoraTitle } from "../../queries/library";
-import { Chip } from "../../ui/chips";
-import { ShowMore } from "../../ui/group";
+import { Chip } from "../../ui/buttons/chips";
+import { ShowMore } from "../../ui/rows/group";
 import type { CallInputs } from "./call";
 
 const prompt = (p: string) => <p class="line-clamp-3 text-sm break-words text-muted">{p}</p>;

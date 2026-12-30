@@ -14,7 +14,7 @@ import {
   useCloudModels,
   useModels,
 } from "../../../queries/models";
-import { type Choice } from "../../../ui/select";
+import { type Choice } from "../../../ui/fields/select";
 import { keyTitle } from "./key-title";
 
 /** Reads `models:<kind>`, `models:cloud:<kind>` or `models:<kind>[+<kind>]+cloud`. */

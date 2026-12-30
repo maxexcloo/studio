@@ -1,5 +1,5 @@
 import type { PluginAppSetting } from "../api/types.gen";
-import { confirmAction } from "../ui/dialogs";
+import { confirmAction } from "../ui/dialogs/dialogs";
 
 /** The address Studio moves to once it restarts, when that isn't the one it is open at. */
 export const movesTo = (settings: PluginAppSetting[] | null | undefined) => {

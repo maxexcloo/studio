@@ -1,6 +1,6 @@
 import type { StoreCharacter } from "../../../api/types.gen";
 import { byName } from "../../../lib/sort";
-import type { MenuItem } from "../../../ui/menu";
+import type { MenuItem } from "../../../ui/menus/menu";
 
 /**
  * Character's row as the saved people stand: them A–Z then New Character…, or New Character… alone

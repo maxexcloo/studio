@@ -2,10 +2,10 @@ import { createEffect, createSignal, Show } from "solid-js";
 
 import type { StoreMedia } from "../../../api/types.gen";
 import { findFault } from "../../../queries/media";
-import { Button } from "../../../ui/button";
-import { ErrorMessage } from "../../../ui/error-message";
-import { DialogFooter, Modal } from "../../../ui/modal";
-import { TextArea, TextField } from "../../../ui/text-field";
+import { Button } from "../../../ui/buttons/button";
+import { TextArea, TextField } from "../../../ui/fields/text-field";
+import { DialogFooter, Modal } from "../../../ui/layers/modal";
+import { ErrorMessage } from "../../../ui/marks/error-message";
 import { Editor, type MaskEditor } from "../../composer/mask/mask-editor";
 import { type Fix, fixOpen, setFixOpen } from "./dialogs";
 

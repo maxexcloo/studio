@@ -2,9 +2,9 @@ import { Download } from "lucide";
 import { Show } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
-import { BarDivider } from "../../ui/action-bar";
-import type { MenuItem } from "../../ui/menu";
-import { menuSection } from "../../ui/menu-items";
+import { BarDivider } from "../../ui/bars/action-bar";
+import type { MenuItem } from "../../ui/menus/menu";
+import { menuSection } from "../../ui/menus/menu-items";
 import { BarAction } from "./bar-action";
 import type { ExternalAction } from "./external-viewer";
 import type { Source } from "./hides";

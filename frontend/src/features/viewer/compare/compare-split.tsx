@@ -9,10 +9,10 @@ import { attached } from "../../../lib/ref";
 import { SHORTCUTS } from "../../../lib/shortcut-keys";
 import { sound } from "../../../lib/sound";
 import { desktop } from "../../../lib/viewport";
-import { Button } from "../../../ui/button";
-import { Icon } from "../../../ui/icon";
-import { LoadingSign, useLoading } from "../../../ui/loading-sign";
-import { type Choice, Select } from "../../../ui/select";
+import { Button } from "../../../ui/buttons/button";
+import { type Choice, Select } from "../../../ui/fields/select";
+import { Icon } from "../../../ui/marks/icon";
+import { LoadingSign, useLoading } from "../../../ui/marks/loading-sign";
 import type { Side } from "./compare-sides";
 
 /** A side's name, wrapping up to two lines above its media so strengths and details stay legible. */

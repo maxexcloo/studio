@@ -4,10 +4,10 @@ import { type Component, createEffect, createSignal, Loading, Show } from "solid
 import { Guard } from "../../app/guard";
 import { desktop, keyboard } from "../../lib/viewport";
 import { unanswered, useModels } from "../../queries/models";
-import { Button } from "../../ui/button";
-import { LoadingState } from "../../ui/empty";
-import { Sheet } from "../../ui/sheet";
-import { TextArea } from "../../ui/text-field";
+import { Button } from "../../ui/buttons/button";
+import { TextArea } from "../../ui/fields/text-field";
+import { Sheet } from "../../ui/layers/sheet";
+import { LoadingState } from "../../ui/marks/empty";
 import { AssistantChip } from "./assistant/assistant";
 import {
   AssistStatus,

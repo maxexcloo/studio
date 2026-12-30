@@ -9,9 +9,9 @@ import { byName } from "../../../lib/sort";
 import { BOARD } from "../../../queries/composer";
 import { briefFrom, useProjects, useWrites } from "../../../queries/projects";
 import { hasPlugin, useMe } from "../../../queries/settings";
-import { Icon } from "../../../ui/icon";
-import type { MenuItem } from "../../../ui/menu";
-import { toast } from "../../../ui/toast";
+import { Icon } from "../../../ui/marks/icon";
+import type { MenuItem } from "../../../ui/menus/menu";
+import { toast } from "../../../ui/notices/toast";
 
 /**
  * What a pick adds: the sources, read only once a project is picked as they may import or install

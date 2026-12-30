@@ -18,13 +18,13 @@ import { fadeIn, reducedMotion } from "../../lib/motion";
 import { onScrollFrame } from "../../lib/scroll-frame";
 import { desktop, wide } from "../../lib/viewport";
 import { cachedMedia } from "../../queries/media";
-import { Button } from "../../ui/button";
-import { ContextMenu } from "../../ui/context-menu";
-import { Empty, LoadingState } from "../../ui/empty";
-import { Icon } from "../../ui/icon";
-import { Menu, type MenuItem, MoreButton } from "../../ui/menu";
-import { NewPill } from "../../ui/new-pill";
-import { DetailHeader } from "../../ui/sidebar";
+import { Button } from "../../ui/buttons/button";
+import { Empty, LoadingState } from "../../ui/marks/empty";
+import { Icon } from "../../ui/marks/icon";
+import { ContextMenu } from "../../ui/menus/context-menu";
+import { Menu, type MenuItem, MoreButton } from "../../ui/menus/menu";
+import { NewPill } from "../../ui/notices/new-pill";
+import { DetailHeader } from "../../ui/pages/sidebar";
 import {
   editPrompt,
   pending,

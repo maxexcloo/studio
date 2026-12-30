@@ -12,13 +12,13 @@ import {
 
 import { warmImages } from "../../app/warm-images";
 import { desktop } from "../../lib/viewport";
-import { Button } from "../../ui/button";
-import { DeckActions } from "../../ui/deck-actions";
-import { CardFace, FullScreen, type DeckMedia } from "../../ui/deck-card";
-import { createDeck, DeckFrame, type FaceState } from "../../ui/deck-frame";
-import type { Fling } from "../../ui/deck-swipe";
-import { Empty, LoadingState } from "../../ui/empty";
-import { Sheet } from "../../ui/sheet";
+import { Button } from "../../ui/buttons/button";
+import { DeckActions } from "../../ui/deck/deck-actions";
+import { CardFace, FullScreen, type DeckMedia } from "../../ui/deck/deck-card";
+import { createDeck, DeckFrame, type FaceState } from "../../ui/deck/deck-frame";
+import type { Fling } from "../../ui/deck/deck-swipe";
+import { Sheet } from "../../ui/layers/sheet";
+import { Empty, LoadingState } from "../../ui/marks/empty";
 import { BarAction } from "./bar-action";
 import { dislikeRows, firstPart, moreRows, type Offer } from "./offer";
 import { MoreMenu } from "./offer-bar";

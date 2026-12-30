@@ -9,10 +9,10 @@ import { choose, setTransient, type Kind } from "../../app/gallery-state";
 import { noop } from "../../queries/client";
 import { useImportUrl, useUpload } from "../../queries/media";
 import { hasPlugin, useMe } from "../../queries/settings";
-import { askText } from "../../ui/dialogs";
-import { Icon } from "../../ui/icon";
-import { Menu } from "../../ui/menu";
-import { toast } from "../../ui/toast";
+import { askText } from "../../ui/dialogs/dialogs";
+import { Icon } from "../../ui/marks/icon";
+import { Menu } from "../../ui/menus/menu";
+import { toast } from "../../ui/notices/toast";
 import { sendEach } from "./send-each";
 
 const isMedia = (f: File) => /^(image|video|audio)\//.test(f.type);

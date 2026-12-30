@@ -3,8 +3,8 @@ import { createMemo, For, Show, type Accessor } from "solid-js";
 
 import { useRevealed } from "../../../lib/reveal";
 import { collate } from "../../../lib/sort";
-import { Group } from "../../../ui/group";
-import { familyOrder } from "../../../ui/menu-items";
+import { familyOrder } from "../../../ui/menus/menu-items";
+import { Group } from "../../../ui/rows/group";
 
 export const NO_FAMILY = "Other";
 const FIRST = ["Image", "Video", "Audio", "Text"];

@@ -3,8 +3,8 @@ import { ChevronLeft, ChevronRight } from "lucide";
 import { createEffect, createSignal, For, onCleanup, Show } from "solid-js";
 
 import { reducedMotion } from "../../lib/motion";
-import { Icon } from "../../ui/icon";
-import { PILL } from "../../ui/tile-corners";
+import { Icon } from "../../ui/marks/icon";
+import { PILL } from "../../ui/media/tile-corners";
 import { InlineVideo } from "./inline-video";
 
 /** What a card shows of one image or video: `video` plays it in place, unless it is veiled. */

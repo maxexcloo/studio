@@ -16,10 +16,10 @@ import { useSaveTheme } from "../../app/theme-sync";
 import { desktop, standalone, touchOnly } from "../../lib/viewport";
 import { hasPlugin, isAdmin, signOut, useDeployment, useMe } from "../../queries/settings";
 import { MODES, PRESETS, theme } from "../../theme/presets";
-import { Button } from "../../ui/button";
-import { Icon } from "../../ui/icon";
-import { Menu, type MenuItem } from "../../ui/menu";
-import { byLabel, choice, group } from "../../ui/menu-items";
+import { Button } from "../../ui/buttons/button";
+import { Icon } from "../../ui/marks/icon";
+import { Menu, type MenuItem } from "../../ui/menus/menu";
+import { byLabel, choice, group } from "../../ui/menus/menu-items";
 import { preloadSettings } from "./preload";
 
 /** The avatar's menu: colour scheme and theme, then Dream and Settings, install where it helps, an administrator's Administration alone, then Sign Out alone; each group A–Z. */

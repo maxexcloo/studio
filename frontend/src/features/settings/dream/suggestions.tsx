@@ -6,11 +6,11 @@ import { useSuggest } from "../../../queries/dream-projects";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { useClearSuggestions, useSuggestionCounts } from "../../../queries/suggestions";
 import { useTaste } from "../../../queries/taste";
-import { Button } from "../../../ui/button";
-import { Empty } from "../../../ui/empty";
-import { Icon } from "../../../ui/icon";
-import { Toolbar } from "../../../ui/toolbar";
-import { undoable } from "../../../ui/undo";
+import { Toolbar } from "../../../ui/bars/toolbar";
+import { Button } from "../../../ui/buttons/button";
+import { Empty } from "../../../ui/marks/empty";
+import { Icon } from "../../../ui/marks/icon";
+import { undoable } from "../../../ui/notices/undo";
 
 const DreamSuggestions = lazy(() =>
   import("../../dream/projects/waiting").then((m) => ({ default: m.DreamSuggestions })),

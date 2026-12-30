@@ -3,10 +3,10 @@ import { createSignal, Loading, Show } from "solid-js";
 import type { StoreMedia } from "../../api/types.gen";
 import { createSearch } from "../../lib/search";
 import { useUploadReferences } from "../../queries/composer";
-import { LoadingState } from "../../ui/empty";
-import { ErrorMessage } from "../../ui/error-message";
-import { Modal } from "../../ui/modal";
-import { toast } from "../../ui/toast";
+import { Modal } from "../../ui/layers/modal";
+import { LoadingState } from "../../ui/marks/empty";
+import { ErrorMessage } from "../../ui/marks/error-message";
+import { toast } from "../../ui/notices/toast";
 import { referenceFailed, referenceOf } from "../composer/draft/draft";
 import {
   fresh,

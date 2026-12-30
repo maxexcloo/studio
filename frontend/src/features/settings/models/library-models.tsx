@@ -3,7 +3,7 @@ import { Show } from "solid-js";
 
 import { settingsQueries } from "../../../data/core";
 import { useModelNameOrId } from "../../../queries/models";
-import { type Stat, Stats } from "../../../ui/stat-table";
+import { type Stat, Stats } from "../../../ui/rows/stat-table";
 import { Models } from "../../library/models/models";
 import { Placed } from "../config/placed";
 

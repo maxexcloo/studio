@@ -13,8 +13,8 @@ import type {
 import { persisted } from "../../../lib/persisted";
 import { fetchItem } from "../../../queries/media";
 import type { MediaModel } from "../../../queries/models";
-import { toast } from "../../../ui/toast";
-import { undoable } from "../../../ui/undo";
+import { toast } from "../../../ui/notices/toast";
+import { undoable } from "../../../ui/notices/undo";
 import {
   aspectOf as nearestAspect,
   composerKind,

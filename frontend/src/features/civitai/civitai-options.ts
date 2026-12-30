@@ -6,7 +6,7 @@ import { places } from "../../app/browsing";
 import type { Columns } from "../../lib/columns";
 import { persisted } from "../../lib/persisted";
 import { desktop } from "../../lib/viewport";
-import { tileShown, type Layout, type TileShow } from "../../ui/tile-view";
+import { tileShown, type Layout, type TileShow } from "../../ui/media/tile-view";
 import { MEDIA_ORDER, MODEL_ORDER } from "./following";
 
 export const NEWEST = "Newest";

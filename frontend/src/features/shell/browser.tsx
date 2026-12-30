@@ -6,8 +6,8 @@ import { useReopen } from "../../lib/back";
 import { useShortcuts } from "../../lib/shortcuts";
 import { desktop } from "../../lib/viewport";
 import { hasPlugin, useMe } from "../../queries/settings";
-import { LoadingState } from "../../ui/empty";
-import { Screen } from "../../ui/screen";
+import { Screen } from "../../ui/layers/screen";
+import { LoadingState } from "../../ui/marks/empty";
 import { Frame } from "../browse/frame";
 
 import "../browse/browse.css";

@@ -39,7 +39,7 @@ const load = async () => {
   const { createRoot, flush } = await import("solid-js");
   const state = await import("../../../app/selected");
   const { useBulkRun } = await import("./bulk-run");
-  const { notice } = await import("../../../ui/toast");
+  const { notice } = await import("../../../ui/notices/toast");
   const select = (ids: number[]) => (state.setSelection("image", ids), flush());
   return { createRoot, flush, notice, select, state, useBulkRun };
 };

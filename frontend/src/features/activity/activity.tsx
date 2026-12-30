@@ -12,11 +12,11 @@ import { usePreviews, useQueueJobs, useQueueState } from "../../queries/jobs";
 import { useServices } from "../../queries/models";
 import { isAdmin, useDeployment, useMe } from "../../queries/settings";
 import { uploads } from "../../queries/uploads";
-import { Button, CountBadge } from "../../ui/button";
-import { LoadingState } from "../../ui/empty";
-import { Icon } from "../../ui/icon";
-import { Popup } from "../../ui/popup";
-import { ProgressRing } from "../../ui/progress";
+import { Button, CountBadge } from "../../ui/buttons/button";
+import { Popup } from "../../ui/layers/popup";
+import { LoadingState } from "../../ui/marks/empty";
+import { Icon } from "../../ui/marks/icon";
+import { ProgressRing } from "../../ui/marks/progress";
 
 const QueuePanel = lazy(() => import("./panel"));
 const Actions = lazy(() => import("./panel").then((m) => ({ default: m.Actions })));

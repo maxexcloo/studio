@@ -1,13 +1,13 @@
 import { modelState } from "../../../data/models";
 import { KINDS } from "../../../queries/models";
-import { FacetChips } from "../../../ui/active-filters";
-import { Button } from "../../../ui/button";
-import { CopyButton } from "../../../ui/copy-button";
-import { FilterFacets } from "../../../ui/filter-facets";
-import { FilterPopup } from "../../../ui/filter-popup";
-import { Highlighted } from "../../../ui/markdown-code";
-import { DialogFooter, Modal } from "../../../ui/modal";
-import type { SortChoice } from "../../../ui/sort-menu";
+import { Button } from "../../../ui/buttons/button";
+import { FacetChips } from "../../../ui/filters/active-filters";
+import { FilterFacets } from "../../../ui/filters/filter-facets";
+import { FilterPopup } from "../../../ui/filters/filter-popup";
+import { DialogFooter, Modal } from "../../../ui/layers/modal";
+import type { SortChoice } from "../../../ui/menus/sort-menu";
+import { CopyButton } from "../../../ui/notices/copy-button";
+import { Highlighted } from "../../../ui/text/markdown-code";
 
 export type Card = {
   id: string;

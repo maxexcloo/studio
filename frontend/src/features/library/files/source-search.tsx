@@ -11,11 +11,11 @@ import { ready } from "../../../queries/client";
 import { gated } from "../../../queries/gate";
 import { useFiles } from "../../../queries/library";
 import { hasPlugin, useMe } from "../../../queries/settings";
-import { Empty } from "../../../ui/empty";
-import { ErrorMessage } from "../../../ui/error-message";
-import { Group, RecordRow } from "../../../ui/group";
-import { Icon } from "../../../ui/icon";
-import { Stats } from "../../../ui/stat-table";
+import { Empty } from "../../../ui/marks/empty";
+import { ErrorMessage } from "../../../ui/marks/error-message";
+import { Icon } from "../../../ui/marks/icon";
+import { Group, RecordRow } from "../../../ui/rows/group";
+import { Stats } from "../../../ui/rows/stat-table";
 import { civitaiKeys } from "../../civitai/queries";
 
 /** A result's picture, or its kind's icon where it has none or it fails to load. */

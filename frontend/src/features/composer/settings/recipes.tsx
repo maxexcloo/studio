@@ -17,12 +17,12 @@ import {
   useSaveRecipe,
 } from "../../../queries/library";
 import { useModelNameOrId } from "../../../queries/models";
-import { Button } from "../../../ui/button";
-import { askText, taken } from "../../../ui/dialogs";
-import { Icon } from "../../../ui/icon";
-import { Menu, type MenuItem } from "../../../ui/menu";
-import { toast } from "../../../ui/toast";
-import { undoable } from "../../../ui/undo";
+import { Button } from "../../../ui/buttons/button";
+import { askText, taken } from "../../../ui/dialogs/dialogs";
+import { Icon } from "../../../ui/marks/icon";
+import { Menu, type MenuItem } from "../../../ui/menus/menu";
+import { toast } from "../../../ui/notices/toast";
+import { undoable } from "../../../ui/notices/undo";
 import { useCurrent } from "../draft/current";
 import { applyRecipe, composer, draft } from "../draft/draft";
 import { request } from "../draft/request";

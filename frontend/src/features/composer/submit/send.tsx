@@ -1,7 +1,7 @@
 import { ArrowUp } from "lucide";
 
-import { Button } from "../../../ui/button";
-import { Icon } from "../../../ui/icon";
+import { Button } from "../../../ui/buttons/button";
+import { Icon } from "../../../ui/marks/icon";
 import { sent, useGenerate } from "./submit";
 
 /** The compact bar's round send: generates at once when nothing blocks it, otherwise, or when it fails, opens the composer. */

@@ -27,15 +27,15 @@ import {
   useRunLocally,
 } from "../../queries/jobs";
 import { makes, useModelName, useModels, useModelTimes } from "../../queries/models";
-import { Button } from "../../ui/button";
-import { GeneratingPreview } from "../../ui/generating-preview";
-import { RecordRow } from "../../ui/group";
-import { Icon } from "../../ui/icon";
-import { type MenuItem } from "../../ui/menu";
-import { group, menuSection } from "../../ui/menu-items";
-import { Progress } from "../../ui/progress";
-import { Grip, moveItems, type Drag, type MoveActions } from "../../ui/reorder";
-import { toast } from "../../ui/toast";
+import { Button } from "../../ui/buttons/button";
+import { GeneratingPreview } from "../../ui/marks/generating-preview";
+import { Icon } from "../../ui/marks/icon";
+import { Progress } from "../../ui/marks/progress";
+import { type MenuItem } from "../../ui/menus/menu";
+import { group, menuSection } from "../../ui/menus/menu-items";
+import { toast } from "../../ui/notices/toast";
+import { RecordRow } from "../../ui/rows/group";
+import { Grip, moveItems, type Drag, type MoveActions } from "../../ui/rows/reorder";
 import { fromJob } from "../composer/draft/draft";
 import { ABOUT } from "../items/menus/about";
 import { composerKind } from "../models/profile";

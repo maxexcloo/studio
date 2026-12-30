@@ -7,9 +7,9 @@ import { joining, suits, templateGroups, toggled } from "../../../app/template-m
 import { ready } from "../../../queries/client";
 import { useTemplates } from "../../../queries/composer";
 import { offered, useMediaModels } from "../../../queries/models";
-import { askText } from "../../../ui/dialogs";
-import { Icon } from "../../../ui/icon";
-import type { MenuItem } from "../../../ui/menu";
+import { askText } from "../../../ui/dialogs/dialogs";
+import { Icon } from "../../../ui/marks/icon";
+import type { MenuItem } from "../../../ui/menus/menu";
 import {
   type Batch,
   byHeading,
@@ -17,7 +17,7 @@ import {
   choice,
   menuSection,
   shared,
-} from "../../../ui/menu-items";
+} from "../../../ui/menus/menu-items";
 import { lengths } from "../../models/profile";
 import { reviewPrompt } from "../dialogs/review-prompt";
 import { type useItemJobs } from "../runs/item-jobs";

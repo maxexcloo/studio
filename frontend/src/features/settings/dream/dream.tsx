@@ -4,12 +4,12 @@ import type { DreamPersonal } from "../../../api/types.gen";
 import { useDreamState, useSaveAllocation, useSaveDreamSettings } from "../../../queries/dream";
 import { useModels } from "../../../queries/models";
 import { hasPlugin, isAdmin, useMe } from "../../../queries/settings";
-import { Chips } from "../../../ui/chips";
-import { Group } from "../../../ui/group";
-import { Row } from "../../../ui/row";
-import { Segmented } from "../../../ui/segmented";
-import { Slider } from "../../../ui/slider";
-import { SwitchRow } from "../../../ui/switch";
+import { Chips } from "../../../ui/buttons/chips";
+import { Segmented } from "../../../ui/buttons/segmented";
+import { Slider } from "../../../ui/fields/slider";
+import { SwitchRow } from "../../../ui/fields/switch";
+import { Group } from "../../../ui/rows/group";
+import { Row } from "../../../ui/rows/row";
 
 type Numeric = {
   [K in keyof DreamPersonal]: DreamPersonal[K] extends number ? K : never;

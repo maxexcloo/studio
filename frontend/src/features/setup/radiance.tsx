@@ -11,14 +11,14 @@ import { noop } from "../../queries/client";
 import { useModels } from "../../queries/models";
 import { useAppSettings, useDeployment } from "../../queries/settings";
 import { useConnectRadiance, useTestRadiance } from "../../queries/setup";
-import { Button } from "../../ui/button";
-import { Spinner } from "../../ui/empty";
-import { EnvCallout } from "../../ui/env-callout";
-import { Group } from "../../ui/group";
-import { Icon } from "../../ui/icon";
-import { Row } from "../../ui/row";
-import { TextField } from "../../ui/text-field";
-import { TextLink } from "../../ui/text-link";
+import { Button } from "../../ui/buttons/button";
+import { TextLink } from "../../ui/buttons/text-link";
+import { TextField } from "../../ui/fields/text-field";
+import { Spinner } from "../../ui/marks/empty";
+import { Icon } from "../../ui/marks/icon";
+import { EnvCallout } from "../../ui/notices/env-callout";
+import { Group } from "../../ui/rows/group";
+import { Row } from "../../ui/rows/row";
 import { Step, type StepProps } from "./step";
 
 /** Where Radiance runs, tested live before saving, starting from an auto-detected address when available. */

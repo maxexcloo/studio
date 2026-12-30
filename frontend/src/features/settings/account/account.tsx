@@ -12,15 +12,15 @@ import {
   useSavePreferences,
   useSetUncensored,
 } from "../../../queries/settings";
-import { Button } from "../../../ui/button";
-import { Checkbox } from "../../../ui/checkbox";
-import { confirmAction } from "../../../ui/dialogs";
-import { Group } from "../../../ui/group";
-import { DialogFooter, Modal } from "../../../ui/modal";
-import { Row } from "../../../ui/row";
-import { Select } from "../../../ui/select";
-import { SwitchRow } from "../../../ui/switch";
-import { TextField } from "../../../ui/text-field";
+import { Button } from "../../../ui/buttons/button";
+import { confirmAction } from "../../../ui/dialogs/dialogs";
+import { Checkbox } from "../../../ui/fields/checkbox";
+import { Select } from "../../../ui/fields/select";
+import { SwitchRow } from "../../../ui/fields/switch";
+import { TextField } from "../../../ui/fields/text-field";
+import { DialogFooter, Modal } from "../../../ui/layers/modal";
+import { Group } from "../../../ui/rows/group";
+import { Row } from "../../../ui/rows/row";
 import { useEnhance } from "../../composer/prompt/enhance";
 import { Sessions } from "./sessions";
 import { SharedLinks } from "./shared-links";

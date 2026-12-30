@@ -51,7 +51,7 @@ export const LAYERS = [
 ];
 /**
  * What sits beneath the features, each with those it may import besides itself: a feature may import
- * them all. Two files are let off: `ui/menu-items.ts`, which names the API's type for the items a
+ * them all. Two files are let off: `ui/menus/menu-items.ts`, which names the API's type for the items a
  * selection's rows run on, and `data/plugins/catalogue.ts` (`.oxlintrc.json`), which names each
  * plugin's events file.
  * - `api`: Studio's API, its types and the addresses of its files.

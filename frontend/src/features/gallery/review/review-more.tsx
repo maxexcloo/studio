@@ -6,11 +6,11 @@ import { galleryPage, narrowedWithEntry, type Kind } from "../../../app/gallery-
 import { keys } from "../../../data/core";
 import { noop, queryClient } from "../../../queries/client";
 import { useBulk } from "../../../queries/media";
-import { Button } from "../../../ui/button";
-import { confirmAction } from "../../../ui/dialogs";
-import { Icon } from "../../../ui/icon";
-import { Menu, type MenuItem } from "../../../ui/menu";
-import { toast } from "../../../ui/toast";
+import { Button } from "../../../ui/buttons/button";
+import { confirmAction } from "../../../ui/dialogs/dialogs";
+import { Icon } from "../../../ui/marks/icon";
+import { Menu, type MenuItem } from "../../../ui/menus/menu";
+import { toast } from "../../../ui/notices/toast";
 import { listFilter } from "../filters/filters";
 import { reviewDrop, reviewTop } from "./deck-undo";
 

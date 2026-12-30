@@ -4,7 +4,7 @@
 import { createMemo } from "solid-js";
 
 import type { StoreAccountWork } from "../api/types.gen";
-import { SPEEDS } from "../ui/menu-items";
+import { SPEEDS } from "../ui/menus/menu-items";
 import { ready } from "./client";
 import { type MediaModel, useMediaModels, useModelDefaults, useModelSpeeds } from "./models";
 import { usePreferences, useStudioDefaults } from "./settings";

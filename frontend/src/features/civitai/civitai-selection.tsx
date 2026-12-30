@@ -1,6 +1,6 @@
 import { createSignal } from "solid-js";
 
-import { toast } from "../../ui/toast";
+import { toast } from "../../ui/notices/toast";
 import { importEach } from "../browse/bulk-import";
 import { SelectingBar } from "../browse/frame";
 import type { Hides } from "../browse/hides";

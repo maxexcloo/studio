@@ -3,11 +3,11 @@ import { createSignal, createStore, createUniqueId, Show, snapshot, untrack } fr
 
 import type { StoreChatPreset } from "../../api/types.gen";
 import { isAdmin, useDeployment, useMe } from "../../queries/settings";
-import { Button } from "../../ui/button";
-import { Group } from "../../ui/group";
-import { DialogFooter, Modal } from "../../ui/modal";
-import { SwitchRow } from "../../ui/switch";
-import { TextField } from "../../ui/text-field";
+import { Button } from "../../ui/buttons/button";
+import { SwitchRow } from "../../ui/fields/switch";
+import { TextField } from "../../ui/fields/text-field";
+import { DialogFooter, Modal } from "../../ui/layers/modal";
+import { Group } from "../../ui/rows/group";
 
 /** Names a preset and says who may use it; `children` edit the rest of it. */
 export function PresetForm(props: {

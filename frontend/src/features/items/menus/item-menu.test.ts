@@ -19,9 +19,9 @@ vi.mock("../../../queries/media", () => ({
   useRating: () => ({ held: () => false }),
 }));
 vi.mock("../../../queries/settings", () => ({ hasPlugin: () => false, useMe: () => ({}) }));
-vi.mock("../../../ui/empty", () => ({ Spinner: () => "spinner" }));
-vi.mock("../../../ui/icon", () => ({ DISLIKE: [], Icon: () => "icon", LIKE: [] }));
-vi.mock("../../../ui/menu", () => ({ newTab: () => [] }));
+vi.mock("../../../ui/marks/empty", () => ({ Spinner: () => "spinner" }));
+vi.mock("../../../ui/marks/icon", () => ({ DISLIKE: [], Icon: () => "icon", LIKE: [] }));
+vi.mock("../../../ui/menus/menu", () => ({ newTab: () => [] }));
 vi.mock("../../composer/characters/character-row", () => ({
   useCharacterRow: () => () => ({ label: "Character" }),
 }));
@@ -59,7 +59,7 @@ vi.mock("../send/share", () => ({
 }));
 
 const { useItemActions } = await import("./actions");
-const { sectionsOf } = await import("../../../ui/menu-rows.fixture");
+const { sectionsOf } = await import("../../../ui/menus/menu-rows.fixture");
 
 const item = (kind: string, id = 1) => ({ id, kind, verdict: "" }) as StoreMedia;
 const rowOf = (m: StoreMedia, id: string) =>

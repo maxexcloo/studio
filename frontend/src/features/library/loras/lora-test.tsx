@@ -9,12 +9,12 @@ import { noop } from "../../../queries/client";
 import { useCompareRun } from "../../../queries/composer";
 import { useLoraActivation, useLoraInfo, wordsOf } from "../../../queries/library";
 import { localModel, makes, useModels } from "../../../queries/models";
-import { Button } from "../../../ui/button";
-import { Labelled } from "../../../ui/group";
-import { byHeading } from "../../../ui/menu-items";
-import { DialogFooter, Modal } from "../../../ui/modal";
-import { Select } from "../../../ui/select";
-import { TextArea } from "../../../ui/text-field";
+import { Button } from "../../../ui/buttons/button";
+import { Select } from "../../../ui/fields/select";
+import { TextArea } from "../../../ui/fields/text-field";
+import { DialogFooter, Modal } from "../../../ui/layers/modal";
+import { byHeading } from "../../../ui/menus/menu-items";
+import { Labelled } from "../../../ui/rows/group";
 import { strengthSweep } from "../../composer/compare/compare";
 import { switchKind, updateDraft } from "../../composer/draft/draft";
 

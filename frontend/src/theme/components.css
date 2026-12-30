@@ -133,7 +133,7 @@
       @apply status-focused;
     }
   }
-  /* Behind the tabs, which ui/tab-indicator.tsx slides it between. */
+  /* Behind the tabs, which ui/buttons/tab-indicator.tsx slides it between. */
   .tabs__indicator {
     @apply absolute inset-y-(--nest-inset) left-0 -z-1 bg-(--selected) shadow-surface;
     border-radius: var(--field-radius);

@@ -14,8 +14,8 @@ import type {
 } from "../api/types.gen";
 import { libraryQueries } from "../data/cache/library";
 import { composerKeys, composerQueries, type PromptField, type PromptKind } from "../data/core";
-import { toast } from "../ui/toast";
-import { undoable } from "../ui/undo";
+import { toast } from "../ui/notices/toast";
+import { undoable } from "../ui/notices/undo";
 import { useTextModel } from "./assistant";
 import { optimistic, queryClient, reportError } from "./client";
 import { sendUpload } from "./uploads";

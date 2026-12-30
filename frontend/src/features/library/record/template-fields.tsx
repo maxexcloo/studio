@@ -4,10 +4,10 @@ import { Show } from "solid-js";
 import type { LibraryNeed, LibrarySpeech } from "../../../api/types.gen";
 import { dataOf, type RecordData } from "../../../app/library-data";
 import { useLibraryItems } from "../../../queries/library";
-import { byLabel } from "../../../ui/menu-items";
-import { Select } from "../../../ui/select";
-import { SwitchRow } from "../../../ui/switch";
-import { TextField } from "../../../ui/text-field";
+import { Select } from "../../../ui/fields/select";
+import { SwitchRow } from "../../../ui/fields/switch";
+import { TextField } from "../../../ui/fields/text-field";
+import { byLabel } from "../../../ui/menus/menu-items";
 
 type Set = (patch: Partial<RecordData>) => void;
 

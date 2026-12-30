@@ -5,8 +5,8 @@ import { persisted } from "../../../lib/persisted";
 import { useChatModels } from "../../../queries/assistant";
 import { useAssistantModel } from "../../../queries/composer";
 import { unanswered } from "../../../queries/models";
-import { Icon } from "../../../ui/icon";
-import { PickerChip } from "../../../ui/picker-chip";
+import { Icon } from "../../../ui/marks/icon";
+import { PickerChip } from "../../../ui/pickers/picker-chip";
 import { ChatModelList } from "../../models/chat-model-list";
 import { setWriter } from "./trail";
 

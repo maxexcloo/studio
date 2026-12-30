@@ -8,8 +8,8 @@ import { pile, setPile, type Kind } from "../../../app/gallery-state";
 import { queries } from "../../../data/core";
 import { count } from "../../../lib/format";
 import { queryClient } from "../../../queries/client";
-import { Icon } from "../../../ui/icon";
-import { PILL } from "../../../ui/tile-corners";
+import { Icon } from "../../../ui/marks/icon";
+import { PILL } from "../../../ui/media/tile-corners";
 import { comparisonOf, ofChats } from "../../items/facts/stands-for";
 
 /**

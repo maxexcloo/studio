@@ -2,10 +2,10 @@ import { ThumbsUp } from "lucide";
 import { For, Show } from "solid-js";
 
 import { compact } from "../../lib/format";
-import { Button } from "../../ui/button";
-import { DetailSection } from "../../ui/detail-section";
-import { Icon } from "../../ui/icon";
-import { Markdown } from "../../ui/markdown";
+import { Button } from "../../ui/buttons/button";
+import { Icon } from "../../ui/marks/icon";
+import { DetailSection } from "../../ui/rows/detail-section";
+import { Markdown } from "../../ui/text/markdown";
 import { Posted } from "../browse/feed-actions";
 import { useCivitaiComments } from "./queries";
 

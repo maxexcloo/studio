@@ -18,7 +18,7 @@ import { play, releaseVideo } from "../../../lib/play";
 import { SHORTCUTS } from "../../../lib/shortcut-keys";
 import { sound } from "../../../lib/sound";
 import { desktop } from "../../../lib/viewport";
-import { toast } from "../../../ui/toast";
+import { toast } from "../../../ui/notices/toast";
 
 /** The active slide's zoom as a fraction of the media's own size. */
 export const [zoom, setZoom] = createSignal(0);

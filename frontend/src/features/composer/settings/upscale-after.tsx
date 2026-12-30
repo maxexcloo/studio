@@ -6,10 +6,10 @@ import { edgeLabel } from "../../../app/upscale-sizes";
 import { byName } from "../../../lib/sort";
 import { ready } from "../../../queries/client";
 import { useUpscalers } from "../../../queries/edits";
-import { Labelled } from "../../../ui/group";
-import { type Choice, Select } from "../../../ui/select";
-import { Slider } from "../../../ui/slider";
-import { SwitchRow } from "../../../ui/switch";
+import { type Choice, Select } from "../../../ui/fields/select";
+import { Slider } from "../../../ui/fields/slider";
+import { SwitchRow } from "../../../ui/fields/switch";
+import { Labelled } from "../../../ui/rows/group";
 import { draft, updateDraft } from "../draft/draft";
 
 /** The upscaler, size and strength a draft's upscale uses: the draft's own, else the account's upscale choices. */

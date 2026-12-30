@@ -1,10 +1,10 @@
 import { createSignal, Show } from "solid-js";
 
 import type { UpdaterStatus } from "../../api/types.gen";
-import { UpdateNotice } from "../../app/update-notice";
 import { useApplyUpdate, useUpdateStatus } from "../../queries/admin";
-import { Confirm } from "../../ui/confirm";
-import { TextLink } from "../../ui/text-link";
+import { TextLink } from "../../ui/buttons/text-link";
+import { Confirm } from "../../ui/dialogs/confirm";
+import { UpdateNotice } from "../../ui/notices/update-notice";
 
 const [dismissedRelease, setDismissedRelease] = createSignal("");
 

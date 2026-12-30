@@ -1,12 +1,12 @@
 import { createSignal, createUniqueId, Show } from "solid-js";
 
 import { ago } from "../../../lib/format";
-import { Button } from "../../../ui/button";
-import { Confirm } from "../../../ui/confirm";
-import { Group } from "../../../ui/group";
-import { DialogFooter, Modal } from "../../../ui/modal";
-import { Row } from "../../../ui/row";
-import { TextField } from "../../../ui/text-field";
+import { Button } from "../../../ui/buttons/button";
+import { Confirm } from "../../../ui/dialogs/confirm";
+import { TextField } from "../../../ui/fields/text-field";
+import { DialogFooter, Modal } from "../../../ui/layers/modal";
+import { Group } from "../../../ui/rows/group";
+import { Row } from "../../../ui/rows/row";
 import {
   useCivitaiSync,
   useConnectCivitai,

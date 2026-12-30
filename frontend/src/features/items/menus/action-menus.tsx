@@ -9,8 +9,8 @@ import {
 } from "solid-js";
 
 import type { StoreMedia } from "../../../api/types.gen";
-import type { MenuItem } from "../../../ui/menu";
-import { type Batch, shared } from "../../../ui/menu-items";
+import type { MenuItem } from "../../../ui/menus/menu";
+import { type Batch, shared } from "../../../ui/menus/menu-items";
 import type { Options, useItemJobs } from "../runs/item-jobs";
 import type { Mode } from "../runs/suggestions";
 

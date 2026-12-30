@@ -3,9 +3,9 @@ import { BookmarkMinus, BookmarkPlus, ExternalLink, UserCheck, UserPlus } from "
 import { api } from "../../api/client";
 import type { CivitaiPlaceList } from "../../api/types.gen";
 import { queryClient, ready } from "../../queries/client";
-import { Icon } from "../../ui/icon";
-import type { MenuItem } from "../../ui/menu";
-import { toast } from "../../ui/toast";
+import { Icon } from "../../ui/marks/icon";
+import type { MenuItem } from "../../ui/menus/menu";
+import { toast } from "../../ui/notices/toast";
 import { view } from "./civitai-options";
 import { civitaiKeys, type CivitaiSavedPlace, useCivitaiPlaces } from "./queries";
 

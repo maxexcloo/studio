@@ -6,12 +6,12 @@ import type { HttpapiConnectionHealth } from "../../../api/types.gen";
 import { settingsQueries } from "../../../data/core";
 import { testConnections } from "../../../queries/admin";
 import { hasPlugin, useMe } from "../../../queries/settings";
-import { Button } from "../../../ui/button";
-import { EnvCallout } from "../../../ui/env-callout";
-import { Icon } from "../../../ui/icon";
-import { Row } from "../../../ui/row";
-import { Stats } from "../../../ui/stat-table";
-import { Toolbar } from "../../../ui/toolbar";
+import { Toolbar } from "../../../ui/bars/toolbar";
+import { Button } from "../../../ui/buttons/button";
+import { Icon } from "../../../ui/marks/icon";
+import { EnvCallout } from "../../../ui/notices/env-callout";
+import { Row } from "../../../ui/rows/row";
+import { Stats } from "../../../ui/rows/stat-table";
 import { Placed } from "../config/placed";
 import { CloudCredit } from "./cloud-credit";
 

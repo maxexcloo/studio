@@ -9,11 +9,11 @@ import { useUpscalers } from "../../../queries/edits";
 import { type MediaModel, useMediaModels, useModelName } from "../../../queries/models";
 import { useStudioDefaults } from "../../../queries/settings";
 import { useModelClasses, type WorkOverrides } from "../../../queries/work";
-import { Group } from "../../../ui/group";
-import { SPEEDS } from "../../../ui/menu-items";
-import { Row } from "../../../ui/row";
-import { Select } from "../../../ui/select";
-import { SwitchRow } from "../../../ui/switch";
+import { Select } from "../../../ui/fields/select";
+import { SwitchRow } from "../../../ui/fields/switch";
+import { SPEEDS } from "../../../ui/menus/menu-items";
+import { Group } from "../../../ui/rows/group";
+import { Row } from "../../../ui/rows/row";
 import { ModelSelect } from "../../models/model-select";
 
 const COUNTS = [0, 1, 2, 3, 4, 8, 16, 32, MAX_IMAGE_COUNT];

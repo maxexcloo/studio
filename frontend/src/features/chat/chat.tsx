@@ -7,9 +7,9 @@ import { page, pagePlace, scrollers } from "../../app/pages";
 import { documentScroller, scrollWithWindow } from "../../lib/document-scroll";
 import { desktop, wide } from "../../lib/viewport";
 import { refetchFailed } from "../../queries/client";
-import { Button } from "../../ui/button";
-import { Confirm } from "../../ui/confirm";
-import { Empty, LoadingState } from "../../ui/empty";
+import { Button } from "../../ui/buttons/button";
+import { Confirm } from "../../ui/dialogs/confirm";
+import { Empty, LoadingState } from "../../ui/marks/empty";
 import {
   chatAtList,
   current,

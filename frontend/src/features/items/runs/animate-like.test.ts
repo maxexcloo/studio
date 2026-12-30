@@ -6,7 +6,7 @@ import { media } from "../../../data/fixtures";
 vi.mock("../../../queries/events", () => ({ connection: () => "live", onEvent: () => {} }));
 // Unit tests compile no JSX, and Animate shows none of these.
 vi.mock("./suggestions", () => ({ itemContext: () => undefined }));
-vi.mock("../../../ui/dialogs", () => ({}));
+vi.mock("../../../ui/dialogs/dialogs", () => ({}));
 // What the menus read, as an account whose assistant writes motion has it.
 const { assistant } = vi.hoisted(() => ({ assistant: { on: true } }));
 const read = vi.hoisted(() => (data: unknown) => () => ({ isSuccess: true, data }));

@@ -1,9 +1,9 @@
 import { hasPlugin, useMe } from "../queries/settings";
-import { CivitaiLogo, CivitaiMark, RedditLogo, RedditMark } from "../ui/brand-marks";
-import type { MenuItem } from "../ui/menu";
-import { closeDialogs } from "../ui/overlay";
+import { closeDialogs } from "../ui/layers/overlay";
+import type { MenuItem } from "../ui/menus/menu";
 import { openCivitai, openLink, setBrowsing, type Source } from "./browsing";
 import { civitaiLink } from "./civitai-link";
+import { CivitaiLogo, CivitaiMark, RedditLogo, RedditMark } from "./site-marks";
 
 /**
  * A Browse group for a menu: each outside browser whose plugin runs, A–Z, or nothing. `civitai`

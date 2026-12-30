@@ -1,11 +1,11 @@
 import { ChevronDown } from "lucide";
 import { Show } from "solid-js";
 
-import { FullScreen } from "../../../ui/deck-card";
-import { revealed } from "../../../ui/deck-clip";
-import { Icon } from "../../../ui/icon";
-import { Menu } from "../../../ui/menu";
-import { MEDIA_CONTROL } from "../../../ui/video-controls";
+import { FullScreen } from "../../../ui/deck/deck-card";
+import { revealed } from "../../../ui/deck/deck-clip";
+import { Icon } from "../../../ui/marks/icon";
+import { MEDIA_CONTROL } from "../../../ui/media/video-controls";
+import { Menu } from "../../../ui/menus/menu";
 
 /** The media's bottom left corner, the same on every kind: above its bottom edge, clear of the home indicator in Full Screen. */
 const corner = (alone: boolean) =>

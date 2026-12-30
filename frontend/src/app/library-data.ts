@@ -6,7 +6,7 @@ import type {
 } from "../api/types.gen";
 import { dayLabel } from "../lib/format";
 import { recordLine } from "../lib/record-line";
-import type { Stat } from "../ui/stat-table";
+import type { Stat } from "../ui/rows/stat-table";
 
 /** The fields Library's record kinds keep in `data`; each kind uses its own. */
 export type RecordData = {
