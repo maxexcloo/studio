@@ -55,7 +55,7 @@ var tableStep = regexp.MustCompile(`(?im)^\s*(?:CREATE\s+(?:VIRTUAL\s+)?TABLE\s+
 // sets that make or drop each. Library's old LoRA ratings go to Taste, whose first start reads and drops
 // them, making an empty table to read where Library never ran; Library can't drop them itself, as it runs
 // first and ratings Taste has yet to read would go. Chat's recreations are the assistant's, which keeps
-// them under Chat's name with Chat off (internal/plugins/chat/migrations.go).
+// them under Chat's name with Chat off (internal/plugins/chat/migrations/migrations.go).
 var handedOver = map[string][]string{
 	"chat_recreations":     {"assistant", "chat"},
 	"library_lora_ratings": {"library", "taste"},

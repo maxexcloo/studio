@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
@@ -15,7 +16,7 @@ func TestChatWorkNote(t *testing.T) {
 	s, a := testChat(t, func(context.Context, string, []radiance.ChatMessage, []radiance.ChatTool, func(string)) (radiance.ChatMessage, error) {
 		return radiance.ChatMessage{}, nil
 	}, func(string, any) {})
-	c := Conversation{ID: "c"}
+	c := wire.Conversation{ID: "c"}
 	if note, err := s.work(t.Context(), a.ID, c); err != nil || note != "" {
 		t.Fatalf("a chat that queued nothing got %q, %v", note, err)
 	}

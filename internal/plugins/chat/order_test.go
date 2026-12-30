@@ -1,0 +1,57 @@
+package chat
+
+import (
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+// parts are Chat's packages in the order they may import one another, each only those before it. The
+// root, which wires them, may import any, and test helpers what they need.
+var parts = []string{"wire/chat", "migrations", "files", "conversations"}
+
+func TestPartsImportOnlyThoseBefore(t *testing.T) {
+	t.Parallel()
+	const root = "github.com/maxexcloo/studio/internal/plugins/chat"
+	seen := map[string]bool{}
+	if err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
+		dir := filepath.ToSlash(filepath.Dir(path))
+		if err != nil || d.IsDir() || dir == "." || dir == "chattest" || !strings.HasSuffix(path, ".go") {
+			return err
+		}
+		seen[dir] = true
+		at := slices.Index(parts, dir)
+		if at < 0 {
+			t.Errorf("%s is in no part listed here", path)
+			return nil
+		}
+		if strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.ImportsOnly)
+		if err != nil {
+			return err
+		}
+		for _, spec := range f.Imports {
+			name, _ := strconv.Unquote(spec.Path.Value)
+			if name == root {
+				t.Errorf("%s imports the root", path)
+			} else if part, ok := strings.CutPrefix(name, root+"/"); ok && !slices.Contains(parts[:at], part) {
+				t.Errorf("%s imports %s, which comes after it", path, part)
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, part := range parts {
+		if !seen[part] {
+			t.Errorf("%s is listed here but isn't there", part)
+		}
+	}
+}

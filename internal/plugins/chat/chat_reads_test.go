@@ -4,8 +4,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
+
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
-	"github.com/maxexcloo/studio/internal/plugins/chat"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 )
 
@@ -18,9 +19,9 @@ func TestChatReadsFollowTheAccount(t *testing.T) {
 	const base = "/api/plugins/chat"
 	id := apitest.ReadJSON[struct{ ID string }](t, apitest.Request(t, f, "POST", base+"/conversations", `{"model":"fixture-chat"}`, nil, 201)).ID
 	path := base + "/conversations/" + id
-	reads := func() map[string]chat.Read {
+	reads := func() map[string]wire.Read {
 		t.Helper()
-		return apitest.ReadJSON[map[string]chat.Read](t, apitest.Request(t, f, "GET", base+"/reads", "", nil, 200))
+		return apitest.ReadJSON[map[string]wire.Read](t, apitest.Request(t, f, "GET", base+"/reads", "", nil, 200))
 	}
 	if got := reads(); got == nil || len(got) != 0 {
 		t.Fatalf("a chat never viewed is read: %v", got)
@@ -33,7 +34,7 @@ func TestChatReadsFollowTheAccount(t *testing.T) {
 			t.Errorf("sent %s, want %s", got, want)
 		}
 	}
-	if got := reads(); len(got) != 1 || got[id] != (chat.Read{At: 9, Message: 4}) {
+	if got := reads(); len(got) != 1 || got[id] != (wire.Read{At: 9, Message: 4}) {
 		t.Errorf("read back as %v", got)
 	}
 

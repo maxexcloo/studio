@@ -8,6 +8,7 @@ import (
 )
 
 const deltaInterval = 50 * time.Millisecond
+
 const deltaCharacters = 200
 
 type deltaBatch struct {

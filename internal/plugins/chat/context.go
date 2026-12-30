@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
@@ -16,8 +17,8 @@ var videoWords = regexp.MustCompile(`(?i)v[ií]d[eé]o|animat|footage|\bclip`)
 
 // aboutVideo reports whether a chat has turned to video, in the person's words, its instructions or
 // a call made in it. It stays so, which keeps the start of the prompt the same.
-func aboutVideo(c Conversation, records []Message) bool {
-	return videoWords.MatchString(c.Instructions) || slices.ContainsFunc(records, func(m Message) bool {
+func aboutVideo(c wire.Conversation, records []wire.Message) bool {
+	return videoWords.MatchString(c.Instructions) || slices.ContainsFunc(records, func(m wire.Message) bool {
 		return m.Role == "user" && videoWords.MatchString(m.Content) || slices.ContainsFunc(m.Calls, func(call radiance.ChatCall) bool {
 			return call.Function.Name == "animate" || strings.Contains(call.Function.Arguments, `"video"`)
 		})
@@ -34,7 +35,7 @@ const (
 // trim is records as the model is sent them: a generation call's result without the prompts its
 // call already gives, and long lookups from before the previous turn cut short. Each message
 // reads the same all through a turn, so its steps share a cached start.
-func trim(records []Message, mutates func(tool string) bool) []radiance.ChatMessage {
+func trim(records []wire.Message, mutates func(tool string) bool) []radiance.ChatMessage {
 	out := make([]radiance.ChatMessage, len(records))
 	previous, asked := 0, 0
 	for i, m := range records {
@@ -65,7 +66,7 @@ func trim(records []Message, mutates func(tool string) bool) []radiance.ChatMess
 
 // queuedBeforeCut are the prompts that generate calls cut short since the person's latest message
 // had queued by then.
-func queuedBeforeCut(records []Message) []string {
+func queuedBeforeCut(records []wire.Message) []string {
 	from := 0
 	for i, m := range records {
 		if m.Role == "user" && m.ID != 0 {
@@ -120,7 +121,7 @@ func contextRoom(limit int) int {
 // of limit tokens with room left for the reply. It drops whole turns, from a saved user message,
 // oldest first, and always keeps the newest; a limit of 0 (unknown) keeps all. count returns the
 // prompt's tokens when it starts at an index; a prompt Radiance refuses as too long doesn't fit.
-func fit(messages []Message, limit int, count func(start int) (int, error)) (int, error) {
+func fit(messages []wire.Message, limit int, count func(start int) (int, error)) (int, error) {
 	if limit <= 0 {
 		return 0, nil
 	}

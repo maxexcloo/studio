@@ -10,6 +10,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/ideas"
 	"github.com/maxexcloo/studio/internal/ideas/ideastest"
+	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 )
@@ -59,7 +60,7 @@ func TestScenesKeepToStandingInstructions(t *testing.T) {
 			}
 			return radiance.ChatMessage{Role: "assistant", Content: text}, nil
 		}
-		c := Conversation{ID: "c", Model: "cloud/talker", Variety: variety, Instructions: standing}
+		c := wire.Conversation{ID: "c", Model: "cloud/talker", Variety: variety, Instructions: standing}
 		brief, err := s.sceneBrief(t.Context(), a, c, json.RawMessage(`{"prompt":"Two portraits","models":["`+radiancefake.ImageModel+`"]}`), 2)
 		if err != nil {
 			t.Fatal(err)

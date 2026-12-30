@@ -2,7 +2,6 @@ package chat
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"strings"
 
@@ -28,15 +27,8 @@ func (s *service) keepInstructions(ctx context.Context, account int64, id string
 	if len(instructions) > store.MaxChatInstructions {
 		return map[string]string{"error": "Keep the instructions shorter"}, nil
 	}
-	var c Conversation
-	if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		var err error
-		c, err = scan(tx.QueryRowContext(ctx, `UPDATE chat_conversations SET instructions=? WHERE id=? AND account_id=? RETURNING `+fields,
-			instructions, id, account))
-		return err
-	}); err != nil {
+	if err := s.conversations.SetInstructions(ctx, account, id, instructions); err != nil {
 		return nil, err
 	}
-	s.changed(account, c)
 	return map[string]string{"saved": instructions}, nil
 }

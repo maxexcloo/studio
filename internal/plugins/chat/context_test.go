@@ -8,23 +8,24 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
 func TestFitKeepsTheNewestTurnsThatFit(t *testing.T) {
 	t.Parallel()
-	message := func(id int64, role string) Message {
-		return Message{ID: id, Role: role}
+	message := func(id int64, role string) wire.Message {
+		return wire.Message{ID: id, Role: role}
 	}
-	turns := []Message{message(1, "user"), message(2, "assistant"), message(3, "user"), message(4, "assistant"), message(5, "user")}
+	turns := []wire.Message{message(1, "user"), message(2, "assistant"), message(3, "user"), message(4, "assistant"), message(5, "user")}
 	// Each message counts 4,000 tokens, so a 16,000-token context, a quarter kept for the reply,
 	// takes three of them.
-	count := func(messages []Message) func(int) (int, error) {
+	count := func(messages []wire.Message) func(int) (int, error) {
 		return func(start int) (int, error) { return 4000 * (len(messages) - start), nil }
 	}
 	for _, c := range []struct {
 		name     string
-		messages []Message
+		messages []wire.Message
 		limit    int
 		want     int
 	}{
@@ -52,7 +53,7 @@ func TestFitKeepsTheNewestTurnsThatFit(t *testing.T) {
 		t.Error("a failed count should fail the turn")
 	}
 	// A conversation that fits whole should probe cuts[0] once rather than binary-searching.
-	var many []Message
+	var many []wire.Message
 	for i := range 20 {
 		many = append(many, message(int64(2*i+1), "user"), message(int64(2*i+2), "assistant"))
 	}

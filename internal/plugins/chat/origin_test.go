@@ -11,6 +11,8 @@ import (
 	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
+	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
@@ -55,7 +57,7 @@ func storied(t *testing.T, s *service, a store.Account) store.Media {
 			{{Role: "user", Content: "Next a harbour"}, {Role: "assistant", Content: "Queued a harbour."}},
 		} {
 			for _, m := range turn {
-				if _, err := appendMessages(ctx, tx, Conversation{ID: "c", Turn: turn[0].Content}, Message{ChatMessage: m}); err != nil {
+				if _, err := conversations.AppendMessages(ctx, tx, wire.Conversation{ID: "c", Turn: turn[0].Content}, wire.Message{ChatMessage: m}); err != nil {
 					return err
 				}
 			}
@@ -106,8 +108,8 @@ func TestWhatFollowsAResultIsBounded(t *testing.T) {
 	}
 	if err := s.Store.Write(t.Context(), func(tx *sql.Tx) error {
 		for i := range 10 {
-			if _, err := appendMessages(t.Context(), tx, Conversation{ID: "c", Turn: fmt.Sprint("after ", i)},
-				Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: fmt.Sprintf("Then %d. %s", i, strings.Repeat("word ", 300))}}); err != nil {
+			if _, err := conversations.AppendMessages(t.Context(), tx, wire.Conversation{ID: "c", Turn: fmt.Sprint("after ", i)},
+				wire.Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: fmt.Sprintf("Then %d. %s", i, strings.Repeat("word ", 300))}}); err != nil {
 				return err
 			}
 		}
@@ -171,7 +173,7 @@ func TestRecentConversationsAreTheAccountsOwnWithMessages(t *testing.T) {
 			if chat.said == "" {
 				continue
 			}
-			if _, err := appendMessages(t.Context(), tx, Conversation{ID: chat.id, Turn: "t"}, Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: chat.said}}); err != nil {
+			if _, err := conversations.AppendMessages(t.Context(), tx, wire.Conversation{ID: chat.id, Turn: "t"}, wire.Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: chat.said}}); err != nil {
 				return err
 			}
 		}
@@ -226,7 +228,7 @@ func TestSuggestedMessagesKnowTheChat(t *testing.T) {
 		given = messages[len(messages)-1].Content
 		return `{"next":["Make it stormy","Animate it"]}`, nil
 	}}
-	c, err := s.lookup(t.Context(), a.ID, "c")
+	c, err := s.conversations.Lookup(t.Context(), a.ID, "c")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -249,8 +251,8 @@ func TestLongChatsDropTheOldestRequestsWhole(t *testing.T) {
 	var ids []int64
 	if err := s.Store.Write(t.Context(), func(tx *sql.Tx) error {
 		for i := range 30 {
-			saved, err := appendMessages(t.Context(), tx, Conversation{ID: "c", Turn: fmt.Sprint(i)},
-				Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: fmt.Sprintf("Request %d. %s End %d.", i, strings.Repeat("word ", 80), i)}})
+			saved, err := conversations.AppendMessages(t.Context(), tx, wire.Conversation{ID: "c", Turn: fmt.Sprint(i)},
+				wire.Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: fmt.Sprintf("Request %d. %s End %d.", i, strings.Repeat("word ", 80), i)}})
 			if err != nil {
 				return err
 			}

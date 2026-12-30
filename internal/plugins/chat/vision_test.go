@@ -8,6 +8,9 @@ import (
 
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/chat/chattest"
+	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
+	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -17,7 +20,7 @@ import (
 func TestCloudModelsReadImagesAsTheGatewaySays(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	db := newChatStore(t)
+	db := chattest.NewStore(t)
 	a := store.Account{Access: store.Access{Features: map[string]bool{"cloudModels": true}}}
 	err := db.Write(ctx, func(tx *sql.Tx) error {
 		if err := tx.QueryRowContext(ctx, "INSERT INTO accounts(subject,name,role) VALUES ('owner','Owner','administrator') RETURNING id").Scan(&a.ID); err != nil {
@@ -35,10 +38,9 @@ func TestCloudModelsReadImagesAsTheGatewaySays(t *testing.T) {
 	for i := range listed {
 		listed[i].Capabilities.Chat = true
 	}
-	s := &service{Service: assistant.New(plugin.Services{Store: db, Context: ctx, Enabled: func(string) bool { return false }, Assistant: testAssistant(), Publish: func(int64, string, any) error { return nil },
+	s := newService(assistant.New(plugin.Services{Store: db, Context: ctx, Enabled: func(string) bool { return false }, Assistant: testAssistant(), Publish: func(int64, string, any) error { return nil },
 		Cloud: &plugin.Cloud{
-			Models: func(context.Context) ([]radiance.Model, error) { return listed, nil }}}),
-		running: map[string]context.CancelCauseFunc{}, drafts: map[string]*draft{}, waiting: map[string]string{}}
+			Models: func(context.Context) ([]radiance.Model, error) { return listed, nil }}}))
 	t.Cleanup(s.wg.Wait)
 
 	for id, reads := range map[string]bool{"cloud/blind": false, "cloud/sighted": true} {
@@ -47,10 +49,10 @@ func TestCloudModelsReadImagesAsTheGatewaySays(t *testing.T) {
 			t.Fatalf("%s reads images: %v, %v", id, m.Capabilities.ImageInput, err)
 		}
 	}
-	picture := func(context.Context, *sql.Tx, Conversation) (*int64, []Message, error) {
-		return nil, []Message{{ChatMessage: radiance.ChatMessage{Role: "user", Content: "What is this?"}, Images: []int64{1}}}, nil
+	picture := func(context.Context, *sql.Tx, wire.Conversation) (*int64, []wire.Message, error) {
+		return nil, []wire.Message{{ChatMessage: radiance.ChatMessage{Role: "user", Content: "What is this?"}, Images: []int64{1}}}, nil
 	}
-	if _, err := s.begin(ctx, a, "c", "cloud/blind", nil, picture); !errors.Is(err, errBlind) {
+	if _, err := s.begin(ctx, a, "c", "cloud/blind", nil, picture); !errors.Is(err, conversations.ErrBlind) {
 		t.Fatalf("a model that can't read images took a picture: %v", err)
 	}
 	if _, err := s.begin(ctx, a, "c", "cloud/sighted", nil, picture); err != nil {
@@ -61,7 +63,7 @@ func TestCloudModelsReadImagesAsTheGatewaySays(t *testing.T) {
 func TestCloudModelsHonourRestrictedModels(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	db := newChatStore(t)
+	db := chattest.NewStore(t)
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, "INSERT INTO restricted_models(model) VALUES ('cloud/custom-raw')")
 		return err
@@ -72,10 +74,10 @@ func TestCloudModelsHonourRestrictedModels(t *testing.T) {
 	for i := range listed {
 		listed[i].Capabilities.Chat = true
 	}
-	s := &service{Service: assistant.New(plugin.Services{
+	s := newService(assistant.New(plugin.Services{
 		Store: db,
 		Cloud: &plugin.Cloud{Models: func(context.Context) ([]radiance.Model, error) { return listed, nil }},
-	})}
+	}))
 
 	ordinary := store.Account{Access: store.Access{Features: map[string]bool{"cloudModels": true}}}
 	got, err := s.CloudModels(ctx, ordinary)

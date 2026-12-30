@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"crypto/rand"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -15,6 +14,8 @@ import (
 
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
+	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/safety"
@@ -27,7 +28,7 @@ var rerunnable = map[string]bool{"animate": true, "edit": true, "generate": true
 
 // callTool runs one of a turn's tool calls, returning what the model hears: the result, or why the
 // tool refused. It fails only when a stop ends the turn. asked is the message the call answers.
-func (s *service) callTool(ctx context.Context, a store.Account, c Conversation, asked, name string, tool plugin.Tool, args json.RawMessage) (any, error) {
+func (s *service) callTool(ctx context.Context, a store.Account, c wire.Conversation, asked, name string, tool plugin.Tool, args json.RawMessage) (any, error) {
 	started := time.Now()
 	if ctx.Value(writingsKey{}) == nil {
 		ctx, _ = withWritings(ctx, c.Model)
@@ -48,21 +49,15 @@ func (s *service) callTool(ctx context.Context, a store.Account, c Conversation,
 	return map[string]string{"error": plugin.ToolRefusal(err)}, nil
 }
 
-type runRequest struct {
-	conversationPath
-	CallID    string          `json:"-" path:"callId"`
-	Arguments json.RawMessage `json:"arguments,omitempty"`
-}
-
 // runCall runs a call from the thread again as the person's own turn, with the arguments the form
 // gives in place of its own. The new call and its result join the thread through the tool's usual
 // checks, the result telling the model the person ran it and what they changed; no reply follows.
-func (s *service) runCall(ctx context.Context, a store.Account, in runRequest) (Conversation, error) {
-	c, err := s.lookup(ctx, a.ID, in.ID)
+func (s *service) runCall(ctx context.Context, a store.Account, in wire.RunRequest) (wire.Conversation, error) {
+	c, err := s.conversations.Lookup(ctx, a.ID, in.ID)
 	if err != nil {
 		return c, err
 	}
-	records, err := s.records(ctx, a.ID, c.ID, 0, true)
+	records, err := s.conversations.Records(ctx, a.ID, c.ID, 0, true)
 	if err != nil {
 		return c, err
 	}
@@ -98,24 +93,12 @@ func (s *service) runCall(ctx context.Context, a store.Account, in runRequest) (
 	if s.stopping || s.Context.Err() != nil {
 		return c, assistant.ErrStopping
 	}
-	var saved []Message
-	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
-		var err error
-		c, err = scan(tx.QueryRowContext(ctx, `UPDATE chat_conversations SET status='running',turn=?,error='',next='[]',updated_at=?
-			WHERE id=? AND account_id=? AND status<>'running' RETURNING `+fields, rand.Text(), time.Now().UnixMilli(), c.ID, a.ID))
-		if errors.Is(err, sql.ErrNoRows) {
-			return errRunning
-		}
-		if err == nil {
-			saved, err = appendMessages(ctx, tx, c, Message{ChatMessage: radiance.ChatMessage{Role: "assistant", Calls: []radiance.ChatCall{again}}})
-		}
-		return err
-	})
+	c, saved, err := s.conversations.StartCall(ctx, a.ID, c, again)
 	if err != nil {
 		return c, err
 	}
-	conversationChanged.Publish(s.Publish, a.ID, c)
-	messageSaved.Publish(s.Publish, a.ID, threadMessage{c.ID, saved[0]})
+	conversations.ConversationChanged.Publish(s.Publish, a.ID, c)
+	conversations.MessageSaved.Publish(s.Publish, a.ID, wire.ThreadMessage{ConversationID: c.ID, Message: saved[0]})
 	work, cancel := context.WithCancelCause(s.Context)
 	s.running[c.ID] = cancel
 	s.wg.Go(func() {
@@ -163,7 +146,7 @@ func (s *service) runCall(ctx context.Context, a store.Account, in runRequest) (
 			result, err = s.runTool(tools.WithTyped(work), a, c, asked, name, tool, args)
 		}
 		if err == nil {
-			err = s.save(work, a.ID, c, &saved, Message{ID: ran, Writers: written.models(name, string(given)), ChatMessage: radiance.ChatMessage{Role: "tool", ToolCallID: again.ID, Content: ranByPerson(result, changed)}})
+			err = s.conversations.Save(work, a.ID, c, &saved, wire.Message{ID: ran, Writers: written.models(name, string(given)), ChatMessage: radiance.ChatMessage{Role: "tool", ToolCallID: again.ID, Content: ranByPerson(result, changed)}})
 		}
 		s.mu.Lock()
 		delete(s.running, c.ID)

@@ -18,6 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
+	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -131,15 +132,15 @@ func (s *service) eachPrompt(ctx context.Context, a store.Account, model string,
 
 // progress shows on the conversation that total prompts are being written, and returns what to call
 // as each is.
-func (s *service) progress(a store.Account, c Conversation, total int) func() {
+func (s *service) progress(a store.Account, c wire.Conversation, total int) func() {
 	var mu sync.Mutex
 	done := 0
-	s.wait(a.ID, c.ID, writingPrompts(done, total))
+	s.conversations.Wait(a.ID, c.ID, writingPrompts(done, total))
 	return func() {
 		mu.Lock()
 		defer mu.Unlock()
 		done++
-		s.wait(a.ID, c.ID, writingPrompts(done, total))
+		s.conversations.Wait(a.ID, c.ID, writingPrompts(done, total))
 	}
 }
 
@@ -164,7 +165,7 @@ func (s *service) ideas(ctx context.Context, a store.Account, model string, brie
 // ideas, as of a request that lists fewer things, are other takes of them. One whose prompt plainly
 // passes over its idea is asked for once more. The steps from the request to each prompt are kept for
 // its Prompt History.
-func (s *service) eachScene(ctx context.Context, a store.Account, c Conversation, brief sceneBrief, scenes int, add func(i int, prompt string)) error {
+func (s *service) eachScene(ctx context.Context, a store.Account, c wire.Conversation, brief sceneBrief, scenes int, add func(i int, prompt string)) error {
 	progressed := s.progress(a, c, scenes)
 	ctx, model := s.writerModel(ctx, a, c.Model)
 	alike, plan := strings.TrimSpace(radiance.Variety["low"]), ideas.Plan{}
@@ -207,7 +208,7 @@ func (s *service) eachScene(ctx context.Context, a store.Account, c Conversation
 
 // writeScenes replaces the shared prompt of a generate call asking for scenes with a prompt for
 // each scene.
-func (s *service) writeScenes(ctx context.Context, a store.Account, c Conversation, arguments json.RawMessage, scenes int) (json.RawMessage, error) {
+func (s *service) writeScenes(ctx context.Context, a store.Account, c wire.Conversation, arguments json.RawMessage, scenes int) (json.RawMessage, error) {
 	if scenes < 1 {
 		return arguments, nil
 	}
@@ -271,7 +272,7 @@ func (b sceneBrief) ask(idea string, take int) string {
 
 // sceneBrief gathers what the writers of a generate call's scenes are told, each writing one alone,
 // and what their ideas are asked for with.
-func (s *service) sceneBrief(ctx context.Context, a store.Account, c Conversation, arguments json.RawMessage, scenes int) (brief sceneBrief, err error) {
+func (s *service) sceneBrief(ctx context.Context, a store.Account, c wire.Conversation, arguments json.RawMessage, scenes int) (brief sceneBrief, err error) {
 	var args struct {
 		Prompt     string
 		Characters []string

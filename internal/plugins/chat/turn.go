@@ -3,8 +3,6 @@ package chat
 import (
 	"cmp"
 	"context"
-	"crypto/rand"
-	"database/sql"
 	"errors"
 	"io"
 	"log/slog"
@@ -14,6 +12,8 @@ import (
 
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
+	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
@@ -25,16 +25,14 @@ import (
 // conversation's; a preset's ID sets the conversation up as the preset does. As it starts, change returns the message the thread continues from (nil for its
 // head) and the messages to append; the turn answers the last user message. When the turn ends, done
 // or stopped, the next queued message starts the following one; a failed turn leaves the queue waiting.
-func (s *service) begin(ctx context.Context, a store.Account, id, model string, loading func(string),
-	change func(context.Context, *sql.Tx, Conversation) (*int64, []Message, error)) (Conversation, error) {
-	c, err := s.lookup(ctx, a.ID, id)
+func (s *service) begin(ctx context.Context, a store.Account, id, model string, loading func(string), change conversations.Change) (wire.Conversation, error) {
+	c, err := s.conversations.Lookup(ctx, a.ID, id)
 	if err != nil {
 		return c, err
 	}
 	if c.Status == "running" {
-		return c, errRunning
+		return c, conversations.ErrRunning
 	}
-	last := c.Turn
 	chosen, err := s.Model(ctx, a, cmp.Or(model, c.Model))
 	if err != nil {
 		return c, err
@@ -44,86 +42,17 @@ func (s *service) begin(ctx context.Context, a store.Account, id, model string, 
 	if s.stopping || s.Context.Err() != nil {
 		return c, assistant.ErrStopping
 	}
-	var after *int64
-	var records []Message
-	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
-		var err error
-		// Another model drops the sampling and fallback a preset set with the one before.
-		c, err = scan(tx.QueryRowContext(ctx, `UPDATE chat_conversations SET status='running',turn=?1,error='',next='[]',updated_at=?3,
-			temperature=CASE WHEN model=?2 THEN temperature END,top_p=CASE WHEN model=?2 THEN top_p END,
-			fallback_model=CASE WHEN model=?2 THEN fallback_model ELSE '' END,model=?2
-			WHERE id=?4 AND account_id=?5 AND model=?6 AND status<>'running' RETURNING `+fields,
-			rand.Text(), chosen.ID, time.Now().UnixMilli(), c.ID, a.ID, c.Model))
-		if errors.Is(err, sql.ErrNoRows) {
-			return errRunning
-		}
-		if err != nil {
-			return err
-		}
-		if chosen.Preset != nil {
-			if err = setUp(ctx, tx, c.ID, chosen.Preset.ChatPreset); err != nil {
-				return err
-			}
-			if c, err = scan(tx.QueryRowContext(ctx, "SELECT "+fields+" FROM chat_conversations WHERE id=?", c.ID)); err != nil {
-				return err
-			}
-		}
-		var items []Message
-		if after, items, err = change(ctx, tx, c); err != nil {
-			return err
-		}
-		// The thread continues from there; what followed stays as another version.
-		if after != nil {
-			if err = setHead(ctx, tx, c.ID, *after); err != nil {
-				return err
-			}
-		}
-		if records, err = appendMessages(ctx, tx, c, items...); err != nil {
-			return err
-		}
-		// A turn that carries on from its saved messages stays the one it was, so what it queues
-		// joins the same run.
-		if after == nil && len(items) == 0 && last != "" {
-			c.Turn = last
-			if _, err = tx.ExecContext(ctx, "UPDATE chat_conversations SET turn=? WHERE id=?", last, c.ID); err != nil {
-				return err
-			}
-		}
-		var empty bool
-		if err = tx.QueryRowContext(ctx, "SELECT head=0 FROM chat_conversations WHERE id=?", c.ID).Scan(&empty); err != nil {
-			return err
-		}
-		if empty {
-			return errNoMessage
-		}
-		if !chosen.Capabilities.ImageInput {
-			var images bool
-			err = tx.QueryRowContext(ctx, branch+`SELECT COALESCE(json_array_length(value,'$.images'),0)>0 FROM chat_messages
-				WHERE id IN branch AND role='user' ORDER BY id DESC LIMIT 1`, c.ID).Scan(&images)
-			if err == nil && images {
-				err = errBlind
-			}
-		}
-		if err == nil && !chosen.Capabilities.Documents {
-			var pdfs bool
-			err = tx.QueryRowContext(ctx, branch+`SELECT EXISTS (SELECT 1 FROM json_each(chat_messages.value,'$.files') f WHERE f.value->>'mime'=?2) FROM chat_messages
-				WHERE id IN branch AND role='user' ORDER BY id DESC LIMIT 1`, c.ID, pdf).Scan(&pdfs)
-			if err == nil && pdfs {
-				err = errDocuments
-			}
-		}
-		return err
-	})
+	c, after, records, err := s.conversations.StartTurn(ctx, a, c, chosen, change)
 	if err != nil {
 		return c, err
 	}
 	// s.mu is held here, and a turn starting waits for nothing yet.
-	conversationChanged.Publish(s.Publish, a.ID, c)
+	conversations.ConversationChanged.Publish(s.Publish, a.ID, c)
 	if after != nil {
-		messagesRemoved.Publish(s.Publish, a.ID, removedAfter{*after, c.ID})
+		conversations.MessagesRemoved.Publish(s.Publish, a.ID, wire.RemovedAfter{After: *after, ConversationID: c.ID})
 	}
 	for _, m := range records {
-		messageSaved.Publish(s.Publish, a.ID, threadMessage{c.ID, m})
+		conversations.MessageSaved.Publish(s.Publish, a.ID, wire.ThreadMessage{ConversationID: c.ID, Message: m})
 	}
 	work, cancel := context.WithCancelCause(radiance.WithTrace(radiance.WithLoading(s.Context, loading)))
 	s.running[c.ID] = cancel
@@ -156,7 +85,7 @@ func (s *service) begin(ctx context.Context, a store.Account, id, model string, 
 // reply answers the conversation's last user message with its model or, where that fails or refuses,
 // with its fallback, which carries on from what the thread has saved under the same settings. A
 // refusal stands where the fallback fails.
-func (s *service) reply(ctx context.Context, a store.Account, c Conversation, chosen radiance.Model) (*Message, error) {
+func (s *service) reply(ctx context.Context, a store.Account, c wire.Conversation, chosen radiance.Model) (*wire.Message, error) {
 	backup, usable := radiance.Model{}, false
 	if c.FallbackModel != "" && c.FallbackModel != c.Model {
 		var err error
@@ -177,11 +106,11 @@ func (s *service) reply(ctx context.Context, a store.Account, c Conversation, ch
 	}
 	slog.Info("A chat's fallback model replies", "conversation", c.ID, "model", c.Model, "fallback", backup.ID, "refused", refused, "trace", radiance.Trace(ctx), "error", err)
 	// What the first model streamed leaves the open thread.
-	draftDropped.Publish(s.Publish, a.ID, droppedDraft{c.ID})
+	conversations.DraftDropped.Publish(s.Publish, a.ID, wire.DroppedDraft{ConversationID: c.ID})
 	c.Model, c.FallbackModel = backup.ID, ""
 	other, otherErr := s.turn(radiance.Because(ctx, backup.ID, store.ReasonFallback), a.ID, c, backup)
 	if refused && otherErr != nil && ctx.Err() == nil {
-		draftDropped.Publish(s.Publish, a.ID, droppedDraft{c.ID})
+		conversations.DraftDropped.Publish(s.Publish, a.ID, wire.DroppedDraft{ConversationID: c.ID})
 		return last, nil
 	}
 	return other, otherErr
@@ -216,10 +145,10 @@ const maxRounds = 24
 type turnState struct {
 	s       *service
 	account int64
-	c       Conversation
+	c       wire.Conversation
 	model   radiance.Model
 	// records are the thread's messages and what the turn adds to them, and asked the person's latest.
-	records []Message
+	records []wire.Message
 	asked   string
 	// system stays the same from turn to turn, and live follows the person's latest message.
 	system radiance.ChatMessage
@@ -254,7 +183,7 @@ type turnState struct {
 }
 
 // turn answers the conversation's last user message. Stopped or failing, it returns the text written so far.
-func (s *service) turn(ctx context.Context, account int64, c Conversation, model radiance.Model) (*Message, error) {
+func (s *service) turn(ctx context.Context, account int64, c wire.Conversation, model radiance.Model) (*wire.Message, error) {
 	t := &turnState{s: s, account: account, c: c, model: model, contextFrom: c.ContextFrom, limit: model.MaxModelLen, countedStart: -1}
 	defer func() {
 		if t.early != nil {
@@ -294,7 +223,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		if out.interrupted || len(out.kept) > 0 {
 			t.called = t.called || len(out.kept) > 0
 			if text := radiance.WithoutThinking(out.text); len(out.kept) == 0 && text != "" {
-				if err := s.save(ctx, t.account, t.c, &t.records, Message{ChatMessage: radiance.ChatMessage{Role: "assistant", Content: text}, Stats: out.stats}); err != nil {
+				if err := s.conversations.Save(ctx, t.account, t.c, &t.records, wire.Message{ChatMessage: radiance.ChatMessage{Role: "assistant", Content: text}, Stats: out.stats}); err != nil {
 					return nil, err
 				}
 			}
@@ -308,9 +237,9 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			}
 			t.continued = true
 			slog.Warn("Chat stream dropped after prompts queued; continuing once", "conversation", t.c.ID, "model", t.c.Model, "queued", len(t.early.shared.Jobs()), "error", err)
-			s.wait(t.account, t.c.ID, s.retryLine(ctx, t.c, err))
+			s.conversations.Wait(t.account, t.c.ID, s.retryLine(ctx, t.c, err))
 			waitErr := sleepCtx(ctx, retryDelay(0, retryAfter))
-			s.wait(t.account, t.c.ID, "")
+			s.conversations.Wait(t.account, t.c.ID, "")
 			if waitErr != nil {
 				return nil, waitErr
 			}
@@ -322,23 +251,23 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			if !t.continued && round+1 < maxRounds {
 				if retryAfter, transient := transientChatError(ctx, err); transient {
 					t.continued = true
-					partial := Message{ChatMessage: radiance.ChatMessage{Role: "assistant", Content: out.text}, Stats: out.stats}
-					if saveErr := s.save(ctx, t.account, t.c, &t.records, partial); saveErr != nil {
+					partial := wire.Message{ChatMessage: radiance.ChatMessage{Role: "assistant", Content: out.text}, Stats: out.stats}
+					if saveErr := s.conversations.Save(ctx, t.account, t.c, &t.records, partial); saveErr != nil {
 						return nil, saveErr
 					}
-					t.records = append(t.records, Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: continueNudge}})
+					t.records = append(t.records, wire.Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: continueNudge}})
 					delay := retryDelay(0, retryAfter)
 					slog.Warn("Chat stream dropped mid-reply; continuing once", "conversation", t.c.ID, "model", t.c.Model, "delay", delay, "trace", radiance.Trace(ctx), "error", err)
-					s.wait(t.account, t.c.ID, s.retryLine(ctx, t.c, err))
+					s.conversations.Wait(t.account, t.c.ID, s.retryLine(ctx, t.c, err))
 					if waitErr := sleepCtx(ctx, delay); waitErr != nil {
-						s.wait(t.account, t.c.ID, "")
+						s.conversations.Wait(t.account, t.c.ID, "")
 						return nil, waitErr
 					}
-					s.wait(t.account, t.c.ID, "")
+					s.conversations.Wait(t.account, t.c.ID, "")
 					continue
 				}
 			}
-			return &Message{ChatMessage: radiance.ChatMessage{Role: "assistant", Content: out.text}, Stats: out.stats}, err
+			return &wire.Message{ChatMessage: radiance.ChatMessage{Role: "assistant", Content: out.text}, Stats: out.stats}, err
 		}
 		if refused, ok := errors.AsType[*radiance.HTTPError](err); err != nil && !t.refitted && t.limit > 0 && ok && refused.Status == http.StatusBadRequest && tooLong.MatchString(refused.Message) {
 			t.refitted, t.limit, t.countedStart = true, t.limit/2, -1
@@ -360,7 +289,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 				return nil, errBlank
 			}
 			t.blank = true
-			t.records = append(t.records, Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: blankNudge}})
+			t.records = append(t.records, wire.Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: blankNudge}})
 			continue
 		}
 		if len(out.reply.Calls) == 0 {
@@ -369,11 +298,11 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			if _, generates := step.usable["generate"]; generates && !t.called && !t.nudged && round+1 < maxRounds-1 && claimsResults(out.reply.Content) {
 				t.nudged = true
 				t.records = append(t.records,
-					Message{ChatMessage: out.reply},
-					Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: unmadeNudge}})
+					wire.Message{ChatMessage: out.reply},
+					wire.Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: unmadeNudge}})
 				continue
 			}
-			return &Message{ChatMessage: out.reply, Stats: out.stats}, nil
+			return &wire.Message{ChatMessage: out.reply, Stats: out.stats}, nil
 		}
 		t.called = true
 		seen, asking, err := t.runCalls(ctx, step, out)
@@ -386,40 +315,29 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		}
 		if len(seen) > 0 {
 			// Unsaved, it has no ID, so a later round never starts its context here.
-			t.records = append(t.records, Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: reviewed, Images: seen}})
+			t.records = append(t.records, wire.Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: reviewed, Images: seen}})
 		}
 	}
 	return nil, errToolRounds
 }
 
-// save saves a message to the conversation, over the one it was where it has an ID, adds it to the
-// turn's records and shows it.
-func (s *service) save(ctx context.Context, account int64, c Conversation, records *[]Message, m Message) error {
-	if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		var err error
-		m, err = putMessage(ctx, tx, c, m)
-		return err
-	}); err != nil {
-		return err
-	}
-	messageSaved.Publish(s.Publish, account, threadMessage{c.ID, m})
-	*records = append(*records, m)
-	return nil
-}
-
-// markContext records the oldest message a turn sent its model, so the thread can show where
-// earlier ones fell outside the model's context.
-func (s *service) markContext(ctx context.Context, account int64, id string, from int64) {
-	var c Conversation
-	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		var err error
-		c, err = scan(tx.QueryRowContext(ctx, `UPDATE chat_conversations SET context_from=? WHERE id=? AND account_id=? RETURNING `+fields,
-			from, id, account))
-		return err
-	})
+// resume restarts the turns a shutdown cut, from their saved messages. One that can't restart fails with Retry.
+// Starting, it also clears files never attached.
+func (s *service) resume(ctx context.Context) {
+	cuts, err := s.conversations.CutTurns(ctx)
 	if err != nil {
-		slog.Warn("Save where a chat's context starts", "conversation", id, "error", err)
-		return
+		slog.Error("Find chat replies to resume", "error", err)
 	}
-	s.changed(account, c)
+	s.files.Sweep(ctx)
+	for _, c := range cuts {
+		a, err := s.Store.EnabledAccount(ctx, c.Account)
+		if err == nil {
+			_, err = s.begin(ctx, a, c.ID, "", nil, conversations.Saying())
+		}
+		if err == nil {
+			continue
+		}
+		slog.Warn("Resume a chat reply", "conversation", c.ID, "error", err)
+		s.conversations.FailCut(ctx, c)
+	}
 }

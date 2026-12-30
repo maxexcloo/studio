@@ -1,10 +1,11 @@
-package chat
+package conversations
 
 import (
-	"io/fs"
 	"path/filepath"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/plugins/chat/chattest"
+	"github.com/maxexcloo/studio/internal/plugins/chat/migrations"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -18,11 +19,11 @@ func TestReadsMigrationBringsAcrossChatsStillThere(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(db.Close)
-	source, _ := fs.Sub(embedded, "migrations")
+	source := migrations.Files
 	if err := db.MigratePlugin(ctx, "chat", testsqlite.MigrationsBefore(t, source, "174")); err != nil {
 		t.Fatal(err)
 	}
-	exec := execIn(t, db)
+	exec := chattest.Exec(t, db)
 	exec(`INSERT INTO accounts(id,subject,name,role) VALUES (1,'owner','Owner','administrator'),(2,'other','Other','user'),(3,'third','Third','user')`)
 	exec(`INSERT INTO chat_conversations(id,account_id,title,model,status,error,turn,updated_at) VALUES
 		('a',1,'A','m','idle','','',1),('b',1,'B','m','idle','','',1),('c',2,'C','m','idle','','',1)`)
@@ -34,12 +35,12 @@ func TestReadsMigrationBringsAcrossChatsStillThere(t *testing.T) {
 	}
 	all := func(want string) {
 		t.Helper()
-		if got := readString(t, db, `SELECT coalesce(group_concat(account_id||conversation_id||':'||at||':'||message_id,' ' ORDER BY account_id,conversation_id),'') FROM chat_reads`); got != want {
+		if got := chattest.ReadString(t, db, `SELECT coalesce(group_concat(account_id||conversation_id||':'||at||':'||message_id,' ' ORDER BY account_id,conversation_id),'') FROM chat_reads`); got != want {
 			t.Errorf("reads are %q, want %q", got, want)
 		}
 	}
 	all("1a:5:7 1b:6:0 2c:8:2")
-	if got := readString(t, db, `SELECT group_concat(value,' ' ORDER BY account_id) FROM account_preferences`); got != `{"chatReadFrom":4} {} {"promptHistory":true}` {
+	if got := chattest.ReadString(t, db, `SELECT group_concat(value,' ' ORDER BY account_id) FROM account_preferences`); got != `{"chatReadFrom":4} {} {"promptHistory":true}` {
 		t.Errorf("preferences are %s", got)
 	}
 	exec(`DELETE FROM chat_conversations WHERE id='a'`)

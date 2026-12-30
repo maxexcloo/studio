@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -25,7 +26,7 @@ func TestThinkingEffort(t *testing.T) {
 		{"qwen-local", "", ""},
 		{"qwen-local", "medium", "medium"},
 	} {
-		if got := thinkingEffort(Conversation{Model: test.model, Thinking: test.thinking}); got != test.want {
+		if got := thinkingEffort(wire.Conversation{Model: test.model, Thinking: test.thinking}); got != test.want {
 			t.Errorf("%s at %q asks for %q, want %q", test.model, test.thinking, got, test.want)
 		}
 	}
@@ -53,7 +54,7 @@ func TestARunIsNamedAfterItQueues(t *testing.T) {
 				}
 				return map[string]any{"jobs": []map[string]any{{"id": jobs[0].ID}}}, nil
 			}}
-			c := Conversation{ID: "c", Model: "cloud/talker", Turn: "t"}
+			c := wire.Conversation{ID: "c", Model: "cloud/talker", Turn: "t"}
 			if _, err := s.runTool(t.Context(), a, c, "make a foggy harbour", "generate", tool, json.RawMessage(`{"prompts":["fog"]}`)); err != nil {
 				t.Fatal(err)
 			}
@@ -92,17 +93,17 @@ func TestAChatShowsPromptsBeingWritten(t *testing.T) {
 	s, a := testChat(t, func(context.Context, string, []radiance.ChatMessage, []radiance.ChatTool, func(string)) (radiance.ChatMessage, error) {
 		return radiance.ChatMessage{Role: "assistant", Content: `{"prompt":"A heron"}`}, nil
 	}, func(_ string, value any) {
-		if c, ok := value.(Conversation); ok {
+		if c, ok := value.(wire.Conversation); ok {
 			mu.Lock()
 			shown = append(shown, c.Waiting)
 			mu.Unlock()
 		}
 	})
-	wrote := s.progress(a, Conversation{ID: "c"}, 3)
+	wrote := s.progress(a, wire.Conversation{ID: "c"}, 3)
 	if err := s.eachPrompt(t.Context(), a, "cloud/talker", make([][]radiance.ChatMessage, 3), func(int, string) string { return "" }, func(int, string, string) { wrote() }); err != nil {
 		t.Fatal(err)
 	}
-	s.wait(a.ID, "c", "")
+	s.conversations.Wait(a.ID, "c", "")
 	if want := []string{"Writing prompts · 0 of 3", "Writing prompts · 1 of 3", "Writing prompts · 2 of 3", "Writing prompts · 3 of 3", ""}; !slices.Equal(shown, want) {
 		t.Fatalf("the chat showed %q, want %q", shown, want)
 	}
@@ -129,12 +130,12 @@ func TestReadCallCountsFinishedPrompts(t *testing.T) {
 func TestTrim(t *testing.T) {
 	t.Parallel()
 	long := `{"items":"` + strings.Repeat("x", longLookup) + `"}`
-	var records []Message
+	var records []wire.Message
 	turn := func(tool, arguments, result string) {
 		id := fmt.Sprint(len(records))
-		records = append(records, Message{ID: int64(len(records) + 1), ChatMessage: radiance.ChatMessage{Role: "user", Content: "Go on"}},
-			Message{ChatMessage: radiance.ChatMessage{Role: "assistant", Calls: []radiance.ChatCall{{ID: id, Function: radiance.ChatFunction{Name: tool, Arguments: arguments}}}}},
-			Message{ChatMessage: radiance.ChatMessage{Role: "tool", ToolCallID: id, Content: result}})
+		records = append(records, wire.Message{ID: int64(len(records) + 1), ChatMessage: radiance.ChatMessage{Role: "user", Content: "Go on"}},
+			wire.Message{ChatMessage: radiance.ChatMessage{Role: "assistant", Calls: []radiance.ChatCall{{ID: id, Function: radiance.ChatFunction{Name: tool, Arguments: arguments}}}}},
+			wire.Message{ChatMessage: radiance.ChatMessage{Role: "tool", ToolCallID: id, Content: result}})
 	}
 	turn("search", `{}`, long)
 	turn("taste", `{}`, long)
@@ -155,19 +156,19 @@ func TestTrim(t *testing.T) {
 
 func TestAboutVideo(t *testing.T) {
 	t.Parallel()
-	said := func(words string) []Message {
-		return []Message{{ChatMessage: radiance.ChatMessage{Role: "user", Content: words}}}
+	said := func(words string) []wire.Message {
+		return []wire.Message{{ChatMessage: radiance.ChatMessage{Role: "user", Content: words}}}
 	}
 	call := radiance.ChatCall{Function: radiance.ChatFunction{Name: "generate", Arguments: `{"kind":"video"}`}}
 	for name, test := range map[string]struct {
-		c       Conversation
-		records []Message
+		c       wire.Conversation
+		records []wire.Message
 		want    bool
 	}{
 		"pictures":     {records: said("A 35mm film photo of an eclipse")},
 		"asked for":    {records: said("Now make a video of it"), want: true},
-		"instructions": {c: Conversation{Instructions: "Everything here is an animation"}, records: said("A heron"), want: true},
-		"called":       {records: []Message{{ChatMessage: radiance.ChatMessage{Role: "assistant", Calls: []radiance.ChatCall{call}}}}, want: true},
+		"instructions": {c: wire.Conversation{Instructions: "Everything here is an animation"}, records: said("A heron"), want: true},
+		"called":       {records: []wire.Message{{ChatMessage: radiance.ChatMessage{Role: "assistant", Calls: []radiance.ChatCall{call}}}}, want: true},
 	} {
 		if got := aboutVideo(test.c, test.records); got != test.want {
 			t.Errorf("%s: %v", name, got)

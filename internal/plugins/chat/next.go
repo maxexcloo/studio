@@ -3,13 +3,13 @@ package chat
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"slices"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/assistant"
+	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/safety"
@@ -23,11 +23,11 @@ var nextInstruction = prompts.Lines("Suggest two to four short messages the pers
 
 // offerNext offers the person short next messages under a chat's newest reply, unless a later turn,
 // such as a queued message's, has begun. A failure leaves none.
-func (s *service) offerNext(ctx context.Context, a store.Account, c Conversation, reply string) {
-	if now, err := s.lookup(ctx, a.ID, c.ID); err != nil || now.Turn != c.Turn || now.Status == "running" {
+func (s *service) offerNext(ctx context.Context, a store.Account, c wire.Conversation, reply string) {
+	if now, err := s.conversations.Lookup(ctx, a.ID, c.ID); err != nil || now.Turn != c.Turn || now.Status == "running" {
 		return
 	}
-	records, err := s.records(ctx, a.ID, c.ID, 0, true)
+	records, err := s.conversations.Records(ctx, a.ID, c.ID, 0, true)
 	if err != nil {
 		slog.Warn("Read a chat to suggest next messages", "conversation", c.ID, "error", err)
 		return
@@ -85,16 +85,9 @@ func (s *service) offerNext(ctx context.Context, a store.Account, c Conversation
 		slog.Warn("Suggest next chat messages", "conversation", c.ID, "error", err)
 		return
 	}
-	raw, _ := json.Marshal(next)
-	var updated Conversation
-	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
-		// A turn that began meanwhile keeps none.
-		updated, err = scan(tx.QueryRowContext(ctx, `UPDATE chat_conversations SET next=? WHERE id=? AND account_id=? AND turn=? AND status<>'running' RETURNING `+fields,
-			string(raw), c.ID, a.ID, c.Turn))
-		return err
-	})
+	updated, err := s.conversations.SetNext(ctx, a.ID, c, next)
 	if err == nil {
-		s.changed(a.ID, updated)
+		s.conversations.Changed(a.ID, updated)
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		slog.Warn("Save next chat messages", "conversation", c.ID, "error", err)
 	}

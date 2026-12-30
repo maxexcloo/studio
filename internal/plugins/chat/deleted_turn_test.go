@@ -8,14 +8,16 @@ import (
 
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
+	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
 // readingChat is testChat on a model that reads pictures and PDFs, whose replies are answered in turn.
-func readingChat(t *testing.T, replies ...error) (*service, store.Account, chan plugin.ChatTurn, *[]Conversation) {
+func readingChat(t *testing.T, replies ...error) (*service, store.Account, chan plugin.ChatTurn, *[]wire.Conversation) {
 	t.Helper()
-	turns, changed := make(chan plugin.ChatTurn, 16), &[]Conversation{}
+	turns, changed := make(chan plugin.ChatTurn, 16), &[]wire.Conversation{}
 	s, a := testChat(t, func(context.Context, string, []radiance.ChatMessage, []radiance.ChatTool, func(string)) (radiance.ChatMessage, error) {
 		err := replies[0]
 		replies = replies[1:]
@@ -24,7 +26,7 @@ func readingChat(t *testing.T, replies ...error) (*service, store.Account, chan 
 		switch v := value.(type) {
 		case plugin.ChatTurn:
 			turns <- v
-		case Conversation:
+		case wire.Conversation:
 			*changed = append(*changed, v)
 		}
 	})
@@ -36,7 +38,7 @@ func readingChat(t *testing.T, replies ...error) (*service, store.Account, chan 
 
 func lastUser(t *testing.T, s *service, a store.Account) int64 {
 	t.Helper()
-	records, err := s.records(t.Context(), a.ID, "c", 0, true)
+	records, err := s.conversations.Records(t.Context(), a.ID, "c", 0, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,16 +71,16 @@ func TestDeletingAFailedTurnClearsItsFailure(t *testing.T) {
 				t.Fatalf("the reply should fail: %+v", turn)
 			}
 			s.wg.Wait()
-			if _, err := s.remove(t.Context(), a, messagePath{conversationPath: conversationPath{ID: "c"}, MessageID: lastUser(t, s, a)}); err != nil {
+			if _, err := s.conversations.Remove(t.Context(), a, wire.MessagePath{ConversationPath: wire.ConversationPath{ID: "c"}, MessageID: lastUser(t, s, a)}); err != nil {
 				t.Fatal(err)
 			}
-			if c, err := s.lookup(t.Context(), a.ID, "c"); err != nil || c.Status != "idle" || c.Error != "" {
+			if c, err := s.conversations.Lookup(t.Context(), a.ID, "c"); err != nil || c.Status != "idle" || c.Error != "" {
 				t.Fatalf("the failure should go with its turn: %+v %v", c, err)
 			}
 			if last := (*changed)[len(*changed)-1]; last.Status != "idle" {
 				t.Fatalf("open threads should hear the failure is gone: %+v", last)
 			}
-			if _, err := s.regenerate(t.Context(), a, regenerateRequest{conversationPath: conversationPath{ID: "c"}, Continue: true}); !errors.Is(err, assistant.ErrInput) {
+			if _, err := s.regenerate(t.Context(), a, wire.RegenerateRequest{ConversationPath: wire.ConversationPath{ID: "c"}, Continue: true}); !errors.Is(err, assistant.ErrInput) {
 				t.Fatalf("nothing is left to retry: %v", err)
 			}
 		})
@@ -93,10 +95,10 @@ func TestDeletingAnEarlierTurnKeepsTheFailure(t *testing.T) {
 	first := lastUser(t, s, a)
 	say(t, s, a, turns, "Second")
 	s.wg.Wait()
-	if _, err := s.remove(t.Context(), a, messagePath{conversationPath: conversationPath{ID: "c"}, MessageID: first}); err != nil {
+	if _, err := s.conversations.Remove(t.Context(), a, wire.MessagePath{ConversationPath: wire.ConversationPath{ID: "c"}, MessageID: first}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.regenerate(t.Context(), a, regenerateRequest{conversationPath: conversationPath{ID: "c"}, Continue: true}); err != nil {
+	if _, err := s.regenerate(t.Context(), a, wire.RegenerateRequest{ConversationPath: wire.ConversationPath{ID: "c"}, Continue: true}); err != nil {
 		t.Fatal(err)
 	}
 	for turn := range turns {
@@ -119,10 +121,10 @@ func TestAChatWithNoMessagesFailsRatherThanResumes(t *testing.T) {
 	}
 	s.resume(t.Context())
 	s.wg.Wait()
-	if c, err := s.lookup(t.Context(), a.ID, "c"); err != nil || c.Status != "failed" {
+	if c, err := s.conversations.Lookup(t.Context(), a.ID, "c"); err != nil || c.Status != "failed" {
 		t.Fatalf("a chat with nothing to answer should fail: %+v %v", c, err)
 	}
-	if _, err := s.regenerate(t.Context(), a, regenerateRequest{conversationPath: conversationPath{ID: "c"}, Continue: true}); !errors.Is(err, errNoMessage) {
+	if _, err := s.regenerate(t.Context(), a, wire.RegenerateRequest{ConversationPath: wire.ConversationPath{ID: "c"}, Continue: true}); !errors.Is(err, conversations.ErrNoMessage) {
 		t.Fatalf("continuing should be refused: %v", err)
 	}
 	if turn := say(t, s, a, turns, "Hello"); turn.Status != "idle" {

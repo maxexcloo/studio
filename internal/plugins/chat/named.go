@@ -9,6 +9,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/plugin"
+	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -20,7 +21,7 @@ var nameInstruction = prompts.Lines(`Name a run of visual generation prompts the
 
 // runTool runs a call as callTool does. A generate call whose model named no run queues at once
 // under the start of the person's request, and gets its title and notes from a writer afterwards.
-func (s *service) runTool(ctx context.Context, a store.Account, c Conversation, asked, name string, tool plugin.Tool, args json.RawMessage) (any, error) {
+func (s *service) runTool(ctx context.Context, a store.Account, c wire.Conversation, asked, name string, tool plugin.Tool, args json.RawMessage) (any, error) {
 	if name != "generate" {
 		return s.callTool(ctx, a, c, asked, name, tool, args)
 	}
@@ -60,7 +61,7 @@ func namedIn(args json.RawMessage) (titled, noted bool) {
 
 // nameUnnamed has a writer give the run these jobs joined the title or notes its call left out,
 // after the reply moves on. The run is titled was meanwhile.
-func (s *service) nameUnnamed(a store.Account, c Conversation, asked string, args json.RawMessage, prompts []string, jobs []int64, was string) {
+func (s *service) nameUnnamed(a store.Account, c wire.Conversation, asked string, args json.RawMessage, prompts []string, jobs []int64, was string) {
 	titled, noted := namedIn(args)
 	if titled && noted {
 		return
@@ -78,7 +79,7 @@ func (s *service) nameUnnamed(a store.Account, c Conversation, asked string, arg
 // nameRun gives queued jobs' runs the title and notes their call left out, written from the
 // person's request and the call's prompts. Only a run still titled was takes the title, so one the
 // person has named keeps theirs.
-func (s *service) nameRun(ctx context.Context, a store.Account, c Conversation, request string, prompts []string, jobs []int64, was string) error {
+func (s *service) nameRun(ctx context.Context, a store.Account, c wire.Conversation, request string, prompts []string, jobs []int64, was string) error {
 	ctx = radiance.WithJob(ctx, "run-name")
 	ctx = radiance.WithUncensored(s.WriteFor(ctx, a), a.Access.Features["uncensoredModels"])
 	given, _ := json.Marshal(prompts)
