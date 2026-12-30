@@ -11,7 +11,8 @@ vi.stubGlobal("localStorage", { getItem: () => null, setItem() {}, removeItem() 
 vi.stubGlobal("addEventListener", () => {});
 vi.stubGlobal("window", { addEventListener() {}, removeEventListener() {}, setTimeout: () => 0 });
 
-const { addVoices, composer, draft, recreate, switchKind, updateDraft } = await import("./draft");
+const { addVoices, composer, composeVoices, draft, recreate, switchKind, updateDraft } =
+  await import("./draft");
 
 test("Recreate in Composer brings back a transparent background", () => {
   const picture = { id: 1, kind: "image", model: "m", prompt: "a leaf" };
@@ -78,4 +79,18 @@ test("a voice takes the words it was made from, keeps those written, and goes wi
   updateDraft({ voices: [42] }, "audio");
   flush();
   expect(composer.audio.transcripts).toEqual({});
+});
+
+test("a chat's audio call opens as an audio draft, a voice it gave no words taking its own", async () => {
+  vi.stubGlobal("fetch", async (url: string | URL | Request) => {
+    const path = url instanceof Request ? url.url : String(url);
+    return path.includes("52")
+      ? Response.json({ id: 52, kind: "audio", prompt: "Made here." })
+      : Response.json({ error: "not found" }, { status: 404 });
+  });
+  await composeVoices([51, 52, 53], ["As asked.", ""], { prompt: "new words", voice: "Ash" });
+  flush();
+  expect(composer.kind).toBe("audio");
+  expect(draft()).toMatchObject({ prompt: "new words", voice: "Ash", voices: [51, 52, 53] });
+  expect(draft().transcripts).toEqual({ 51: "As asked.", 52: "Made here." });
 });

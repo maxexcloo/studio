@@ -612,6 +612,26 @@ export const animate = (m: StoreMedia, prompt = "") =>
 export const composeDraft = (kind: Kind, patch: Partial<Draft>) =>
   replaceDraft(kind, { ...fresh(kind), ...patch });
 
+/**
+ * Open in Composer for a chat's audio call: the voices it clones with what each says, by its place,
+ * one the call left blank taking the words Studio made it from.
+ */
+export async function composeVoices(voices: number[], said: string[], patch: Partial<Draft>) {
+  const refs = await Promise.all(
+    voices.map(async (id, i) => ({
+      id,
+      // An item since deleted has no words to bring.
+      text: said[i]?.trim()
+        ? said[i]
+        : await fetchItem(id).then(
+            (m) => m.prompt,
+            () => "",
+          ),
+    })),
+  );
+  composeDraft("audio", { ...patch, voices, transcripts: wordsOf(refs) });
+}
+
 /** Edit in Composer: a failed or past job's prompt, model and all it asked for, its mask too. */
 export async function fromJob(job: { id: number; kind: string; model: string; prompt?: string }) {
   const kind = composerKind(job.kind)!;

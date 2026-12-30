@@ -77,4 +77,27 @@ describe("withInputs", () => {
       prompt: "A heron",
     });
   });
+
+  it("reads an audio call's voices and settings, and keeps each transcript with its voice", () => {
+    const json = JSON.stringify({
+      kind: "audio",
+      prompt: "Good morning",
+      references: [4, 5],
+      transcripts: ["Hello", "Goodbye"],
+      settings: { voice: "Ash", instructions: "Calm", seconds: 6 },
+    });
+    const before = callInputs("generate", json)!;
+    expect(before).toMatchObject({
+      kind: "audio",
+      items: [4, 5],
+      transcripts: ["Hello", "Goodbye"],
+      voice: "Ash",
+      instructions: "Calm",
+      seconds: 6,
+    });
+    expect(withInputs("generate", json, before, { ...before, items: [5] })).toMatchObject({
+      references: [5],
+      transcripts: ["Goodbye"],
+    });
+  });
 });
