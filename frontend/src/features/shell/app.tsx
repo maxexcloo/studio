@@ -62,7 +62,7 @@ const NewProjectForm = lazy(() =>
   import("../dream/new-project").then((m) => ({ default: m.NewProjectForm })),
 );
 const ReportDialog = lazy(() =>
-  import("../viewer/report").then((m) => ({ default: m.ReportDialog })),
+  import("../viewer/dialogs/report").then((m) => ({ default: m.ReportDialog })),
 );
 const ShortcutsSheet = lazy(() =>
   import("./shortcuts-sheet").then((m) => ({ default: m.ShortcutsSheet })),

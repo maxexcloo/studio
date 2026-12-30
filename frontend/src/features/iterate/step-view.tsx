@@ -30,7 +30,7 @@ import { PILL } from "../../ui/tile-corners";
 import { HoverClip, useHoverPlay } from "../../ui/tile-media";
 import { writer } from "../composer/prompt/trail";
 import type { useItemActions } from "../items/menus/actions";
-import { ItemPromptHistory, JobPromptHistory } from "../viewer/prompt-history";
+import { ItemPromptHistory, JobPromptHistory } from "../viewer/details/prompt-history";
 import type { Step } from "./join";
 
 /** What a step's actions do, said the same in its menu and in the session's own. */

@@ -16,7 +16,7 @@ import { LongText } from "../../ui/long-text";
 import { Menu, type MenuItem, MoreButton } from "../../ui/menu";
 import { DetailLink, Facts, Row } from "../../ui/row";
 import { Sheet } from "../../ui/sheet";
-import { Shown } from "../viewer/review-details";
+import { Shown } from "../viewer/details/review-details";
 import { hasSides, modelOf, sideDetail, sideLabels, sourceLabel } from "./card";
 import { useCardAsks } from "./menus";
 

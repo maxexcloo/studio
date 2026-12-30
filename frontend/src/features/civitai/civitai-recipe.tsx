@@ -16,8 +16,8 @@ import {
   PromptSection,
   TitleSection,
   type Fact,
-} from "../viewer/detail-parts";
-import { LoraSection, useLoraFacts, type LoraFact } from "../viewer/lora-section";
+} from "../viewer/details/detail-parts";
+import { LoraSection, useLoraFacts, type LoraFact } from "../viewer/details/lora-section";
 import { isModel, refsOf, useInstalls, withMade } from "./civitai-actions";
 import { WaitingRun } from "./civitai-clone";
 import { Comments } from "./civitai-comments";

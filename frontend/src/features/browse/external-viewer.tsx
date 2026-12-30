@@ -14,8 +14,8 @@ import { useVideoLoading } from "../../ui/loading-sign";
 import type { MenuItem } from "../../ui/menu";
 import { useOverlay } from "../../ui/overlay";
 import { SKIP, skip } from "../../ui/video-controls";
-import { bars, togglePanel, wide } from "../viewer/layout";
-import { PANEL, placeArrow, useViewerLayout, ViewerShell } from "../viewer/shell";
+import { bars, togglePanel, wide } from "../viewer/stage/layout";
+import { PANEL, placeArrow, useViewerLayout, ViewerShell } from "../viewer/stage/shell";
 import {
   bindViewerGestures,
   pauseAll,
@@ -23,8 +23,8 @@ import {
   syncZoom,
   viewerOptions,
   zoomShortcuts,
-} from "../viewer/slides";
-import { swipeToPage } from "../viewer/zoom";
+} from "../viewer/stage/slides";
+import { swipeToPage } from "../viewer/stage/zoom";
 import { BarAction } from "./bar-action";
 import { noteLength } from "./inline-video";
 import { hideItem, type Offer } from "./offer";
