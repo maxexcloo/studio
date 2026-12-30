@@ -68,10 +68,11 @@ jobs:
           specs="gallery.spec no-sideways-scroll pages.spec viewer.spec"
           while read -r name; do
             case "$name" in
+              activity) specs+=" activity downloads" ;;
               auth) specs+=" share sign-in" ;;
               browse | civitai | reddit) specs+=" browse" ;;
               cloud) specs+=" cloud-models" ;;
-              composer) specs+=" activity animate-length audio composer dock-failure iterate rerun-models" ;;
+              composer) specs+=" activity animate-length audio composer dock-failure iterate recipes rerun-models" ;;
               dream) specs+=" deck dream review settings" ;;
               gallery) specs+=" gallery review tile-thumbs video-seen" ;;
               items) specs+=" gallery join-clips rerun-models review tile-thumbs video-seen" ;;
@@ -82,7 +83,7 @@ jobs:
               shell) specs+=" away history layout-width page top-tap" ;;
               taste) specs+=" dream-suggestions taste" ;;
               viewer) specs+=" animate-length mask-paint motion rerun-models upscale video-menus viewer" ;;
-              activity | characters | chat | compare | iterate | setup | storyboard | *.spec) specs+=" $name" ;;
+              characters | chat | compare | iterate | setup | storyboard | *.spec) specs+=" $name" ;;
               *) specs=; break ;;
             esac
           done < <(sed -nE '
