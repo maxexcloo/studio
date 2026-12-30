@@ -38,7 +38,9 @@ func TestAPageOfAnotherAccountsIsRefusedEverywhere(t *testing.T) {
 	// changed counts every row changed on the one connection Studio writes through, whatever wrote it.
 	changed := func() (rows int64) {
 		t.Helper()
-		if err := f.DB.WriteDB.QueryRowContext(t.Context(), "SELECT total_changes()").Scan(&rows); err != nil {
+		if err := f.DB.Write(t.Context(), func(tx *sql.Tx) error {
+			return tx.QueryRowContext(t.Context(), "SELECT total_changes()").Scan(&rows)
+		}); err != nil {
 			t.Fatal(err)
 		}
 		return rows
