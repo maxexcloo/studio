@@ -10,7 +10,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -92,7 +92,7 @@ func (a API) createCharacterPicture(ctx context.Context, account store.Account, 
 		return store.Job{}, itemError(err)
 	}
 	character := store.Character{ID: in.ID, Appearance: in.Appearance, Face: in.Face, Body: in.Body}
-	job, known := queue.CharacterPicture(character, in.Role, in.Source, in.Provider, in.Model, caps)
+	job, known := jobrequest.CharacterPicture(character, in.Role, in.Source, in.Provider, in.Model, caps)
 	if !ok || !known || caps.Kind != "image" || len(in.Run) > 64 || len(in.Name) > store.MaxTitle ||
 		!slices.Contains([]store.Provider{"", store.ProviderRadiance, store.ProviderCloud}, in.Provider) {
 		return store.Job{}, plugin.ToolError{Message: "Choose one of a character's pictures and an image model"}

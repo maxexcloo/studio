@@ -2,7 +2,6 @@ package queue
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -56,61 +55,6 @@ func (p *Audio) check(ctx context.Context, db *store.Store, a store.Account, job
 		return failures.FieldError{Field: "request.seconds", Err: fmt.Errorf("%w: this model makes up to %g seconds", failures.ErrInvalidJob, c.AudioMaxSeconds)}
 	}
 	return nil
-}
-
-// fitSpoken fills in what each of an audio job's references says, as Radiance needs a transcript with
-// each clip: the one given, else the words the clip was made from.
-func (q *Queue) fitSpoken(ctx context.Context, account int64, job store.Job, params map[string]json.RawMessage) error {
-	if job.Kind != "audio" {
-		return nil
-	}
-	if len(job.References) == 0 {
-		delete(params, "references")
-		return nil
-	}
-	given := store.SpokenOf(params)
-	spoken := make([]store.Spoken, len(job.References))
-	for i, ref := range job.References {
-		if i < len(given) {
-			spoken[i].Text = strings.TrimSpace(given[i].Text)
-		}
-		if spoken[i].Text != "" {
-			continue
-		}
-		item, err := q.db.Media(ctx, account, ref.ID)
-		if err != nil {
-			return err
-		}
-		if spoken[i].Text = strings.TrimSpace(item.Prompt); spoken[i].Text == "" {
-			return fmt.Errorf("%w: write what audio reference %d says, word for word", failures.ErrInvalidJob, i+1)
-		}
-	}
-	var err error
-	params["references"], err = json.Marshal(spoken)
-	return err
-}
-
-// withSpoken adds an audio job's clips to its request, each beside its transcript. Radiance reads
-// any format, so each goes as it is.
-func (q *Queue) withSpoken(ctx context.Context, job store.Job, params map[string]json.RawMessage) error {
-	spoken := store.SpokenOf(params)
-	if len(spoken) != len(job.References) {
-		return failures.ErrReference
-	}
-	for i, ref := range job.References {
-		item, ok := q.reference(ctx, job.AccountID, job.Kind, ref)
-		if !ok {
-			return q.lost(ctx, job.AccountID, job, ref)
-		}
-		data, _, err := q.files.Clip(ctx, item)
-		if err != nil {
-			return failures.Reason{Text: fmt.Sprintf("Studio could not read reference %d", i+1), Err: err}
-		}
-		spoken[i].Audio = "data:" + item.MIME + ";base64," + base64.StdEncoding.EncodeToString(data)
-	}
-	var err error
-	params["references"], err = json.Marshal(spoken)
-	return err
 }
 
 // Run sends the request whole and saves the audio Radiance returns.

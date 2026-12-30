@@ -12,9 +12,10 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/library"
-	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/failures"
+	"github.com/maxexcloo/studio/internal/queue/jobrequest"
+	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -164,7 +165,7 @@ func (c *call) read(ctx context.Context) error {
 		// The prompts come later, each checked as it queues.
 		c.prompts = slices.Repeat([]string{"A picture"}, c.batch.check)
 	}
-	if queue.From(ctx).Kind == "mcp" {
+	if jobrequest.From(ctx).Kind == "mcp" {
 		if problem := promptProblem(c.prompts); problem != "" {
 			return invalid(problem)
 		}
@@ -341,7 +342,7 @@ func (c *call) prepare(ctx context.Context) error {
 func (c *call) build(ctx context.Context) error {
 	// A call is one run, named by its title: calls with the same title join across a conversation, and
 	// untitled ones join the turn's run. A prompt's own title names only its results.
-	scope, run := queue.From(ctx).Ref, queue.Run(ctx)
+	scope, run := jobrequest.From(ctx).Ref, jobrequest.Run(ctx)
 	if run == "" {
 		scope = "call:" + rand.Text()
 		run = scope
@@ -350,7 +351,7 @@ func (c *call) build(ctx context.Context) error {
 	if title != "" {
 		run = scope + "/" + strings.ToLower(title)
 	}
-	title = cmp.Or(title, queue.RunTitle(ctx))
+	title = cmp.Or(title, jobrequest.RunTitle(ctx))
 	for _, model := range c.models {
 		settings, err := c.settingsFor(ctx, model)
 		if err != nil {
@@ -439,7 +440,7 @@ func (c *call) modelJobs(ctx context.Context, model string, settings store.Setti
 				job.Characters = store.CharacterIDs(c.characters)
 			}
 			if len(names) > 0 {
-				job.History = c.Queue.Beginning(ctx, c.asked[i], settings.Negative).
+				job.History = prompthistory.Beginning(ctx, c.asked[i], settings.Negative).
 					With(store.PromptStep{Step: store.StepCharacters, Detail: strings.Join(names, ", "), Prompt: prompt, Negative: settings.Negative})
 			}
 			if i < len(c.req.Titles) {
@@ -460,7 +461,7 @@ func (c *call) modelJobs(ctx context.Context, model string, settings store.Setti
 func (c *call) check(ctx context.Context) error {
 	images := 0
 	if c.req.Kind == "image" {
-		images = max(queue.Total(ctx, c.results), c.req.Total)
+		images = max(jobrequest.Total(ctx, c.results), c.req.Total)
 	}
 	for _, model := range c.models {
 		at := slices.IndexFunc(c.jobs, func(j store.Job) bool { return j.Model == model })
@@ -469,7 +470,7 @@ func (c *call) check(ctx context.Context) error {
 		}
 	}
 	// The first prompts draft with the rest.
-	queue.WithTotal(ctx, images)
+	jobrequest.WithTotal(ctx, images)
 	c.batch.models, c.batch.switched = c.models, c.switched
 	return nil
 }
@@ -484,7 +485,7 @@ func (c *call) unlisted(err error) error {
 
 // queue admits the call's jobs and reports them, unless the same call just did.
 func (c *call) queue(ctx context.Context, raw []byte) (Outcome, error) {
-	key := fmt.Sprintf("%p/%d/%s/%s", c.Store, c.a.ID, queue.Run(ctx), raw)
+	key := fmt.Sprintf("%p/%d/%s/%s", c.Store, c.a.ID, jobrequest.Run(ctx), raw)
 	if c.batch.Batch != nil {
 		key += "/" + strconv.Itoa(c.batch.copy)
 	}
@@ -497,7 +498,7 @@ func (c *call) queue(ctx context.Context, raw []byte) (Outcome, error) {
 		return Outcome{Queued: report}, err
 	}
 	if c.req.Total > 0 {
-		ctx = queue.WithTotal(ctx, c.req.Total)
+		ctx = jobrequest.WithTotal(ctx, c.req.Total)
 	}
 	admit := c.Queue.AdmitBatch
 	if c.batch.Batch != nil {
@@ -517,7 +518,7 @@ func (c *call) queue(ctx context.Context, raw []byte) (Outcome, error) {
 		return Outcome{}, err
 	}
 	out := Outcome{Queued: report, Dropped: c.dropped, Rejected: c.rejected}
-	if queue.From(ctx).Kind == "mcp" {
+	if jobrequest.From(ctx).Kind == "mcp" {
 		if out.Guides, err = c.newGuides(ctx, c.a, c.entries, c.req.Kind, c.models); err != nil {
 			return Outcome{}, err
 		}

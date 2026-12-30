@@ -15,7 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/chat/calls"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
@@ -29,8 +29,8 @@ func (s *service) callTool(ctx context.Context, a store.Account, c wire.Conversa
 	if ctx.Value(writingsKey{}) == nil {
 		ctx, _ = withWritings(ctx, c.Model)
 	}
-	ctx = queue.WithAsked(ctx, asked)
-	result, err := tool.Call(queue.WithOrigin(ctx, store.Origin{Kind: "chat", Ref: c.ID, Detail: c.Title}, c.ID+":"+c.Turn), a, args)
+	ctx = jobrequest.WithAsked(ctx, asked)
+	result, err := tool.Call(jobrequest.WithOrigin(ctx, store.Origin{Kind: "chat", Ref: c.ID, Detail: c.Title}, c.ID+":"+c.Turn), a, args)
 	slog.Info("Chat tool call", "tool", name, "account", a.ID, "duration", time.Since(started).Round(time.Millisecond), "failed", err != nil, "rule", plugin.Rule(err))
 	switch {
 	case err == nil:
@@ -129,7 +129,7 @@ func (s *service) runCall(ctx context.Context, a store.Account, in wire.RunReque
 				earlier = append(earlier, m.Calls...)
 			}
 			if own.Scenes > 0 && !own.DryRun {
-				b := s.newBatch(queue.WithRequest(work), a, c, batchCall{id: again.ID, tool: tool, args: args, asked: asked,
+				b := s.newBatch(jobrequest.WithRequest(work), a, c, batchCall{id: again.ID, tool: tool, args: args, asked: asked,
 					before: earlierPrompts(earlier), repeat: true, rerun: true, tell: func(result any) string { return calls.RanByPerson(result, changed) }})
 				result, err = b.run(own.Scenes)
 				ran = b.result.ID

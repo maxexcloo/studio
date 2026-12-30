@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
@@ -37,11 +37,11 @@ func TestLongClipPartsAreWrittenInTurn(t *testing.T) {
 	}
 	job := store.Job{Kind: "video", Model: radiancefake.VideoModel}
 	params := map[string]json.RawMessage{"prompt": json.RawMessage(`"a boat leaves, crosses and lands"`)}
-	queue.SetClipParts(params, []queue.ClipPart{{Seconds: 8}, {Seconds: 8}, {Seconds: 7}})
+	jobrequest.SetClipParts(params, []jobrequest.ClipPart{{Seconds: 8}, {Seconds: 8}, {Seconds: 7}})
 	if err := s.expand(t.Context(), a, &job, params); err != nil {
 		t.Fatal(err)
 	}
-	parts := queue.ClipParts(params)
+	parts := jobrequest.ClipParts(params)
 	if len(asked) != 3 || len(parts) != 3 {
 		t.Fatalf("asked %d times for %d parts", len(asked), len(parts))
 	}

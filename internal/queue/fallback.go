@@ -8,6 +8,7 @@ import (
 	"maps"
 
 	"github.com/maxexcloo/studio/internal/queue/capability"
+	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -55,8 +56,8 @@ func (q *Queue) fallback(ctx context.Context, a store.Account, job store.Job, re
 		trial := local
 		trial.Model = model
 		if view != nil {
-			params := requestParams(local.Request)
-			resize(view.cards[model], params)
+			params := jobrequest.Params(local.Request)
+			jobrequest.Resize(view.cards[model], params)
 			trial.Request, _ = json.Marshal(params)
 		}
 		// The provider gave the reason; the job says where it went with it.
@@ -115,20 +116,20 @@ const unenhanced = "off"
 // defaults apply, and reports whether the model can take it.
 func (q *Queue) fits(ctx context.Context, a store.Account, job store.Job) (store.Job, bool) {
 	job.Enhance = cmp.Or(job.Enhance, unenhanced)
-	moved, err := q.prepare(context.WithValue(ctx, movingKey{}, true), a, job, 0)
+	moved, err := q.prepare(jobrequest.WithMoving(ctx), a, job, 0)
 	if err != nil {
 		return job, false
 	}
 	// An image model that doesn't edit would make a picture from the prompt alone.
 	if moved.Kind == "image" && len(moved.References) > 0 {
-		card, _, err := q.knownCard(ctx, moved.Model)
+		card, _, err := jobrequest.KnownCard(ctx, q.db, moved.Model)
 		if err != nil || !card.Capabilities.ImageEdit {
 			return job, false
 		}
 	}
 	// Radiance refuses a negative prompt on a video model that runs unguided, so one is kept only
 	// where the model's defaults guide it.
-	if params := requestParams(moved.Request); moved.Kind == "video" && params["negative_prompt"] != nil {
+	if params := jobrequest.Params(moved.Request); moved.Kind == "video" && params["negative_prompt"] != nil {
 		var guidance float64
 		if _ = json.Unmarshal(params["guidance_scale"], &guidance); !capability.Guided(radiance.Model{}, guidance) {
 			delete(params, "negative_prompt")

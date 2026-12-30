@@ -8,7 +8,7 @@ import (
 	"sync"
 
 	"github.com/maxexcloo/studio/internal/plugins/chat/calls"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -29,7 +29,7 @@ type writingsKey struct{}
 func withWritings(ctx context.Context, model string) (context.Context, *writings) {
 	w := &writings{model: model, steps: map[string]store.PromptHistory{}}
 	ctx, w.writers = radiance.WithWriters(ctx)
-	ctx = queue.WithSteps(queue.WithWriter(ctx, model), w.led)
+	ctx = prompthistory.WithSteps(prompthistory.WithWriter(ctx, model), w.led)
 	return context.WithValue(ctx, writingsKey{}, w), w
 }
 

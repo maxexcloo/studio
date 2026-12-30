@@ -13,74 +13,15 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/failures"
+	"github.com/maxexcloo/studio/internal/queue/jobrequest"
+	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// ClipPart is one part of a clip longer than its model makes in one go: Studio makes the parts in
-// turn, each from the last frame of the one before, and joins them as one video.
-type ClipPart struct {
-	Prompt  string  `json:"prompt"`
-	Seconds float64 `json:"seconds"`
-}
-
-// partsField is where a running job's request holds its parts, whose prompts an expand hook writes.
-// It never reaches Radiance.
-const partsField = "parts"
-
-// ClipParts are the parts of a job's request as it runs, none for a clip made in one go.
-func ClipParts(params map[string]json.RawMessage) []ClipPart {
-	var parts []ClipPart
-	_ = json.Unmarshal(params[partsField], &parts)
-	return parts
-}
-
-func SetClipParts(params map[string]json.RawMessage, parts []ClipPart) {
-	params[partsField], _ = json.Marshal(parts)
-}
-
-var errUnwrittenParts = failures.Reason{Text: "Studio couldn't write what happens in each part of this clip — try again, or choose a shorter length"}
-
-// hasSong reports a job set to a song, which Radiance plays through a long clip itself.
-func hasSong(job store.Job) bool {
-	return slices.ContainsFunc(job.References, func(ref store.Reference) bool { return ref.Role == "song" })
-}
-
-// splitClip gives the request of a clip longer than its model makes in one go its parts, with
-// those written before a restart. Radiance would make it in one request, but from one prompt whose
-// events every stretch plays again.
-func (q *Queue) splitClip(ctx context.Context, job store.Job, params map[string]json.RawMessage) error {
-	seconds, err := requestSeconds(params["seconds"])
-	if job.Route() != "video" || err != nil || hasSong(job) {
-		return nil
-	}
-	card, _, err := q.knownCard(ctx, job.Model)
-	if err != nil {
-		return err
-	}
-	lengths := capability.PartLengths(capability.LengthOf(card), seconds)
-	if len(lengths) < 2 {
-		return nil
-	}
-	plan, err := q.files.PartsPlan(job.ID)
-	if err != nil {
-		return err
-	}
-	if plan != nil {
-		params[partsField] = plan
-		return nil
-	}
-	parts := make([]ClipPart, len(lengths))
-	for i, length := range lengths {
-		parts[i].Seconds = length
-	}
-	SetClipParts(params, parts)
-	return nil
-}
-
 // runParts makes a long clip part by part under one job, going on from the parts an earlier run
 // made, then joins them.
-func (p videoProvider) runParts(ctx context.Context, job store.Job, request map[string]json.RawMessage, parts []ClipPart,
+func (p videoProvider) runParts(ctx context.Context, job store.Job, request map[string]json.RawMessage, parts []jobrequest.ClipPart,
 	reporter *Reporter, reason func(context.Context) (string, string)) error {
 	files := reporter.queue.files
 	plan, err := json.Marshal(parts)
@@ -157,7 +98,7 @@ func (p videoProvider) runParts(ctx context.Context, job store.Job, request map[
 
 // partsPrompt is the prompts a long clip's parts are sent with (alignFrames), in turn, those an
 // earlier run made included.
-func (p videoProvider) partsPrompt(ctx context.Context, job store.Job, request map[string]json.RawMessage, parts []ClipPart) (string, error) {
+func (p videoProvider) partsPrompt(ctx context.Context, job store.Job, request map[string]json.RawMessage, parts []jobrequest.ClipPart) (string, error) {
 	aligned := slices.Clone(parts)
 	for i, part := range parts {
 		one, sent := job, maps.Clone(request)
@@ -171,8 +112,8 @@ func (p videoProvider) partsPrompt(ctx context.Context, job store.Job, request m
 		_ = json.Unmarshal(sent["prompt"], &aligned[i].Prompt)
 	}
 	all := map[string]json.RawMessage{}
-	SetClipParts(all, aligned)
-	prompt, _ := words(all)
+	jobrequest.SetClipParts(all, aligned)
+	prompt, _ := prompthistory.Words(all)
 	return prompt, nil
 }
 
@@ -192,7 +133,7 @@ func partReferences(refs []store.Reference, i, n int) []store.Reference {
 
 // part is the job and request of the part after those made: the first starts as the clip does, and
 // each later one only from the last frame before it. The last ends as the clip does.
-func (p videoProvider) part(ctx context.Context, q *Queue, job store.Job, request map[string]json.RawMessage, parts []ClipPart, made []media.Part) (store.Job, map[string]json.RawMessage, error) {
+func (p videoProvider) part(ctx context.Context, q *Queue, job store.Job, request map[string]json.RawMessage, parts []jobrequest.ClipPart, made []media.Part) (store.Job, map[string]json.RawMessage, error) {
 	i := len(made)
 	sent := maps.Clone(request)
 	sent["prompt"], _ = json.Marshal(parts[i].Prompt)
@@ -212,7 +153,7 @@ func (p videoProvider) part(ctx context.Context, q *Queue, job store.Job, reques
 		if err != nil {
 			return job, nil, err
 		}
-		card, _, err := q.knownCard(ctx, job.Model)
+		card, _, err := jobrequest.KnownCard(ctx, q.db, job.Model)
 		if err != nil {
 			return job, nil, err
 		}

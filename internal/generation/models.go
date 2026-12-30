@@ -11,9 +11,9 @@ import (
 	"unicode"
 
 	"github.com/maxexcloo/studio/internal/library"
-	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/failures"
+	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -350,7 +350,7 @@ func (s Service) ListModels(ctx context.Context, a store.Account, kind string, g
 				return nil, err
 			}
 			// An MCP conversation that read a guide writes to it, so generate needn't adapt its prompts.
-			if len(guides) > 0 && queue.From(ctx).Kind == "mcp" {
+			if len(guides) > 0 && jobrequest.From(ctx).Kind == "mcp" {
 				guidesSent.Lock()
 				guidesSent.at[s.guideSentKey(ctx, a, guides)] = time.Now()
 				guidesSent.Unlock()

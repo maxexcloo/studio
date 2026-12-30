@@ -12,7 +12,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/jobrequest"
+	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -26,7 +27,7 @@ func (l library) expand(ctx context.Context, a store.Account, job *store.Job, pa
 	if err != nil {
 		return err
 	}
-	parts := queue.ClipParts(params)
+	parts := jobrequest.ClipParts(params)
 	for i := range parts {
 		part := maps.Clone(params)
 		part["prompt"], _ = json.Marshal(parts[i].Prompt)
@@ -42,9 +43,9 @@ func (l library) expand(ctx context.Context, a store.Account, job *store.Job, pa
 		_ = json.Unmarshal(part["prompt"], &parts[i].Prompt)
 	}
 	if len(parts) > 0 {
-		queue.SetClipParts(params, parts)
+		jobrequest.SetClipParts(params, parts)
 	}
-	queue.Note(job, params, store.StepTriggers, "", strings.Join(used, ", "))
+	prompthistory.Note(job, params, store.StepTriggers, "", strings.Join(used, ", "))
 	return nil
 }
 

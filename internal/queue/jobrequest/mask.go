@@ -1,4 +1,4 @@
-package queue
+package jobrequest
 
 import (
 	"bytes"
@@ -42,7 +42,7 @@ func decodeMask(raw json.RawMessage) (image.Image, error) {
 }
 
 // validateMask checks a job's mask against its model's card and its first reference's size.
-func (q *Queue) validateMask(ctx context.Context, account int64, job store.Job, params map[string]json.RawMessage) error {
+func (f Fitter) validateMask(ctx context.Context, account int64, job store.Job, params map[string]json.RawMessage) error {
 	raw, ok := params["mask"]
 	if !ok {
 		return nil
@@ -50,7 +50,7 @@ func (q *Queue) validateMask(ctx context.Context, account int64, job store.Job, 
 	if job.Route() != "image" {
 		return fmt.Errorf("%w: only image edits take a mask", failures.ErrInvalidJob)
 	}
-	card, seen, err := q.knownCard(ctx, job.Model)
+	card, seen, err := KnownCard(ctx, f.db, job.Model)
 	if err != nil {
 		return err
 	}
@@ -64,7 +64,7 @@ func (q *Queue) validateMask(ctx context.Context, account int64, job store.Job, 
 	if len(job.References) == 0 {
 		return fmt.Errorf("%w: a mask needs the picture it covers as the first reference", failures.ErrInvalidJob)
 	}
-	picture, err := q.db.Media(ctx, account, job.References[0].ID)
+	picture, err := f.db.Media(ctx, account, job.References[0].ID)
 	if err != nil {
 		return failures.ErrReference
 	}

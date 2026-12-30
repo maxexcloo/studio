@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -19,7 +18,6 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
@@ -233,39 +231,6 @@ func TestAColdModelKeepsTheCapabilitiesLastListed(t *testing.T) {
 	request := map[string]json.RawMessage{"guidance_scale": json.RawMessage("3")}
 	if nameNegative(request, cards["cold"]); request["negative_prompt"] != nil {
 		t.Fatalf("a cold model guided by default was sent negative_prompt %s", request["negative_prompt"])
-	}
-}
-
-// An invalid request never runs again, whether Radiance or the cloud refused it.
-func TestAnInvalidCloudRequestNeverRetries(t *testing.T) {
-	t.Parallel()
-	if !failures.Recurs(fmt.Errorf("cloud: %w", &remote.Error{Status: 422})) || failures.Recurs(&remote.Error{Status: 503}) {
-		t.Fatal("a cloud 422 should be permanent and a 503 temporary")
-	}
-}
-
-func TestAJobMovingToAnotherModelTakesASizeThatModelMakes(t *testing.T) {
-	t.Parallel()
-	video, image := radiance.Model{}, radiance.Model{}
-	video.Capabilities.Video = true
-	image.Capabilities.Image, image.Capabilities.ImageMaxPixels, image.Capabilities.ImageSizeMultiple = true, 1024*1024, 16
-	for _, c := range []struct {
-		card       radiance.Model
-		give, want string
-	}{
-		{video, `{"size":"1920x1088"}`, `{"size":"1920x1088"}`},
-		{video, `{"prompt":"a gum tree"}`, `{"prompt":"a gum tree"}`},
-		{image, `{"size":"2048x2048"}`, `{"size":"1024x1024"}`},
-		{image, `{"size":"768x512"}`, `{"size":"768x512"}`},
-	} {
-		var params map[string]json.RawMessage
-		if err := json.Unmarshal([]byte(c.give), &params); err != nil {
-			t.Fatal(err)
-		}
-		resize(c.card, params)
-		if got, _ := json.Marshal(params); string(got) != c.want {
-			t.Errorf("%s moved as %s, want %s", c.give, got, c.want)
-		}
 	}
 }
 

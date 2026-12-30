@@ -22,7 +22,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/plugins/dream/writer"
 	"github.com/maxexcloo/studio/internal/prompts"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
@@ -283,7 +283,7 @@ func (s *Service) makePictures(ctx context.Context, a store.Account, version int
 	}
 	jobs := make([]store.Job, len(roles))
 	for i, role := range roles {
-		job, _ := queue.CharacterPicture(*c.Character, role, 0, store.ProviderRadiance, m.model, m.Cards[m.model])
+		job, _ := jobrequest.CharacterPicture(*c.Character, role, 0, store.ProviderRadiance, m.model, m.Cards[m.model])
 		job.SetID, job.SetTitle, job.ResultTitle, job.Origin = &set, c.Character.Name, c.Character.Name, "dream"
 		jobs[i] = job
 	}

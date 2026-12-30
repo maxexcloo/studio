@@ -18,8 +18,10 @@
 //
 // The Queue, its lock and the Reporter a run answers to are this package. What stands without them is
 // under it, each part importing only those before it (boundaries_test.go): fleet, what Radiance has
-// loaded and why it holds a request; failures, why a job is refused or a run fails; and capability,
-// what a model's card lets a request set.
+// loaded and why it holds a request; failures, why a job is refused or a run fails; capability, what a
+// model's card lets a request set; jobrequest, what a job asks for, fitted to that card; and
+// prompthistory, the steps its words took. Rewriting prompts (rewrites.go) and giving text models their
+// turns (text.go) stay here for now, apart from scheduling and running.
 package queue
 
 import (
@@ -34,6 +36,7 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue/failures"
+	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -50,6 +53,7 @@ type Preview struct {
 type Queue struct {
 	ctx         context.Context
 	db          *store.Store
+	fitter      jobrequest.Fitter
 	files       *media.Files
 	hub         *events.Hub
 	prepareHook Prepare
@@ -142,7 +146,7 @@ type Queue struct {
 }
 
 func New(ctx context.Context, db *store.Store, files *media.Files, hub *events.Hub, providers map[string]Provider) *Queue {
-	return &Queue{ctx: ctx, db: db, files: files, hub: hub, providers: providers, active: make(map[int64]*run),
+	return &Queue{ctx: ctx, db: db, files: files, fitter: jobrequest.NewFitter(db, files), hub: hub, providers: providers, active: make(map[int64]*run),
 		expansions: map[int64]*expansion{}, rewrites: map[rewriteRun]*rewrites{}, passed: map[string]bool{}, deferred: map[int64]deferral{}, runWaits: map[int64]runWait{}, turns: map[int64]time.Time{}, upgradeTried: map[int64]time.Time{},
 		streaks: map[string]int{}, paused: map[string]time.Time{}, failedAt: map[string]time.Time{}, stopped: map[int64]int{}, textWake: make(chan struct{}), again: make(chan struct{}, 1),
 		storagePoll: 10 * time.Second, saveDelays: []time.Duration{time.Second, 3 * time.Second, 10 * time.Second}, preloaded: map[string]time.Time{}}

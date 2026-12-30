@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -34,11 +35,11 @@ func TestLongClipIsMadeInParts(t *testing.T) {
 		return nil
 	})
 	q.SetExpand(func(_ context.Context, _ store.Account, _ *store.Job, params map[string]json.RawMessage) error {
-		parts := ClipParts(params)
+		parts := jobrequest.ClipParts(params)
 		for i := range parts {
 			parts[i].Prompt = []string{"leaves", "crosses", "lands"}[i]
 		}
-		SetClipParts(params, parts)
+		jobrequest.SetClipParts(params, parts)
 		return nil
 	})
 	check := func(job store.Job, sent ...string) {
@@ -104,11 +105,11 @@ func TestLongClipIsMadeInParts(t *testing.T) {
 
 	// The word check reads every part's prompt together, before any part is sent.
 	q.SetExpand(func(_ context.Context, _ store.Account, _ *store.Job, params map[string]json.RawMessage) error {
-		parts := ClipParts(params)
+		parts := jobrequest.ClipParts(params)
 		for i := range parts {
 			parts[i].Prompt = []string{"leaves", "a teen crosses", "wearing lingerie"}[i]
 		}
-		SetClipParts(params, parts)
+		jobrequest.SetClipParts(params, parts)
 		return nil
 	})
 	if admitted, err = q.Admit(t.Context(), a, job); err != nil {
@@ -127,7 +128,7 @@ func TestLongClipIsMadeInParts(t *testing.T) {
 	if admitted, err = q.Admit(t.Context(), a, job); err != nil {
 		t.Fatal(err)
 	}
-	if unwritten, _ := last(t, q, a, admitted); unwritten.Status != "failed" || unwritten.Error != errUnwrittenParts.Text {
+	if unwritten, _ := last(t, q, a, admitted); unwritten.Status != "failed" || unwritten.Error != jobrequest.ErrUnwrittenParts.Text {
 		t.Errorf("unwritten parts: %s (%q)", unwritten.Status, unwritten.Error)
 	}
 }

@@ -175,7 +175,7 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 			}
 			if err == nil {
 				// A source that is gone or unreadable stays so.
-				if job, err = q.withReferences(ctx, job); err != nil {
+				if job, err = q.fitter.WithReferences(ctx, job); err != nil {
 					err = failures.Permanent{Err: err}
 				}
 			}

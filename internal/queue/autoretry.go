@@ -15,6 +15,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/failures"
+	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -164,7 +165,7 @@ func (q *Queue) Closest(ctx context.Context, a store.Account, job store.Job, all
 			delete(params, "loras")
 			moved.LoRATriggers = nil
 		}
-		resize(card, params)
+		jobrequest.Resize(card, params)
 		moved.Request, _ = json.Marshal(params)
 		if moved, ok := q.fits(ctx, a, moved); ok {
 			return q.Switched(moved, job.Model, AfterFailure), true

@@ -14,8 +14,8 @@ import (
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
-	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/queue/failures"
+	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -241,10 +241,10 @@ func (s *Service) Enhance(ctx context.Context, a store.Account, job *store.Job, 
 	if adapted {
 		step = store.StepAdapted
 	}
-	queue.Note(job, params, step, written.model, written.guide)
+	prompthistory.Note(job, params, step, written.model, written.guide)
 	if written.negative != "" {
 		params["negative_prompt"], _ = json.Marshal(written.negative)
-		queue.Note(job, params, store.StepNegative, written.model, "")
+		prompthistory.Note(job, params, store.StepNegative, written.model, "")
 	}
 	return adapted, nil
 }

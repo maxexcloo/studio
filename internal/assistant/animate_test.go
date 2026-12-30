@@ -11,7 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
@@ -56,7 +56,7 @@ func TestAnimateEnforcesNeverAndCarriesWritingTasteNotes(t *testing.T) {
 
 	// A prompt a chat writes with a Never word is refused; one the person typed runs.
 	hatted := AnimateInput{IDs: []int64{mediaID}, GenerationModel: radiancefake.VideoModel, Prompt: "A sailor in a wide hat walks down a pier."}
-	chat := queue.WithOrigin(ctx, store.Origin{Kind: "chat"}, "")
+	chat := jobrequest.WithOrigin(ctx, store.Origin{Kind: "chat"}, "")
 	if _, err := s.Animate(chat, a, hatted, false); plugin.Rule(err) != "taste" || !strings.Contains(err.Error(), `"hats"`) {
 		t.Fatalf("a chat's prompt with a Never word should be refused: %v", err)
 	}

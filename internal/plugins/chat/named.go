@@ -11,7 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/prompts"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -29,7 +29,7 @@ func (s *service) runTool(ctx context.Context, a store.Account, c wire.Conversat
 	titled, noted := namedIn(args)
 	if !titled {
 		was = cmp.Or(assistant.MenuText(asked, 60), c.Title)
-		ctx = queue.WithRunTitle(ctx, was)
+		ctx = jobrequest.WithRunTitle(ctx, was)
 	}
 	result, err := s.callTool(ctx, a, c, asked, name, tool, args)
 	if err != nil || titled && noted {

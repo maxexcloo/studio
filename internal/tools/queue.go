@@ -8,7 +8,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"math"
 
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -63,7 +63,7 @@ func (s services) queue(ctx context.Context, a store.Account, raw json.RawMessag
 		return s.job(ctx, a, args.ID)
 	}
 	// A conversation's jobs carry it as their origin: Chat's own, or an MCP client's, else its token.
-	from := queue.From(ctx)
+	from := jobrequest.From(ctx)
 	var jobs []store.Job
 	var err error
 	if args.Chat {
@@ -141,7 +141,7 @@ func (s services) queueControl(ctx context.Context, a store.Account, raw json.Ra
 			return s.Queue.CancelGroup(ctx, a.ID, args.Group, true)
 		}
 		if args.Chat {
-			return s.Queue.CancelWaitingFrom(ctx, a.ID, queue.From(ctx))
+			return s.Queue.CancelWaitingFrom(ctx, a.ID, jobrequest.From(ctx))
 		}
 		return s.Queue.CancelWaiting(ctx, a.ID)
 	case "retry":

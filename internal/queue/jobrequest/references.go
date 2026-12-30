@@ -1,4 +1,4 @@
-package queue
+package jobrequest
 
 import (
 	"bytes"
@@ -15,17 +15,71 @@ import (
 
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/failures"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
+
+// fitSpoken fills in what each of an audio job's references says, as Radiance needs a transcript with
+// each clip: the one given, else the words the clip was made from.
+func (f Fitter) fitSpoken(ctx context.Context, account int64, job store.Job, params map[string]json.RawMessage) error {
+	if job.Kind != "audio" {
+		return nil
+	}
+	if len(job.References) == 0 {
+		delete(params, "references")
+		return nil
+	}
+	given := store.SpokenOf(params)
+	spoken := make([]store.Spoken, len(job.References))
+	for i, ref := range job.References {
+		if i < len(given) {
+			spoken[i].Text = strings.TrimSpace(given[i].Text)
+		}
+		if spoken[i].Text != "" {
+			continue
+		}
+		item, err := f.db.Media(ctx, account, ref.ID)
+		if err != nil {
+			return err
+		}
+		if spoken[i].Text = strings.TrimSpace(item.Prompt); spoken[i].Text == "" {
+			return fmt.Errorf("%w: write what audio reference %d says, word for word", failures.ErrInvalidJob, i+1)
+		}
+	}
+	var err error
+	params["references"], err = json.Marshal(spoken)
+	return err
+}
+
+// withSpoken adds an audio job's clips to its request, each beside its transcript. Radiance reads
+// any format, so each goes as it is.
+func (f Fitter) withSpoken(ctx context.Context, job store.Job, params map[string]json.RawMessage) error {
+	spoken := store.SpokenOf(params)
+	if len(spoken) != len(job.References) {
+		return failures.ErrReference
+	}
+	for i, ref := range job.References {
+		item, ok := f.reference(ctx, job.AccountID, job.Kind, ref)
+		if !ok {
+			return f.lost(ctx, job.AccountID, job, ref)
+		}
+		data, _, err := f.files.Clip(ctx, item)
+		if err != nil {
+			return failures.Reason{Text: fmt.Sprintf("Studio could not read reference %d", i+1), Err: err}
+		}
+		spoken[i].Audio = "data:" + item.MIME + ";base64," + base64.StdEncoding.EncodeToString(data)
+	}
+	var err error
+	params["references"], err = json.Marshal(spoken)
+	return err
+}
 
 // defaultRoles is the role a reference plays when the job names none: an image job's are edit
 // pictures, a video's is its first frame and an audio job's are clips whose voice it clones.
 var defaultRoles = map[string]string{"audio": "reference", "image": "reference", "video": "start"}
 
-// roleReferences checks the job's references name media and gives each without a role the
+// RoleReferences checks the job's references name media and gives each without a role the
 // kind's default.
-func roleReferences(job *store.Job) error {
+func RoleReferences(job *store.Job) error {
 	fallback, known := defaultRoles[job.Kind]
 	for i, ref := range job.References {
 		if !known || ref.ID <= 0 {
@@ -36,50 +90,16 @@ func roleReferences(job *store.Job) error {
 	return nil
 }
 
-type cardCacheKey struct{}
-
-type cachedCard struct {
-	model string
-	card  radiance.Model
-	seen  bool
-}
-
-// withKnownCard caches one model's capabilities on ctx so prepare/withReferences read it once.
-func (q *Queue) withKnownCard(ctx context.Context, model string) (context.Context, error) {
-	if cached, ok := ctx.Value(cardCacheKey{}).(cachedCard); ok && cached.model == model {
-		return ctx, nil
-	}
-	card, seen, err := q.knownCard(ctx, model)
-	if err != nil {
-		return ctx, err
-	}
-	return context.WithValue(ctx, cardCacheKey{}, cachedCard{model: model, card: card, seen: seen}), nil
-}
-
-// knownCard reads the model's last card Radiance listed, and whether Studio has seen one.
-func (q *Queue) knownCard(ctx context.Context, model string) (radiance.Model, bool, error) {
-	if cached, ok := ctx.Value(cardCacheKey{}).(cachedCard); ok && cached.model == model {
-		return cached.card, cached.seen, nil
-	}
-	var card radiance.Model
-	raw, minPixels, seen, err := q.db.ModelCapability(ctx, model)
-	if err != nil || !seen {
-		return card, false, err
-	}
-	card.Metadata.MinPixels = minPixels
-	return card, true, json.Unmarshal(raw, &card.Capabilities)
-}
-
 // referenceFieldsFor checks a job's references against its model's card and names the field each
 // fills. A video model whose card Studio has not seen takes a start picture only.
-func (q *Queue) referenceFieldsFor(ctx context.Context, job store.Job) ([]string, error) {
+func (f Fitter) referenceFieldsFor(ctx context.Context, job store.Job) ([]string, error) {
 	if len(job.References) == 0 {
 		return nil, nil
 	}
 	if job.Kind != "audio" && job.Kind != "image" && job.Kind != "video" {
 		return nil, failures.ErrReference
 	}
-	card, known, err := q.knownCard(ctx, job.Model)
+	card, known, err := KnownCard(ctx, f.db, job.Model)
 	if err != nil {
 		return nil, err
 	}
@@ -103,13 +123,13 @@ func (q *Queue) referenceFieldsFor(ctx context.Context, job store.Job) ([]string
 	return capability.ReferenceFields(job.Kind, roles, inputs)
 }
 
-func (q *Queue) validateReferences(ctx context.Context, account int64, job store.Job) error {
-	if _, err := q.referenceFieldsFor(ctx, job); err != nil {
+func (f Fitter) validateReferences(ctx context.Context, account int64, job store.Job) error {
+	if _, err := f.referenceFieldsFor(ctx, job); err != nil {
 		return err
 	}
 	for _, ref := range job.References {
-		if _, ok := q.reference(ctx, account, job.Kind, ref); !ok {
-			return q.lost(ctx, account, job, ref)
+		if _, ok := f.reference(ctx, account, job.Kind, ref); !ok {
+			return f.lost(ctx, account, job, ref)
 		}
 	}
 	return nil
@@ -117,9 +137,9 @@ func (q *Queue) validateReferences(ctx context.Context, account int64, job store
 
 // lost is why a job can't have a reference: a run of an earlier item took it from that item, so a
 // deleted one is that item's source.
-func (q *Queue) lost(ctx context.Context, account int64, job store.Job, ref store.Reference) error {
+func (f Fitter) lost(ctx context.Context, account int64, job store.Job, ref store.Reference) error {
 	if job.ParentID != nil && *job.ParentID != ref.ID {
-		if _, err := q.db.Media(ctx, account, ref.ID); errors.Is(err, sql.ErrNoRows) {
+		if _, err := f.db.Media(ctx, account, ref.ID); errors.Is(err, sql.ErrNoRows) {
 			return failures.ErrSourceGone
 		}
 	}
@@ -128,9 +148,9 @@ func (q *Queue) lost(ctx context.Context, account int64, job store.Job, ref stor
 
 // SourceKept returns failures.ErrSourceGone once any picture or clip an item was made from is deleted, as a
 // run of it needs them all.
-func (q *Queue) SourceKept(ctx context.Context, account int64, item store.Media) error {
+func SourceKept(ctx context.Context, db *store.Store, account int64, item store.Media) error {
 	for _, ref := range item.Settings.References {
-		if _, err := q.db.Media(ctx, account, ref.ID); errors.Is(err, sql.ErrNoRows) {
+		if _, err := db.Media(ctx, account, ref.ID); errors.Is(err, sql.ErrNoRows) {
 			return failures.ErrSourceGone
 		} else if err != nil {
 			return err
@@ -142,8 +162,8 @@ func (q *Queue) SourceKept(ctx context.Context, account int64, item store.Media)
 // reference reads a reference's media when it is the account's and of the kind its role takes: a
 // video for a clip or sound, audio or a video's soundtrack for a song, audio for an audio job, else a
 // picture.
-func (q *Queue) reference(ctx context.Context, account int64, kind string, ref store.Reference) (store.Media, bool) {
-	item, err := q.db.Media(ctx, account, ref.ID)
+func (f Fitter) reference(ctx context.Context, account int64, kind string, ref store.Reference) (store.Media, bool) {
+	item, err := f.db.Media(ctx, account, ref.ID)
 	want := "image"
 	switch {
 	case kind == "audio" || ref.Role == "song" && item.Kind == "audio":
@@ -154,30 +174,30 @@ func (q *Queue) reference(ctx context.Context, account int64, kind string, ref s
 	return item, err == nil && item.Kind == want
 }
 
-func (q *Queue) withReferences(ctx context.Context, job store.Job) (store.Job, error) {
+func (f Fitter) WithReferences(ctx context.Context, job store.Job) (store.Job, error) {
 	if len(job.References) == 0 {
 		return job, nil
 	}
 	var err error
-	if ctx, err = q.withKnownCard(ctx, job.Model); err != nil {
+	if ctx, err = withKnownCard(ctx, f.db, job.Model); err != nil {
 		return job, err
 	}
 	var params map[string]json.RawMessage
 	if err := json.Unmarshal(job.Request, &params); err != nil {
 		return job, err
 	}
-	fields, err := q.referenceFieldsFor(ctx, job)
+	fields, err := f.referenceFieldsFor(ctx, job)
 	if err != nil {
 		return job, err
 	}
 	if job.Kind == "audio" {
-		if err := q.withSpoken(ctx, job, params); err != nil {
+		if err := f.withSpoken(ctx, job, params); err != nil {
 			return job, err
 		}
 		job.Request, err = json.Marshal(params)
 		return job, err
 	}
-	card, _, err := q.knownCard(ctx, job.Model)
+	card, _, err := KnownCard(ctx, f.db, job.Model)
 	if err != nil {
 		return job, err
 	}
@@ -194,13 +214,13 @@ func (q *Queue) withReferences(ctx context.Context, job store.Job) (store.Job, e
 		delete(params, "height")
 	}
 	for i, ref := range job.References {
-		item, ok := q.reference(ctx, job.AccountID, job.Kind, ref)
+		item, ok := f.reference(ctx, job.AccountID, job.Kind, ref)
 		if !ok {
-			return job, q.lost(ctx, job.AccountID, job, ref)
+			return job, f.lost(ctx, job.AccountID, job, ref)
 		}
 		if capability.ClipRole(ref.Role) || ref.Role == "song" {
 			// Radiance reads a clip's, sound's or song's file as it is, taking a sound from its audio track.
-			data, sound, err := q.files.Clip(ctx, item)
+			data, sound, err := f.files.Clip(ctx, item)
 			if err != nil {
 				return job, failures.Reason{Text: fmt.Sprintf("Studio could not read reference %d", i+1), Err: err}
 			}
@@ -220,7 +240,7 @@ func (q *Queue) withReferences(ctx context.Context, job store.Job) (store.Job, e
 		}
 		// A picture showing its upscale is read as it is shown.
 		if item.UpscaleID != nil {
-			if shown, err := q.db.Media(ctx, job.AccountID, *item.UpscaleID); err == nil {
+			if shown, err := f.db.Media(ctx, job.AccountID, *item.UpscaleID); err == nil {
 				item = shown
 			}
 		}
@@ -229,7 +249,7 @@ func (q *Queue) withReferences(ctx context.Context, job store.Job) (store.Job, e
 		if crop && i == 0 {
 			limit = 0
 		}
-		data, err := q.files.PNG(ctx, item, limit)
+		data, err := f.files.PNG(ctx, item, limit)
 		if err != nil {
 			return job, failures.Reason{Text: fmt.Sprintf("Studio could not read reference %d", i+1), Err: err}
 		}

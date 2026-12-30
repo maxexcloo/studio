@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -81,7 +82,7 @@ func TestSexualWorkNamingAMinorIsRefused(t *testing.T) {
 		if c.job.Model == "" {
 			c.job.Model = "music"
 		}
-		if err := q.Check(queue.WithAsked(ctx, c.asked), account, c.job); errors.Is(err, safety.ErrRefused) != c.refused || !c.refused && err != nil {
+		if err := q.Check(jobrequest.WithAsked(ctx, c.asked), account, c.job); errors.Is(err, safety.ErrRefused) != c.refused || !c.refused && err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
 	}

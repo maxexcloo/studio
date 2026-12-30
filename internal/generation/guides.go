@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/library"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -25,7 +25,7 @@ var guidesSent = struct {
 }{at: map[string]time.Time{}}
 
 func (s Service) guideSentKey(ctx context.Context, a store.Account, guides []string) string {
-	return fmt.Sprintf("%p/%d/%s/%s", s.Store, a.ID, queue.From(ctx).Ref, strings.Join(guides, "\x00"))
+	return fmt.Sprintf("%p/%d/%s/%s", s.Store, a.ID, jobrequest.From(ctx).Ref, strings.Join(guides, "\x00"))
 }
 
 // guidesOf are the prompting guides of a model among entries, or of a cloud model they leave out.

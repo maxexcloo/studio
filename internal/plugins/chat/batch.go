@@ -18,7 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/tools"
@@ -293,7 +293,7 @@ func (b *batch) queue(i int) {
 	if b.scened {
 		ctx = tools.WithGuides(ctx, b.sceneGuides)
 	}
-	out, err := b.callTool(queue.WithRunTitle(b.shared.Queueing(ctx, b.copies[prompt]), b.was), b.a, b.c, b.asked, "generate", b.tool,
+	out, err := b.callTool(jobrequest.WithRunTitle(b.shared.Queueing(ctx, b.copies[prompt]), b.was), b.a, b.c, b.asked, "generate", b.tool,
 		b.arguments([]string{prompt}, []string{b.title(i)}))
 	b.copies[prompt]++
 	if len(b.shared.Jobs()) == had {

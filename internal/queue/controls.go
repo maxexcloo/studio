@@ -14,6 +14,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/failures"
+	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -333,7 +334,7 @@ func (q *Queue) RetrySmaller(ctx context.Context, a store.Account, id int64) (st
 		width, height = width*3/4, height*3/4
 		// A job run again is lifted to its model's fewest pixels, which would run this one as it failed.
 		if old.Route() == "image" {
-			card, _, err := q.knownCard(ctx, old.Model)
+			card, _, err := jobrequest.KnownCard(ctx, q.db, old.Model)
 			if err != nil {
 				return old, err
 			}

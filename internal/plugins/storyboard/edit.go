@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -330,7 +331,7 @@ func (s *service) reworded(ctx context.Context, was, next shotInput) store.Promp
 		// One from before steps were kept.
 		history = store.PromptHistory{{Step: store.StepAsked, Prompt: words(was.Prompt, was.Camera)}}
 	}
-	for _, step := range s.Queue.Beginning(ctx, to, "") {
+	for _, step := range prompthistory.Beginning(ctx, to, "") {
 		if step.Step == store.StepTyped {
 			step.Step = store.StepEdited
 		}
@@ -380,7 +381,7 @@ func (s *service) insertShots(ctx context.Context, tx *sql.Tx, account, id int64
 			return err
 		}
 		if !t.history.Began() {
-			t.history = s.Queue.Beginning(ctx, words(t.Prompt, t.Camera), "")
+			t.history = prompthistory.Beginning(ctx, words(t.Prompt, t.Camera), "")
 		}
 		history, err := json.Marshal(t.history)
 		if err != nil {

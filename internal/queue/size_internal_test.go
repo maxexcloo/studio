@@ -49,43 +49,6 @@ func TestDefaultSizeTakesAnEditsLastPictureShape(t *testing.T) {
 	}
 }
 
-// A clip that starts from a picture takes its shape, and an extension its clip's resolution as well
-// where the same model made it.
-func TestAClipIsFramedByItsPicture(t *testing.T) {
-	t.Parallel()
-	f := newAffinityFixture(t)
-	ctx := t.Context()
-	save := func(item store.Media) int64 {
-		item.AccountID = f.account.ID
-		if _, err := f.q.db.IngestMedia(ctx, item.Path, &item); err != nil {
-			t.Fatal(err)
-		}
-		return item.ID
-	}
-	frame := save(store.Media{Kind: "image", Path: "frame.png", Width: 832, Height: 480, MIME: "image/png"})
-	small := save(store.Media{Kind: "video", Path: "small.mp4", Width: 832, Height: 480, MIME: "video/mp4", Model: "clip", Settings: store.Settings{Size: "848x480"}})
-	usual := save(store.Media{Kind: "video", Path: "usual.mp4", Width: 832, Height: 480, MIME: "video/mp4", Model: "clip"})
-	for _, c := range []struct {
-		action, model string
-		parent        int64
-		request, want string
-	}{
-		{"animate", "clip", frame, `{}`, `{"target":{"aspect_ratio":"26:15"}}`},
-		{"animate", "clip", frame, `{"size":"1360x768"}`, `{"size":"1360x768"}`},
-		{"extend", "clip", small, `{}`, `{"size":"832x480"}`},
-		{"extend", "clip", small, `{"size":"1360x768"}`, `{"size":"1360x768"}`},
-		{"extend", "clip", usual, `{}`, `{"target":{"aspect_ratio":"26:15"}}`},
-		{"extend", "other", small, `{}`, `{"target":{"aspect_ratio":"26:15"}}`},
-	} {
-		params := requestParams([]byte(c.request))
-		f.q.frameVideo(ctx, f.account.ID, store.Job{Kind: "video", Model: c.model, Action: c.action, ParentID: &c.parent,
-			References: []store.Reference{{ID: frame, Role: "start"}}}, params)
-		if got, _ := json.Marshal(params); string(got) != c.want {
-			t.Errorf("%s of %d on %s with %s was framed %s, want %s", c.action, c.parent, c.model, c.request, got, c.want)
-		}
-	}
-}
-
 // A model that needs about four megapixels never runs under them: a smaller size asked for is refused,
 // and one that comes with a run made again is lifted. A bulk run it can't draft is no draft.
 func TestAnImageNeverRunsUnderItsModelsFewestPixels(t *testing.T) {
