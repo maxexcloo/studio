@@ -7,7 +7,8 @@ import { expect, open, settled, test } from "./fixtures";
 const order = (page: Page, main: string) =>
   page.evaluate((main) => {
     const last = [...document.querySelectorAll("button")].find(
-      (b) => b.checkVisibility() && b.textContent?.trim() === main,
+      (b) =>
+        b.checkVisibility() && (b.getAttribute("aria-label") ?? b.textContent?.trim()) === main,
     )!;
     const row = last.closest(".\\@container")!;
     return [...row.querySelectorAll("button")]
