@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/provider"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
@@ -61,7 +62,7 @@ func newSettleFixture(t *testing.T, job store.Job, reruns, paused int) *settleFi
 	client := radiance.New(upstream.URL, "fixture")
 	f := &settleFixture{account: a}
 	f.Service = New(&core.Service{Store: db, Core: dreamtest.Tasted(db, client), Radiance: client, Context: ctx, Enabled: func(string) bool { return false }, ImageLimit: 10,
-		Queue: queue.New(ctx, db, nil, events.New(), queue.RadianceProviders(client, 20*time.Millisecond)), ReadModels: dreaming(radiancefake.ImageModel), Scheduler: core.NewScheduler(),
+		Queue: queue.New(ctx, db, nil, events.New(), provider.Radiance(db, nil, client, 20*time.Millisecond)), ReadModels: dreaming(radiancefake.ImageModel), Scheduler: core.NewScheduler(),
 		Publish: func(_ int64, _ string, payload any) error {
 			if card, ok := payload.(plugin.DreamCard); ok {
 				f.mu.Lock()
