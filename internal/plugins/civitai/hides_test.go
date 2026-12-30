@@ -7,23 +7,23 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/civitai/civitaitest"
 )
 
 func TestHidesKeepWhatEachAccountHid(t *testing.T) {
 	t.Parallel()
-	f := newSyncFixture(t)
-	f.s.Enabled = func(string) bool { return false }
-	f.s.hiding = plugin.Hides{Services: f.s.Services, Source: "civitai", Table: "civitai_hides", Kinds: []string{"media", "model", "creator"},
-		Changed: func(int64, plugin.HideChange) {}}
+	f := civitaitest.New(t)
+	f.Services.Enabled = func(string) bool { return false }
+	s := newService(f.Services, f.Client, "")
 	call := func(method, kind, key, body string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
 		r := httptest.NewRequest(method, "/hides", bytes.NewBufferString(body))
 		r.SetPathValue("kind", kind)
 		r.SetPathValue("key", key)
 		if method == "PUT" {
-			plugin.Handle(f.s.hiding.Hide).Serve(w, r, f.account)
+			plugin.Handle(s.hiding.Hide).Serve(w, r, f.Account)
 		} else {
-			plugin.Handle(f.s.hiding.Unhide).Serve(w, r, f.account)
+			plugin.Handle(s.hiding.Unhide).Serve(w, r, f.Account)
 		}
 		return w
 	}
