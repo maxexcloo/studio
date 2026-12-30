@@ -1,5 +1,5 @@
 // Studio's own lint rules.
-import { readFileSync } from "node:fs";
+import { globSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 
 import { inward } from "./parts.ts";
@@ -68,6 +68,74 @@ export const upward = (from, to) => {
     ? `The ${source[1]} feature sits below ${feature}, so it can't import it: share through src/app/.`
     : undefined;
 };
+/** What is wrong with a plugin's file importing another plugin's; undefined when nothing is. */
+const across = (from, to) => {
+  const own = pluginOf(from),
+    other = pluginOf(`${to}/`);
+  return own && other && other !== own
+    ? `The ${own} plugin imports the ${other} plugin.`
+    : undefined;
+};
+
+/** The static text of a path a file names, `*` standing for what a template literal fills in. */
+const pathOf = (node) =>
+  node?.type === "TemplateLiteral"
+    ? node.quasis.map((q) => q.value.cooked).join("*")
+    : typeof node?.value === "string"
+      ? node.value
+      : undefined;
+/** Vitest's calls that name a module, as `vi.mock` does. */
+const MOCKS = ["doMock", "doUnmock", "importActual", "importMock", "mock", "unmock"];
+/** `frontend/`, where a glob's path from the root starts. */
+const ROOT = new URL("..", import.meta.url).pathname;
+/** Whether a call is Vite's `import.meta.glob`, but for one that reads files as text, which imports none. */
+const importsGlob = ({ arguments: [, options], callee }) =>
+  callee.object.type === "MetaProperty" &&
+  callee.property.name === "glob" &&
+  !options?.properties?.some((p) => p.key?.name === "query" && p.value.value === "?raw");
+/**
+ * Runs `check` on every module of Studio's a file names, resolved: in an import or export, a
+ * dynamic import, a type (`import("./a").T`, `typeof import("./a")`), a test's mock or a glob, which
+ * names each file it matches, or itself while it matches none.
+ */
+const eachImport = (context, check) => {
+  const visit = (node, named) => {
+    const spec = pathOf(named);
+    if (!spec?.startsWith(".")) return;
+    const message = check(context.filename, resolve(dirname(context.filename), spec));
+    if (message) context.report({ node, message });
+  };
+  const source = (node) => visit(node, node.source);
+  const glob = (node, named) => {
+    const cwd = dirname(context.filename);
+    const patterns = (named?.type === "ArrayExpression" ? named.elements : [named])
+      .map((n) => pathOf(n)?.replace(/^(!?)\//, `$1${ROOT}`))
+      .filter(Boolean);
+    const exclude = patterns.filter((p) => p.startsWith("!")).map((p) => p.slice(1));
+    for (const pattern of patterns.filter((p) => !p.startsWith("!"))) {
+      const files = globSync(pattern, { cwd, exclude });
+      const message = (files.length ? files : [pattern])
+        .map((file) => check(context.filename, resolve(cwd, file)))
+        .find(Boolean);
+      if (message) context.report({ node, message });
+    }
+  };
+  return {
+    CallExpression(node) {
+      const { callee } = node;
+      if (callee.type !== "MemberExpression") return;
+      if (callee.object.name === "vi" && MOCKS.includes(callee.property.name))
+        visit(node, node.arguments[0]);
+      else if (importsGlob(node)) glob(node, node.arguments[0]);
+    },
+    ExportAllDeclaration: source,
+    ExportNamedDeclaration: source,
+    ImportDeclaration: source,
+    ImportExpression: source,
+    TSImportType: source,
+  };
+};
+
 export default {
   meta: { name: "studio" },
   rules: {
@@ -146,53 +214,16 @@ export default {
     },
     // Imports point down: features in the order of LAYERS, over `src/app/`, over everything else.
     "feature-layers": {
-      create(context) {
-        const check = (node) => {
-          const spec = node.source?.value;
-          if (typeof spec !== "string" || !spec.startsWith(".")) return;
-          const message = upward(context.filename, resolve(dirname(context.filename), spec));
-          if (message) context.report({ node, message });
-        };
-        return {
-          ExportAllDeclaration: check,
-          ExportNamedDeclaration: check,
-          ImportDeclaration: check,
-          ImportExpression: check,
-        };
-      },
+      create: (context) => eachImport(context, upward),
     },
     // A divided feature's folders import one way, and other features only what each one opens.
     "feature-parts": {
-      create(context) {
-        const check = (node) => {
-          const spec = node.source?.value;
-          if (typeof spec !== "string" || !spec.startsWith(".")) return;
-          const message = inward(context.filename, resolve(dirname(context.filename), spec));
-          if (message) context.report({ node, message });
-        };
-        return {
-          ExportAllDeclaration: check,
-          ExportNamedDeclaration: check,
-          ImportDeclaration: check,
-          ImportExpression: check,
-        };
-      },
+      create: (context) => eachImport(context, inward),
     },
     // A plugin's screens never import another plugin's, so either can be off; shared pieces live in
     // core screens, src/ui or src/lib.
     "plugin-imports": {
-      create(context) {
-        const own = pluginOf(context.filename);
-        if (!own) return {};
-        const check = (node) => {
-          const spec = node.source?.value;
-          if (typeof spec !== "string" || !spec.startsWith(".")) return;
-          const other = pluginOf(resolve(dirname(context.filename), spec) + "/");
-          if (other && other !== own)
-            context.report({ node, message: `The ${own} plugin imports the ${other} plugin.` });
-        };
-        return { ImportDeclaration: check, ImportExpression: check, ExportNamedDeclaration: check };
-      },
+      create: (context) => eachImport(context, across),
     },
   },
 };

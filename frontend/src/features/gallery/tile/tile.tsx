@@ -72,7 +72,7 @@ const drags = matchMedia("(pointer: fine)").matches;
  * A caption's second line in plain values, so one worked out again to the same words draws nothing:
  * the name, or the ID of what nothing names, and the LoRAs, on lines of their own if `under`.
  */
-export type Detail = { name?: string; id: string; loras: string; under: boolean };
+type Detail = { name?: string; id: string; loras: string; under: boolean };
 export const sameDetail = (a?: Detail | string, b?: Detail | string) =>
   a === b ||
   (typeof a === "object" &&

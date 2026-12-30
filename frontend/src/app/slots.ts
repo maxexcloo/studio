@@ -1,5 +1,5 @@
 // Screens a feature shows that a feature above it owns, so neither imports the other's folder.
-// The shell fills them as it loads (`features/shell/slots.ts`).
+// The shell fills them as it loads (`features/shell/slots.tsx`).
 import { createComponent, type JSX } from "@solidjs/web";
 import type { Component } from "solid-js";
 
