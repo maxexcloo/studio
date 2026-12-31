@@ -108,7 +108,7 @@ func TestRewriteRepeatsKeepsToWhatWasAsked(t *testing.T) {
 			t.Fatalf("asked %d times", len(*asked))
 		}
 		system := (*asked)[0][0].Content
-		for _, want := range []string{`["Old Korean fishermen, no hats","10 more"]`, "Never show laundry.", "Keep the subject as written", "ethnicity, gender, age, build", "never add anything they rule out"} {
+		for _, want := range []string{`["Old Korean fishermen, no hats","10 more"]`, "Never show laundry.", "Keep who is shown as written", "never add anything they rule out"} {
 			if !strings.Contains(system, want) {
 				t.Errorf("the writer wasn't told %q: %q", want, system)
 			}

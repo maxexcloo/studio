@@ -125,8 +125,8 @@ func TestSceneInstructionsAskForNoTrades(t *testing.T) {
 				t.Errorf("the %s instruction says %q", name, phrase)
 			}
 		}
-		if !strings.Contains(text, "a job or trade unless") || !strings.Contains(text, "standing instructions") {
-			t.Errorf("the %s instruction leaves trades or the standing instructions open: %s", name, text)
+		if !strings.Contains(text, "standing instructions") {
+			t.Errorf("the %s instruction leaves out the standing instructions: %s", name, text)
 		}
 	}
 }

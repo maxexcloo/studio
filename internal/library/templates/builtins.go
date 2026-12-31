@@ -24,7 +24,7 @@ const (
 	titled     = `Leave a clean space for the title and add no lettering unless the person gives the words.`
 	themselves = `Keep the subject's identity, face, and build.`
 	lively     = `Something physical happens from the first frame to the last, at brisk, real-time speed, each thing causing the next, and it ends on a picture visibly different from the opening.`
-	choose     = `Choose the one approach below that suits this picture best and carry it out alone; ignore the others.`
+	choose     = `Choose the one approach below that suits this picture best, by what it shows and its own mood, from quiet to wild.`
 )
 
 // systemTemplates are the built-in Improve Prompt, Animate and Edit & Recreate change templates, each
@@ -38,19 +38,19 @@ var systemTemplates = []Template{
 	{ID: "improve:creative", Name: "Creative", Description: "Builds a scene around the idea.", Kind: "improve",
 		Instruction: `Keep the requested subject, action, and any named style, and build one scene around them. Decide what is left open from this subject and this request, so the scene could belong to no other prompt, and let every detail follow from that one decision. Keep it to one subject of attention, in plain words, as long as the model's guide asks.`},
 	{ID: "improve:fix", Name: "Fix Issues", Description: "Fixes counts, hands and text.", Kind: "improve", Modifier: true,
-		Instruction: `Resolve ambiguities that image models mishandle: exact counts, which hand holds or touches what, left-and-right placement, clear spatial separation, and clean silhouettes. Quote any text meant to appear verbatim and state where and how it is rendered. Leave the subject, style, and mood unchanged.`},
+		Instruction: `Resolve ambiguities an image model would trip over, such as an exact number or who holds what. Quote any text meant to appear verbatim and state where and how it is rendered. Leave the subject, style, and mood unchanged.`},
 
 	// Animate: top level
 	{ID: "animate:best-fit", Name: "Best Fit", Description: "Follows the picture's own mood.", Kind: "animate", Dynamic: true, Open: true, Speech: SpeechAsked,
-		Instruction: `Continue this picture the way it asks to be continued. First read what is really in it: who or what is there, what they are in the middle of, what is within reach, the light, and the mood, whether calm, playful, tender, sensual, dramatic, or cinematic. Then write the one continuation that feels inevitable for it, at that mood's own energy: a quiet picture gets quiet, absorbing movement, and a wild one goes all out. Never force a joke, an accident, a pursuit, or a stranger onto a picture that doesn't suggest one. Make it rich and specific: exactly how hands, weight, hair, fabric, and surroundings move, what each movement leads to, one camera move that suits the mood, and the sounds of the place. Someone may say a short line where this moment gives them one, a person on their own included; where it doesn't, nobody speaks. It is under way from the first frame, at real-time speed, and ends on a picture visibly different from the opening, however small the difference this mood allows.`,
+		Instruction: `Continue this picture the way it asks to be continued: the one continuation that feels inevitable for who and what is there, what the picture caught them at and its mood, at that mood's own energy, from quiet, absorbing movement to all out. Never force on it anything it doesn't suggest. Say exactly how things move and what each movement leads to, with one camera move that suits the mood and the sounds of the place. Someone may say a short line where this moment gives them one, a person on their own included; where it doesn't, nobody speaks. It is under way from the first frame, at real-time speed, and ends on a picture visibly different from the opening, however small the difference this mood allows.`,
 		Video:       `The subject keeps doing what the picture caught them at and sees it through, in its own mood and at its own energy, with natural weight, hair and clothing moving with them and the surroundings alive around them; the camera moves with the action at real-time speed, with the natural sound of the place.`},
 	{ID: "animate:surprise-me", Name: "Surprise Me", Description: "Somewhere you wouldn't expect.", Kind: "animate", Dynamic: true, Open: true, Fresh: true, Speech: SpeechAsked,
-		Instruction: `Take this picture somewhere nobody would guess from looking at it, and make it feel right once seen. First read what is really in it: who or what is there, what they are in the middle of, what is within reach, the light, and the mood, whether calm, playful, tender, sensual, dramatic, or cinematic. Set aside the first ideas that come to mind, and any that would fit another picture just as well. Build one bold idea out of a detail only this picture has, and let it open up: the first beat sets it going, the next turns it, and the last shows its boldest result. It may be funny, strange, tender, thrilling, or grand, whichever this picture makes least expected and still earns. The people, the place, and the look stay recognizable. Make it rich and specific: exactly how hands, weight, hair, fabric, and surroundings move, what each movement leads to, one camera move that reveals the idea, and the sounds of the place. Let people speak only where a short line makes the surprise land. It is under way from the first frame, at real-time speed, and ends on a picture visibly different from the opening.`,
+		Instruction: `Take this picture somewhere nobody would guess from looking at it, and make it feel right once seen. Set aside the first ideas that come to mind, and any that would fit another picture just as well. Build one bold idea out of a detail only this picture has, in whatever mood it makes least expected and still earns, and let it open up: the first beat sets it going, the next turns it, and the last shows its boldest result. The people, the place, and the look stay recognizable. Say exactly how things move and what each movement leads to, with one camera move that reveals the idea and the sounds of the place. Let people speak only where a short line makes the surprise land. It is under way from the first frame, at real-time speed, and ends on a picture visibly different from the opening.`,
 		Video:       `The subject puts the most distinctive thing in the picture to a use nobody would expect, at once and with real weight, and the surroundings answer it, each movement leading to the next until the scene looks boldly different; the camera moves to reveal it at real-time speed, with natural sound.`},
 
 	// Animate: Action & Story
 	{ID: "animate:pick-action", Name: "Pick for Me", Description: "What suits this picture best.", Kind: "animate", Group: GroupAction, Dynamic: true, Pick: true,
-		Instruction: choose + ` ` + carried,
+		Instruction: choose,
 		Video:       `The subject sees through what the picture caught them at and something in the scene answers it, with real weight and a clear result that changes the picture, at real-time speed and the picture's own energy, with natural sound.`},
 	{ID: "animate:chain-reaction", Name: "Chain Reaction", Description: "One accident sets off the next.", Kind: "animate", Group: GroupAction, Dynamic: true,
 		Instruction: `One small accident in the scene sets off the next, each through a physical cause and bigger than the last, while whoever is there scrambles to stop it, until the last one lands. ` + landed,
@@ -85,7 +85,7 @@ var systemTemplates = []Template{
 
 	// Animate: Camera
 	{ID: "animate:pick-camera", Name: "Pick for Me", Description: "What suits this picture best.", Kind: "animate", Group: GroupCamera, Dynamic: true, Pick: true,
-		Instruction: choose + ` ` + timed,
+		Instruction: choose,
 		Video:       `The camera moves through the space with the subject as they carry a purposeful action through and change something in the scene, at real-time speed and the picture's own energy, with the sounds of the action.`},
 	{ID: "animate:arc", Name: "Arc Around", Description: "Circles as the moment peaks.", Kind: "animate", Group: GroupCamera, Dynamic: true,
 		Instruction: `The camera arcs around them, the background sliding past behind, as what they are doing reaches its height. ` + timed,
@@ -114,7 +114,7 @@ var systemTemplates = []Template{
 
 	// Animate: People
 	{ID: "animate:pick-people", Name: "Pick for Me", Description: "What suits this picture best.", Kind: "animate", Group: GroupPeople, Dynamic: true, Pick: true, Speech: SpeechTalk,
-		Instruction: choose + ` ` + carried,
+		Instruction: choose,
 		Video:       `Two people in the scene share something in front of them, with a short line each, and what is said changes what they do with it, at real-time speed and the picture's own energy, with the sound of the room.`},
 	{ID: "animate:argument", Name: "Argument", Description: "One of them gives way.", Kind: "animate", Group: GroupPeople, Dynamic: true, Speech: SpeechTalk,
 		Instruction: `They fight over something in the scene, both with a hand on it, tugging, snatching, and pushing it back and forth, until one lets go or gives way and the other goes stumbling. ` + together,
@@ -137,7 +137,7 @@ var systemTemplates = []Template{
 
 	// Animate: Social & Creative
 	{ID: "animate:pick-social", Name: "Pick for Me", Description: "What suits this picture best.", Kind: "animate", Group: GroupSocial, Dynamic: true, Pick: true, Speech: SpeechAsked,
-		Instruction: choose + ` ` + carried,
+		Instruction: choose,
 		Video:       `The scene plays as a short, eye-catching clip made for a phone: the most striking thing in it comes into motion at once, leads to something more, and ends on a strong, changed last frame, at real-time speed and the picture's own energy, with crisp natural sound.`},
 	{ID: "animate:dance-trend", Name: "Dance Trend", Description: "A sharp routine to a beat.", Kind: "animate", Group: GroupSocial, Dynamic: true, Speech: SpeechSilent,
 		Instruction: `They burst straight into a short, sharp dance routine to the camera, with full-body moves, steps, spins, and drops that travel across the place and hit the beat of the music, using one thing in the scene as a prop, and land the last move with a jump or a slide. ` + lively,
@@ -170,13 +170,13 @@ var systemTemplates = []Template{
 	{ID: "animate:talking", Name: "Dialogue", Description: "People speak.", Kind: "animate", Modifier: true, Needs: NeedSound, Opposes: "animate:no-talking", Speech: SpeechTalk,
 		Instruction: `People speak: short quoted lines that belong to what is happening, said while they get on with it, each one answering something or setting it off. A person on their own speaks too, as the scene gives them reason to.`},
 	{ID: "animate:handheld", Name: "Handheld", Description: "Filmed by someone in the scene.", Kind: "animate", Modifier: true, Speech: SpeechOpen,
-		Instruction: `The camera is handheld, as if someone in the scene is running with it: it whips after the action, overshoots, corrects, and shakes with their steps.`},
+		Instruction: `The camera is handheld, as if someone in the scene is filming: it moves with their steps and follows the action a moment behind it.`},
 	{ID: "animate:high-energy", Name: "High Energy", Description: "Bigger, faster movement.", Kind: "animate", Modifier: true, Speech: SpeechOpen,
 		Instruction: `Make every movement big, fast, and full-bodied, at real-time speed, with no pause between one action and the next.`},
 	{ID: "animate:hook-first", Name: "Hook First", Description: "The best moment comes at once.", Kind: "animate", Modifier: true, Speech: SpeechOpen,
 		Instruction: `Put the most striking action in the first second, already under way as the clip opens, and let the rest follow from it, each thing setting off the next.`},
 	{ID: "animate:music", Name: "Music", Description: "Adds a score.", Kind: "animate", Modifier: true, Speech: SpeechOpen, Needs: NeedSound,
-		Instruction: `Add music: a driving score that suits the scene, naming its instruments and tempo, that rises with the action and lands with the last beat.`},
+		Instruction: `Add music: a score that suits the scene, naming its instruments and tempo, that follows the action to its last beat.`},
 	{ID: "animate:no-talking", Name: "No Talking", Description: "Only natural sound.", Kind: "animate", Modifier: true, Opposes: "animate:talking", Speech: SpeechSilent,
 		Instruction: `Nobody speaks. Only the natural sound of the place and the actions is heard, so what people do with their hands and bodies tells the story.`},
 	{ID: "animate:long-take", Name: "One Take", Description: "One continuous shot, no cuts.", Kind: "animate", Modifier: true, Speech: SpeechOpen, Opposes: "animate:quick-cuts",
@@ -196,7 +196,7 @@ var systemTemplates = []Template{
 	{ID: "change:fix-pose", Name: "Fix Pose", Description: "Fixes how people sit and stand.", Kind: "change", Actions: []string{"edit"}, Group: GroupFix,
 		Instruction: `Find where a person is placed as no real body could be: weight resting on nothing, a limb or body passing through furniture, a wall, or another person, a twist or bend a body can't hold, or a size that doesn't fit the furniture or room. Describe the smallest fix: one natural posture with their weight on something that can carry it. Preserve identity, outfit, expression, lighting, framing, place, and surrounding details.`},
 	{ID: "change:repair-detail", Name: "Fix Flaws", Description: "Repairs every visible flaw.", Kind: "change", Actions: []string{"edit"}, Group: GroupFix,
-		Instruction: `Find every visible rendering flaw, such as malformed hands, distorted faces, broken reflections, doubled edges, melted objects, or garbled text, and name each one with the smallest fix that makes it look natural. Preserve identity, pose, lighting, framing, surrounding details, and any intended wording verbatim.`},
+		Instruction: `Find every visible rendering flaw and name each one with the smallest fix that makes it look natural. Preserve identity, pose, lighting, framing, surrounding details, and any intended wording verbatim.`},
 
 	// Edit & Recreate: Outfit & Pose
 	{ID: "change:pick-outfit", Name: "Pick for Me", Description: "What suits this picture best.", Kind: "change", Group: GroupOutfit, Dynamic: true, Pick: true,

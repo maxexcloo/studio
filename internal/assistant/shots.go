@@ -17,8 +17,8 @@ import (
 
 const shotInstruction = `Write the shot list of one short video from the story or idea in the user message: exactly %d shot(s), in playing order, that together tell it from start to finish.
 For each shot write:
-- "prompt": what the shot shows as it opens and what then happens in it, a few seconds of one continuous action in real time, as quiet or as wild as the story calls for there, that leaves something changed, however small. A generation model reads each prompt alone, so say again in every one the setting, time of day, light, look and what people wear that carry over from other shots.
-- "camera": the framing and camera movement in a few words. Leave the camera out of "prompt".
+- "prompt": what the shot shows as it opens and what then happens in it, one continuous action that leaves something changed, as quiet or as wild as the story is there. Say again in every one whatever carries over from other shots, so the same people and places look the same.
+- "camera": the framing and camera movement in a few words, left out of "prompt".
 - "seconds": the shot's length in whole seconds, from 2 to 10.
 - "characters": the names of the people listed below that it shows, or [].
 Also give the whole a "title" of at most six words in Title Case.`
@@ -51,7 +51,7 @@ func (s *Service) writeShots(ctx context.Context, a accounts.Account, brief doma
 		return domains.ShotList{}, err
 	}
 	telling.Request, telling.Context, telling.Whole = brief.Brief, people, true
-	telling.Goal = fmt.Sprintf("Each idea is one way to tell the whole story in a video of %d shot(s): what happens from start to finish, where it turns and how it is seen. It keeps every event, person and place the request gives and adds only what the request leaves open.", brief.Count)
+	telling.Goal = fmt.Sprintf("Each idea is one way to tell the whole story in a video of %d shot(s), from start to finish, with every event, person and place the request gives.", brief.Count)
 	plan, err := s.IdeasBy(ctx, a, model).Choose(ctx, telling, 1)
 	if err != nil {
 		return domains.ShotList{}, err
@@ -108,7 +108,7 @@ func (s *Service) shotModels(ctx context.Context, a accounts.Account, brief doma
 	if err != nil || still == "" && clip == "" {
 		return "", err
 	}
-	return prompts.Lines("Each prompt first makes its shot's opening picture and then films the clip from it, so write plain prose that suits both models below, in this reply's own shape. Take their wording, detail and what they do well from their guides, but none of their section labels, tags or timecodes, which Studio adds.",
+	return prompts.Lines("Each prompt first makes its shot's opening picture and then films the clip from it, so write plain prose that suits both models below, without the section labels, tags or timecodes of their guides, which Studio adds.",
 		still, clip), nil
 }
 

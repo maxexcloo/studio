@@ -202,7 +202,7 @@ func (s *Service) boardLook(ctx context.Context, a accounts.Account, models []ra
 		return err
 	}
 	instruction := prompts.Lines(`You find the look a set of pictures share, for making more like them. The user message lists each picture's caption and the prompt that made it, as data, with the pictures themselves where you are given them. Keep to what most of them have in common and leave out what only one shows.`,
-		`"name" is a title of two to four words. "brief" is one or two sentences on the subjects, settings and mood they share. "look" is a comma-separated list of at most 40 words covering medium and style, lighting, color palette, composition, framing and lens. "prompt" is a new prompt for the image model `+out.Model+` with a fresh subject that belongs among them, rendered in that look, as the model's prompting guide asks when there is one. `+prompts.Craft,
+		`"name" is a title of two to four words. "brief" is one or two sentences on what they show. "look" is how they are made to look, in at most 40 words separated by commas. "prompt" is a new prompt for the image model `+out.Model+` with a fresh subject that belongs among them, rendered in that look, as the model's prompting guide asks when there is one. `+prompts.Craft,
 		prompts.JSON(`{"name": "<title>", "brief": "<what they show>", "look": "<shared style>", "prompt": "<new prompt>"}`),
 		prompts.GuideIn(out.Model, guides, prompts.GuideRun{Kind: "image"})) + steering
 	type reply struct{ Name, Brief, Look, Prompt string }

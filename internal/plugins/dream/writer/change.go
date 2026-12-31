@@ -64,7 +64,7 @@ func (s *Service) AdaptPrompt(ctx context.Context, a accounts.Account, models []
 	if err != nil {
 		slog.Warn("Dream's writer could not read the model's prompting guide", "model", targetModel, "error", err)
 	}
-	goal := "Rewrite the prompt for the image model " + targetModel + " following its prompting guide below. Keep the exact same core subject, appearance, clothing, pose, setting, lighting and framing so models are compared fairly; change only the format, phrasing and structure to suit this model and strip idioms that conflict with its guide."
+	goal := "Rewrite the prompt for the image model " + targetModel + " following its prompting guide below. What it shows stays exactly the same, so models are compared fairly; change only its form, and drop wording that conflicts with the guide."
 	system := prompts.Lines(goal, prompts.Data("the prompt"), prompts.Content(a.Access.Features["uncensoredModels"]),
 		prompts.AmericanEnglish, prompts.JSON(`{"prompt": "<the prompt>"}`), prompts.GuideIn(targetModel, guides, prompts.GuideRun{Kind: "image"}))
 	user := prompts.Lines("Prompt: "+sourcePrompt, prompts.Never(never))

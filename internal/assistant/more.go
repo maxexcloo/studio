@@ -33,7 +33,7 @@ type MoreInput struct {
 
 // What More's ideas and prompts are.
 const (
-	moreGoal  = "Each idea reimagines the prompt to vary as if from a fresh shoot: keep its core subject, visual appeal, medium and format, and change several other things about it, never a minor edit. "
+	moreGoal  = "Each idea reimagines the prompt to vary as if from a fresh shoot: its core subject, appeal, medium and format stay, and much else changes. "
 	moreRules = "Write the idea as a new prompt that keeps the core subject, medium and format of the prompt to vary, and about its length, unless the model's guide asks for another."
 )
 

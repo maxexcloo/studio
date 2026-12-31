@@ -23,7 +23,7 @@ type Enhanced struct{ Prompt, Negative string }
 //
 // Who is shown is the exception, as Chat's own instruction has it: an image model draws each alone and most
 // strongly what comes first.
-const togetherTask = "The user message is a JSON list of prompts made for one request, each for a picture or clip of its own that is drawn without the others. Rewrite every one, in order. What the person asks of who is shown, such as how they are built and look, comes first in each prompt and in full, before anything you add. Where several prompts describe the same person in one sentence, keep that sentence word for word the same in each. Leave everything else as unlike as it is: keep what sets each prompt apart, put into none what belongs to another, and never add the same phrase or detail to two. What the person says they want, below, wins over any style."
+const togetherTask = "The user message is a JSON list of prompts made for one request, each for a picture or clip of its own that is drawn without the others. Rewrite every one, in order. What the person asks of who is shown opens each prompt, in full, and a sentence that describes one person in several stays word for word the same in each. Everything else stays as unlike as it is, with nothing added to two of them. What the person says they want, below, wins over any style."
 
 // negativesTask is Negative Prompt's task for several prompts that otherwise run as written.
 var negativesTask = prompts.Lines("The user message is a JSON list of visual generation prompts, each for a picture or clip of its own. Write a negative prompt for each, in order: "+prompts.NegativeTraits+". Never list anything its own prompt or the person asks for.",

@@ -41,7 +41,7 @@ const writers = 4
 // of the way from any two of the set to the same text.
 const nearCopy = 0.9
 
-var realiseInstruction = prompts.Lines(`Write the finished generation prompt of exactly one idea, given last in the user message: keep its subject, action, place and things, and all the person asks for, and add only what brings it to life. The model's prompting guide below decides length, order, format and wording.`,
+var realiseInstruction = prompts.Lines(`Write the finished generation prompt of the one idea given last: all of it, and all the person asks for, with only what brings it to life added. The model's prompting guide below decides its length, order and form.`,
 	prompts.Craft, prompts.Menu)
 
 // Compile takes a brief all the way to n finished prompts: Choose, then one writer call for each idea,

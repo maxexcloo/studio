@@ -82,9 +82,10 @@ func TestProjectThemesGiveTheWriterAndTheVideoModelTheirLines(t *testing.T) {
 		if theme.Pick {
 			names = names[:1]
 		}
-		direction, err := theme.Direction(ctx, db, b.account, "", draws())
-		if err != nil {
-			t.Fatal(err)
+		direction := theme.Direction()
+		if theme.Pick {
+			// It is chosen as the clip is written.
+			direction = theme.Instruction
 		}
 		for _, stored := range names {
 			b.rng = draws()

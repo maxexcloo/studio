@@ -32,7 +32,7 @@ const (
 
 // broadly asks a new project's writer for the idea behind several things rather than one result's
 // details, and the pictures that prove it.
-const broadly = "Name the idea behind several of them rather than one result's details: a subject, mood, setting or look with room for many different pictures. List at least five clearly different pictures the brief holds; if it can't hold five, it is too narrow, so widen it or skip."
+const broadly = "Name the idea behind several of them rather than one result's details, with room for many different pictures: list at least five clearly different ones the brief holds, and if it can't hold five, widen it or skip."
 
 // newProject is the JSON shape a new project's writer replies in.
 const newProject = `"name": "<two or three words>", "description": "<the idea, with room for many different pictures>", "styles": "<how they look>", "scope": "<one line: what stays fixed and what is open>", "examples": ["<at least five clearly different pictures the brief holds>"], "why": "<one short line>"`

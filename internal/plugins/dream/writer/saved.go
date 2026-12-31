@@ -19,10 +19,10 @@ import (
 )
 
 const (
-	savedRecreated = "Recreate it closely: keep its kind of subject and their look, what they are doing, the setting, composition, light, medium and mood, written afresh in this model's own conventions."
-	savedInspired  = "It only inspired the idea below: write that idea as a picture of its own, borrowing the medium, style and mood but never the original's people, pose or place."
+	savedRecreated = "Recreate it closely, written afresh in this model's own conventions."
+	savedInspired  = "It only inspired the idea below: write that idea as a picture of its own, with the item's look and mood but never its people, pose or place."
 	// savedGoal is what is asked of an idea that only draws on an item they saved.
-	savedGoal = "Each idea is something new that whoever saved the item described would enjoy as much: keep what draws people to it, its kind of subject, medium, style and mood, and change who is shown, what they do and where. Anyone shown is someone new, with a look of their own."
+	savedGoal = "Each idea is something new that whoever saved the item described would enjoy as much: keep what draws people to it, and change who is shown, what they do and where. Anyone shown is someone new, with a look of their own."
 )
 
 // WriteSaved writes a saved image's prompt for w's model: the item itself (w.Source) closely, or,

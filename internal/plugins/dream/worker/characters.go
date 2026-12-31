@@ -564,7 +564,7 @@ func (s *Service) writeCharacter(ctx context.Context, a accounts.Account, words 
 	}); err != nil {
 		return none, err
 	}
-	system := []string{prompts.WriteCharacter, `They are always an adult: state their age in years in "appearance", such as "34 years old".`, prompts.AmericanEnglish, prompts.Content(a.Access.Features["uncensoredModels"])}
+	system := []string{prompts.WriteCharacter, `They are always an adult: "appearance" states their age in years.`, prompts.AmericanEnglish, prompts.Content(a.Access.Features["uncensoredModels"])}
 	var user []string
 	if words != "" {
 		user = append(user, "Words: "+words)
@@ -579,7 +579,7 @@ func (s *Service) writeCharacter(ctx context.Context, a accounts.Account, words 
 		}
 		rng := rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
 		rng.Shuffle(len(liked), func(i, j int) { liked[i], liked[j] = liked[j], liked[i] })
-		system = append(system, "Nobody describes them to you: make up someone new, whom the person would like to see again and again, inside what their taste and liked prompts say of people. Vary age, heritage, build, face, hair and dress, and never copy anyone from a prompt.")
+		system = append(system, "Nobody describes them to you: make up someone new, whom the person would like to see again and again, inside what their taste and liked prompts say of people, and copy nobody from a prompt.")
 		user = append(user, "Taste profile:\n- "+strings.Join(m.lean.Steering.Sampled(rng, plugin.SampledTaste).Lines(), "\n- "), "Liked prompts:")
 		for _, l := range liked[:min(len(liked), characterLikes)] {
 			user = append(user, "- "+wording.Line(l.Prompt, writer.LikeCharacters))
