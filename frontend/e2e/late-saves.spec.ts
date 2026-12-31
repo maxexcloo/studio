@@ -9,6 +9,13 @@ const made = async (request: APIRequestContext, path: string, data: object) =>
 const more = (page: Page, name: string) =>
   page.getByRole("button", { name: `More for ${name}`, exact: true });
 
+/** Has Studio be for several people, as what only they need is hidden from one. */
+const severalPeople = (page: Page) =>
+  page.route("**/api/settings/deployment", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), singleUser: false } });
+  });
+
 /** A form that opens on one thing after another. */
 type Form = {
   title: string;
@@ -130,15 +137,30 @@ const FORMS: Form[] = [
     },
   },
   {
+    title: "Edit Preset",
+    field: "Name",
+    to: /^\/api\/plugins\/chat\/presets$/,
+    answer: [],
+    async ready(page) {
+      await severalPeople(page);
+      const names = ["Harbour Notes", "Pier Notes"];
+      await page.route("**/api/plugins/chat/presets", (route) =>
+        route.fulfill({ json: names.map((name) => ({ name, model: "fixture-chat" })) }),
+      );
+      await open(page, "/administration/chat");
+      return async (again) => {
+        await more(page, names[+again]!).click();
+        await pick(page, "Edit");
+      };
+    },
+  },
+  {
     title: "New Group",
     save: "Create Group",
     field: "Name",
     to: /^\/api\/admin\/groups$/,
     async ready(page) {
-      await page.route("**/api/settings/deployment", async (route) => {
-        const response = await route.fetch();
-        await route.fulfill({ response, json: { ...(await response.json()), singleUser: false } });
-      });
+      await severalPeople(page);
       await open(page, "/administration/groups");
       return () => page.getByRole("button", { name: "New Group", exact: true }).click();
     },
