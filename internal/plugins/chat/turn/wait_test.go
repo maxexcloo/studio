@@ -12,10 +12,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/llm/conversing"
+
 	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat/answering"
-	"github.com/maxexcloo/studio/internal/plugins/chat/briefing"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -432,7 +433,7 @@ func TestLocalReplyContinuesOnceAfterMakingWay(t *testing.T) {
 			if !strings.Contains(fmt.Sprint(waited), "Loading Qwen Local "+answering.PausedLine) || strings.Contains(fmt.Sprint(waited), "Retrying") {
 				t.Errorf("the chat waited for %q", waited)
 			}
-			if nudged := strings.Contains(last, briefing.ContinueNudge) && strings.Contains(last, "Herons stand"); nudged != test.nudged {
+			if nudged := strings.Contains(last, conversing.ContinueNudge) && strings.Contains(last, "Herons stand"); nudged != test.nudged {
 				t.Errorf("the model was last sent %s", last)
 			}
 		})

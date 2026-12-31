@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/llm/conversing"
+
 	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/modelnames"
@@ -162,10 +164,10 @@ type turnState struct {
 	summary    wire.Summary
 	summarised bool
 	// said is the person's messages as they wrote them.
-	said briefing.Said
+	said conversing.Said
 	// contextFrom is the oldest message sent, and cut how the last round cut the thread, once counted.
 	contextFrom int64
-	cut         briefing.Cut
+	cut         conversing.Cut
 	counted     bool
 	// left is the percent of the context the whole thread leaves free, -1 where it isn't known, and
 	// marked what the conversation says.
@@ -263,7 +265,7 @@ func (s *Service) turn(ctx context.Context, account int64, c wire.Conversation, 
 					if saveErr := s.conversations.Save(ctx, t.account, t.c, &t.records, partial); saveErr != nil {
 						return nil, saveErr
 					}
-					t.records = append(t.records, wire.Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: briefing.ContinueNudge}})
+					t.records = append(t.records, wire.Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: conversing.ContinueNudge}})
 					delay := answering.RetryDelay(0, retryAfter)
 					slog.Warn("Chat stream dropped mid-reply; continuing once", "conversation", t.c.ID, "model", t.c.Model, "delay", delay, "trace", radiance.Trace(ctx), "error", err)
 					s.conversations.Wait(t.account, t.c.ID, s.answering.RetryLine(ctx, t.c, err))
@@ -279,7 +281,7 @@ func (s *Service) turn(ctx context.Context, account int64, c wire.Conversation, 
 		}
 		if refused, ok := errors.AsType[*radiance.HTTPError](err); err != nil && ok && answering.OverLong(refused) {
 			// A turn with nothing left to cut says nothing of how long a chat may be.
-			if cuts := briefing.Cuts(t.records); t.refitted < 2 && len(cuts) > 1 && t.cut != cuts[len(cuts)-1] {
+			if cuts := conversing.Cuts(step.thread); t.refitted < 2 && len(cuts) > 1 && t.cut != cuts[len(cuts)-1] {
 				if limit := s.limits.refused(model, t.limit, refused.Message, history, step.Offered); limit > 0 {
 					t.refitted, t.limit, t.counted = t.refitted+1, limit, false
 					continue
@@ -291,8 +293,8 @@ func (s *Service) turn(ctx context.Context, account int64, c wire.Conversation, 
 		}
 		// The model has seen the images the tools returned, so later rounds leave them out.
 		for i := range t.records {
-			if t.records[i].ID == 0 && t.records[i].Content == briefing.Reviewed {
-				t.records[i].Images, t.records[i].Content = nil, briefing.ReviewedEarlier
+			if t.records[i].ID == 0 && t.records[i].Content == conversing.Reviewed {
+				t.records[i].Images, t.records[i].Content = nil, conversing.ReviewedEarlier
 			}
 		}
 		if len(out.reply.Calls) == 0 && strings.TrimSpace(out.reply.Content) == "" {
@@ -302,17 +304,17 @@ func (s *Service) turn(ctx context.Context, account int64, c wire.Conversation, 
 				return nil, errBlank
 			}
 			t.blank = true
-			t.records = append(t.records, wire.Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: briefing.BlankNudge}})
+			t.records = append(t.records, wire.Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: conversing.BlankNudge}})
 			continue
 		}
 		if len(out.reply.Calls) == 0 {
 			// A reply that says it made something in a turn that called no tool gets one more round to
 			// make it, while that round still offers the generation tool.
-			if _, generates := step.Usable["generate"]; generates && !t.called && !t.nudged && round+1 < maxRounds-1 && briefing.ClaimsResults(out.reply.Content) {
+			if _, generates := step.Usable["generate"]; generates && !t.called && !t.nudged && round+1 < maxRounds-1 && conversing.ClaimsResults(out.reply.Content) {
 				t.nudged = true
 				t.records = append(t.records,
 					wire.Message{ChatMessage: out.reply},
-					wire.Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: briefing.UnmadeNudge}})
+					wire.Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: conversing.UnmadeNudge}})
 				continue
 			}
 			return &wire.Message{ChatMessage: out.reply, Stats: out.stats}, nil
@@ -335,7 +337,7 @@ func (s *Service) turn(ctx context.Context, account int64, c wire.Conversation, 
 		}
 		if len(seen) > 0 {
 			// Unsaved, it has no ID, so a later round never starts its context here.
-			t.records = append(t.records, wire.Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: briefing.Reviewed, Images: seen}})
+			t.records = append(t.records, wire.Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: conversing.Reviewed, Images: seen}})
 		}
 	}
 	return nil, errToolRounds

@@ -1,17 +1,15 @@
-package briefing
+package conversing
 
 import (
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
-	"github.com/maxexcloo/studio/internal/plugin"
 )
 
 func instructed(enabled ...string) string {
-	return New(assistant.New(plugin.Services{Enabled: func(id string) bool { return slices.Contains(enabled, id) }})).instruction()
+	return instruction(slices.Contains(enabled, "taste"), slices.Contains(enabled, "dream"))
 }
 
 // Chat mentions a plugin in its system instruction only while that plugin is on.

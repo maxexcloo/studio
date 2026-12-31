@@ -11,6 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/domains/domainstest"
 	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
+	"github.com/maxexcloo/studio/internal/llm/rewriting"
 	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/plugins/chat/chattest"
 	"github.com/maxexcloo/studio/internal/plugins/chat/promptlist"
@@ -93,9 +94,6 @@ func TestLowVarietyRewritesOnlyExactRepeats(t *testing.T) {
 	}
 }
 
-// anyPrompts finds nothing to write again.
-func anyPrompts([]string) string { return "" }
-
 // A repeat's writer is told all the person asked for in the chat, and to keep to it, but shown no earlier
 // prompt, and is asked once more when its new picture repeats one too.
 func TestRewriteRepeatsKeepsToWhatWasAsked(t *testing.T) {
@@ -131,21 +129,6 @@ func TestRewriteRepeatsKeepsToWhatWasAsked(t *testing.T) {
 	}
 }
 
-// A long chat's oldest messages are left out of what a rewriter is told, never its latest.
-func TestTheirWordsKeepsTheLatest(t *testing.T) {
-	t.Parallel()
-	long := strings.Repeat("x", mostSaid)
-	if got := theirWords([]string{"No hats", long, "latest"}, ""); strings.Contains(got, "No hats") || strings.Contains(got, "xx") || !strings.Contains(got, `["latest"]`) {
-		t.Errorf("told %.200q", got)
-	}
-	if got := theirWords([]string{"No hats", long}, ""); strings.Contains(got, "No hats") || !strings.Contains(got, long) {
-		t.Errorf("told %.200q", got)
-	}
-	if got := theirWords(nil, " "); got != "" {
-		t.Errorf("told %q of nothing said", got)
-	}
-}
-
 func mustJSON(t *testing.T, prompts ...string) string {
 	t.Helper()
 	reply, err := json.Marshal(map[string][]string{"prompts": prompts})
@@ -170,7 +153,7 @@ func TestRewriteRepeatsHasRoomForEveryPrompt(t *testing.T) {
 		return radiance.ChatMessage{Role: "assistant", Content: string(reply)}, nil
 	}, func(string, any) {})
 	s := testWriter(shared)
-	args, err := s.rewritePrompts(t.Context(), a, "cloud/talker", rewording{instruction: rewriteInstruction}, json.RawMessage(generate(prompts...).Function.Arguments), positions, anyPrompts)
+	args, err := s.rewritePrompts(t.Context(), a, "cloud/talker", rewriting.Repeated(false, ""), "", json.RawMessage(generate(prompts...).Function.Arguments), positions)
 	if err != nil || !slices.Equal(promptlist.Of(string(args)), fresh) {
 		t.Fatalf("the prompts were not rewritten: %s %v", args, err)
 	}
@@ -196,7 +179,7 @@ func TestChatsWritersKeepToNever(t *testing.T) {
 	const hatted, plain = "A sailor in a wide hat", "A sailor at dusk"
 	s, a, asked := replying(t, mustJSON(t, hatted), mustJSON(t, plain))
 	never(s)
-	args, err := s.rewritePrompts(t.Context(), a, "cloud/talker", rewording{instruction: rewriteInstruction}, json.RawMessage(generate("A sailor").Function.Arguments), []int{0}, anyPrompts)
+	args, err := s.rewritePrompts(t.Context(), a, "cloud/talker", rewriting.Repeated(false, ""), "", json.RawMessage(generate("A sailor").Function.Arguments), []int{0})
 	if err != nil || !slices.Equal(promptlist.Of(string(args)), []string{plain}) || len(*asked) != 2 {
 		t.Fatalf("wrote %s after %d asks: %v", args, len(*asked), err)
 	}

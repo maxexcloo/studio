@@ -1,4 +1,4 @@
-package briefing
+package conversing
 
 import (
 	"encoding/json"
@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 
-	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/wording"
 )
@@ -48,7 +47,7 @@ const (
 
 // Cuts are the ways to send a thread, from whole to its newest turn alone, each sending less than
 // the one before. Turns are left out whole, from a saved message of the person's.
-func Cuts(records []wire.Message) []Cut {
+func Cuts(records []Message) []Cut {
 	var starts []int
 	for i, m := range records {
 		if m.Role == "user" && m.ID != 0 {
@@ -126,7 +125,7 @@ type Said map[int64]string
 
 // theirWords are what the person said in the messages left out, word for word and oldest first. The
 // newest that fit in room characters stay, each whole; the summary has the rest.
-func theirWords(left []wire.Message, said Said, room int) string {
+func theirWords(left []Message, said Said, room int) string {
 	var kept []string
 	for _, m := range slices.Backward(left) {
 		words, ok := said[m.ID]
@@ -143,8 +142,8 @@ func theirWords(left []wire.Message, said Said, room int) string {
 	return "\n\nWhat the person said in it, in their own words, oldest first. What they asked to hold still holds unless they changed it since:\n" + strings.Join(kept, "\n")
 }
 
-// madeByJob is what one job of the chat's made: the gallery items, and what they show.
-type madeByJob struct {
+// Made is what one job of the chat's made: the gallery items, and what they show.
+type Made struct {
 	Job   int64
 	Items []string
 	Shows string
@@ -153,7 +152,7 @@ type madeByJob struct {
 // shown lists what the chat has made, newest last: all of it, or only what no call among sent, the
 // messages the model sees, says, which older calls made or the person ran themselves. The newest that
 // fit in room characters are told; 0 is no bound but madeLines.
-func shown(made []madeByJob, all bool, sent []radiance.ChatMessage, room int) string {
+func shown(made []Made, all bool, sent []radiance.ChatMessage, room int) string {
 	seen := map[int64]bool{}
 	if all {
 		sent = nil

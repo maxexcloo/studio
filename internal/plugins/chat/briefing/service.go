@@ -1,5 +1,5 @@
-// Package briefing is what a reply's model is told: its instructions, the taste, models, services and work it is
-// given with them, and how much of the thread fits beside them.
+// Package briefing gathers what a reply's model is told besides the thread: the person's instructions and taste, the
+// models, the services and the work the chat queued. internal/llm/conversing words it.
 package briefing
 
 import "github.com/maxexcloo/studio/internal/assistant"

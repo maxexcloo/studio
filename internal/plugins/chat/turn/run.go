@@ -7,10 +7,11 @@ import (
 	"errors"
 	"slices"
 
+	"github.com/maxexcloo/studio/internal/llm/conversing"
+
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/generation"
 	"github.com/maxexcloo/studio/internal/plugins/chat/answering"
-	"github.com/maxexcloo/studio/internal/plugins/chat/briefing"
 	"github.com/maxexcloo/studio/internal/plugins/chat/calls"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
 	"github.com/maxexcloo/studio/internal/plugins/chat/promptlist"
@@ -100,7 +101,7 @@ func (s *Service) Run(ctx context.Context, a accounts.Account, in wire.RunReques
 		work, err := s.briefing.Guided(work, a.ID, c)
 		var guides [][]string
 		if err == nil {
-			_, guides, err = s.briefing.GenerationModels(work, a.ID, briefing.AboutVideo(c, records))
+			_, guides, err = s.briefing.GenerationModels(work, a.ID, conversing.AboutVideo(c.Instructions, lines(records)))
 		}
 		if err == nil {
 			work = generation.WithGuides(work, guides...)
