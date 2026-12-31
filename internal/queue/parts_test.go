@@ -6,6 +6,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -135,5 +136,53 @@ func TestLongClipIsMadeInParts(t *testing.T) {
 	}
 	if unwritten, _ := last(t, q, a, admitted); unwritten.Status != "failed" || unwritten.Error != jobrequest.ErrUnwrittenParts.Text {
 		t.Errorf("unwritten parts: %s (%q)", unwritten.Status, unwritten.Error)
+	}
+}
+
+// A clip run again with a seed Radiance would round is made, not refused: each part has its own
+// seed, exactly held, and the item says the one used.
+func TestLongClipWithAGreatSeedSaysTheSeedUsed(t *testing.T) {
+	t.Parallel()
+	fleet := &videoFleet{}
+	q, a := newVideoQueue(t, fleet)
+	if err := q.Store().Models.SaveModelCapabilities(t.Context(), map[string]json.RawMessage{"first": json.RawMessage(
+		`{"video_generation":true,"video_min_frames":1,"video_max_frames":8,"video_max_long_frames":40,"video_frame_step":1,"video_fps_num":8,"video_fps_den":1}`)}); err != nil {
+		t.Fatal(err)
+	}
+	q.SetPrepare(func(_ context.Context, _ accounts.Account, job *jobs.Job, _ map[string]json.RawMessage) error {
+		job.InParts = true
+		return nil
+	})
+	q.SetExpand(func(_ context.Context, _ accounts.Account, _ *jobs.Job, params map[string]json.RawMessage) error {
+		parts := jobrequest.ClipParts(params)
+		for i := range parts {
+			parts[i].Prompt = []string{"leaves", "crosses", "lands"}[i]
+		}
+		jobrequest.SetClipParts(params, parts)
+		return nil
+	})
+	job, err := q.Admit(t.Context(), a, jobs.Job{Kind: "video", Model: "first", Request: []byte(`{"prompt":"a boat leaves, crosses and lands","seconds":2.5,"seed":9223372036854775813}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	done, _ := last(t, q, a, job)
+	if done.Status != "done" || len(done.Results) != 1 {
+		t.Fatalf("the clip is %s (%q) with %d results", done.Status, done.Error, len(done.Results))
+	}
+	made, err := q.Store().Items.Media(t.Context(), a.ID, done.Results[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if made.Settings.Seed == nil || *made.Settings.Seed != 5 {
+		t.Errorf("the item's settings are %+v, want seed 5", made.Settings)
+	}
+	fleet.mu.Lock()
+	defer fleet.mu.Unlock()
+	var sent []string
+	for _, request := range fleet.sent {
+		sent = append(sent, string(request["seed"]))
+	}
+	if !slices.Equal(sent, []string{"5", "6", "7"}) {
+		t.Errorf("the parts were sent seeds %v", sent)
 	}
 }
