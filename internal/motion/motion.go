@@ -26,6 +26,10 @@ import (
 // writer of a video prompt. The faults it names are the writer's to avoid, not the prompt's to list.
 const Natural = `Unless the theme or request asks otherwise, keep every video's movement physically real. Anyone walking or running takes smooth, grounded, alternating strides, each foot landing heel to toe and staying planted as the weight shifts onto it, in continuous contact with the ground at a walk: never double steps, sliding feet, hops or a bouncy, elastic gait; animals keep their own natural gait. Give each beat one clear, achievable path, without abrupt turns, quick reversals or competing limb actions, and match the camera's speed to the subject's rather than stacking pans and zooms on it. Hands, fingers, limbs, clothing, held props and where things stand stay consistent, with nothing morphing, duplicating or vanishing. The first frame is already mid-motion, with no opening hold, pause or establishing beat, and the action or its natural carry-through keeps moving through the final frame, never finishing early, stopping dead, settling or holding a final pose. Word all this in the prompt as the movement seen, never as a list of faults to avoid.`
 
+// Speaking says when someone speaks in a clip whose model has sound, for whoever decides what happens in it.
+// It leaves the answer to the scene: neither who is there nor how many decides it, and silence is as good.
+const Speaking = `The clip has sound, so what someone says can be what the moment turns on. Anyone there may say it, a person on their own included, where this moment gives them a reason to say it aloud. Judge that by the scene alone: where words would only tell what is already seen, or fill a moment that is better without them, nobody speaks, and that is just as good a clip.`
+
 // Brief is what the motion writer knows of a clip.
 type Brief struct {
 	// Model names the video model to the writer, and Prompting is what its Library guide says of its
@@ -315,12 +319,19 @@ func (b Brief) Instruction() string {
 	}
 	add(b.camera(shots, guided))
 	if b.Audio {
-		facing := ", and not addressed to the camera"
-		if telling {
+		words := "Where someone speaks, write lines of 3 to 10 words that only this person would say just then, never small talk"
+		if b.Concept != "" {
+			words = "Say the words the idea gives, as it gives them; where it only says that someone speaks, write them a line of 3 to 10 words that only they would say just then, never small talk"
+		}
+		facing := " and is not addressed to the camera"
+		switch {
+		case telling:
 			facing = ""
+		case b.Concept != "":
+			facing += " unless the idea has it so"
 		}
 		music := " Leave out music unless the theme, a modifier or the request asks for it."
-		add(fmt.Sprintf("This model makes sound and lip-synced speech with the picture. %s Where someone speaks, write lines of 3 to 10 words about what is in front of them, specific to this picture and never small talk, starting after the first second and ending before the last%s. Attribute each line to a visible speaker with a natural voice suited to the person and setting (naming an accent only when implied). Use at most two speakers and about %d spoken words total. Describe the room ambience and physical sounds of each action.%s", b.speechRule(telling), facing, Speech(seconds), music))
+		add(fmt.Sprintf("This model makes sound and lip-synced speech with the picture. %s %s. Each line starts after the first second and ends before the last%s. Attribute each line to a visible speaker with a natural voice suited to the person and setting (naming an accent only when implied). Use at most two speakers and about %d spoken words total. Describe the room ambience and physical sounds of each action.%s", b.speechRule(telling), words, facing, Speech(seconds), music))
 	} else {
 		add("This model makes no sound: describe only what is seen, with no quoted dialogue, sound or music, and show anyone talking by their lips and gestures.")
 	}
@@ -341,7 +352,7 @@ func (b Brief) Instruction() string {
 			later = fmt.Sprintf(`Begin each later shot with its number and its cut time in MM:SS.mmm, strictly increasing and inside the %s seconds: "[Shot 2] At %s, the camera cuts to {shot size} of {what it shows}".`, length, h3CutTime(seconds))
 		}
 		add(fmt.Sprintf(`Write in MiniMax H3's own format: the sections below in this order, each label followed by a colon and its text on the same line, with a blank line between them. Text in {braces} below stands for your own words; write no braces.%s
-integrated_multimodal_description: the timeline, in the present tense. Begin with "[Shot 1]", %s. %s Write each camera move as a clear action (mentioning amplitude or speed only where it matters%s). Only where someone speaks, mark each speaker with a stable ID right after the phrase that first introduces them and their voice, then exactly one "says:" and the words in <d> tags after a language tag: {who they are and their voice} (S1) says: <d>[English] {their words}.</d> Inside <d> put only the language tag and the words, ending with one period, question mark or exclamation mark; keep the delivery outside.
+integrated_multimodal_description: the timeline, in the present tense. Begin with "[Shot 1]", %s. %s Write each camera move as a clear action (mentioning amplitude or speed only where it matters%s). Only where someone speaks, mark each speaker with a stable ID right after the phrase that first introduces them and their voice, then exactly one "says:" and the words in <d> tags after a language tag: {who they are and their voice} (S1) says: <d>[{language}] {their words}.</d> The language is the one the words are in: English, unless the theme, a modifier, the request, the idea or the scene has them speak another. Inside <d> put only the language tag and the words, ending with one period, question mark or exclamation mark; keep the delivery outside.
 overall_soundscape: one to four sentences of ambience, the sounds of the actions and non-verbal human sounds, without dialogue.
 non_diegetic_music: N/A, unless the theme, a modifier or the request asks for music or a score; only then one to three sentences of its instruments, tempo and dynamics, without mood words.`, firstFrame, shotOne, later, speed))
 	} else {
@@ -432,23 +443,23 @@ func (b Brief) camera(shots int, guided bool) string {
 	return "Direct the camera like a film. Give every shot a size and angle (extreme wide, wide, medium, close-up, extreme close-up, insert; " + strings.Join(angles, ", ") + ") and one purposeful camera behavior: a locked-off frame the action plays out in, " + moves + ". " + lead + light
 }
 
-// speechRule says when the clip has speech: as the theme, the request or the idea has it,
-// or between people in frame who would talk. Nobody alone talks unless it is to the viewer, where asked.
+// speechRule says who speaks in the clip: whoever the theme or the request has speak, then whoever the idea
+// does, and without one whoever the scene does (Speaking).
 func (b Brief) speechRule(telling bool) string {
-	never := "A lone person NEVER talks, mutters or whispers to themselves, to objects or to empty air, and NEVER invent an off-screen voice replying."
-	if b.Decided.Silent {
+	const unseen = " Never add a voice from out of frame that the theme, the request or the idea doesn't have."
+	switch {
+	case b.Decided.Silent:
 		return "Nobody speaks, as the request, theme or a modifier asks: carry the clip on performance and natural sound."
+	case telling:
+		return "Someone in frame speaks to the viewer or an interviewer in frame where the theme or request has them do so, and nobody speaks otherwise." + unseen
+	case b.Talk:
+		return "People speak, as the theme or a modifier asks. A person on their own speaks too, as the scene gives them reason to, and someone comes in to answer only where the theme needs two. With nobody in frame, let its animals or objects play it out without words." + unseen
+	case b.Decided.Speech:
+		return "Speech is as the theme, request or modifiers ask, and none where they rule it out." + unseen
+	case b.Concept != "":
+		return "The idea decides who speaks: whoever it has say something says it, a person on their own included, and where it has nobody speak, nobody does." + unseen
 	}
-	if telling {
-		return "Someone in frame speaks to the viewer or an interviewer in frame where the theme or request has them do so, and nobody speaks otherwise. NEVER invent an off-screen voice replying."
-	}
-	if b.Talk {
-		return "People speak, as the theme or a modifier asks. With one person in frame, an adult who belongs there comes in and speaks with them; with none, let its animals or objects play it out without words. " + never
-	}
-	if b.Decided.Speech {
-		return "Speech is as the theme, request or modifiers ask, and none where they rule it out. " + never
-	}
-	return "Write speech only where the theme, the request or the idea has someone speak, or where people in frame together would naturally talk about what is happening; otherwise carry the clip on performance and sound. " + never
+	return Speaking + unseen
 }
 
 // Beats is the fewest and most events a clip of seconds shows clearly, about one every 2 to 3
@@ -662,10 +673,10 @@ func (b Brief) Check(w *Written) string {
 			problems = append(problems, "This is a long clip and must progress across multiple sequential shots; add later [Shot 2], [Shot 3], ... cuts that advance the scene rather than one continuous take.")
 		}
 		if h3DoubleSays.MatchString(description) {
-			problems = append(problems, `Your prompt repeats "says" around a speaker ID; write the speaker, voice, "(S1)", then a single "says: <d>[English] ...</d>".`)
+			problems = append(problems, `Your prompt repeats "says" around a speaker ID; write the speaker, voice, "(S1)", then a single "says: <d>[{language}] ...</d>".`)
 		}
 		if len(h3SaysTag.FindAllStringIndex(description, -1)) > len(h3ValidTag.FindAllStringIndex(description, -1)) {
-			problems = append(problems, `Your prompt has "says: <d>" without a speaker ID immediately before it; mark each speaker as "(S1) says: <d>[English] ...</d>".`)
+			problems = append(problems, `Your prompt has "says: <d>" without a speaker ID immediately before it; mark each speaker as "(S1) says: <d>[{language}] ...</d>".`)
 		}
 	}
 	if text = b.Finish(text); text == "" {
@@ -677,7 +688,7 @@ func (b Brief) Check(w *Written) string {
 	if b.Opening != nil && b.shots() == 1 && proseCut.MatchString(text) {
 		problems = append(problems, "Your prompt introduces a camera cut, but this clip is one continuous take; rewrite it as one unbroken shot with no cuts.")
 	}
-	if !offscreenRef.MatchString(b.Theme) && offscreenRef.MatchString(text) {
+	if !offscreenRef.MatchString(b.Theme+"\n"+b.Concept) && offscreenRef.MatchString(text) {
 		problems = append(problems, "Your prompt invents an off-screen voice; keep speech only between people visibly in frame, or use natural sound with no dialogue.")
 	}
 	if slow := b.unaskedSlow(text); len(slow) > 0 {

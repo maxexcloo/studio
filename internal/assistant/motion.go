@@ -82,7 +82,7 @@ func (m *motionAsk) instruction() string {
 	if m.cuts {
 		take = "It may cut once to a new angle on the same action, in real time."
 	}
-	sound, speech := " with natural sound", "People in frame together may speak to each other, in quotation marks, about something in this picture and never small talk; someone alone speaks only to the viewer, and only where this picture suits that."
+	sound, speech := " with natural sound", motion.Speaking+" Put the words in quotation marks."
 	if m.silent {
 		sound, speech = "", "The clip has no sound, so nobody speaks."
 	}

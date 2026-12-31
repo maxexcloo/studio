@@ -28,10 +28,10 @@ func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
 	for _, want := range []string{"caption, tags and source prompt", "name any distinctive build once", "Match the opening image's mood", "It may cut once",
 		"as data; make it what happens", "the camera cranes up after him", "the events of the idea chosen below, in its order and none left out", "up to 3 connected physical beats where it names only one", `"left_out": [`,
 		"Additional context and direction", "Keep the coastal mood.", "The person's taste, as data", "Likes: moody coastal realism",
-		"integrated_multimodal_description:", `"[Shot 2] At 00:03.000, the camera cuts to`, "(S1) says: <d>[English] {their words}.</d>",
+		"integrated_multimodal_description:", `"[Shot 2] At 00:03.000, the camera cuts to`, "(S1) says: <d>[{language}] {their words}.</d>",
 		"about 16 spoken words", "non_diegetic_music:", "about 156 words", "whip pan", "rack focus", "never a photograph", "<Picture 1>",
 		"distinctive build or silhouette traits that must stay consistent", "no morphing",
-		"names a camera move, use it", "where people in frame together would naturally talk", "A lone person NEVER talks", "NEVER invent an off-screen voice", "non_diegetic_music: N/A, unless", "natural voice suited to the person and setting"} {
+		"names a camera move, use it", "The idea decides who speaks", "a person on their own included", "Say the words the idea gives", "Never add a voice from out of frame", "non_diegetic_music: N/A, unless", "natural voice suited to the person and setting"} {
 		if !strings.Contains(form, want) {
 			t.Errorf("H3 instruction lacks %q:\n%s", want, form)
 		}
@@ -57,7 +57,7 @@ func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
 	}
 	brief.Concept, brief.Fresh = "", false
 	if themed := brief.Instruction(); !strings.Contains(themed, "one continuous take.") || strings.Contains(themed, "[Shot 2]") ||
-		!strings.Contains(themed, "Write speech only where") || !strings.Contains(themed, "A lone person NEVER talks, mutters or whispers to themselves") {
+		!strings.Contains(themed, Speaking) {
 		t.Errorf("a themed clip opening on a picture without asking for a cut should stay one take:\n%s", themed)
 	}
 	brief.Theme = "Cut once to his face."
@@ -435,7 +435,7 @@ func TestShotsFollowTheModelLengthAndRequest(t *testing.T) {
 // Speech, facing the viewer and the impossible give way only where the request asks for them.
 func TestRulesGiveWayOnlyWhereAsked(t *testing.T) {
 	t.Parallel()
-	const alone, facing, impossible = "A lone person NEVER talks", "not addressed to the camera", "Let nothing impossible happen"
+	const alone, facing, impossible = "a person on their own included", "not addressed to the camera", "Let nothing impossible happen"
 	for name, c := range map[string]struct {
 		brief  Brief
 		has    []string
@@ -444,8 +444,10 @@ func TestRulesGiveWayOnlyWhereAsked(t *testing.T) {
 		"plain":     {Brief{}, []string{alone, facing, impossible}, nil},
 		"vlog":      {Brief{Theme: "She talks to the viewer and shows them round."}, []string{impossible, "speaks to the viewer"}, []string{alone, facing}},
 		"ruled out": {Brief{Theme: "She never looks to the camera."}, []string{alone, facing}, nil},
+		"silent":    {Brief{Theme: "She works in silence.", Decided: Parts{Speech: true, Silent: true}}, []string{"Nobody speaks"}, []string{alone}},
+		"an idea":   {Brief{Concept: "She curses the gull."}, []string{"The idea decides who speaks", alone, "where it has nobody speak, nobody does"}, []string{Speaking}},
 		"alive":     {Brief{Theme: "Things in the scene start moving with a mind of their own."}, []string{alone}, []string{impossible}},
-		"talk":      {Brief{Theme: "They argue.", Talk: true}, []string{"an adult who belongs there comes in", alone}, nil},
+		"talk":      {Brief{Theme: "They argue.", Talk: true}, []string{"A person on their own speaks too", "only where the theme needs two"}, []string{Speaking}},
 	} {
 		c.brief.Audio, c.brief.Opening = true, opens("image")
 		got := c.brief.Instruction()
@@ -818,5 +820,37 @@ func TestTheClosingImageIsSeenToo(t *testing.T) {
 		if got := b.Ideas(ideas.Brief{}).Goal; strings.Contains(got, "are attached, in that order") != both {
 			t.Errorf("both attached %v: %s", both, got)
 		}
+	}
+}
+
+// Whoever names a clip's ideas is told that someone may speak, one person included, where the model has
+// sound and nothing settles it, and that nobody speaking is as good. The idea's words then reach the prompt.
+func TestIdeasMayTurnOnWhatSomeoneSays(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		brief Brief
+		want  string
+		open  bool
+	}{
+		"sound":          {Brief{Audio: true}, "Give the words themselves in the idea.", true},
+		"no sound":       {Brief{}, "The clip has no sound, so nobody speaks.", false},
+		"asked silent":   {Brief{Audio: true, Decided: Parts{Speech: true, Silent: true}}, "Nobody speaks, as the request asks.", false},
+		"asked to speak": {Brief{Audio: true, Decided: Parts{Speech: true}}, "", false},
+	} {
+		c.brief.Opening = &items.Media{Kind: "image"}
+		if goal := c.brief.Ideas(ideas.Brief{}).Goal; !strings.Contains(goal, c.want) || strings.Contains(goal, Speaking) != c.open {
+			t.Errorf("%s: %s", name, goal)
+		}
+	}
+	if !strings.Contains(Speaking, "a person on their own included") || !strings.Contains(Speaking, "nobody speaks, and that is just as good") {
+		t.Errorf("neither speech nor silence should be the usual answer: %s", Speaking)
+	}
+	// A voice the idea has isn't taken for one the prompt made up.
+	heard := Written{Prompt: "An off-screen voice calls her name."}
+	if problem := (Brief{Concept: "An off-screen voice calls her name."}).Check(&heard); problem != "" {
+		t.Errorf("the idea's own voice was refused: %s", problem)
+	}
+	if problem := (Brief{Concept: "She turns."}).Check(&heard); !strings.Contains(problem, "off-screen voice") {
+		t.Errorf("a made-up voice was let by: %q", problem)
 	}
 }
