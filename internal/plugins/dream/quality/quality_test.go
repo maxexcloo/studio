@@ -473,4 +473,27 @@ func TestQualityStepCombinesQualityBriefReviewAndCaptionInOneVisionCall(t *testi
 	if n, err := s.Unreviewed(ctx); err != nil || n != 0 {
 		t.Fatalf("%d pictures wait once scored: %v", n, err)
 	}
+	// A change whose picture is gone is marked, but not judged for a body its own prompt says nothing of.
+	reply.Store(`{"artifacts":9,"anatomy":10,"placement":9,"lettering":10,"sharpness":8,"composition":9,"adherence":9,"brief_score":8,"brief_note":"x","whole":false,"fault":"One arm"}`)
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "UPDATE dream_cards SET source='change'"); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, "DELETE FROM dream_quality")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Step(ctx, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	var unjudged bool
+	if err := db.Read(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, "SELECT whole IS NULL AND scored_at IS NOT NULL FROM dream_quality").Scan(&unjudged)
+	}); err != nil || !unjudged {
+		t.Errorf("a change was judged without knowing whom it shows: %v", err)
+	}
+	if asked := qualityCheck("make it night", "a man with one arm", nil, false); !strings.Contains(asked, "make it night") || !strings.Contains(asked, "a man with one arm") {
+		t.Errorf("a change's check should say whom it shows: %s", asked)
+	}
 }

@@ -2,7 +2,16 @@ import { flush } from "solid-js";
 import { expect, test } from "vitest";
 
 import { type Role } from "../../app/openers/characters";
-import { added, begin, fault, making as current, moved, nextUp, type Making } from "./making";
+import {
+  added,
+  begin,
+  fault,
+  making as current,
+  moved,
+  nextUp,
+  type Making,
+  without,
+} from "./making";
 
 const making = (patch: Partial<Making>): Making => ({
   step: "pictures",
@@ -45,6 +54,21 @@ test("A picture's fault is noted for its own character alone, and it keeps its p
   flush();
   expect(current()!.faults).toEqual({ 9: "Two heads" });
   expect(current()!.pictures.face).toBe(9);
+});
+
+test("A faulty picture is not made again from itself, unless nothing else says who they are", () => {
+  const face = making({ pictures: { face: 9 }, faults: { 9: "Two heads" } });
+  expect(without(face, "face").pictures.face).toBe(0);
+  expect(without({ ...face, faults: {} }, "face")).toEqual({ ...face, faults: {} });
+  expect(without({ ...face, appearance: " " }, "face").pictures.face).toBe(9);
+  const both = {
+    ...face,
+    pictures: { face: 9, body: 8 },
+    faults: { 8: "No arms", 9: "Two heads" },
+  };
+  expect(without(both, "face").pictures).toEqual({ face: 0, body: 0 });
+  // The rest are still made from it, as the person kept it.
+  expect(without(face, "scene").pictures.face).toBe(9);
 });
 
 test("A picture joins the first empty place, and moving it puts back what it covered", () => {
