@@ -4,9 +4,11 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/llm/h3"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // A Check is what a generate call's prompts are checked against: the thread's earlier
@@ -17,6 +19,37 @@ type Check struct {
 	Said   []string
 	Repeat bool
 	From   int
+	// Same says the same people run through the call, whom its prompts describe alike on purpose.
+	Same bool
+}
+
+// Stock are the phrases the prompt at i shares with a third of a call of total prompts, and never fewer than
+// three, which asked doesn't have: the wording a batch comes out alike by. The first to say one keep it, so none
+// waits for those after it. Its opening, which holds what was asked for, and a prompt in sections aren't read.
+func (p Check) Stock(c wire.Conversation, prompts []string, i, total int, asked string) []string {
+	if p.Repeat || p.Same || c.Variety == "low" || h3.Marked(prompts[i]) {
+		return nil
+	}
+	rest := func(prompt string) string {
+		_, after := wording.Opening(prompt)
+		return after
+	}
+	others := make([]string, i)
+	for at, prompt := range prompts[:i] {
+		others[at] = rest(prompt)
+	}
+	return wording.Shared(rest(prompts[i]), others, asked, max(3, (total+2)/3)-1)
+}
+
+// Alike reports whether any of a call's prompts has stock wording.
+func (p Check) Alike(c wire.Conversation, args string) bool {
+	list, asked := Of(args), AllAsked(c, p.Said)
+	for i := range list {
+		if len(p.Stock(c, list, i, len(list), asked)) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // Repeating are the positions of prompts that repeat an earlier one.

@@ -183,18 +183,13 @@ func (s Service) shotModel(ctx context.Context, a accounts.Account, entries []Mo
 		}
 		return id, false, s.served(ctx, a, entries, output, []string{id})
 	}
+	if kind == "video" {
+		kind = string(RoleAnimate)
+	}
 	model, switched, err := s.resolveTier(ctx, a, kind, named)
-	switch {
-	case err != nil && kind == "edit":
+	if err != nil && kind == "edit" {
 		// Without a model that takes their pictures, characters keep to their appearance in words.
 		return s.resolveTier(ctx, a, "image", named)
-	case err == nil && kind == "video":
-		// A default that only makes video from words gives way to one that starts from the still.
-		if card := s.cardOf(entries, model); card.Kind != "" && !card.StartFrame {
-			if i := slices.IndexFunc(entries, func(e ModelEntry) bool { return e.Capabilities.StartFrame }); i >= 0 {
-				return entries[i].ID, true, nil
-			}
-		}
 	}
 	return model, switched, err
 }

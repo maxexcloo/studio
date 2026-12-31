@@ -47,6 +47,8 @@ type Batch struct {
 	written     *writer.Writings
 	// aside are the Always words the call's request goes against, which a reworded prompt leaves out too.
 	aside []string
+	// also is what the person asks of every picture besides what they say in the chat (writer.Asked).
+	also func() (string, error)
 	// shared is what the tool keeps between the prompts' calls.
 	shared *generation.Batch
 	// writtenTo is the prompting guide the call's prompts are written to, where Studio rewrites them
@@ -108,6 +110,8 @@ type batchCall struct {
 	repeat      bool
 	// person says one person runs through the call's pictures, so the first made is the others' reference.
 	person bool
+	// same says the same people run through its prompts, whether or not a picture is there to follow.
+	same bool
 	// total is how many prompts the call has, or 0 while that isn't known.
 	total int
 	// tell is the call's result as the model reads it.
@@ -142,6 +146,7 @@ func (s *Service) newBatch(ctx context.Context, a accounts.Account, c wire.Conve
 	}
 	_ = json.Unmarshal(call.args, &given)
 	b.aside = given.SetAside
+	b.also = sync.OnceValues(func() (string, error) { return s.writer.Asked(b.ctx, a, c, b.aside) })
 	if b.tell == nil {
 		b.tell = func(result any) string {
 			raw, _ := json.Marshal(result)
@@ -251,7 +256,7 @@ func (b *Batch) title(i int) string {
 }
 
 // add takes the call's next prompt. One that stands on its own queues at once; one that repeats an
-// earlier prompt or refers back is reworded first, without holding up those after it.
+// earlier prompt, refers back or says what the batch already has is reworded first, without holding up those after it.
 func (b *Batch) add(prompt string) {
 	b.mu.Lock()
 	i := len(b.given)
@@ -268,18 +273,60 @@ func (b *Batch) add(prompt string) {
 	if rejected {
 		return
 	}
-	check := promptlist.Check{Before: b.before, Said: b.said, Repeat: b.repeat, From: i}
-	if !check.Flawed(b.c, string(so)) {
+	check := promptlist.Check{Before: b.before, Said: b.said, Repeat: b.repeat, From: i, Same: b.same}
+	given := promptlist.Of(string(so))
+	flawed := check.Flawed(b.c, string(so))
+	if !flawed && len(b.stock(check, given)) == 0 {
 		b.ready <- i
 		return
 	}
 	b.checking.Go(func() {
-		fixed := promptlist.Of(string(b.s.writer.Checked(b.ctx, b.a, b.c, so, check)))[i]
+		if flawed {
+			given[i] = promptlist.Of(string(b.s.writer.Checked(b.ctx, b.a, b.c, so, check)))[i]
+		}
+		fixed := b.ownWords(check, given)
 		b.mu.Lock()
 		b.final[i] = fixed
 		b.mu.Unlock()
 		b.ready <- i
 	})
+}
+
+// stock are the phrases the last of the prompts given so far shares with too many of those before it.
+func (b *Batch) stock(check promptlist.Check, given []string) []string {
+	total := max(len(given), cmp.Or(b.total, streamedCall{settings: b.settings}.Expected()))
+	stock := check.Stock(b.c, given, len(given)-1, total, promptlist.AllAsked(b.c, b.said))
+	if len(stock) == 0 {
+		return nil
+	}
+	// The rest of what they ask for is read only for a prompt that needs it.
+	also, err := b.also()
+	if err != nil {
+		if b.ctx.Err() == nil {
+			slog.Warn("Chat could not read what is asked of every picture; the prompt runs as it is", "conversation", b.c.ID, "error", err)
+		}
+		return nil
+	}
+	return check.Stock(b.c, given, len(given)-1, total, promptlist.AllAsked(b.c, b.said)+"\n"+also)
+}
+
+// ownWords is the last of the prompts given so far, written again once where it has stock wording. One that
+// can't be runs as it is.
+func (b *Batch) ownWords(check promptlist.Check, given []string) string {
+	prompt, stock := given[len(given)-1], b.stock(check, given)
+	if len(stock) == 0 {
+		return prompt
+	}
+	also, _ := b.also()
+	args, _ := json.Marshal(map[string][]string{"prompts": {prompt}, "set_aside": b.aside})
+	own, err := b.s.writer.OwnWords(b.ctx, b.a, b.c, args, stock, b.said, also)
+	if err != nil {
+		if b.ctx.Err() == nil {
+			slog.Warn("Chat could not write a prompt in words of its own", "conversation", b.c.ID, "error", err)
+		}
+		return prompt
+	}
+	return own
 }
 
 // work queues the prompts that are ready, one at a time, until the batch ends. streamed says the call
