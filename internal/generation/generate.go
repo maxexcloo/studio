@@ -459,6 +459,7 @@ func (c *call) modelJobs(ctx context.Context, model string, made provenance.Sett
 			if len(names) > 0 {
 				job.History = prompthistory.Beginning(ctx, c.asked[i], made.Negative).
 					With(provenance.PromptStep{Step: provenance.StepCharacters, Detail: strings.Join(names, ", "), Prompt: prompt, Negative: made.Negative})
+				job.History = besidePictures(job.History, kind, made.References, c.pictures)
 			}
 			if i < len(c.req.Titles) {
 				job.ResultTitle = strings.TrimSpace(c.req.Titles[i])

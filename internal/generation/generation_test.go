@@ -285,3 +285,23 @@ func TestCharacterPicturesFitTheModel(t *testing.T) {
 		}
 	}
 }
+
+// A still says how many of its characters' pictures its model had no room for; a clip starts from one of them.
+func TestCharacterPicturesLeftOutAreSaid(t *testing.T) {
+	asked := provenance.PromptHistory{{Step: provenance.StepAsked, Prompt: "Mara waves", Negative: "blur"}}
+	for name, test := range map[string]struct {
+		kind string
+		took []provenance.Reference
+		want string
+	}{
+		"no room":  {"image", nil, "2 of 2 character pictures left out, as the model takes no more"},
+		"some":     {"image", []provenance.Reference{{ID: 1}}, "1 of 2 character pictures left out, as the model takes no more"},
+		"all":      {"image", []provenance.Reference{{ID: 1}, {ID: 2}}, ""},
+		"a clip's": {"video", nil, ""},
+	} {
+		got := besidePictures(asked, test.kind, test.took, []int64{1, 2})
+		if last := got[len(got)-1]; last.Detail != test.want || last.Prompt != "Mara waves" || last.Negative != "blur" {
+			t.Errorf("%s: ends with %+v, want %q", name, last, test.want)
+		}
+	}
+}

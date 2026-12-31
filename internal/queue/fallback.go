@@ -10,9 +10,11 @@ import (
 
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
+	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/jobs"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
@@ -162,6 +164,9 @@ func (q *Queue) fits(ctx context.Context, a accounts.Account, job jobs.Job, from
 		if _ = json.Unmarshal(params["guidance_scale"], &guidance); !capability.Guided(radiance.Model{}, guidance) {
 			delete(params, "negative_prompt")
 			moved.Request, _ = json.Marshal(params)
+			prompt, _ := prompthistory.Words(params)
+			moved.History = moved.History.With(provenance.PromptStep{Step: provenance.StepSkipped,
+				Detail: "Negative prompt left out, as this model runs without one", Prompt: prompt})
 		}
 	}
 	return moved, true

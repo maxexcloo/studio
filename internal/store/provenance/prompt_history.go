@@ -58,13 +58,15 @@ const (
 	StepParts      PromptStepKind = "parts"
 	// What they ran on.
 	StepSwitched PromptStepKind = "switched"
-	StepSent     PromptStepKind = "sent"
+	// StepSkipped is something that was to be done for the prompt and wasn't; Detail says what and why.
+	StepSkipped PromptStepKind = "skipped"
+	StepSent    PromptStepKind = "sent"
 )
 
 // Choices lists every kind of step.
 func (PromptStepKind) Choices() []PromptStepKind {
 	return []PromptStepKind{StepTyped, StepAsked, StepChat, StepMCP, StepDream, StepIterate, StepTemplate, StepIdea, StepWritten, StepChanged, StepVaried,
-		StepReworded, StepAdapted, StepEnhanced, StepFixed, StepNegative, StepGuide, StepDefaults, StepTaste, StepLoRAs, StepCharacters, StepTriggers, StepEdited, StepParts, StepSwitched, StepSent}
+		StepReworded, StepAdapted, StepEnhanced, StepFixed, StepNegative, StepGuide, StepDefaults, StepTaste, StepLoRAs, StepCharacters, StepTriggers, StepEdited, StepParts, StepSwitched, StepSkipped, StepSent}
 }
 
 // ownSteps are the steps made on a screen, which it sends with the prompt they led to.
@@ -122,7 +124,7 @@ func (h PromptHistory) wroteBy(prompt string, kinds ...PromptStepKind) bool {
 		}
 		switch step.Step {
 		case StepIdea, StepChanged, StepVaried, StepReworded, StepFixed, StepNegative, StepGuide, StepDefaults, StepTaste, StepLoRAs,
-			StepCharacters, StepTriggers, StepSwitched, StepSent:
+			StepCharacters, StepTriggers, StepSwitched, StepSkipped, StepSent:
 		default:
 			return false
 		}
@@ -131,11 +133,11 @@ func (h PromptHistory) wroteBy(prompt string, kinds ...PromptStepKind) bool {
 }
 
 // With adds a step after the others, unless it changed no words. What a history opens with, a
-// switch and what was sent are kept whether or not they did.
+// switch, what was skipped and what was sent are kept whether or not they did.
 func (h PromptHistory) With(step PromptStep) PromptHistory {
 	step.Prompt, step.Negative = strings.TrimSpace(step.Prompt), strings.TrimSpace(step.Negative)
 	prompt, negative := h.Words()
-	if h.Began() && step.Step != StepSwitched && step.Step != StepSent && step.Prompt == prompt && step.Negative == negative {
+	if h.Began() && step.Step != StepSwitched && step.Step != StepSkipped && step.Step != StepSent && step.Prompt == prompt && step.Negative == negative {
 		return h
 	}
 	if len(h) >= maxPromptSteps && !step.Running {

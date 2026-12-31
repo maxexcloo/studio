@@ -262,6 +262,7 @@ func (s *Service) Enhance(ctx context.Context, a accounts.Account, job *jobs.Job
 			return false, ctx.Err()
 		case err != nil:
 			slog.Warn("Look up a prompting guide", "job", job.ID, "model", job.Model, "error", err)
+			prompthistory.Skip(job, params, "Not adapted to the model, as its prompting guide couldn't be read")
 		}
 		if target = guide; guide == "" {
 			if style, target = "", job.Model; !adds {
@@ -291,6 +292,7 @@ func (s *Service) Enhance(ctx context.Context, a accounts.Account, job *jobs.Job
 		}
 		slog.Warn("Enhance failed", "job", job.ID, "style", style, "trace", radiance.Trace(ctx), "error", err)
 		if adapted && !adds {
+			prompthistory.Skip(job, params, notAdapted)
 			return false, nil
 		}
 		return false, unenhanced(err)
@@ -307,6 +309,9 @@ func (s *Service) Enhance(ctx context.Context, a accounts.Account, job *jobs.Job
 	}
 	return adapted, nil
 }
+
+// notAdapted is why a prompt written for another model ran as it was.
+const notAdapted = "Not adapted to the model, as no text model could rewrite it"
 
 // finishedMotion reports whether an assistant already wrote the prompt of a clip a person queued, in
 // the form the job's model reads. Enhancing it again would hold the clip up and pad its motion, so it

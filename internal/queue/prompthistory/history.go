@@ -33,13 +33,18 @@ func Words(params map[string]json.RawMessage) (prompt, negative string) {
 }
 
 // Note records on a running job the step an expand hook has just made to its request's words, which
-// one that changed none isn't. A job from before steps were kept gets none.
+// one that changed none isn't, unless it was skipped. A job from before steps were kept gets none.
 func Note(job *jobs.Job, params map[string]json.RawMessage, kind provenance.PromptStepKind, model, detail string) {
 	if !job.History.Began() {
 		return
 	}
 	prompt, negative := Words(params)
 	job.History = job.History.With(provenance.PromptStep{Step: kind, Model: model, Detail: detail, Prompt: prompt, Negative: negative, Running: true})
+}
+
+// Skip records on a running job something that was to be done for its words and wasn't, and why.
+func Skip(job *jobs.Job, params map[string]json.RawMessage, why string) {
+	Note(job, params, provenance.StepSkipped, "", why)
 }
 
 type writerKey struct{}
