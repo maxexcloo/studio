@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"os/exec"
@@ -73,20 +74,21 @@ func New(root string, db *store.Store, hub *events.Hub) (*Files, error) {
 	if err := os.MkdirAll(root, 0o700); err != nil {
 		return nil, err
 	}
-	entries, err := os.ReadDir(root)
-	if err != nil {
-		return nil, err
-	}
-	for _, entry := range entries {
-		if strings.HasPrefix(entry.Name(), ".staging-") {
-			if err := os.RemoveAll(filepath.Join(root, entry.Name())); err != nil {
-				return nil, err
-			}
-		}
-	}
 	rootDir, err := os.OpenRoot(root)
 	if err != nil {
 		return nil, err
+	}
+	// Files a run that ended part-way left on their way in.
+	for _, pattern := range []string{".staging-*", remoteDir + "/.*"} {
+		names, err := fs.Glob(rootDir.FS(), pattern)
+		if err != nil {
+			return nil, err
+		}
+		for _, name := range names {
+			if err := rootDir.RemoveAll(name); err != nil {
+				return nil, err
+			}
+		}
 	}
 	f := &Files{db: db, hub: hub, root: root, dir: rootDir, thumbnail: thumbnail, remoteThumbnail: remoteThumbnail, display: display, playback: playback, clean: clean, cleaning: make(chan struct{}, 2),
 		making: map[string]chan struct{}{}, encoding: make(chan struct{}, encoders()), wake: make(chan struct{}, 1),

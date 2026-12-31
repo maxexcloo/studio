@@ -123,3 +123,36 @@ func TestRemoteThumbFastPathStaticWebP(t *testing.T) {
 		t.Fatalf("static webp fast path = %d transcoded=%d len=%d", w.Code, transcoded.Load(), len(w.Body.Bytes()))
 	}
 }
+
+// A run that ends part-way leaves the files it was fetching, which the next clears; what it finished stays.
+func TestStartClearsUnfinishedFiles(t *testing.T) {
+	t.Parallel()
+	root := filepath.Join(t.TempDir(), "studio")
+	for name, stays := range map[string]bool{
+		".staging-1/0":                false,
+		remoteDir + "/.made-abc.webp": false,
+		remoteDir + "/.source-1":      false,
+		remoteDir + "/abc.webp":       true,
+		"ab/abcd":                     true,
+	} {
+		path := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("fixture"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		defer func() {
+			if _, err := os.Stat(path); (err == nil) != stays {
+				t.Errorf("%s: %v", name, err)
+			}
+		}()
+	}
+	files, err := New(root, nil, events.New())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := files.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
