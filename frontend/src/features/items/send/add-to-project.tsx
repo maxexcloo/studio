@@ -5,6 +5,12 @@ import { FolderKanban, Plus } from "lucide";
 import { api } from "../../../api/client";
 import type { DreamSourceInputInput, StoreMedia } from "../../../api/types.gen";
 import { openNewProject, plainDraft, type Written } from "../../../app/openers/new-project";
+import {
+  offerDownloads,
+  setReading,
+  type Used,
+  type Wanted,
+} from "../../../app/openers/project-downloads";
 import { byName } from "../../../lib/lists/sort";
 import { hasPlugin, useMe } from "../../../queries/account/settings";
 import { briefFrom, useProjects, useWrites } from "../../../queries/plugins/projects";
@@ -13,8 +19,9 @@ import type { MenuItem } from "../../../ui/menus/menu";
 import { toast } from "../../../ui/notices/toast";
 
 /**
- * What a pick adds: the sources, read only once a project is picked as they may import or install
- * first; a project with Add & Try by Itself off installs nothing.
+ * What a pick adds: the sources, read only once a project is picked as they may import first, and
+ * then what they need that isn't here, each asked about before it downloads; a project with Add &
+ * Try by Itself off is offered none.
  */
 export type ToAdd = {
   /** A new project's name and brief where Studio can't write them. */
@@ -24,6 +31,10 @@ export type ToAdd = {
   /** Gallery images, whose shared look writes the brief once there are enough. */
   images?: number[];
   sources: (project: { tryOff?: boolean }) => Promise<DreamSourceInputInput[]>;
+  /** The LoRAs and models it uses that aren't here, for an account that may install them. */
+  wants?: () => Promise<Wanted[]>;
+  /** Else what its items say they used, which the offer matches to what is here. */
+  used?: Used;
   /** The gallery items it stands for, where only a pick reads them, as a whole collection's. */
   read?: () => Promise<StoreMedia[]>;
 };
@@ -58,11 +69,17 @@ export function useAddSources() {
   return async (project: { id: number; name: string; tryOff?: boolean }, what: ToAdd) => {
     const id = toast.loading("Adding…");
     try {
-      for (const body of await what.sources(project))
+      const sources = await what.sources(project);
+      for (const body of sources)
         await api.request("POST /api/plugins/dream/projects/{id}/sources", {
           params: { id: String(project.id) },
           body,
         });
+      const wanted = project.tryOff ? [] : ((await what.wants?.()) ?? []);
+      offerDownloads(project, wanted);
+      if (what.used && !project.tryOff) setReading({ project, used: what.used });
+      // One to install before it joins says so itself.
+      if (!sources.length) return void toast.dismiss(id);
       toast.success(`Added to ${project.name}`, {
         id,
         action: {
