@@ -4,7 +4,9 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"log/slog"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -15,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/listing"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // ReuseSettings are the settings reuse changes, their LoRAs named as generate's are.
@@ -107,6 +110,9 @@ func (s Service) Reuse(ctx context.Context, a accounts.Account, args ReuseReques
 	if r.Change, err = s.change(ctx, a, args); err != nil {
 		return nil, nil, err
 	}
+	if args.Prompt == nil && args.Kind != "audio" && a.Access.Features["promptAssistant"] && (args.AddOns == nil || slices.Contains(*args.AddOns, settings.AddOnGuides)) {
+		r.Moved = func(item items.Media) (string, error) { return s.movedLevel(ctx, a, item, args.Model) }
+	}
 	switch args.Mode {
 	case "", "again":
 	case "same_seed":
@@ -122,6 +128,29 @@ func (s Service) Reuse(ctx context.Context, a accounts.Account, args ReuseReques
 	}
 	out, err := s.report(ctx, a, jobs)
 	return out, skipped, err
+}
+
+// movedLevel is the Enhance level of an item's prompt run on another model than it was written for: adapted
+// to that model's guide where it has one of its own, unless the words are a person's.
+func (s Service) movedLevel(ctx context.Context, a accounts.Account, item items.Media, to string) (string, error) {
+	made, err := s.Store.Items.MediaPromptHistory(ctx, a.ID, item.ID)
+	if err != nil || !made.Before().Written().Theirs(item.Prompt) {
+		return "", err
+	}
+	entries, err := s.entries(ctx, a, "")
+	if err != nil {
+		// A cloud model's guide is found by its name.
+		slog.Warn("Look up the guides of a reused prompt's models", "from", item.Model, "to", to, "error", err)
+	}
+	was, err := s.guidesOf(ctx, a, entries, item.Model)
+	if err != nil {
+		return "", err
+	}
+	now, err := s.guidesOf(ctx, a, entries, to)
+	if err != nil || len(now) == 0 || slices.Equal(was, now) {
+		return "", err
+	}
+	return settings.EnhanceGuides, nil
 }
 
 // inSet names the items of the set a request gives in place of IDs, one result each.

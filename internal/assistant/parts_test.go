@@ -5,13 +5,17 @@ import (
 	"encoding/json"
 	"net/http/httptest"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/jobs"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // partsService is a service on a fake Radiance, whose account may use the prompt assistant.
@@ -70,6 +74,9 @@ func TestAMovedClipIsWrittenAgainForItsNewFamily(t *testing.T) {
 		"unwritten":          {jobs.Job{Action: "animate", Fallback: "Switched from Fixture Video Frames after a failure"}, h3, h3, "A gull lands. Waves.", true},
 		"same model":         {jobs.Job{Action: "animate"}, "A gull lands.", "", "A gull lands.", false},
 		"new default":        {jobs.Job{Action: "animate", Fallback: "Switched to Fixture Video"}, "A gull lands.", "", "A gull lands.", false},
+		"H3's from Chat":     {jobs.Job{Origin: "chat"}, h3, "A gull lands as waves hiss.", "A gull lands as waves hiss.", true},
+		"H3's, unwritten":    {jobs.Job{Origin: "chat"}, h3, h3, "A gull lands. Waves.", true},
+		"H3's, adapted":      {jobs.Job{Origin: "mcp", Enhance: settings.EnhanceGuides}, h3, "A gull lands as waves hiss.", "A gull lands as waves hiss.", true},
 		"a prompt as it was": {jobs.Job{Fallback: "Switched from Grok Imagine Video 1.5 after a refusal"}, "A gull lands.", "", "A gull lands.", false},
 	} {
 		s, a := partsService(t)
@@ -89,6 +96,96 @@ func TestAMovedClipIsWrittenAgainForItsNewFamily(t *testing.T) {
 		_ = json.Unmarshal(params["prompt"], &got)
 		if got != c.want || asked > 0 != c.asked {
 			t.Errorf("%s: sent %q after %d asks, want %q", name, got, asked, c.want)
+		}
+	}
+}
+
+// A picture or voice made from a clip's prompt takes what the clip shows, with none of its labels, and a clip
+// stays in sections where its model reads them or Radiance doesn't list it.
+func TestOnlyAModelThatReadsSectionsIsSentThem(t *testing.T) {
+	t.Parallel()
+	const h3 = "integrated_multimodal_description: [Shot 1] The gull of <Picture 1> lands.\n\noverall_soundscape: Waves.\n\nnon_diegetic_music: N/A"
+	s, a := partsService(t)
+	s.Cloud.Converse = func(context.Context, string, []radiance.ChatMessage, []radiance.ChatTool, func(string)) (radiance.ChatMessage, error) {
+		t.Error("asked a text model")
+		return radiance.ChatMessage{}, nil
+	}
+	if err := records.Import(t.Context(), s.Store, []records.Entry{{Kind: "guides", ID: radiancefake.VideoModel, Name: "Sections", Data: []byte(`{"format":"sections"}`)}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ kind, model, want string }{
+		{"image", radiancefake.ImageModel, "The gull lands."},
+		{"audio", "voice", "The gull lands."},
+		{"video", radiancefake.VideoModel, h3},
+		{"video", "dropped-h3", h3},
+	} {
+		prompt, _ := json.Marshal(h3)
+		params := map[string]json.RawMessage{"prompt": prompt}
+		if err := s.expand(t.Context(), a, &jobs.Job{Kind: c.kind, Model: c.model, Origin: "chat"}, params); err != nil {
+			t.Fatal(err)
+		}
+		var got string
+		if _ = json.Unmarshal(params["prompt"], &got); got != c.want {
+			t.Errorf("a %s model was sent %q, want %q", c.kind, got, c.want)
+		}
+	}
+}
+
+// The clips of a run share one rewrite of a prompt they are all written to, and another length has its own.
+func TestARunsClipsShareTheirRewrite(t *testing.T) {
+	t.Parallel()
+	const h3 = "integrated_multimodal_description: [Shot 1] A gull lands."
+	s, a := partsService(t)
+	var asked atomic.Int32
+	s.Cloud.Converse = func(context.Context, string, []radiance.ChatMessage, []radiance.ChatTool, func(string)) (radiance.ChatMessage, error) {
+		asked.Add(1)
+		return radiance.ChatMessage{Role: "assistant", Content: `{"prompt":"A gull lands on the rail."}`}, nil
+	}
+	send := func(id, run int64, seconds string) {
+		prompt, _ := json.Marshal(h3)
+		params := map[string]json.RawMessage{"prompt": prompt, "seconds": json.RawMessage(seconds)}
+		job := jobs.Job{ID: id, GroupID: run, Kind: "video", Model: radiancefake.VideoModel, Origin: "compare"}
+		if err := s.expand(t.Context(), a, &job, params); err != nil || string(params["prompt"]) != `"A gull lands on the rail."` {
+			t.Errorf("job %d was sent %s: %v", id, params["prompt"], err)
+		}
+	}
+	// One clip may take two asks, where its first reply isn't as it should be.
+	send(1, 1, `"5"`)
+	alone := asked.Swap(0)
+	var wg sync.WaitGroup
+	for id := range int64(3) {
+		wg.Go(func() { send(id+7, 7, `"5"`) })
+	}
+	wg.Wait()
+	if got := asked.Swap(0); got != alone {
+		t.Errorf("three clips took %d asks, want one clip's %d", got, alone)
+	}
+	if send(10, 7, `"8"`); asked.Load() == 0 {
+		t.Error("a longer clip took the shorter one's rewrite")
+	}
+}
+
+// A clip's rewrite that lost its model's form is asked for once more, and used if it is still without it.
+func TestARewriteIsAskedAgainForItsModelsForm(t *testing.T) {
+	t.Parallel()
+	const h3 = "integrated_multimodal_description: [Shot 1] A gull lands."
+	s, a := partsService(t)
+	if err := records.Import(t.Context(), s.Store, []records.Entry{{Kind: "guides", ID: radiancefake.VideoModel, Name: "Sections", Data: []byte(`{"format":"sections","instruction":"Write sections."}`)}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		replies []string
+		want    string
+	}{{[]string{"A gull lands.", h3}, h3}, {[]string{"A gull lands.", "The gull lands."}, "The gull lands."}, {[]string{h3}, h3}} {
+		asked := 0
+		s.Cloud.Converse = func(context.Context, string, []radiance.ChatMessage, []radiance.ChatTool, func(string)) (radiance.ChatMessage, error) {
+			reply, _ := json.Marshal(map[string]string{"text": c.replies[min(asked, len(c.replies)-1)]})
+			asked++
+			return radiance.ChatMessage{Role: "assistant", Content: string(reply)}, nil
+		}
+		draft, err := s.Assist(t.Context(), a, Input{Action: "rewrite", Model: "cloud/talker", TemplateID: settings.EnhanceGuides, Prompt: "a gull", GenerationModel: radiancefake.VideoModel})
+		if err != nil || draft.Text != c.want || asked != len(c.replies) {
+			t.Errorf("%q gave %q after %d asks: %v", c.replies, draft.Text, asked, err)
 		}
 	}
 }

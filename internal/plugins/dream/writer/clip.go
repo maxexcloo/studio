@@ -245,15 +245,15 @@ func (s *Service) WriteRemasterPrompt(ctx context.Context, a accounts.Account, c
 	if err != nil {
 		return err
 	}
-	targetFamily, sourceFamily := radiance.FamilyOf(models, in.Model), radiance.FamilyOf(models, sourceModel)
-	prompting, err := s.Store.Models.Prompting(ctx, radiance.Kin(models, in.Model))
+	target, source := radiance.Kin(models, in.Model), radiance.Kin(models, sourceModel)
+	prompting, err := s.Store.Models.Prompting(ctx, target)
 	if err != nil {
 		return err
 	}
-	if motion.Adapted(c.Prompt, prompting) && (sourceFamily == "" || targetFamily == "" || sourceFamily == targetFamily) {
+	if motion.Adapted(c.Prompt, prompting) && source[0] == target[0] {
 		return nil
 	}
-	guides, err := guides.Texts(ctx, s.Store, a, radiance.Kin(models, in.Model))
+	guides, err := guides.Texts(ctx, s.Store, a, target)
 	if err != nil {
 		slog.Warn("Dream's remaster adapter could not read the model's prompting guide", "model", in.Model, "error", err)
 	}
