@@ -535,8 +535,11 @@ test("A long trail opens at its newest step clear of the composer, and loads old
 }) => {
   test.slow();
   // Chat's own composer shares the dock's look; Iterate must make room for its own.
-  await open(page, "/chat");
-  await tab(page, "Chat").click();
+  await open(page, "/chat/new");
+  if (isPhone(page)) await backToTrails(page);
+  // Sessions listed alone, so New starts one at once.
+  await trailList(page).getByRole("button", { name: "All", exact: true }).click();
+  await pick(page, "Iterate");
   await newTrail(page);
   const first = unique("Tin Robot");
   const region = (name: string) => page.getByRole("region", { name, exact: true });

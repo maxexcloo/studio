@@ -56,6 +56,8 @@ test("Chats and Iterate sessions share a list, each says which it is, and either
   await tab(page, "Chat").click();
   await expect(pictures(page, session)).toHaveCount(1);
   if (isPhone(page)) await backToTrails(page);
+  // The list keeps the search that found the session, which leaves the chat out.
+  await list.getByRole("textbox", { name: "Search Chats", exact: true }).fill(tag);
   await chats.getByRole("link").click();
   await expect(page).toHaveURL(new RegExp(`/chat/${chat.id}$`));
   await expect(messageBox(page)).toBeVisible();
