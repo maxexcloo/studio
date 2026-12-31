@@ -36,7 +36,7 @@ func TestPresetSetsUpARadianceRequest(t *testing.T) {
 	messages := []ChatMessage{{Role: "system", Content: "Reply with JSON."}, {Role: "user", Content: "Write it"}}
 	ask := func(p *Preset) string {
 		t.Helper()
-		if _, err := client.Chat(WithPreset(t.Context(), p), "writer", messages, nil, nil); err != nil {
+		if _, err := Ask(WithPreset(t.Context(), p), client, "writer", messages, nil, nil); err != nil {
 			t.Fatal(err)
 		}
 		return sent["messages"].([]any)[0].(map[string]any)["content"].(string)

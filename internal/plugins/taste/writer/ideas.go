@@ -69,7 +69,7 @@ func (s Chosen) Ask(ctx context.Context, messages []radiance.ChatMessage) (strin
 	local := func(limit time.Duration, leave bool) (string, error) {
 		return s.asPreset(ctx, messages, func(ctx context.Context) (string, error) {
 			reply, err := radiance.Begin(radiance.Fit(ctx, m), m, limit, leave, func(ctx context.Context) (radiance.ChatMessage, error) {
-				return s.Radiance.Chat(ctx, m.ID, messages, nil, nil)
+				return radiance.Ask(ctx, s.Radiance, m.ID, messages, nil, nil)
 			})
 			return reply.Content, err
 		})

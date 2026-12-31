@@ -72,6 +72,22 @@ func TestAScoutMakesTwoImagesOnEachModelFirst(t *testing.T) {
 
 func slicesOf(s string, n int) []string { return strings.Fields(strings.Repeat(s+" ", n)) }
 
+func TestAMatrixCountsNoSeedPastTheLargest(t *testing.T) {
+	run := func(seed uint64) ([]variantInput, error) {
+		m := matrix{Prompts: []string{"gum", "wattle"}, Models: []string{"a"}, Count: 2}
+		m.Base.Settings.Seed = &seed
+		got, _, err := m.variants(provides)
+		return got, err
+	}
+	const largest = ^uint64(0)
+	if got, err := run(largest); err != errInput {
+		t.Errorf("a second image past the largest seed: %d variants, %v", len(got), err)
+	}
+	if got, err := run(largest - 1); err != nil || *got[3].Settings.Seed != largest {
+		t.Errorf("up to the largest seed: %+v, %v", got, err)
+	}
+}
+
 func TestAMatrixIsRefusedWithoutTwoImagesToCompare(t *testing.T) {
 	for name, m := range map[string]matrix{
 		"no prompt":         {Models: []string{"a", "b"}},

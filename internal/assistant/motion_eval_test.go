@@ -93,7 +93,7 @@ func TestMotionEval(t *testing.T) {
 	client := radiance.New(origin, os.Getenv("STUDIO_EVAL_KEY"))
 	ctx := context.Background()
 	chat := func(system, user string) string {
-		reply, err := client.Chat(ctx, model, []radiance.ChatMessage{{Role: "system", Content: system}, {Role: "user", Content: user}}, nil, nil)
+		reply, err := radiance.Ask(ctx, client, model, []radiance.ChatMessage{{Role: "system", Content: system}, {Role: "user", Content: user}}, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -300,6 +300,23 @@ export function onSlide(viewer: PhotoSwipe, use: (index: number) => void) {
   viewer.on("moveMainScroll", follow);
 }
 
+/**
+ * Keeps the click a touch sends after it lifts from what the viewer covered, once lifting closed it:
+ * it would press the picture or card that lies there.
+ */
+function dropClick() {
+  const press = new AbortController();
+  const { signal } = press;
+  const drop = (e: Event) => {
+    e.preventDefault();
+    e.stopPropagation();
+    press.abort();
+  };
+  addEventListener("click", drop, { capture: true, signal });
+  addEventListener("pointerdown", () => press.abort(), { capture: true, signal });
+  setTimeout(() => press.abort(), 500);
+}
+
 const within = (r: DOMRect, x: number, y: number, by = 0) =>
   x >= r.left - by && x <= r.right + by && y >= r.top - by && y <= r.bottom + by;
 /**
@@ -344,7 +361,9 @@ export function bindViewerGestures(
   viewerGestures(viewer, {
     onTap: (onMedia) => {
       if (desktop()) {
-        if (!onMedia && beside()) viewer.close();
+        if (onMedia || !beside()) return;
+        dropClick();
+        viewer.close();
         return;
       }
       uiBefore = untrack(ui);

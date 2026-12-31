@@ -20,7 +20,7 @@ const uncensoredSuffix = "-uncensored"
 type preferredKey struct{}
 
 // WithPreferred has the assistant's calls made with ctx try model first, the account's own (Prefers).
-func WithPreferred(ctx context.Context, model Model) context.Context {
+func WithPreferred(ctx context.Context, model Choice) context.Context {
 	return context.WithValue(ctx, preferredKey{}, model)
 }
 
@@ -38,32 +38,30 @@ func versionOf(ctx context.Context, model string) string {
 }
 
 // why is why the account's writer is this model.
-func (m Model) why() statistics.ModelReason { return cmp.Or(m.Why, statistics.ReasonUncensored) }
+func (c Choice) why() statistics.ModelReason { return cmp.Or(c.Why, statistics.ReasonUncensored) }
 
 // Preferred is the model WithPreferred named, unless it is out or is Radiance's and the call is
 // background work while someone is here.
-func (a *Assistant) Preferred(ctx context.Context) Model {
-	model, _ := ctx.Value(preferredKey{}).(Model)
+func (a *Assistant) Preferred(ctx context.Context) Choice {
+	model, _ := ctx.Value(preferredKey{}).(Choice)
 	if model.ID == "" || a.resting(model.ID) || !modelnames.IsCloud(model.ID) && a.here(ctx) {
-		return Model{}
+		return Choice{}
 	}
 	return model
 }
 
 // localPreferred is the model WithPreferred named where it is one of models, open on Radiance, or
 // loaded for a person who waits.
-func (a *Assistant) localPreferred(ctx context.Context, models []Model, waiting bool) (Model, bool) {
-	own, _ := ctx.Value(preferredKey{}).(Model)
+func (a *Assistant) localPreferred(ctx context.Context, models []Model, waiting bool) (Choice, bool) {
+	own, _ := ctx.Value(preferredKey{}).(Choice)
 	if own.ID == "" || !waiting && a.here(ctx) {
-		return Model{}, false
+		return Choice{}, false
 	}
 	i := slices.IndexFunc(models, func(m Model) bool { return m.ID == own.ID && (waiting || m.State == "resident") })
 	if i < 0 {
-		return Model{}, false
+		return Choice{}, false
 	}
-	m := models[i]
-	m.Why = own.Why
-	return m, true
+	return Choice{Model: models[i], Why: own.Why}, true
 }
 
 func (a *Assistant) resting(model string) bool {
@@ -119,14 +117,14 @@ func (a *Assistant) listed(ctx context.Context, model string) Model {
 // or of Studio's, which is all background work takes from it. A cloud one is ready while it isn't out,
 // and one on Radiance while it is open or can load for a person. A preset's fallback
 // stands in for its model, set up the same. It is empty where Studio's own writes.
-func (a *Assistant) Prefers(ctx context.Context, client Catalogue, chosen *settings.Store, db *models.Store, account accounts.Account) Model {
+func (a *Assistant) Prefers(ctx context.Context, client Catalogue, chosen *settings.Store, db *models.Store, account accounts.Account) Choice {
 	if a == nil {
-		return Model{}
+		return Choice{}
 	}
 	prefs, err := chosen.Preferences(ctx, account.ID)
 	if err != nil {
 		slog.Warn("Studio could not read an account's text model", "error", err)
-		return Model{}
+		return Choice{}
 	}
 	versions, err := chosen.UncensoredVersions(ctx, account)
 	if err != nil {
@@ -134,10 +132,8 @@ func (a *Assistant) Prefers(ctx context.Context, client Catalogue, chosen *setti
 	}
 	ctx = WithAccount(ctx, account)
 	person := ctx.Value(backgroundKey{}) == nil && !steady(ctx)
-	version := func(model string) Model {
-		m := a.ready(ctx, client, db, account, versions[model], person)
-		m.Why = statistics.ReasonUncensored
-		return m
+	version := func(model string) Choice {
+		return Choice{Model: a.ready(ctx, client, db, account, versions[model], person), Why: statistics.ReasonUncensored}
 	}
 	if prefs.TextModel != nil && person {
 		id, preset := a.chosen(ctx, *prefs.TextModel)
@@ -150,18 +146,17 @@ func (a *Assistant) Prefers(ctx context.Context, client Catalogue, chosen *setti
 			m = a.ready(ctx, client, db, account, id, true)
 		}
 		if m.ID != "" {
-			m.Preset, m.Why = preset, statistics.ReasonAccount
-			return m
+			return Choice{m, preset, statistics.ReasonAccount}
 		}
 	}
 	usual, preset, _ := a.pick(ctx)
 	if preset != nil {
-		return Model{}
+		return Choice{}
 	}
 	if m := version(usual); m.ID != "" {
 		return m
 	}
-	return Model{}
+	return Choice{}
 }
 
 // ready is the text model an ID names where it can write for the account now, or empty. One on

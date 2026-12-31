@@ -187,7 +187,7 @@ func leaves(prefix string, t reflect.Type) []Setting {
 			continue
 		}
 		s := Setting{Key: prefix + f.name, Kind: kind(f.Type), App: f.Tag.Get("app") == "true", Live: f.Tag.Get("live") == "true", Example: f.Tag.Get("example")}
-		if s.App && !slices.Contains([]string{"text", "number", "switch", "list"}, s.Kind) {
+		if s.App && !s.Editable() {
 			panic("config: " + s.Key + " is a " + s.Kind + ", which the app can't set")
 		}
 		if f.Tag.Get("hint") != "-" {

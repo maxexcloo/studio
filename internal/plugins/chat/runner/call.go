@@ -45,9 +45,10 @@ func (s *Service) Run(ctx context.Context, a accounts.Account, c wire.Conversati
 	args := call.Args
 	// Chat's own arguments, which Tidied drops.
 	var own struct {
-		Repeat bool
-		Scenes int
-		DryRun bool `json:"dry_run"`
+		Repeat     bool
+		Scenes     int
+		DryRun     bool `json:"dry_run"`
+		SamePerson bool `json:"same_person"`
 	}
 	var unwritten error
 	var each *Batch
@@ -59,11 +60,12 @@ func (s *Service) Run(ctx context.Context, a accounts.Account, c wire.Conversati
 		args = promptlist.Sharing(args, own.Scenes, promptlist.Latest(said))
 		cut := queuedBeforeCut(call.Records)
 		check := promptlist.Check{Before: before, Said: said, Repeat: own.Repeat}
-		if !own.DryRun && (own.Scenes > 0 || len(cut) > 0 || len(promptlist.Of(string(args))) > 1 && check.Flawed(c, string(args))) {
+		person := onePerson(own.SamePerson, args) && len(promptlist.Of(string(args))) > 1
+		if !own.DryRun && (own.Scenes > 0 || person || len(cut) > 0 || len(promptlist.Of(string(args))) > 1 && check.Flawed(c, string(args))) {
 			// Each prompt queues as it is ready, whether written or reworded; what a call cut short
 			// queued never does again.
 			each = s.newBatch(ctx, a, c, batchCall{id: call.ID, tool: call.Tool, args: args, asked: call.Asked, said: said,
-				before: before, cut: cut, repeat: own.Repeat})
+				before: before, cut: cut, repeat: own.Repeat, person: person})
 		} else {
 			args, unwritten = s.writer.Drafted(ctx, a, c, args, own.Scenes, check)
 		}
@@ -99,8 +101,9 @@ func (s *Service) Again(ctx context.Context, a accounts.Account, c wire.Conversa
 	if call.Name == "generate" && !safety.Refused(call.Asked, string(args)) {
 		// The person asked for this run, so a prompt they ran before stays as it is.
 		var own struct {
-			Scenes int
-			DryRun bool `json:"dry_run"`
+			Scenes     int
+			DryRun     bool `json:"dry_run"`
+			SamePerson bool `json:"same_person"`
 		}
 		_ = json.Unmarshal([]byte(call.Given), &own)
 		args = promptlist.Sharing(args, own.Scenes, call.Asked)
@@ -108,9 +111,10 @@ func (s *Service) Again(ctx context.Context, a accounts.Account, c wire.Conversa
 		for _, m := range call.Records {
 			earlier = append(earlier, m.Calls...)
 		}
-		if own.Scenes > 0 && !own.DryRun {
+		person := onePerson(own.SamePerson, args) && len(promptlist.Of(string(args))) > 1
+		if (own.Scenes > 0 || person) && !own.DryRun {
 			b := s.newBatch(jobrequest.WithRequest(ctx), a, c, batchCall{id: call.ID, tool: call.Tool, args: args, asked: call.Asked,
-				before: promptlist.Earlier(earlier), repeat: true, rerun: true, tell: tell})
+				before: promptlist.Earlier(earlier), repeat: true, rerun: true, person: person, tell: tell})
 			result, err = b.run(own.Scenes)
 			saved = b.Saved()
 		} else if args, err = s.writer.Drafted(ctx, a, c, args, own.Scenes, promptlist.Check{Before: promptlist.Earlier(earlier), Repeat: true}); err != nil && ctx.Err() == nil {

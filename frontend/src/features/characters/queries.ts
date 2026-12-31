@@ -3,6 +3,7 @@ import { useMutation } from "@tanstack/solid-query";
 
 import { api } from "../../api/client";
 import type { StudioRoutes } from "../../api/types.gen";
+import type { Role } from "../../app/openers/characters";
 import { askAssistant } from "../../queries/models/assistant";
 
 type CharacterInput = StudioRoutes["POST /api/characters"]["request"];
@@ -10,6 +11,10 @@ type CharacterInput = StudioRoutes["POST /api/characters"]["request"];
 /** Makes one of a character's reference pictures, saved or not. */
 export const makePicture = (body: StudioRoutes["POST /api/characters/pictures"]["request"]) =>
   api.request("POST /api/characters/pictures", { body });
+
+/** What is plainly wrong with a character's picture, as Dream checks its own, or nothing. */
+export const faultOf = async (mediaId: number, role: Role, appearance: string) =>
+  (await api.request("POST /api/assistant/inspect", { body: { mediaId, role, appearance } })).issue;
 
 export const saveCharacter = ({ id, input }: { id?: number; input: CharacterInput }) =>
   id

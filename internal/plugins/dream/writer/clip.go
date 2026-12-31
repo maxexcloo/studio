@@ -27,9 +27,8 @@ import (
 
 // WriteClip fixes a video card's length and replaces its prompt with a motion prompt a chat model
 // writes for its model, as Chat's Animate does, or says why none was written: then any long
-// rolling-window seconds override is reset to single-window default, and an H3 clip opening on a
-// picture falls back to motion.Unwritten except on animate cards (which callers skip rather than
-// queuing a static still-image prompt).
+// rolling-window seconds override is reset to single-window default. Callers skip one that opens on a
+// picture, as the words that picture was made from tell of no motion, or of another view the model cuts to.
 func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Card, cards map[string]capability.Set, seconds int, longClips string) error {
 	w := c.Clip
 	var in wire.Inputs
@@ -85,9 +84,6 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 		slog.Warn("Dream's motion writer could not read the model's prompt format; the clip keeps its prompt", "model", in.Model, "error", err)
 		resetLong()
 		return err
-	}
-	if motion.Structured(brief.Prompting) && w.Opening != 0 && c.Source != "animate" {
-		c.Prompt = motion.Unwritten
 	}
 	if brief.Audio, err = s.hasSound(ctx, models, in.Model); err != nil {
 		slog.Warn("Dream's motion writer could not read the model's card; the clip keeps its prompt", "model", in.Model, "error", err)
@@ -332,7 +328,7 @@ func (s *Service) seeingReply(ctx context.Context, models []radiance.Model, mess
 		return "", radiance.ErrNoModel
 	}
 	reply, err := s.Assistant.AsPreset(ctx, model, messages, func(ctx context.Context) (string, error) {
-		reply, err := s.Radiance.Chat(radiance.FitTo(ctx, models, model), model, messages, nil, nil)
+		reply, err := radiance.Ask(radiance.FitTo(ctx, models, model), s.Radiance, model, messages, nil, nil)
 		return radiance.WithoutThinking(reply.Content), err
 	})
 	if err != nil {

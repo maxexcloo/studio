@@ -1,8 +1,10 @@
 import type { DreamCard, StoreMedia } from "../../../api/types.gen";
+import { ROLES } from "../../../app/openers/characters";
 import { named } from "../../../data/models/models";
 import { dateTime, duration, strengthFirst } from "../../../lib/values/format";
-import { mediaLoraNames } from "../../items/facts/facts";
+import { lorasBeside, mediaLoraNames } from "../../items/facts/facts";
 import { firstSentence, mediaCaption, ownLabel, sideLabel, titleOf } from "../deck/caption";
+import type { Picture } from "../deck/deck";
 import { mediaOf } from "../queries/deck";
 
 const SOURCES: Record<string, string> = {
@@ -42,6 +44,18 @@ const severalClips = (card: DreamCard) => {
   const all = card.character ? [] : mediaOf(card);
   return all.length > 1 && all.every((m) => m.kind === "video");
 };
+/** A character card's pictures, in the order it shows them. */
+export const picturesOf = (card: DreamCard): Picture[] =>
+  ROLES.flatMap(({ role, label }) => {
+    const media = mediaOf(card).find((m) => m.id === card.character?.[role]);
+    const whole = ["body", "expressions", "turnaround"].includes(role);
+    return media ? [{ label, media, whole }] : [];
+  });
+/** Every item a card holds, once each and in its order, which a viewer over it pages through. */
+export const idsOf = (card: DreamCard) => {
+  const items = card.character ? picturesOf(card).map((p) => p.media) : mediaOf(card);
+  return [...new Set(items.map((m) => m.id))];
+};
 /** Whether a card's results are told apart by labels: a comparison's sides, or several clips. */
 export const hasSides = (card: DreamCard) =>
   !card.character && mediaOf(card).length > 1 && (!!card.axis || severalClips(card));
@@ -79,7 +93,12 @@ export const sideLabels = (card: DreamCard, modelName: Named, loraTitle: Titled)
   });
 };
 /** What a card calls one of its results. */
-const sideLabelOf = (card: DreamCard, media: StoreMedia, modelName: Named, loraTitle: Titled) =>
+export const sideLabelOf = (
+  card: DreamCard,
+  media: StoreMedia,
+  modelName: Named,
+  loraTitle: Titled,
+) =>
   sideLabels(card, modelName, loraTitle)[mediaOf(card).findIndex((m) => m.id === media.id)] ?? "";
 /**
  * The rest of what matters about a side, beyond what its label says sets it apart: its model, a
@@ -204,7 +223,5 @@ export const lorasOf = (
       : sideLoras(shown, label, loraTitle);
   }
   const side = (several && sideOf(card, shown, modelName, loraTitle)) || "";
-  return mediaLoraNames(shown, loraTitle)
-    .filter((entry) => !side.includes(entry.replace(/^-?[\d.]+ /, "")))
-    .join(" · ");
+  return lorasBeside(side, mediaLoraNames(shown, loraTitle)).join(" · ");
 };

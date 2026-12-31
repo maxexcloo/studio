@@ -24,7 +24,6 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/store/models"
-	"github.com/maxexcloo/studio/internal/store/statistics"
 	"github.com/maxexcloo/studio/internal/wording"
 	"golang.org/x/sync/singleflight"
 )
@@ -51,8 +50,9 @@ type Client struct {
 	// Fits keeps what Radiance said of adapters on a model (LoRAFits) and of its capabilities across
 	// restarts; nil keeps nothing.
 	Fits *models.Store
-	// Samples records how chat, embedding and mask requests ran; nil records nothing.
-	Samples *statistics.Store
+	// Samples is told how chat, embedding and mask requests ran; nil is told nothing, and the requests go
+	// as they do with one.
+	Samples Samples
 	// Turn waits until a chat or vision request for model may go and names the model to ask, such
 	// as a pool's member that fits beside people's work, and done, called once the request ends;
 	// nil sends it at once to model.
@@ -156,6 +156,9 @@ func (c *Client) Health(ctx context.Context) error {
 	var models json.RawMessage
 	return c.json(ctx, http.MethodGet, "/v1/models", nil, &models)
 }
+
+// IsGateway reports whether this client asks a cloud gateway (NewGateway) rather than Radiance.
+func (c *Client) IsGateway() bool { return c.upstream != "" }
 
 func (c *Client) label() string { return cmp.Or(c.upstream, "Radiance") }
 

@@ -162,10 +162,20 @@ test("The viewer's More menu lists Similar as a row of its own, and Recreate hol
   await expect(page.getByRole("menuitem", { name: "More Like This", exact: true })).toBeVisible();
 });
 
-test("Edit's Model is kept for its item alone", async ({ page, request, browserName }) => {
+test("A model picked in Edit stays for the session, never as the saved default", async ({
+  page,
+  request,
+  browserName,
+}) => {
   // The composer behind the viewer has an Edit of its own, so the bar's is found by its menu.
   const edit = page.locator('[data-menu="edit"]');
   const model = page.getByRole("menuitemradio", { name: "Fixture Inpaint", exact: true });
+  const useDefault = page.getByRole("menuitem", { name: /^Use Default/ });
+  const saved: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() !== "GET" && r.url().endsWith("/api/preferences"))
+      saved.push(r.postData() ?? "");
+  });
   const prompt = unique("A kept jetty");
   await generate(request, { prompt, count: 2 });
   const [first, second] = await matching(request, prompt);
@@ -178,11 +188,13 @@ test("Edit's Model is kept for its item alone", async ({ page, request, browserN
   // A mouse moving into the submenu reads to Kobalte as leaving the menu, so phones tap.
   await (isPhone(page) ? model.tap() : model.click());
   await expect(model).toBeChecked();
+  const close = () =>
+    expect(async () => {
+      if (await page.getByRole("menu").count()) await page.keyboard.press("Escape");
+      await expect(page.getByRole("menu")).toHaveCount(0);
+    }).toPass();
   // Closing the menu steps history back, so the next item opens in the viewer rather than by a new load.
-  await expect(async () => {
-    if (await page.getByRole("menu").count()) await page.keyboard.press("Escape");
-    await expect(page.getByRole("menu")).toHaveCount(0);
-  }).toPass();
+  await close();
   // Chromium phones swipe through touch input; elsewhere the arrow keys move.
   const next = () =>
     isPhone(page) && browserName === "chromium"
@@ -196,8 +208,19 @@ test("Edit's Model is kept for its item alone", async ({ page, request, browserN
   await pick(page, "Model");
   // The model it runs on is ticked where it is listed, with no row repeating it.
   await expect(page.getByRole("menuitemradio", { checked: true })).toHaveCount(1);
-  await expect(model).not.toBeChecked();
+  await expect(model).toBeChecked();
+  await expect(useDefault).toBeVisible();
   await expect(page.getByRole("menuitemradio", { name: /^(Automatic|Default)/ })).toHaveCount(0);
+  // Nothing was saved, so a new load starts on the default again.
+  await close();
+  expect(saved.filter((body) => body.includes("editModel"))).toEqual([]);
+  await page.reload();
+  await viewerReady(page);
+  await edit.click();
+  await pick(page, "Model");
+  await expect(page.getByRole("menuitemradio", { checked: true })).toHaveCount(1);
+  await expect(model).not.toBeChecked();
+  await expect(useDefault).toHaveCount(0);
 });
 
 test("The viewer counts every matching item, not only those loaded @shared", async ({

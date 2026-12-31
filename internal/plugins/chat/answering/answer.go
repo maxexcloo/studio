@@ -150,7 +150,7 @@ func (s *Service) localReply(ctx context.Context, account int64, c wire.Conversa
 				}
 			}
 		})
-		reply, err := s.Radiance.Chat(attempt, c.Model, messages, tools, delta)
+		reply, err := radiance.Ask(attempt, s.Radiance, c.Model, messages, tools, delta)
 		close(done)
 		watch.Wait()
 		if held, ok := errors.AsType[fleet.HeldError](context.Cause(attempt)); ok {

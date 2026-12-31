@@ -61,7 +61,7 @@ func (q *Queue) TextTurn(ctx context.Context, model string) (string, func(), err
 			return model, done, nil
 		case fits != "":
 			return fits, done, nil
-		case !inFlight && (person || !dream) && !q.ownWorkWaitsDB():
+		case !inFlight && (person || !dream) && !q.ownWorkCame():
 			if person {
 				q.Attend()
 				q.yieldDream()
@@ -94,7 +94,7 @@ func (q *Queue) BetweenDream(ctx context.Context) (done func(), ok bool) {
 		q.mu.Lock()
 		free, dream, wake := !q.ownWorkInFlight(), q.dreamInFlight(), q.textWakeLocked()
 		q.mu.Unlock()
-		if ctx.Err() != nil || !free || q.ownWorkWaitsDB() {
+		if ctx.Err() != nil || !free || q.ownWorkCame() {
 			if holding {
 				release()
 			}
@@ -147,7 +147,7 @@ func (q *Queue) DreamGap(ctx context.Context) (done func(), ok bool) {
 		own, wake := q.ownWorkInFlight(), q.textWakeLocked()
 		q.mu.Unlock()
 		switch {
-		case ctx.Err() != nil || own || runs > 1 || q.ownWorkWaitsDB() || !began && runs == 0 || !q.dreamWaitsDB():
+		case ctx.Err() != nil || own || runs > 1 || q.ownWorkCame() || !began && runs == 0 || !q.dreamWaitsDB():
 			release()
 			return nil, false
 		case runs == 0:
@@ -161,6 +161,17 @@ func (q *Queue) DreamGap(ctx context.Context) (done func(), ok bool) {
 		}
 		timer.Stop()
 	}
+}
+
+// ownWorkCame reports whether anyone's own work waits in the database or, as it was read, went from there to run: a
+// job counts as in flight before it stops waiting, so none is missed between the two. Callers must not hold q.mu.
+func (q *Queue) ownWorkCame() bool {
+	if q.ownWorkWaitsDB() {
+		return true
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return q.ownWorkInFlight()
 }
 
 // dreamWaitsDB reports whether Dream's own work waits unheld in the database. Callers must not hold q.mu. When the

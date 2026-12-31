@@ -1185,7 +1185,7 @@ func TestChatQueuesNothingFromAReplySentAgain(t *testing.T) {
 				Kind:   func(string) string { return "" },
 				Models: func(context.Context) ([]radiance.Model, error) { return []radiance.Model{talker}, nil },
 				Converse: func(ctx context.Context, model string, messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string)) (reply radiance.ChatMessage, err error) {
-					send := func() { reply, err = gateway.Chat(ctx, model, messages, tools, delta) }
+					send := func() { reply, err = radiance.Ask(ctx, gateway, model, messages, tools, delta) }
 					send()
 					if err != nil {
 						once.Do(send)

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"io"
 	"log/slog"
-	"net/http"
 	"strings"
 	"time"
 
@@ -65,7 +64,7 @@ func (s *Service) begin(ctx context.Context, a accounts.Account, id, model strin
 		if !modelnames.IsCloud(c.Model) {
 			slog.Info("Chat reply goes to Radiance", "conversation", c.ID, "model", c.Model, "trace", radiance.Trace(work))
 		}
-		last, err := s.reply(jobrequest.WithRequest(work), a, c, chosen)
+		last, err := s.reply(jobrequest.WithRequest(work), a, c, chosen.Model)
 		s.mu.Lock()
 		delete(s.running, c.ID)
 		s.mu.Unlock()
@@ -91,7 +90,7 @@ func (s *Service) begin(ctx context.Context, a accounts.Account, id, model strin
 // with its fallback, which carries on from what the thread has saved under the same settings. A
 // refusal stands where the fallback fails.
 func (s *Service) reply(ctx context.Context, a accounts.Account, c wire.Conversation, chosen radiance.Model) (*wire.Message, error) {
-	backup, usable := radiance.Model{}, false
+	backup, usable := radiance.Choice{}, false
 	if c.FallbackModel != "" && c.FallbackModel != c.Model {
 		var err error
 		if backup, err = s.Model(ctx, a, c.FallbackModel); err == nil {
@@ -113,7 +112,7 @@ func (s *Service) reply(ctx context.Context, a accounts.Account, c wire.Conversa
 	// What the first model streamed leaves the open thread.
 	conversations.DraftDropped.Publish(s.Publish, a.ID, wire.DroppedDraft{ConversationID: c.ID})
 	c.Model, c.FallbackModel = backup.ID, ""
-	other, otherErr := s.turn(radiance.Because(ctx, backup.ID, statistics.ReasonFallback), a.ID, c, backup)
+	other, otherErr := s.turn(radiance.Because(ctx, backup.ID, statistics.ReasonFallback), a.ID, c, backup.Model)
 	if refused && otherErr != nil && ctx.Err() == nil {
 		conversations.DraftDropped.Publish(s.Publish, a.ID, wire.DroppedDraft{ConversationID: c.ID})
 		return last, nil
@@ -160,13 +159,16 @@ type turnState struct {
 	summary    string
 	summaryTo  int64
 	summarised bool
-	// contextFrom is the oldest message sent, and countedStart where the last round started, -1 to count again.
-	contextFrom  int64
-	countedStart int
-	// limit is the model's context. A cloud model's comes from its gateway's list, so a refusal as
-	// too long refits once on half of it.
+	// said is the person's messages as they wrote them.
+	said briefing.Said
+	// contextFrom is the oldest message sent, and cut how the last round cut the thread, once counted.
+	contextFrom int64
+	cut         briefing.Cut
+	counted     bool
+	// limit is the model's context, 0 where it isn't known. A cloud model's comes from its gateway's
+	// list and its size is a guess, so a refusal as too long refits on less, twice at most.
 	limit    int
-	refitted bool
+	refitted int
 	// opening is what a local reply shows until Radiance says why it holds it. The model stays open once
 	// it has replied in the turn, unless it makes way for another.
 	opening                          string
@@ -183,7 +185,7 @@ type turnState struct {
 
 // turn answers the conversation's last user message. Stopped or failing, it returns the text written so far.
 func (s *Service) turn(ctx context.Context, account int64, c wire.Conversation, model radiance.Model) (*wire.Message, error) {
-	t := &turnState{s: s, account: account, c: c, model: model, contextFrom: c.ContextFrom, limit: model.MaxModelLen, countedStart: -1}
+	t := &turnState{s: s, account: account, c: c, model: model, contextFrom: c.ContextFrom, limit: s.limits.of(model)}
 	defer func() {
 		if t.early != nil {
 			t.early.End()
@@ -267,9 +269,14 @@ func (s *Service) turn(ctx context.Context, account int64, c wire.Conversation, 
 			}
 			return &wire.Message{ChatMessage: radiance.ChatMessage{Role: "assistant", Content: out.text}, Stats: out.stats}, err
 		}
-		if refused, ok := errors.AsType[*radiance.HTTPError](err); err != nil && !t.refitted && t.limit > 0 && ok && refused.Status == http.StatusBadRequest && answering.TooLong.MatchString(refused.Message) {
-			t.refitted, t.limit, t.countedStart = true, t.limit/2, -1
-			continue
+		if refused, ok := errors.AsType[*radiance.HTTPError](err); err != nil && ok && answering.OverLong(refused) {
+			// A turn with nothing left to cut says nothing of how long a chat may be.
+			if cuts := briefing.Cuts(t.records); t.refitted < 2 && len(cuts) > 1 && t.cut != cuts[len(cuts)-1] {
+				if limit := s.limits.refused(model, t.limit, refused.Message, history, step.Offered); limit > 0 {
+					t.refitted, t.limit, t.counted = t.refitted+1, limit, false
+					continue
+				}
+			}
 		}
 		if err != nil {
 			return nil, err

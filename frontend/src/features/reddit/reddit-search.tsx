@@ -147,6 +147,10 @@ export function SearchField(props: {
   };
   const rows = () => rowsFor(text().trim());
   const openList = () => active() && rows().length > 0;
+  // Closed, however it was, it leaves no suggestion for the field to name.
+  createEffect(openList, (open) => {
+    if (!open) root?.querySelector("input")?.removeAttribute("aria-activedescendant");
+  });
   const listId = createUniqueId();
   return (
     <div
@@ -171,6 +175,7 @@ export function SearchField(props: {
         value={text()}
         onChange={setText}
         autocomplete="off"
+        role="combobox"
         aria-autocomplete="list"
         aria-expanded={openList() ? "true" : "false"}
         aria-controls={openList() ? listId : undefined}
@@ -193,6 +198,8 @@ export function SearchField(props: {
             {(row) => (
               <button
                 type="button"
+                role="option"
+                aria-selected="false"
                 data-option
                 tabindex={-1}
                 class={`${LIST_ITEM} text-left text-sm data-highlighted:bg-default`}

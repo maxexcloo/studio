@@ -15,6 +15,7 @@ export function ChatModelChip(props: {
   model: string;
   disabled: boolean;
   onPick: (id: string) => void;
+  useDefault?: { differs: boolean; reset: () => void };
   thinking: string;
   onThinking: (v: string) => void;
   /** The preset the chat matches. */
@@ -35,6 +36,7 @@ export function ChatModelChip(props: {
       size="md"
       tall
       disabled={props.disabled}
+      useDefault={props.useDefault}
       text={props.preset?.name ?? current()?.name ?? "Model"}
       footer={() =>
         levels().length ? (

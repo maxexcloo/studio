@@ -5,7 +5,7 @@ import { flush } from "solid-js";
 import { api } from "../../../api/client";
 import type { StoreMedia } from "../../../api/types.gen";
 import { openReview, type Kind } from "../../../app/gallery/gallery-state";
-import { useItemChoices, type Menu } from "../../../app/items/item-choices";
+import { useItemChoices, type LoraMenu } from "../../../app/items/item-choices";
 import { useReviewFirst } from "../../../app/items/review-first";
 import { setMasking, useOpenComposer, useOverViewer } from "../../../app/viewer/over";
 import { firstReady } from "../../../data/models/models";
@@ -104,6 +104,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
   // proposal opens for review and runs as it stands.
   const change = (m: StoreMedia, ask: ChangeAsk) => {
     const model = writer();
+    const generationModel = choices.recreateModel(m);
     if (!model || !writing()) {
       if (!("change" in ask)) return;
       const list = splitLines(ask.change);
@@ -113,16 +114,29 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       }
       return;
     }
+    choices.noteFallback(m, "recreate");
     const context = contextOf(m);
     if (!review.first() && m.kind === "image")
       return void whileWriting(
         m.id,
         "recreate",
-        queueChange(m, ask, model, choices.count(m), context),
+        queueChange(
+          m,
+          ask,
+          model,
+          choices.count(m),
+          context,
+          generationModel !== m.model ? generationModel : undefined,
+        ),
       );
     reviewPrompt({
       kind: m.kind,
-      write: () => proposeChange(m, ask, model, context, { variants: choices.count(m) }),
+      write: () =>
+        proposeChange(m, ask, model, context, {
+          generationModel,
+          mode: "recreate",
+          variants: choices.count(m),
+        }),
       run: async (list, shape) => {
         const baseOpts = {
           ...shape,
@@ -131,7 +145,11 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
           enhanceAddOns: enhance.addOnsFallback().filter((a) => a === GUIDES),
         };
         for (const checked of list)
-          await again(m, { ...baseOpts, ...checked, ...(list.length > 1 ? { count: 1 } : {}) });
+          await again(
+            m,
+            { ...baseOpts, ...checked, ...(list.length > 1 ? { count: 1 } : {}) },
+            generationModel,
+          );
       },
       settings: () => recreating(m),
     });
@@ -140,12 +158,13 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
   // video model that takes it; with Check Prompt on, its proposal opens for review first.
   const editChange = (m: StoreMedia, ask: ChangeAsk, now = false) => {
     const model = writer();
-    const generationModel = choices.runsOn(m, "edit");
     const run = async (list: Checked[]) => {
+      choices.noteFallback(m, "edit");
+      const target = choices.runsOn(m, "edit");
       for (const { prompt, history } of list)
         await (m.kind === "video"
-          ? jobs.editClip(m, prompt, generationModel!, history)
-          : edit(m, prompt, history));
+          ? jobs.editClip(m, prompt, target!, history)
+          : edit(m, prompt, history, true));
     };
     if (!model || !writing()) {
       if ("change" in ask) void run(splitLines(ask.change).map((prompt) => ({ prompt })));
@@ -156,12 +175,15 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
         kind: m.kind,
         write: () =>
           proposeChange(m, ask, model, contextOf(m), {
-            generationModel,
+            generationModel: choices.runsOn(m, "edit"),
             loras: choices.loras(m, "edit")?.map((l) => l.name),
+            mode: "edit",
           }),
         run,
         settings: () => editing(m),
       });
+    choices.noteFallback(m, "edit");
+    const generationModel = choices.runsOn(m, "edit");
     void whileWriting(
       m.id,
       "edit",
@@ -202,8 +224,26 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       description: "Writes variations of its prompt.",
       icon: <Icon of={Sparkles} />,
     };
-    const run = (x: StoreMedia, generationModel?: string) =>
-      more.mutate({ id: x.id, model: writer()!, generationModel, count: likeThis.count });
+    const run = (
+      x: StoreMedia,
+      generationModel?: string,
+      how?: "default" | "original" | "picked",
+    ) => {
+      if (how === "picked" && generationModel) choices.setModel("recreate", generationModel);
+      const target =
+        how === "original"
+          ? undefined
+          : how === "picked"
+            ? generationModel === x.model
+              ? undefined
+              : generationModel
+            : (() => {
+                choices.noteFallback(x, "recreate");
+                const active = choices.recreateModel(x);
+                return active && active !== x.model ? active : undefined;
+              })();
+      more.mutate({ id: x.id, model: writer()!, generationModel: target, count: likeThis.count });
+    };
     const count = choice(
       "Count",
       <Icon of={Hash} />,
@@ -285,9 +325,17 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
   };
 
   /** The LoRAs picked in a menu, as the composer's draft takes them; without a pick the draft keeps its own. */
-  const pickedLoras = (m: StoreMedia, menu: Menu) => {
+  const pickedLoras = (m: StoreMedia, menu: LoraMenu) => {
     const list = m.kind === "image" ? choices.pickedLoras(m, menu) : undefined;
     return list ? { loras: list.map((l) => ({ ...l, enabled: true })) } : {};
+  };
+
+  const recreateDraft = (m: StoreMedia) => {
+    choices.noteFallback(m, "recreate");
+    recreate(m);
+    const id = choices.recreateModel(m);
+    const found = id && id !== m.model && models.loaded(m.kind as Kind).find((x) => x.id === id);
+    if (found) chooseModel(found);
   };
 
   const menus = {
@@ -295,7 +343,8 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       jobs,
       animating,
       suggestions,
-      (m) =>
+      (m) => {
+        choices.noteFallback(m, "animate");
         compose(() => {
           animate(m, suggestions.motionIdea(m));
           updateDraft({
@@ -303,7 +352,8 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
             ...pickedLoras(m, "animate"),
             seconds: choices.length(),
           });
-        }),
+        });
+      },
       (m) => loraSetting(m, "animate"),
     ),
     upscale: useUpscaleMenu(jobs, options.keys === "viewer"),
@@ -316,6 +366,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       fix,
       loras: (m) => loraSetting(m, "edit"),
       editInComposer: (m) => {
+        choices.noteFallback(m, "edit");
         const model = choices.editModel(m);
         compose(
           () =>
@@ -366,7 +417,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       change,
       compareSeeds: (m) =>
         compose(() => {
-          recreate(m);
+          recreateDraft(m);
           updateDraft({
             compare: {
               axis: "seed",
@@ -374,7 +425,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
             },
           });
         }),
-      recreateInComposer: (m) => compose(() => recreate(m)),
+      recreateInComposer: (m) => compose(() => recreateDraft(m)),
       lorasInComposer: (m) => compose(() => takeLoras(m)),
       moreLikeThis: me.data?.access.features?.promptAssistant ? moreLikeThis : undefined,
       keys: options.keys === "viewer",

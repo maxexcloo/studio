@@ -71,7 +71,7 @@ func TestTurnPublishesDeltasAsTheyArrive(t *testing.T) {
 		Cloud: &plugin.Cloud{
 			Models: func(context.Context) ([]radiance.Model, error) { return listed, nil },
 			Converse: func(ctx context.Context, model string, messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string)) (radiance.ChatMessage, error) {
-				return gateway.Chat(ctx, model, messages, tools, delta)
+				return radiance.Ask(ctx, gateway, model, messages, tools, delta)
 			}}}))
 	t.Cleanup(s.wait)
 

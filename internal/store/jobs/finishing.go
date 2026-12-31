@@ -43,8 +43,8 @@ func (s *Store) UpdateJob(ctx context.Context, j Job) (Job, error) {
 		UPDATE jobs SET status = ?, progress = ?, error = ?, error_code = ?, error_detail = ?, radiance_id = ?, temporary = ?, waiting = ?, updated_at = ?
 		WHERE id = ? AND account_id = ? RETURNING `+jobSummaryColumns,
 		j.Status, j.Progress, j.Error, j.ErrorCode, j.ErrorDetail, j.RadianceID, j.Temporary, j.Waiting, time.Now().UnixMilli(), j.ID, j.AccountID))
-	updated.Request, updated.LoRATriggers, updated.UpscaleAfter, updated.Enhance, updated.EnhanceAddOns, updated.SideBySide, updated.History =
-		j.Request, j.LoRATriggers, j.UpscaleAfter, j.Enhance, j.EnhanceAddOns, j.SideBySide, j.History
+	updated.Request, updated.LoRATriggers, updated.UpscaleAfter, updated.Enhance, updated.EnhanceAddOns, updated.SideBySide, updated.History, updated.SetAside =
+		j.Request, j.LoRATriggers, j.UpscaleAfter, j.Enhance, j.EnhanceAddOns, j.SideBySide, j.History, j.SetAside
 	return updated, err
 }
 
@@ -160,6 +160,6 @@ func (s *Store) CompleteJob(ctx context.Context, j Job, results []items.Media) (
 			time.Now().UnixMilli(), j.ID, j.AccountID))
 		return err
 	})
-	completed.Request, completed.LoRATriggers, completed.UpscaleAfter, completed.Enhance, completed.EnhanceAddOns = j.Request, j.LoRATriggers, j.UpscaleAfter, j.Enhance, j.EnhanceAddOns
+	completed.Request, completed.LoRATriggers, completed.UpscaleAfter, completed.Enhance, completed.EnhanceAddOns, completed.SetAside = j.Request, j.LoRATriggers, j.UpscaleAfter, j.Enhance, j.EnhanceAddOns, j.SetAside
 	return completed, err
 }

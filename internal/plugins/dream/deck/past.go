@@ -76,18 +76,18 @@ func (s *Service) Past(ctx context.Context, a accounts.Account, in PastQuery) (p
 
 // Discarded narrows a gallery filter to the discards still held, those decided last first.
 func (s *Service) Discarded(ctx context.Context, account int64, f *listing.GalleryFilter) error {
-	f.IDs, f.Chosen, f.Discards = nil, true, map[int64]string{}
+	f.IDs, f.Chosen, f.Discards = nil, true, map[int64]listing.Discard{}
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT x.id,iif(c.decided_by='dream',c.pass_reason,'') FROM dream_cards c
+		rows, err := tx.QueryContext(ctx, `SELECT x.id,iif(c.decided_by='dream',c.pass_reason,''),`+faultOf+` FROM dream_cards c
 			JOIN dream_members m ON m.card_id=c.id JOIN media x ON x.id=m.media_id AND x.account_id=c.account_id AND x.deleted_at IS NULL
 			WHERE c.account_id=? AND c.status='decided' AND m.choice='pass' ORDER BY c.id DESC,x.id DESC`, account)
 		if err != nil {
 			return err
 		}
 		f.IDs, err = database.Collect(rows, func(rows *sql.Rows) (id int64, err error) {
-			var reason string
-			if err = rows.Scan(&id, &reason); reason != "" {
-				f.Discards[id] = reason
+			var why listing.Discard
+			if err = rows.Scan(&id, &why.Reason, &why.Fault); why.Reason != "" {
+				f.Discards[id] = why
 			}
 			return id, err
 		})

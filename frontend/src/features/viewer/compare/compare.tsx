@@ -1,6 +1,7 @@
-import { For, Show } from "solid-js";
+import { createMemo, For, Show } from "solid-js";
 
 import type { StoreMedia } from "../../../api/types.gen";
+import { comparisonAt, sideNames } from "../../../app/viewer/viewer-link";
 import { SHORTCUTS } from "../../../lib/keys/shortcut-keys";
 import { sound } from "../../../lib/playback/sound";
 import { ready } from "../../../queries/client/client";
@@ -12,6 +13,25 @@ import { showResults, showSides } from "../bars/strip";
 import { bars } from "../stage/layout";
 import { sidesOf } from "./compare-sides";
 import { Fitted, SideFacts } from "./compare-split";
+
+/**
+ * What the comparison at the address `from`, which a viewer opened over, calls the side an item is;
+ * a card in Dream names its own.
+ */
+export function useSideName(from: string | undefined) {
+  const id = comparisonAt(from);
+  if (!id) return (item: number) => (from?.startsWith("/dream") ? sideNames()?.(item) : undefined);
+  const modelName = useModelName();
+  const loraTitle = useLoraTitles();
+  const comparison = useComparison(() => id);
+  const named = createMemo(() => {
+    const c = ready(comparison);
+    return new Map(
+      c ? sidesOf(c, modelName, loraTitle).map((side) => [side.media?.id, side.label]) : [],
+    );
+  });
+  return (item: number) => named().get(item);
+}
 
 const sides = () => [...document.querySelectorAll<HTMLButtonElement>("[data-side]")];
 

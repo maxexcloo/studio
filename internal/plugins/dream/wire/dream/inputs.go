@@ -63,6 +63,8 @@ type Inputs struct {
 	Character *CharacterInput `json:"character,omitempty"`
 	// Saved is the outside item a saved card is made from.
 	Saved *SavedInput `json:"saved,omitempty"`
+	// Offered are the LoRAs its writer could load, which each took a turn by it.
+	Offered []string `json:"offeredLoras,omitempty"`
 	// Ideas are those chosen for the card, as steps of Prompt History: one, or one for each of Prompts.
 	Ideas []provenance.PromptStep `json:"ideas,omitempty"`
 	// Guides name the prompting guides its prompt was written to, or each of Prompts.

@@ -37,8 +37,8 @@ func TestACutReplyIsAskedForAgain(t *testing.T) {
 		}))
 		client, ctx, messages := New(server.URL, ""), WithJob(t.Context(), "run-name"), []ChatMessage{{Role: "user", Content: "Hi"}}
 		for way, ask := range map[string]func() error{
-			"text":    func() error { _, err := client.Chat(ctx, "m", messages, nil, nil); return err },
-			"picture": func() error { _, err := client.VisionReply(ctx, "m", "Look.", nil); return err },
+			"text":    func() error { _, err := Ask(ctx, client, "m", messages, nil, nil); return err },
+			"picture": func() error { _, err := See(ctx, client, "m", "Look.", nil); return err },
 		} {
 			caps = nil
 			if err := ask(); !errors.Is(err, c.err) || !slices.Equal(caps, c.caps) {
@@ -46,7 +46,7 @@ func TestACutReplyIsAskedForAgain(t *testing.T) {
 			}
 		}
 		caps = nil
-		if reply, err := client.Chat(ctx, "m", messages, nil, func(string) {}); err != nil || reply.Content != "Half" || len(caps) != 1 {
+		if reply, err := Ask(ctx, client, "m", messages, nil, func(string) {}); err != nil || reply.Content != "Half" || len(caps) != 1 {
 			t.Errorf("%s, watched: %q %v, asked %d times", name, reply.Content, err, len(caps))
 		}
 		server.Close()

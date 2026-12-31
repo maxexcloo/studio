@@ -144,7 +144,7 @@ func (s *Service) Discard(ctx context.Context, account int64, id string) {
 // StartTurn makes the conversation run a turn on the chosen model, which becomes the conversation's; a
 // preset sets the conversation up as it does. It returns the messages change added and, where the thread
 // continues from an earlier message, which.
-func (s *Service) StartTurn(ctx context.Context, a accounts.Account, c wire.Conversation, chosen radiance.Model, change Change) (_ wire.Conversation, after *int64, records []wire.Message, err error) {
+func (s *Service) StartTurn(ctx context.Context, a accounts.Account, c wire.Conversation, chosen radiance.Choice, change Change) (_ wire.Conversation, after *int64, records []wire.Message, err error) {
 	last := c.Turn
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 		var err error

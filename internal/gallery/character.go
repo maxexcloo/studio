@@ -21,18 +21,23 @@ type Seen struct {
 }
 
 // LookAtCharacter asks the vision model whether a character's picture of a role, a data URL, shows
-// them as its card asks: once each time it should, with nothing missing or doubled. A reply without
-// an answer is an error, never a fault.
+// them as its card asks: once each time it should, with nothing missing or doubled.
 func LookAtCharacter(ctx context.Context, client *radiance.Client, vision, role, appearance, image string) (Seen, error) {
 	card, ok := prompts.CardOf(role)
 	if !ok {
 		return Seen{}, fmt.Errorf("no character picture is a %q", role)
 	}
 	ctx = radiance.WithJSONObject(radiance.Because(radiance.WithJob(ctx, "character-check"), vision, statistics.ReasonVision))
-	text, err := client.VisionReply(ctx, vision, prompts.CheckCharacter(card, appearance), []string{image})
+	text, err := radiance.See(ctx, client, vision, prompts.CheckCharacter(card, appearance), []string{image})
 	if err != nil {
 		return Seen{}, err
 	}
+	return ReadLook(card, text)
+}
+
+// ReadLook reads a vision model's reply to prompts.CheckCharacter. One without an answer is an error,
+// never a fault.
+func ReadLook(card prompts.Card, text string) (Seen, error) {
 	var reply struct {
 		Count *int
 		Whole *bool

@@ -18,6 +18,7 @@ vi.mock("../../../queries/models/models", () => ({
   offered: () => [],
   useCloudModels: read([]),
   useMediaModels: () => ({ loaded: () => [] }),
+  useModelName: () => () => "",
   useModels: read([]),
   useUpscalers: read([]),
 }));
