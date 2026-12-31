@@ -49,7 +49,7 @@ func Plain(prompt string, opening, closing bool) string {
 // Adapt makes the brief that of prompt, written for another model, and asks for it again in this
 // one's own form with the same events. The reply is checked with CheckAdapted.
 func (b *Brief) Adapt(prompt string) []radiance.ChatMessage {
-	b.Theme, b.ManyShots = prompt, strings.Contains(prompt, "[Shot 2]") || proseCut.MatchString(prompt)
+	b.Theme = prompt
 	goal := "Rewrite this video prompt in the form the video model " + b.Model + " responds to best. The people, the events and their order, the mood, the camera move, the spoken words and the sounds stay exactly as they are; only length, detail and format change."
 	if Structured(b.Prompting) {
 		opening := "starting with [Shot 1]"

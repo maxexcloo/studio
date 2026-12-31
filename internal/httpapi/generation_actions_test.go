@@ -544,7 +544,7 @@ func TestMotionIdeasFollowTheLengthAndReachTheWriter(t *testing.T) {
 	f := apitest.PluginStudio(t, upstream.URL, map[string]plugin.Plugin{"chat": chat.Plugin{}}, map[string]config.Plugin{"chat": {Enabled: true}})
 	item := generated(t, f, `fixture:reply {"motion":[{"approach":"chain","label":"Leaves Fall","beats":["A branch snaps.","It drops on a kettle.","Steam scatters the birds."],"camera":"The camera tilts after it."}]}`)
 	idea := ""
-	for seconds, beats := range map[int]string{5: "2 or 3", 10: "3 or 4"} {
+	for seconds, beats := range map[int]string{5: "up to 3", 10: "up to 4"} {
 		apitest.Request(t, f, "PATCH", "/api/preferences", fmt.Sprintf(`{"videoSeconds":%d}`, seconds), nil, 200).Body.Close()
 		// Its own picture each time, as an idea already shown isn't offered again.
 		item := item

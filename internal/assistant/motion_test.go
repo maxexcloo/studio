@@ -223,7 +223,7 @@ func TestMotionIdeasInstructionAsksForScenes(t *testing.T) {
 	t.Parallel()
 	item := items.Media{Kind: "image", Caption: "An older man in a yellow oilskin coat stands on dark rocks below a white lighthouse at dusk, holding a lantern.", Prompt: "lighthouse keeper at dusk"}
 	ideas := nextStepsInstruction(item, "", &motionAsk{seconds: 5}, true, "Dream project: stormy coast")
-	for _, want := range []string{"name 18 ideas for a 5 second video clip", `"beats": 2 or 3 in time order`, "an adult or an animal who belongs there", "the picture's own register", "one continuous take", "What it shows: An older man", "Dream project: stormy coast", "attached finished image"} {
+	for _, want := range []string{"name 18 ideas for a 5 second video clip", `"beats": up to 3 in time order`, "an adult or an animal who belongs there", "the picture's own register", "one continuous take", "What it shows: An older man", "Dream project: stormy coast", "attached finished image"} {
 		if !strings.Contains(ideas, want) {
 			t.Errorf("next steps lack %q:\n%s", want, ideas)
 		}
