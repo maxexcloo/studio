@@ -474,10 +474,10 @@ const latestPrompts = 200
 
 // LatestPrompts are the prompts of an account's latest pictures and clips, wherever they were asked
 // for, newest first. It reads the jobs themselves, whether or not the account keeps Recent Prompts, so
-// that new ideas stay apart from them.
-func LatestPrompts(ctx context.Context, tx *sql.Tx, account int64) ([]string, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT prompt FROM jobs WHERE account_id=? AND kind IN ('image','video') AND prompt!=''
-		ORDER BY id DESC LIMIT ?`, account, latestPrompts)
+// that new ideas stay apart from them. A kind, image or video, gives those alone; "" gives both.
+func LatestPrompts(ctx context.Context, tx *sql.Tx, account int64, kind string) ([]string, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT prompt FROM jobs WHERE account_id=?1 AND kind IN ('image','video') AND (?2='' OR kind=?2) AND prompt!=''
+		ORDER BY id DESC LIMIT ?3`, account, kind, latestPrompts)
 	if err != nil {
 		return nil, err
 	}

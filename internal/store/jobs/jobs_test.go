@@ -603,3 +603,33 @@ func TestAnOrderedJobIsNotSentAgain(t *testing.T) {
 		}
 	}
 }
+
+// The latest prompts are those of pictures and clips, newest first, or of one of the two where asked.
+func TestLatestPromptsAreOfTheKindAskedFor(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	a, err := db.Accounts.SignIn(ctx, "owner", "Owner", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, job := range []struct{ kind, prompt string }{{"image", "a pier"}, {"video", "a gull lands"}, {"audio", "waves"}, {"video", ""}, {"image", "a lamp"}} {
+		if _, err := db.WriteDB.ExecContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,prompt,status,created_at,updated_at)
+			VALUES (?,?,'m','{}',?,'done',0,0)`, a.ID, job.kind, job.prompt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for kind, want := range map[string][]string{"": {"a lamp", "a gull lands", "a pier"}, "video": {"a gull lands"}, "image": {"a lamp", "a pier"}} {
+		var got []string
+		if err := db.Read(ctx, func(tx *sql.Tx) (err error) {
+			got, err = jobs.LatestPrompts(ctx, tx, a.ID, kind)
+			return err
+		}); err != nil || !slices.Equal(got, want) {
+			t.Errorf("%q: %q, %v, want %q", kind, got, err, want)
+		}
+	}
+}
