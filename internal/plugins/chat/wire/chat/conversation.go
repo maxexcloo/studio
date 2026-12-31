@@ -89,6 +89,11 @@ type Summary struct {
 	Corrected bool
 }
 
+// WholeSummary is the gist of all a conversation says, for a new one to carry on from.
+type WholeSummary struct {
+	Summary string `json:"summary"`
+}
+
 type Message struct {
 	ID   int64  `json:"id"`
 	Turn string `json:"turn"`

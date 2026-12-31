@@ -14,6 +14,7 @@ import { CharactersChip } from "../../composer/characters/character-chip";
 import { askEdit, draftPicked, pickDraft } from "../conversation/asked";
 import { useStop } from "../conversation/messages";
 import { messagesOf, useChat } from "../conversation/queries";
+import { nearlyFull, useCarryOn } from "../setup/carry-on";
 import { ChatModelChip } from "../setup/model-chip";
 import { ChatSettingsChip } from "../setup/settings-chip";
 import { useSetup } from "../setup/setup";
@@ -73,6 +74,9 @@ export function Composer(props: {
   const replying = () => props.conversation?.status === "running";
   const offering = () => !replying() && !text() && !!props.conversation?.next?.length;
   const next = useFolding(() => offering() && props.conversation?.next);
+
+  const carryOn = useCarryOn();
+  const full = () => nearlyFull(props.conversation) && !replying() && !text();
 
   // With a mouse, the box takes focus as a chat or a new chat opens; flush any pending draft for the previous chat.
   let box: HTMLTextAreaElement | undefined;
@@ -164,6 +168,20 @@ export function Composer(props: {
               </Button>
             )}
           </For>
+        </div>
+      </Fold>
+      {/* One tap to go on once the model can barely hold the chat, while nothing is being written. */}
+      <Fold open={full()}>
+        <div class="flex pb-2">
+          <Button
+            size="sm"
+            variant="secondary"
+            pending={carryOn.pending(props.id)}
+            title="Opens New Chat with a summary of this one and its settings."
+            onClick={() => props.conversation && carryOn.run(props.conversation)}
+          >
+            Continue in New Chat
+          </Button>
         </div>
       </Fold>
       <div
