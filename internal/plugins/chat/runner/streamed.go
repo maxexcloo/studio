@@ -23,8 +23,8 @@ import (
 	"github.com/maxexcloo/studio/internal/store/items"
 )
 
-// StreamedCall is as much of a generate call's arguments as has come.
-type StreamedCall struct {
+// streamedCall is as much of a generate call's arguments as has come.
+type streamedCall struct {
 	// settings are the arguments given before prompts, and late the names of those after it.
 	settings map[string]json.RawMessage
 	late     map[string]json.RawMessage
@@ -34,8 +34,8 @@ type StreamedCall struct {
 }
 
 // ReadCall reads a generate call's arguments, which may still be streaming.
-func ReadCall(arguments string) StreamedCall {
-	call := StreamedCall{settings: map[string]json.RawMessage{}, late: map[string]json.RawMessage{}}
+func ReadCall(arguments string) streamedCall {
+	call := streamedCall{settings: map[string]json.RawMessage{}, late: map[string]json.RawMessage{}}
 	decoder := json.NewDecoder(strings.NewReader(arguments))
 	if token, err := decoder.Token(); err != nil || token != json.Delim('{') {
 		return call
@@ -77,7 +77,7 @@ func ReadCall(arguments string) StreamedCall {
 }
 
 // number is a whole-number setting, or 0.
-func (c StreamedCall) number(name string) int {
+func (c streamedCall) number(name string) int {
 	var n int
 	_ = json.Unmarshal(c.settings[name], &n)
 	return n
@@ -86,7 +86,7 @@ func (c StreamedCall) number(name string) int {
 // queues reports whether the call's prompts can queue as each is finished: it makes several, and
 // gave its settings before them. A call gives total last of those, so one that has given it has
 // given the rest.
-func (c StreamedCall) queues() bool {
+func (c streamedCall) queues() bool {
 	if len(c.Prompts) == 0 || c.mixed || c.number("total") < 2 {
 		return false
 	}
@@ -104,7 +104,7 @@ func (c StreamedCall) queues() bool {
 }
 
 // Expected is how many prompts the call's total comes to, or 0 where it doesn't say.
-func (c StreamedCall) Expected() int {
+func (c streamedCall) Expected() int {
 	var models []string
 	_ = json.Unmarshal(c.settings["models"], &models)
 	each := max(1, c.number("count")) * max(1, len(models))
@@ -116,7 +116,7 @@ func (c StreamedCall) Expected() int {
 
 // afterwards are the settings, A–Z, that a call gave too late for the prompts already queued. Its
 // title and notes still name the run, and repeat only spares prompts a rewrite.
-func (c StreamedCall) afterwards() []string {
+func (c streamedCall) afterwards() []string {
 	return slices.DeleteFunc(slices.Sorted(maps.Keys(c.late)), func(name string) bool {
 		return slices.Contains([]string{"notes", "repeat", "title", "titles"}, name)
 	})
@@ -131,7 +131,7 @@ var errLate = errors.New("The call gave settings after its prompts")
 // Early starts queueing the prompts of a generate call its model is still writing, as the
 // person's request, with the text the reply has said. It returns nil for a call that queues once
 // it is whole, as one that needs the person's word does.
-func (s *Service) Early(ctx context.Context, a accounts.Account, c wire.Conversation, call radiance.ChatCall, given StreamedCall, tool plugin.Tool,
+func (s *Service) Early(ctx context.Context, a accounts.Account, c wire.Conversation, call radiance.ChatCall, given streamedCall, tool plugin.Tool,
 	records []wire.Message, asked, said string, shown *atomic.Bool, halt func(error)) *Batch {
 	raw, err := json.Marshal(given.settings)
 	if err != nil || !given.queues() || !calls.Allowed("generate", tool, a) || calls.Asks(tool, string(raw)) {

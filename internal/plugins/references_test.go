@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/httpapi"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -25,7 +26,6 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/testsqlite"
-	"github.com/maxexcloo/studio/internal/tools"
 )
 
 // everything loads all that is compiled into Studio, each plugin on, over a fresh store and asking url as
@@ -48,7 +48,7 @@ func everything(t *testing.T, url string) (*store.Store, map[string]plugin.Contr
 	}
 	client := radiance.New(url, "")
 	loaded, err := plugin.Load(t.Context(), registered, configs, plugin.Services{Store: db, Radiance: client, Media: files, DataDir: dir, Queue: queue.New(t.Context(), db, files, hub, nil), PublicURL: "http://studio.invalid",
-		Background: radiance.NewBackground(client.FleetLoad, radiance.Window{}, 6000), Assistant: &radiance.Assistant{}, Models: config.Models{Embedding: "fixture"}, Admin: &plugin.Admin{}}, hub, tools.Studio)
+		Background: radiance.NewBackground(client.FleetLoad, radiance.Window{}, 6000), Assistant: &radiance.Assistant{}, Models: config.Models{Embedding: "fixture"}, Admin: &plugin.Admin{}}, hub, httpapi.Tools)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -34,12 +34,12 @@ func TestRadianceBusyAndRestartsAreRetried(t *testing.T) {
 	defer upstream.Close()
 	f := apitest.Studio(t, t.TempDir(), upstream.URL)
 	events := apitest.Stream(t, f, "")
-	madeImage(t, f, events)
+	apitest.MadeImage(t, f, events)
 	if images.Load() != 2 {
 		t.Fatalf("image requests: %d, want a retry after the 503", images.Load())
 	}
 	apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"video","model":"`+radiancefake.VideoModel+`","request":{"prompt":"a gum tree"}}`, nil, 202).Body.Close()
-	doneResult(t, events)
+	apitest.DoneResult(t, events)
 	if videos.Load() != 2 {
 		t.Fatalf("video submits: %d, want one more after the 404", videos.Load())
 	}

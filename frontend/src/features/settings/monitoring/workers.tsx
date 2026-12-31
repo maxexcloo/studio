@@ -7,6 +7,7 @@ import { useHoldDream, useHoldQueue } from "../../../queries/account/admin";
 import { hasPlugin, useMe } from "../../../queries/account/settings";
 import { awaiting } from "../../../queries/client/client";
 import { useQueueState } from "../../../queries/jobs/jobs";
+import { useRadianceAction } from "../../../queries/library/library";
 import { useModelNameOrId, useModels, useServices } from "../../../queries/models/models";
 import { Button } from "../../../ui/buttons/button";
 import { SwitchRow } from "../../../ui/fields/switch";
@@ -22,7 +23,6 @@ import {
   useAdminJobAction,
   useAdminJobs,
   useCards,
-  useModelAction,
   usePausedModels,
   useResumeModel,
   useServiceAction,
@@ -46,7 +46,7 @@ export default function Workers() {
   const act = useServiceAction();
   const models = useModels(),
     modelName = useModelNameOrId();
-  const model = useModelAction();
+  const model = useRadianceAction();
   const paused = usePausedModels();
   const resume = useResumeModel();
   const inUse = (service: string) =>

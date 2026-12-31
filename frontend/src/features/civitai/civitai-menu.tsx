@@ -250,7 +250,7 @@ export function mediaOffer(
 }
 
 /** More Images and More Videos: a model's, listed in their tabs. */
-export const moreActs = (more: (tab: "images" | "videos") => void): ExternalAction[] => [
+const moreActs = (more: (tab: "images" | "videos") => void): ExternalAction[] => [
   { label: "More Images", icon: Images, run: () => more("images") },
   { label: "More Videos", icon: Film, run: () => more("videos") },
 ];

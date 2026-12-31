@@ -28,7 +28,6 @@ import (
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/settings"
 	"github.com/maxexcloo/studio/internal/testsqlite"
-	"github.com/maxexcloo/studio/internal/tools"
 )
 
 // SwitchesOn runs every background task, as Studio does by default.
@@ -109,7 +108,7 @@ func PluginStudioIn(t *testing.T, dir, url string, registered map[string]plugin.
 		option(&services)
 	}
 	db.Models.SetRoles(models.Roles(services.Models))
-	enabled, err := plugin.Load(ctx, registered, flags, services, hub, tools.Studio)
+	enabled, err := plugin.Load(ctx, registered, flags, services, hub, httpapi.Tools)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -49,7 +49,7 @@ jobs:
         run: |
           image=true
           files="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[].filename')"
-          grep -qxE '\.dockerignore|\.github/workflows/studio\.yaml|\.mise\.toml|Dockerfile|go\.(mod|sum)|(cmd/studio-agent|internal/(agent|updater))/.*' <<< "$files" || image=false
+          grep -qxE '\.dockerignore|\.github/workflows/studio\.yaml|\.mise\.toml|Dockerfile|go\.(mod|sum)|(cmd/studio-agent|internal/(agent|disk|updater))/.*' <<< "$files" || image=false
           echo "image=$image" >> "$GITHUB_OUTPUT"
           windows=true
           # What the Windows job tests; main always runs it.
@@ -57,6 +57,8 @@ jobs:
           echo "windows=$windows" >> "$GITHUB_OUTPUT"
           # Unit tests and docs change nothing a browser sees, so they choose no specs.
           files="$(grep -vE '(_test\.go|\.test\.tsx?|\.md)$' <<< "$files" || true)"
+          # Chat and MCP call Studio's own tools, not the browser, so one kept beside its routes counts as backend Go.
+          files="$(sed -E 's#^internal/httpapi/[a-z]+/([a-z_]+_)?tools\.go$#internal/tools/tools.go#' <<< "$files")"
           # Outside the web app, its HTTP API, the E2E harness and this workflow, such as backend Go alone, a smoke run
           # on desktop does: Go's own tests cover the rest, and main runs every spec.
           if ! grep -qE '^((cmd/fake-radiance|frontend|internal/(httpapi|radiancefake))/|(\.dockerignore|\.github/workflows/studio\.yaml|Dockerfile|go\.(mod|sum))$)' <<< "$files"; then
@@ -66,26 +68,27 @@ jobs:
           fi
           # The main screens' specs always run, then those named for each part or spec changed;
           # shared layers, core backend, E2E harness and new packages run them all.
-          specs="gallery.spec no-sideways-scroll pages.spec viewer.spec"
+          specs="gallery.spec no-sideways-scroll pages.spec rules viewer.spec"
           while read -r name; do
             case "$name" in
-              activity) specs+=" activity downloads" ;;
+              activity) specs+=" activity downloads layout-stress overlay-focus" ;;
               auth) specs+=" share sign-in" ;;
-              browse | civitai | reddit) specs+=" browse" ;;
-              chat) specs+=" chat going-back interlinks item-menu-order other-account page-swipe review-run top-tap" ;;
+              browse | civitai | reddit) specs+=" browse layout-stress" ;;
+              chat) specs+=" chat dialogs going-back interlinks item-menu-order layout-stress other-account page-swipe review-run top-tap" ;;
               cloud) specs+=" cloud-models" ;;
-              composer) specs+=" activity animate-length audio composer dock-failure iterate recipes rerun-models" ;;
-              dream) specs+=" deck dream review settings" ;;
-              gallery) specs+=" deck gallery review tile-thumbs video-seen" ;;
-              items) specs+=" fix-this gallery join-clips rerun-models review share tile-thumbs upscale video-seen" ;;
-              library) specs+=" library settings-radiance upkeep workflows" ;;
-              models) specs+=" animate-length audio chat-drafts chat-models chat-presets composer dock-failure library.spec rerun-models" ;;
-              settings) specs+=" administration-refresh settings setup toolbars upkeep" ;;
+              compare) specs+=" compare layout-stress menu-defaults" ;;
+              composer) specs+=" activity animate-length audio composer dock-failure iterate model-speeds overlay-focus recipes rerun-models" ;;
+              dream) specs+=" deck dream layout-stress review settings" ;;
+              gallery) specs+=" deck empty-states gallery review tile-thumbs video-seen" ;;
+              items) specs+=" fix-this gallery join-clips menu-defaults rerun-models review share tile-thumbs upscale video-seen" ;;
+              library) specs+=" dialogs library settings-radiance upkeep workflows" ;;
+              models) specs+=" animate-length audio chat-drafts chat-models chat-presets composer dock-failure library.spec model-speeds rerun-models uncensored-defaults" ;;
+              settings) specs+=" administration-refresh model-speeds native-app settings setup toolbars uncensored-defaults upkeep" ;;
               shares) specs+=" share" ;;
               shell) specs+=" away history layout-width page top-tap" ;;
-              taste) specs+=" dream-suggestions taste" ;;
-              viewer) specs+=" animate-length audio fix-this mask-paint motion prompt-history rerun-models upscale video-menus viewer" ;;
-              characters | compare | iterate | setup | storyboard | *.spec) specs+=" $name" ;;
+              taste) specs+=" dream-suggestions layout-stress taste" ;;
+              viewer) specs+=" animate-length audio fix-this layout-stress mask-paint motion prompt-history rerun-models upscale video-menus viewer" ;;
+              characters | iterate | setup | storyboard | *.spec) specs+=" $name" ;;
               *) specs=; break ;;
             esac
           done < <(sed -nE '

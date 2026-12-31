@@ -1,6 +1,7 @@
 package apitest
 
 import (
+	"bufio"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -9,8 +10,10 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -127,4 +130,21 @@ func ReferencesOf(t *testing.T, f Fixture, id int64) []provenance.Reference {
 		t.Fatal(err)
 	}
 	return job.References
+}
+
+// MadeImage runs an image job on the fake Radiance and returns its 64×48 result.
+func MadeImage(t *testing.T, f Fixture, events *bufio.Reader) int64 {
+	t.Helper()
+	Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a gum tree"}}`, nil, 202).Body.Close()
+	return DoneResult(t, events)
+}
+
+// DoneResult is the one item of the next job to finish.
+func DoneResult(t *testing.T, events *bufio.Reader) int64 {
+	t.Helper()
+	var done jobs.Job
+	if err := json.Unmarshal(EventOf(t, events, "job.done").Data, &done); err != nil || len(done.Results) != 1 {
+		t.Fatalf("job result: %+v %v", done, err)
+	}
+	return done.Results[0].ID
 }

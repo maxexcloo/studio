@@ -22,7 +22,7 @@ func TestATrailedJobsResultsListAsTheTrailsStep(t *testing.T) {
 	events := apitest.Stream(t, f, "")
 
 	apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a blue apple"},"trail":"trail:t1"}`, nil, 202).Body.Close()
-	made, err := f.DB.Items.Media(t.Context(), 1, doneResult(t, events))
+	made, err := f.DB.Items.Media(t.Context(), 1, apitest.DoneResult(t, events))
 	if err != nil || made.Origin != "composer" || made.OriginRef != "trail:t1" || made.SetID == nil {
 		t.Fatalf("the trail's result: %+v %v", made, err)
 	}
@@ -53,7 +53,7 @@ func TestATrailsRunIsOneStepOfItsOwnPrompts(t *testing.T) {
 	var set int64
 	for _, prompt := range []string{"a blue apple in snow", "a blue apple at dusk"} {
 		apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"`+prompt+`"},"trail":"trail:t1","run":"vary:r1"}`, nil, 202).Body.Close()
-		made, err := f.DB.Items.Media(t.Context(), 1, doneResult(t, events))
+		made, err := f.DB.Items.Media(t.Context(), 1, apitest.DoneResult(t, events))
 		if err != nil || made.OriginRef != "trail:t1" || made.Prompt != prompt || made.SetID == nil {
 			t.Fatalf("the variation's result: %+v %v", made, err)
 		}
@@ -83,13 +83,13 @@ func TestATrailsRunTakesItsTitleAsItIsQueued(t *testing.T) {
 	if err := json.Unmarshal(apitest.EventOf(t, events, "media.created").Data, &shown); err != nil || shown.SetTitle != "Add wings" {
 		t.Fatalf("the titled step's event: %+v %v", shown, err)
 	}
-	made, err := f.DB.Items.Media(t.Context(), 1, doneResult(t, events))
+	made, err := f.DB.Items.Media(t.Context(), 1, apitest.DoneResult(t, events))
 	if err != nil || made.SetTitle != "Add wings" || made.SetID == nil || *made.SetID != *job.SetID {
 		t.Fatalf("the titled step's result: %+v %v", made, err)
 	}
 	// A later job of the run leaves the title it has.
 	apitest.Request(t, f, "POST", "/api/jobs", body(`"run":"step:r1","title":"Other"`), nil, 202).Body.Close()
-	if made, err = f.DB.Items.Media(t.Context(), 1, doneResult(t, events)); err != nil || made.SetTitle != "Add wings" {
+	if made, err = f.DB.Items.Media(t.Context(), 1, apitest.DoneResult(t, events)); err != nil || made.SetTitle != "Add wings" {
 		t.Fatalf("the run's second result: %+v %v", made, err)
 	}
 	apitest.Request(t, f, "POST", "/api/jobs", body(`"title":"Add wings"`), nil, 400).Body.Close()

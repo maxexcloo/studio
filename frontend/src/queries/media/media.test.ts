@@ -267,3 +267,12 @@ test("a bulk action shows at once and puts back only what Studio refused", async
   ]);
   dispose();
 });
+
+test("importing from an address sends that address", async () => {
+  Object.assign(globalThis, { window: globalThis });
+  const { sent } = await import("../client/sent.fixture");
+  const { useImportUrl } = await import("./media");
+  const url = "https://example.com/gum.png?size=2&v=1";
+  expect(await sent(useImportUrl, url)).toEqual([["POST /api/media/import/url", { url }]]);
+  vi.unstubAllGlobals();
+});

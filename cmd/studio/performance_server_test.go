@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"database/sql"
-	"github.com/maxexcloo/studio/internal/tools"
 	"io"
 	"net"
 	"net/http"
@@ -15,6 +14,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/httpapi"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -126,7 +126,7 @@ func idlePerformance(t *testing.T, data perfDatabase) {
 		},
 	}
 	client := radiance.New(cfg.Radiance.URL, cfg.Radiance.APIKey)
-	if _, err := plugin.Load(ctx, plugins.All, cfg.Plugins, plugin.Services{Store: data.db, Radiance: client, Background: radiance.NewBackground(client.FleetLoad, radiance.Window{}, 6000), Models: cfg.Models, Switches: cfg.Background}, events.New(), tools.Studio); err != nil {
+	if _, err := plugin.Load(ctx, plugins.All, cfg.Plugins, plugin.Services{Store: data.db, Radiance: client, Background: radiance.NewBackground(client.FleetLoad, radiance.Window{}, 6000), Models: cfg.Models, Switches: cfg.Background}, events.New(), httpapi.Tools); err != nil {
 		t.Fatal(err)
 	}
 	err := data.db.Write(ctx, func(tx *sql.Tx) error {

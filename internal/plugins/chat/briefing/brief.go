@@ -23,7 +23,7 @@ type Brief struct {
 	system radiance.ChatMessage
 	live   string
 	// made is what the chat has made, a line for each job.
-	made []Made
+	made []madeByJob
 	// TasteOn is whether the person has their taste on for Chats, not only its rules.
 	TasteOn bool
 	// Outside are the tools of the chat's MCP servers.

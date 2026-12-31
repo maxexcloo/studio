@@ -165,7 +165,7 @@ func TestThePersonsWordsAreKeptLongest(t *testing.T) {
 			wire.Message{ID: id + 1, ChatMessage: radiance.ChatMessage{Role: "assistant", Content: long, Calls: []radiance.ChatCall{{ID: call, Function: radiance.ChatFunction{Name: "generate", Arguments: "{}"}}}}},
 			wire.Message{ID: id + 2, ChatMessage: radiance.ChatMessage{Role: "tool", ToolCallID: call, Content: fmt.Sprintf(`{"jobs":[{"id":%d}]}`, i+1)}})
 	}
-	brief := Brief{system: radiance.ChatMessage{Role: "system"}, made: []Made{{1, []string{"101", "102"}, "A heron in reeds"}, {2, []string{"103"}, "A heron at dusk"}, {4, []string{"104"}, "A last heron"}, {5, nil, "Nothing yet"}}}
+	brief := Brief{system: radiance.ChatMessage{Role: "system"}, made: []madeByJob{{1, []string{"101", "102"}, "A heron in reeds"}, {2, []string{"103"}, "A heron at dusk"}, {4, []string{"104"}, "A last heron"}, {5, nil, "Nothing yet"}}}
 	send := func(cut Cut, room int) []radiance.ChatMessage {
 		return brief.Messages(Thread{Records: records, Trimmed: Trim(records, cut.Level, never, never), Level: cut.Level, Said: said, Room: room, Summary: "Herons."}, cut.Start)
 	}
@@ -205,7 +205,7 @@ func TestResultLinesLeaveRoom(t *testing.T) {
 	records = append(records, wire.Message{ID: 100, ChatMessage: radiance.ChatMessage{Role: "user", Content: "And now?"}})
 	brief := Brief{system: radiance.ChatMessage{Role: "system", Content: strings.Repeat("rules ", 1000)}}
 	for i := range 200 {
-		brief.made = append(brief.made, Made{int64(i + 1), []string{fmt.Sprint(1000 + i)}, strings.Repeat("x", shownRunes)})
+		brief.made = append(brief.made, madeByJob{int64(i + 1), []string{fmt.Sprint(1000 + i)}, strings.Repeat("x", shownRunes)})
 	}
 	for _, limit := range []int{8192, 32768, 1000000} {
 		send := func(cut Cut) []radiance.ChatMessage {

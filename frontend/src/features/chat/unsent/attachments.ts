@@ -215,5 +215,5 @@ export function useAttachments(
 }
 
 /** Stores a PDF or text file for a message to carry, as its own file rather than pasted text. */
-export const uploadChatFile = (file: File) =>
+const uploadChatFile = (file: File) =>
   api.request("POST /api/plugins/chat/files", { query: { name: file.name }, body: file });

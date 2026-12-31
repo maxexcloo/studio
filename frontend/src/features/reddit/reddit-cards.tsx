@@ -164,7 +164,7 @@ function Words(props: { post: RedditPost }) {
   );
 }
 
-export type CardProps = {
+type CardProps = {
   post: RedditPost;
   reddit: Reddit;
   selecting: boolean;

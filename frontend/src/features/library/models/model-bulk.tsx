@@ -3,12 +3,12 @@ import { Show } from "solid-js";
 import type { JSONValue, LibraryEntry } from "../../../api/types.gen";
 import { dataOf } from "../../../app/library/library-data";
 import { hasPlugin, useMe } from "../../../queries/account/settings";
+import { useRadianceAction } from "../../../queries/library/library";
 import { MarkReviewed } from "../list/review";
 import { BulkButton } from "../list/selection";
 import { useSaveItem } from "../record/queries";
 import { turnedOn, useTurnModels } from "./model-list";
 import { type Card } from "./model-view";
-import { useRadianceAction } from "./queries";
 
 /** What a model selection can do at once, A–Z. */
 export function ModelBulk(props: {

@@ -329,6 +329,11 @@ export const useUpload = (listed = false) =>
         : api.request(importRoute, { body });
     },
   }));
+/** Brings an image or video at an address into the gallery. */
+export const useImportUrl = () =>
+  useMutation(() => ({
+    mutationFn: (url: string) => api.request("POST /api/media/import/url", { body: { url } }),
+  }));
 /** The last new result, so a gallery scrolled down can offer New Results. */
 export const [lastCreated, setLastCreated] = createSignal<StoreMedia>();
 onEvent("media.created", setLastCreated);

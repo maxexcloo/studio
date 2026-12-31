@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/config"
-	"github.com/maxexcloo/studio/internal/httpapi"
+	"github.com/maxexcloo/studio/internal/httpapi/appsettings"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -26,7 +26,7 @@ func TestCreateAdminMakesTheFirstAdministratorOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	settings := &httpapi.Settings{File: file, List: config.Settings(plugin.SettingTypes(plugins.All))}
+	settings := &appsettings.Settings{File: file, List: config.Settings(plugin.SettingTypes(plugins.All))}
 	if err := createAdmin(t.Context(), settings, dir, "Ada", strings.NewReader("correct horse\n")); err != nil {
 		t.Fatal(err)
 	}
