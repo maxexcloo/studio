@@ -1,6 +1,8 @@
 package taste_test
 
 import (
+	"math/rand/v2"
+	"slices"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/plugin/taste"
@@ -54,5 +56,33 @@ func TestAWrittenPromptNamesWhatItCallsFree(t *testing.T) {
 	steering := taste.Steering{Never: taste.Side{Refs: []taste.Ref{{Kind: "words", ID: "denim", Never: true}}}}
 	if got := steering.Allowing("a denim-free outfit").Phrases(); len(got) != 0 {
 		t.Errorf("the person's own word should stand: %q", got)
+	}
+}
+
+// The several things a person's own words name reach a writer a few at a time, and one alone as it is.
+func TestTheirOwnWordsAreDrawnByPart(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string][]string{
+		"Quiet pictures": {"Quiet pictures"},
+		"Fog. Long shadows; old boats\nwet stone": {"Fog", "Long shadows", "old boats", "wet stone"},
+		"fog, long shadows, and old boats":        {"fog", "long shadows", "old boats"},
+		"Boats at rest, never at sea.":            {"Boats at rest, never at sea"},
+		"":                                        nil,
+	} {
+		if got := (taste.Side{Text: text}).Parts(); !slices.Equal(got, want) {
+			t.Errorf("%q names %q, want %q", text, got, want)
+		}
+	}
+	rng := rand.New(rand.NewPCG(1, 2))
+	drawn := taste.Steering{Likes: taste.Side{Text: "fog; long shadows; old boats; wet stone"}}.Sampled(rng, 12).Likes
+	if got := drawn.Parts(); len(got) != 2 {
+		t.Errorf("a writer was given %q", got)
+	}
+	if got := (taste.Steering{Likes: taste.Side{Text: "Quiet pictures."}}).Sampled(rng, 12).Likes.Text; got != "Quiet pictures." {
+		t.Errorf("one like alone was given as %q", got)
+	}
+	always := taste.Steering{Always: taste.Side{Refs: []taste.Ref{{Kind: "words", ID: "fog", Always: true}, {Kind: "words", ID: "linen", Always: true}}}}
+	if got := always.Without([]string{"Fog"}).Always.Phrases(); !slices.Equal(got, []string{"linen"}) || len(always.Always.Refs) != 2 {
+		t.Errorf("without fog they always want %q", got)
 	}
 }

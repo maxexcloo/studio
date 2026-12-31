@@ -50,7 +50,7 @@ func (s *Service) instruction() string {
 
 // tasteHolds keeps a taste the person asked for in force once newer requests and results fill the
 // conversation.
-const tasteHolds = " Once asked to follow their taste, keep it in force for the rest of the chat (re-reading taste if needed) unless a later request overrides it. Excluded Taste words are checked literally word-for-word, so keep them and their homonyms completely out of every prompt. Keep to dislikes the same way, close synonyms included: show what suits them instead, never naming or negating what they dislike."
+const tasteHolds = " Once asked to follow their taste, keep it in force for the rest of the chat (re-reading taste if needed) unless a later request overrides it. Excluded Taste words are checked literally word-for-word, so keep them and their homonyms completely out of every prompt. Keep to dislikes the same way, close synonyms included: show what suits them instead, never naming or negating what they dislike. What they ask for now comes before their likes and their always words: where they ask for something to vary, or choose otherwise, leave out likes about that very thing and name such always words in generate's set_aside. Never words always hold, so where one stands in the way of what they ask, say so in your reply."
 
 // tasteOff is for a chat whose person has Taste off for Chats.
 const tasteOff = " The user has Taste turned off for Chats: don't call taste, and don't apply or mention their likes, unless they explicitly ask to follow or check their taste. Any rules of theirs given below still hold."
