@@ -287,7 +287,7 @@ func (w Writing) Problem(prompt string) string {
 	for i, earlier := range w.Recent {
 		other := core.Normalised(earlier)
 		// Ideas that share a character share their appearance, so only the rest of each is compared.
-		if other == own || people == "" && opening(own) != "" && opening(own) == opening(other) || (i < 40 && wording.Overlap(own, other, people) >= 0.42) {
+		if other == own || people == "" && opening(own) != "" && opening(own) == opening(other) || (i < 40 && wording.Overlap(own, other, people) >= wording.Repeating) {
 			return "You repeated a recent idea."
 		}
 	}

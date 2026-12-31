@@ -36,6 +36,7 @@ type writerCase struct {
 }
 
 var (
+	quotation   = regexp.MustCompile(`"[^"]*"|“[^”]*”`)
 	preamble    = regexp.MustCompile(`(?i)^(here('s| is)|sure|certainly|rewritten prompt)\b`)
 	nonAmerican = regexp.MustCompile(`(?i)\b\w*(colour|grey|centre|favour|jewell|cosy|harbour|armour|theatre|metre)\w*`)
 )

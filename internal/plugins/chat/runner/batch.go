@@ -14,9 +14,9 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/generation"
 	"github.com/maxexcloo/studio/internal/library/guides"
+	"github.com/maxexcloo/studio/internal/llm/prompts"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
 	"github.com/maxexcloo/studio/internal/plugins/chat/promptlist"
@@ -134,7 +134,7 @@ func (s *Service) newBatch(ctx context.Context, a accounts.Account, c wire.Conve
 		// They queue as they were rewritten.
 		call.args = without(call.args, "enhance", "enhance_add_ons")
 	}
-	b := &Batch{s: s, batchCall: call, a: a, c: c, parent: ctx, was: cmp.Or(assistant.MenuText(call.asked, 60), c.Title),
+	b := &Batch{s: s, batchCall: call, a: a, c: c, parent: ctx, was: cmp.Or(prompts.MenuText(call.asked, 60), c.Title),
 		ready: make(chan int, promptlist.Max), worked: make(chan struct{}), rejected: map[int]string{}, copies: map[string]int{}}
 	if b.written = writer.WritingsOf(ctx); b.written == nil {
 		ctx, b.written = writer.WithWritings(ctx, c.Model)

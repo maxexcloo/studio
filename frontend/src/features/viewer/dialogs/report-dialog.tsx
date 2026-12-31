@@ -27,7 +27,8 @@ const PICTURE = {
   Pose: "people posed and placed as a real body could be",
   "Wrong Subject": "exactly the subject described",
 };
-/** Each kind's reasons and the fix each asks for when run again (American English, for the model). */
+/** Each kind's reasons and the fix each asks for when run again (American English, for the model).
+ * Dream reads a report's reasons by these names (dream/proposals/rules.go). */
 const REASONS: Record<string, Record<string, string>> = {
   image: { ...PICTURE, Text: "legible, correctly spelled text" },
   video: {

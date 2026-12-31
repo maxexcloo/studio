@@ -8,6 +8,7 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -47,6 +48,29 @@ func TestRuleProposals(t *testing.T) {
 	}
 	if p := proposals[1]; p.Kind != "brief" || p.Draft.Brief.Avoid != "boats, malformed hands" || len(p.Evidence) != issueLeast {
 		t.Errorf("three hand reports should propose avoiding them: %+v", p)
+	}
+}
+
+// A report counts for the kinds it names, never for words that only hold one.
+func TestAReportNamesItsKinds(t *testing.T) {
+	t.Parallel()
+	for report, want := range map[string][]string{
+		"Face, Hands":                     {"Face", "Hands"},
+		"wrong subject":                   {"Wrong Subject"},
+		"Hands: six fingers; Text: blur":  {"Hands", "Text"},
+		"The wall's texture is flat":      nil,
+		"The surface looks wet":           nil,
+		"The hands are fine but it's dim": nil,
+	} {
+		var got []string
+		for _, issue := range issues {
+			if reports(report, issue.kind) {
+				got = append(got, issue.kind)
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%q names %v, want %v", report, got, want)
+		}
 	}
 }
 
@@ -184,7 +208,7 @@ func seedReef(ctx context.Context, tx *sql.Tx, account int64, reports int) error
 		var media, card int64
 		review, note := "pending", ""
 		if i < reports {
-			review, note = "reviewed", "Hands are wrong"
+			review, note = "reviewed", []string{"Hands", "Face, hands", "Hands: six fingers, one bent"}[i%3]
 		}
 		if err := tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,review,issue)
 			VALUES (?,'image','x',1,1,0,'image/png','reef','m',?,?,?) RETURNING id`, account, now, review, note).Scan(&media); err != nil {

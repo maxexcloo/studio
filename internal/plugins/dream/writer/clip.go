@@ -185,7 +185,7 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 			if core.Normalised(got) == core.Normalised(prev) {
 				return written.Refuse(repeats)
 			}
-			if wording.Overlap(got, prev, "") >= 0.45 {
+			if wording.Overlap(got, prev, "") >= wording.Repeating {
 				problem = written.Fault(problem, repeats)
 			}
 		}

@@ -44,9 +44,7 @@ const (
 	characterRest  = time.Hour
 	// characterTries is on how many days Dream tries to make someone from Taste's old cast.
 	characterTries = 3
-	// characterAlike is how much of its wording a new appearance may share with a known one, and
-	// shownTurnedDown how many turned-down characters the writer is told of.
-	characterAlike  = .42
+	// shownTurnedDown is how many turned-down characters the writer is told of.
 	shownTurnedDown = 40
 	characterLikes  = 8
 )
@@ -614,7 +612,7 @@ func (s *Service) writeCharacter(ctx context.Context, a accounts.Account, words 
 		}
 		// Someone from Taste's old cast is kept, whoever they are like.
 		if words == "" && slices.ContainsFunc(known, func(k characters.Character) bool {
-			return wording.Overlap(k.Appearance, c.Appearance, "") >= characterAlike
+			return wording.Overlap(k.Appearance, c.Appearance, "") >= wording.Repeating
 		}) {
 			return "They are too like someone they already have or turned down; make up someone clearly different."
 		}
