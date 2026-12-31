@@ -113,13 +113,13 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 		}
 		*frame = &item
 	}
-	picture := s.framePicture(ctx, brief.Opening)
+	pictures := s.framePictures(ctx, brief)
 	if w.Alone != "" && brief.Opening != nil && brief.Closing != nil {
 		if sameShape(*brief.Opening, *brief.Closing) {
-			brief.Between, picture = s.between(ctx, a, models, brief, picture)
+			brief.Between, pictures = s.between(ctx, a, models, brief, pictures)
 		}
 		if brief.Between == "" {
-			brief.Closing, c.Reason = nil, w.Alone
+			brief.Closing, c.Reason, pictures = nil, w.Alone, pictures[:min(1, len(pictures))]
 			in.References, in.Roles = []int64{w.Opening}, nil
 		}
 	}
@@ -150,7 +150,7 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 		// A new idea's clip opens on the idea it was chosen for already.
 		base, err := s.ideasBrief(ctx, a, "video", w.Excluded)
 		if err == nil {
-			in.Ideas, picture, err = s.clipIdea(ctx, a, models, brief, base, picture)
+			in.Ideas, pictures, err = s.clipIdea(ctx, a, models, brief, base, pictures)
 		}
 		if err != nil {
 			slog.Warn("Dream could not come up with what the clip shows", "source", c.Source, "error", err)
@@ -160,11 +160,11 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 	}
 	brief.Concept, in.Guides = in.Ideas[0].Prompt, []string{guide}
 	ask := func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
-		if picture != "" {
+		if len(pictures) > 0 {
 			seen := brief
-			seen.Seeing = true
+			seen.Seeing, seen.SeeingEnd = true, len(pictures) > 1
 			looked := seen.Messages()
-			looked[1].Images = []string{picture}
+			looked[1].Images = pictures
 			if len(messages) > 2 {
 				looked = append(looked, messages[2:]...)
 			}
@@ -177,7 +177,7 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 			if !errors.Is(err, radiance.ErrNoModel) {
 				slog.Warn("Dream's vision writer failed; falling back to text writer", "error", err)
 			}
-			picture = ""
+			pictures = nil
 		}
 		return s.WriterReply(ctx, a, models, messages)
 	}
@@ -280,13 +280,14 @@ func (s *Service) WriteRemasterPrompt(ctx context.Context, a accounts.Account, c
 }
 
 // clipIdea chooses what a clip shows, with a model that reads images looking at the picture it opens on
-// where there is one, and otherwise from what is written of it. It returns the picture for the motion
+// where there is one, and at the one it ends on, and otherwise from what is written of them. A refusal is
+// final, as the motion writer's is. It returns the pictures for the motion
 // writer, or "" once no model could look at it.
-func (s *Service) clipIdea(ctx context.Context, a accounts.Account, models []radiance.Model, brief motion.Brief, base ideas.Brief, picture string) ([]provenance.PromptStep, string, error) {
-	if picture != "" {
-		brief.Seeing = true
+func (s *Service) clipIdea(ctx context.Context, a accounts.Account, models []radiance.Model, brief motion.Brief, base ideas.Brief, pictures []string) ([]provenance.PromptStep, []string, error) {
+	if len(pictures) > 0 {
+		brief.Seeing, brief.SeeingEnd = true, len(pictures) > 1
 		seen := brief.Ideas(base)
-		seen.Images = []string{picture}
+		seen.Images = pictures
 		looking, cancel := context.WithTimeout(ctx, WriterWait/3)
 		defer cancel()
 		steps, err := s.chooseBy(looking, s.Compiler(func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
@@ -297,18 +298,21 @@ func (s *Service) clipIdea(ctx context.Context, a accounts.Account, models []rad
 			return s.seeingReply(s.Writing(ctx, a), models, messages)
 		}, true), seen, 1)
 		if err == nil {
-			return steps, picture, nil
+			return steps, pictures, nil
+		}
+		if radiance.Declined("", err) || ctx.Err() != nil {
+			return nil, nil, err
 		}
 		if !errors.Is(err, radiance.ErrNoModel) {
 			slog.Warn("Dream's vision writer could not come up with what the clip shows; falling back to text writer", "error", err)
 		}
-		brief.Seeing = false
+		brief.Seeing, brief.SeeingEnd = false, false
 	}
 	steps, err := s.choose(ctx, a, models, brief.Ideas(base), 1)
 	if err == nil && brief.Opening != nil {
 		steps[0].Detail = strings.TrimPrefix(steps[0].Detail+" · Written from the picture's description, not from looking at it", " · ")
 	}
-	return steps, "", err
+	return steps, nil, err
 }
 
 // betweenPictures asks what would happen on the way from one picture to another.
@@ -325,8 +329,8 @@ func sameShape(a, b items.Media) bool {
 
 // between is what happens on the way from a clip's opening picture to its closing one, or "" where
 // nothing would, or no writer could say, so the clip is better off ending as it likes. It returns the
-// opening picture as clipIdea does.
-func (s *Service) between(ctx context.Context, a accounts.Account, models []radiance.Model, brief motion.Brief, picture string) (string, string) {
+// pictures as clipIdea does.
+func (s *Service) between(ctx context.Context, a accounts.Account, models []radiance.Model, brief motion.Brief, pictures []string) (string, []string) {
 	ask := func(ctx context.Context, images []string, send func(context.Context, []radiance.ChatMessage) (string, error)) (string, error) {
 		attached := ""
 		if len(images) > 0 {
@@ -349,21 +353,19 @@ func (s *Service) between(ctx context.Context, a accounts.Account, models []radi
 		}
 		return wording.Line(answer.Happens, 400), nil
 	}
-	if picture != "" {
-		if last := s.framePicture(ctx, brief.Closing); last != "" {
-			looking, cancel := context.WithTimeout(ctx, WriterWait/6)
-			happens, err := ask(looking, []string{picture, last}, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
-				return s.seeingReply(s.Writing(ctx, a), models, messages)
-			})
-			cancel()
-			if err == nil {
-				return happens, picture
-			}
-			if !errors.Is(err, radiance.ErrNoModel) {
-				slog.Warn("Dream's vision writer could not compare a clip's two pictures; falling back to text writer", "error", err)
-			}
-			picture = ""
+	if len(pictures) > 1 {
+		looking, cancel := context.WithTimeout(ctx, WriterWait/6)
+		happens, err := ask(looking, pictures, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
+			return s.seeingReply(s.Writing(ctx, a), models, messages)
+		})
+		cancel()
+		if err == nil || radiance.Declined("", err) || ctx.Err() != nil {
+			return happens, pictures
 		}
+		if !errors.Is(err, radiance.ErrNoModel) {
+			slog.Warn("Dream's vision writer could not compare a clip's two pictures; falling back to text writer", "error", err)
+		}
+		pictures = nil
 	}
 	happens, err := ask(ctx, nil, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
 		return s.WriterReply(ctx, a, models, messages)
@@ -371,7 +373,20 @@ func (s *Service) between(ctx context.Context, a accounts.Account, models []radi
 	if err != nil {
 		slog.Warn("Dream's writer could not compare a clip's two pictures; the clip opens on the first alone", "error", err)
 	}
-	return happens, picture
+	return happens, pictures
+}
+
+// framePictures are the pictures a clip opens and ends on, for a model that reads images: none where the
+// first can't be read, and it alone where there is no second.
+func (s *Service) framePictures(ctx context.Context, brief motion.Brief) (out []string) {
+	for _, frame := range []*items.Media{brief.Opening, brief.Closing} {
+		picture := s.framePicture(ctx, frame)
+		if picture == "" {
+			break
+		}
+		out = append(out, picture)
+	}
+	return out
 }
 
 // framePicture is the picture a clip opens or ends on, for a model that reads images: an image's

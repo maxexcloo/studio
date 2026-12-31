@@ -814,9 +814,9 @@ func TestAClipsIdeaComesFromItsPicture(t *testing.T) {
 			}}
 		a.Access.Features = map[string]bool{"cloudModels": true}
 		s := New(&core.Service{Services: services})
-		steps, picture, err := s.clipIdea(t.Context(), a, nil, motion.Brief{Opening: &items.Media{Kind: "image", Caption: "A keeper"}}, ideas.Brief{}, "data:image/webp;base64,AA==")
-		if err != nil || len(steps) != 1 || (picture == "") != blind {
-			t.Fatalf("blind %v: got %+v, picture %q, %v", blind, steps, picture, err)
+		steps, picture, err := s.clipIdea(t.Context(), a, nil, motion.Brief{Opening: &items.Media{Kind: "image", Caption: "A keeper"}}, ideas.Brief{}, []string{"data:image/webp;base64,AA=="})
+		if err != nil || len(steps) != 1 || (len(picture) == 0) != blind {
+			t.Fatalf("blind %v: got %+v, pictures %q, %v", blind, steps, picture, err)
 		}
 		if len(sighted) == 0 || !strings.Contains(sighted[0].Content, "is attached") {
 			t.Errorf("blind %v: the picture wasn't shown, or not said to be: %+v", blind, sighted)
@@ -915,5 +915,43 @@ func TestPicturesAreJoinedOnlyWhereSomethingHappens(t *testing.T) {
 	joined := motion.Brief{Opening: &items.Media{Kind: "image"}, Closing: &items.Media{Kind: "image"}, Between: "She lights the lamp."}
 	if goal := joined.Ideas(ideas.Brief{}).Goal; !strings.Contains(goal, "which every idea has happen: She lights the lamp.") {
 		t.Errorf("the ideas aren't told what happens between: %s", goal)
+	}
+}
+
+// A model that refuses a clip's pictures has refused the clip, and a caller who has gone wants none: the
+// idea isn't then asked of a writer that can't see.
+func TestARefusedPictureIsNotWrittenBlind(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		reply string
+		err   error
+		gone  bool
+	}{
+		"refused": {"", radiance.ErrRefused, false},
+		"gone":    {"", errors.New("out"), true},
+	} {
+		services, a, _ := dreamtest.FakeChat(t, "cold")
+		ctx, cancel := context.WithCancel(t.Context())
+		blind := 0
+		reads := radiance.Model{ID: "cloud/text"}
+		reads.Capabilities.ImageInput = true
+		services.Assistant = &radiance.Assistant{Model: "cloud/text",
+			CloudModels: func(context.Context) ([]radiance.Model, error) { return []radiance.Model{reads}, nil },
+			CloudChat: func(_ context.Context, _ string, messages []radiance.ChatMessage) (string, error) {
+				if len(messages[1].Images) == 0 {
+					blind++
+				}
+				if c.gone {
+					cancel()
+				}
+				return c.reply, c.err
+			}}
+		a.Access.Features = map[string]bool{"cloudModels": true}
+		s := New(&core.Service{Services: services})
+		steps, _, err := s.clipIdea(ctx, a, nil, motion.Brief{Opening: &items.Media{Kind: "image"}}, ideas.Brief{}, []string{"data:image/webp;base64,AA=="})
+		cancel()
+		if err == nil || steps != nil || blind != 0 {
+			t.Errorf("%s: got %+v, %v with %d asked blind", name, steps, err, blind)
+		}
 	}
 }

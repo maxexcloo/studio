@@ -43,8 +43,9 @@ type Brief struct {
 	// Directed is a Theme that is the person's own instruction or a chosen idea, whose events are
 	// the clip's beats.
 	Directed bool
-	// Seeing is true when the opening image itself is attached to the request.
-	Seeing bool
+	// Seeing is true when the opening image itself is attached to the request, and SeeingEnd when the
+	// closing one is too, after it.
+	Seeing, SeeingEnd bool
 	// Opening is the picture the clip starts from: an image, or a clip it continues from its last
 	// frame; Closing is the picture it ends on, if any. Without an opening picture the model
 	// receives only the prompt, and Scene is what the clip opens on.
@@ -253,6 +254,9 @@ func (b Brief) Instruction() string {
 		switch {
 		case b.Seeing:
 			add("The opening image is attached as the clip's first frame. Start directly from what you actually see in it—who or what is present, their build, proportions and silhouette, pose, expression, clothing, props within reach, the setting, light, shot size, angle, and visual style—using the caption, tags, notes and source prompt below only as extra context.")
+			if b.SeeingEnd {
+				add("The closing image is attached after it, as the clip's last frame: what you see in it is where everyone and everything ends up.")
+			}
 		case strings.TrimSpace(item.Caption) != "":
 			add("You can't see the image, but its caption, tags and source prompt below say what it shows. First pick out who and what is in it, the setting, the props within reach, the light, the shot size and angle, and the style (photographic, 3D, anime, painting). Everything that happens grows out of those.")
 		case strings.TrimSpace(item.Prompt) != "":
@@ -875,7 +879,7 @@ func (b Brief) Finish(reply string) string {
 		// Only enclosing quotes go: a prompt may end on a quoted line.
 		text = strings.TrimSpace(text[1 : len(text)-1])
 	}
-	if !Structured(b.Prompting) || b.Opening == nil || text == "" {
+	if !Structured(b.Prompting) || b.Opening == nil || text == "" || h3.Led(text) {
 		return text
 	}
 	return h3.FirstFrame + "\n\n" + strings.TrimSpace(strings.TrimPrefix(text, h3.FirstFrame))

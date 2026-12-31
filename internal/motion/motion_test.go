@@ -805,3 +805,18 @@ func TestAPromptThatLeavesOutItsIdeaIsAskedForAgainOnce(t *testing.T) {
 		}
 	}
 }
+
+// A writer that sees both of a clip's frames is told which is which.
+func TestTheClosingImageIsSeenToo(t *testing.T) {
+	t.Parallel()
+	b := Brief{Opening: &items.Media{Kind: "image"}, Closing: &items.Media{Kind: "image"}, Seeing: true}
+	for _, both := range []bool{false, true} {
+		b.SeeingEnd = both
+		if got := b.Instruction(); strings.Contains(got, "The closing image is attached after it") != both {
+			t.Errorf("both attached %v: %s", both, got)
+		}
+		if got := b.Ideas(ideas.Brief{}).Goal; strings.Contains(got, "are attached, in that order") != both {
+			t.Errorf("both attached %v: %s", both, got)
+		}
+	}
+}

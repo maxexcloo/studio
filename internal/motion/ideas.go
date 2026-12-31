@@ -38,7 +38,11 @@ func (b Brief) Ideas(base ideas.Brief) ideas.Brief {
 		goal = append(goal, "Something new follows from where that clip left everyone, and nothing it showed happens again.")
 	}
 	if b.Opening != nil && b.Seeing {
-		goal = append(goal, "The frame it starts from is attached: go by what you see in it over what is written of it.")
+		attached := "The frame it starts from is attached: go by what you see in it over what is written of it."
+		if b.SeeingEnd {
+			attached = "The frames it starts from and ends on are attached, in that order: go by what you see in them over what is written of them."
+		}
+		goal = append(goal, attached)
 	}
 	if b.Closing != nil {
 		goal = append(goal, "The clip ends on the closing image.")
