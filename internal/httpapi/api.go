@@ -112,11 +112,14 @@ func untyped[In, Out any](call plugin.Call[In, Out]) plugin.Call[In, any] {
 	return func(ctx context.Context, account accounts.Account, in In) (any, error) { return call(ctx, account, in) }
 }
 
+// partTools are the tools of each part that has any, no two of which may have one name.
+var partTools = []func(plugin.Services) map[string]plugin.Tool{gallery.Tools, mediafiles.Tools, generate.Tools, activity.Tools, people.Tools, appsettings.Tools, personal.Tools, monitoring.Tools}
+
 // Tools are Studio's own tools, which Chat and MCP offer beside the plugins', built on the services plugins get.
 func Tools(on plugin.Services) map[string]plugin.Tool {
 	all := map[string]plugin.Tool{}
-	for _, part := range []map[string]plugin.Tool{gallery.Tools(on), mediafiles.Tools(on), generate.Tools(on), activity.Tools(on), people.Tools(on), appsettings.Tools(on), personal.Tools(on), monitoring.Tools(on)} {
-		maps.Copy(all, part)
+	for _, tools := range partTools {
+		maps.Copy(all, tools(on))
 	}
 	return all
 }

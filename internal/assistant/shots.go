@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/domains"
+	"github.com/maxexcloo/studio/internal/generation"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -93,7 +94,7 @@ func (s *Service) shotModels(ctx context.Context, a accounts.Account, brief doma
 		if choice != "" && !settings.IsSpeed(choice) {
 			return choice
 		}
-		r, err := tools.ResolveModel(ctx, s.Services, a, tools.Role(kind), choice)
+		r, err := tools.ResolveModel(ctx, s.Services, a, generation.Role(kind), choice)
 		if err != nil {
 			slog.Warn("Studio could not tell which model a storyboard's shots are for", "kind", kind, "error", err)
 		}

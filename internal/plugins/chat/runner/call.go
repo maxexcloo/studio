@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/generation"
 	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat/answering"
@@ -134,7 +135,7 @@ func (s *Service) Again(ctx context.Context, a accounts.Account, c wire.Conversa
 		}
 		if (own.Scenes > 0 || person || how != nil) && !own.DryRun {
 			if how != nil {
-				ctx = tools.WithTyped(ctx)
+				ctx = generation.WithTyped(ctx)
 			}
 			_, said := promptlist.AskedBefore(call.Records[:call.Prior], nil)
 			b := s.newBatch(jobrequest.WithRequest(ctx), a, c, batchCall{id: call.ID, tool: call.Tool, args: args, asked: call.Asked, said: said,
@@ -150,7 +151,7 @@ func (s *Service) Again(ctx context.Context, a accounts.Account, c wire.Conversa
 		args, err = s.writer.Enhance(ctx, a, c, args)
 	}
 	if err == nil && result == nil {
-		result, err = s.runTool(tools.WithTyped(ctx), a, c, call.Asked, call.Name, call.Tool, args)
+		result, err = s.runTool(generation.WithTyped(ctx), a, c, call.Asked, call.Name, call.Tool, args)
 	}
 	return result, saved, err
 }

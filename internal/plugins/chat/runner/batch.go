@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 
 	"github.com/maxexcloo/studio/internal/assistant"
+	"github.com/maxexcloo/studio/internal/generation"
 	"github.com/maxexcloo/studio/internal/library/guides"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
@@ -25,7 +26,6 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/jobs"
-	"github.com/maxexcloo/studio/internal/tools"
 )
 
 // errSteered ends a batch whose prompts are still being written when the person sends a message
@@ -48,7 +48,7 @@ type Batch struct {
 	// aside are the Always words the call's request goes against, which a reworded prompt leaves out too.
 	aside []string
 	// shared is what the tool keeps between the prompts' calls.
-	shared *tools.Batch
+	shared *generation.Batch
 	// writtenTo is the prompting guide the call's prompts are written to, where Studio writes or rewrites
 	// them (guided), which is set before any is ready.
 	writtenTo []string
@@ -136,7 +136,7 @@ func (s *Service) newBatch(ctx context.Context, a accounts.Account, c wire.Conve
 		ctx, b.written = writer.WithWritings(ctx, c.Model)
 	}
 	b.ctx, b.cancel = context.WithCancelCause(ctx)
-	b.shared = &tools.Batch{Record: b.record, Pictured: call.person}
+	b.shared = &generation.Batch{Record: b.record, Pictured: call.person}
 	var given struct {
 		SetAside []string `json:"set_aside"`
 	}
@@ -335,7 +335,7 @@ func (b *Batch) queue(i int) {
 	b.queued = append(b.queued, i)
 	ctx := b.ctx
 	if b.guided {
-		ctx = tools.WithGuides(ctx, b.writtenTo)
+		ctx = generation.WithGuides(ctx, b.writtenTo)
 	}
 	if b.how != nil {
 		ctx = guides.Following(ctx, b.how.Follows())

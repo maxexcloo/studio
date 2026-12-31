@@ -9,6 +9,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/domains"
+	"github.com/maxexcloo/studio/internal/generation"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
@@ -16,7 +17,6 @@ import (
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
-	"github.com/maxexcloo/studio/internal/tools"
 )
 
 func TestAnimateEnforcesNeverAndCarriesWritingTasteNotes(t *testing.T) {
@@ -61,7 +61,7 @@ func TestAnimateEnforcesNeverAndCarriesWritingTasteNotes(t *testing.T) {
 	if _, err := s.Animate(chat, a, hatted, false); plugin.Rule(err) != "taste" || !strings.Contains(err.Error(), `"hats"`) {
 		t.Fatalf("a chat's prompt with a Never word should be refused: %v", err)
 	}
-	for name, ctx := range map[string]context.Context{"typed": ctx, "run from its card": tools.WithTyped(chat)} {
+	for name, ctx := range map[string]context.Context{"typed": ctx, "run from its card": generation.WithTyped(chat)} {
 		if res, err := s.Animate(ctx, a, hatted, false); err != nil || len(res.Prompts) != 1 || res.Prompts[0].Prompt != hatted.Prompt {
 			t.Fatalf("a prompt %s should run as it is: %+v %v", name, res, err)
 		}

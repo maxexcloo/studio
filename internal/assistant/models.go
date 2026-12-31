@@ -10,6 +10,7 @@ import (
 	"net"
 	"slices"
 
+	"github.com/maxexcloo/studio/internal/generation"
 	"github.com/maxexcloo/studio/internal/library/modelrecords"
 	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -130,7 +131,7 @@ func (s *Service) Writer(ctx context.Context, a accounts.Account, model string) 
 // TextModel is the chat model named, or the account's default one (tools.ResolveModel), which may be a
 // preset's ID.
 func (s *Service) TextModel(ctx context.Context, a accounts.Account, model string) (string, error) {
-	r, err := tools.ResolveModel(ctx, s.Services, a, tools.RoleText, model)
+	r, err := tools.ResolveModel(ctx, s.Services, a, generation.RoleText, model)
 	return r.Model, err
 }
 

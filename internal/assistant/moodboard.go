@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/generation"
 	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
@@ -99,7 +100,7 @@ func (s *Service) boardSetup(ctx context.Context, a accounts.Account, models []r
 	}
 	made := slices.DeleteFunc(slices.Clone(listed), func(m items.Media) bool { return m.Model != out.Model })
 	if out.Model == "" {
-		image, err := tools.ResolveModel(ctx, s.Services, a, tools.RoleImage, "")
+		image, err := tools.ResolveModel(ctx, s.Services, a, generation.RoleImage, "")
 		if err != nil {
 			return out, err
 		}

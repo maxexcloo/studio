@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/maxexcloo/studio/internal/assistant"
+	"github.com/maxexcloo/studio/internal/generation"
 	"github.com/maxexcloo/studio/internal/plugins/chat/answering"
 	"github.com/maxexcloo/studio/internal/plugins/chat/briefing"
 	"github.com/maxexcloo/studio/internal/plugins/chat/calls"
@@ -19,7 +20,6 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
-	"github.com/maxexcloo/studio/internal/tools"
 )
 
 // Run runs a call from the thread again as the person's own turn, with the arguments the form
@@ -93,7 +93,7 @@ func (s *Service) Run(ctx context.Context, a accounts.Account, in wire.RunReques
 			_, guides, err = s.briefing.GenerationModels(work, a.ID, briefing.AboutVideo(c, records))
 		}
 		if err == nil {
-			work = tools.WithGuides(work, guides...)
+			work = generation.WithGuides(work, guides...)
 			args, err = s.calls.WithCharacters(work, a.ID, c.ID, name, calls.Tidied(name, args))
 		}
 		var result any

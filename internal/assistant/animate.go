@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/maxexcloo/studio/internal/generation"
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/ideas"
 	"github.com/maxexcloo/studio/internal/library/guides"
@@ -28,7 +29,6 @@ import (
 	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
-	"github.com/maxexcloo/studio/internal/tools"
 	"github.com/maxexcloo/studio/internal/wording"
 )
 
@@ -412,7 +412,7 @@ func (s *Service) writeMotion(ctx context.Context, a accounts.Account, b animate
 
 // wantedMotion refuses a motion prompt an assistant wrote that names what Taste never includes.
 func (s *Service) wantedMotion(ctx context.Context, a accounts.Account, prompt string) error {
-	if !s.On("taste") || prompt == "" || tools.Typed(ctx) {
+	if !s.On("taste") || prompt == "" || generation.Typed(ctx) {
 		return nil
 	}
 	never, _, err := s.Taste().Broken(ctx, a.ID, h3.Descriptive(prompt))
