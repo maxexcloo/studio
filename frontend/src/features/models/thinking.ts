@@ -10,8 +10,19 @@ const LABELS: Record<string, string> = {
   max: "Max",
 };
 
-/** A model's levels as a control offers them, least first, with the one chosen, which it may take though its card doesn't list it. */
-export const thinkingOptions = (levels: string[], chosen: string) =>
-  Object.entries(LABELS).flatMap(([value, label]) =>
-    levels.includes(value) || value === chosen ? [{ value, label }] : [],
-  );
+/**
+ * A model's levels as a control offers them, least first, with the one chosen, which it may take though its card doesn't
+ * list it. A level the model has refused says what it is asked at `instead`, "" for the model's own.
+ */
+export const thinkingOptions = (
+  levels: string[],
+  chosen: string,
+  instead: Record<string, string> = {},
+) =>
+  Object.entries(LABELS).flatMap(([value, label]) => {
+    if (!levels.includes(value) && value !== chosen) return [];
+    const other = instead[value];
+    return [
+      { value, label: other === undefined ? label : `${label} · ${LABELS[other] ?? "Default"}` },
+    ];
+  });

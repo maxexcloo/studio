@@ -16,6 +16,8 @@ export type ChatModel = {
   images: boolean;
   documents: boolean;
   thinking: string[];
+  /** What each level the model has refused is asked at in its place, "" for the model's own. */
+  thinkingInstead: Record<string, string>;
   member: boolean;
   /** No administrator has reviewed its Library record, so pickers leave it out. */
   unreviewed: boolean;
@@ -44,6 +46,7 @@ export const useChatModels = shared(() => {
             disabled?: boolean;
             preset?: ChatModel["preset"];
             thinking?: string[];
+            thinkingInstead?: Record<string, string>;
             capabilities?: { image?: boolean; documents?: boolean };
           } | null;
           return c?.id
@@ -55,6 +58,7 @@ export const useChatModels = shared(() => {
                   images: c.capabilities?.image === true,
                   documents: c.capabilities?.documents === true,
                   thinking: c.thinking ?? [],
+                  thinkingInstead: c.thinkingInstead ?? {},
                   member: c.member === true,
                   unreviewed: c.unreviewed === true,
                   disabled: c.disabled === true,

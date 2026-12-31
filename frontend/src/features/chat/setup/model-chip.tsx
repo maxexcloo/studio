@@ -27,7 +27,7 @@ export function ChatModelChip(props: {
   const [frozen, setFrozen] = createSignal<string[] | undefined>(undefined, { ownedWrite: true });
   const levels = () => frozen() ?? current()?.thinking ?? [];
   const level = () => thinkingOf(props.model, props.thinking);
-  const options = () => thinkingOptions(levels(), level());
+  const options = () => thinkingOptions(levels(), level(), current()?.thinkingInstead);
   return (
     <PickerChip
       label="Model"
