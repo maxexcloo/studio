@@ -19,7 +19,7 @@ import { desktop } from "../../lib/screen/viewport";
 import { documentScroller, ownsWindow, scrollWithWindow } from "../../lib/scroll/document-scroll";
 import { onScrollFrame } from "../../lib/scroll/scroll-frame";
 import { hasPlugin, useMe } from "../../queries/account/settings";
-import { queryClient } from "../../queries/client/client";
+import { queryClient, reportError } from "../../queries/client/client";
 import { usePageCounts, useTimeline } from "../../queries/media/media";
 import { DropHint, LoadingState } from "../../ui/marks/empty";
 import { NewPill } from "../../ui/notices/new-pill";
@@ -156,11 +156,11 @@ export function Gallery(props: {
     () => refreshGallery(queryClient, props.kind),
     () => c().view === "review",
   );
-  const onDrop = async (e: DragEvent) => {
+  const onDrop = (e: DragEvent) => {
     e.preventDefault();
     setDragging(false);
     if (c().view !== "review" && e.dataTransfer?.files.length)
-      imports.files(await droppedFiles(e.dataTransfer));
+      void droppedFiles(e.dataTransfer).then(imports.files, reportError);
   };
 
   return (
@@ -185,7 +185,7 @@ export function Gallery(props: {
         onDragLeave={(e) => {
           if (e.target === e.currentTarget) setDragging(false);
         }}
-        onDrop={(e) => void onDrop(e)}
+        onDrop={onDrop}
       >
         <Page class="flex min-h-full flex-col">
           <div

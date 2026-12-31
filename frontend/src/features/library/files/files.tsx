@@ -17,7 +17,7 @@ import { collate } from "../../../lib/lists/sort";
 import { persisted } from "../../../lib/saved/persisted";
 import { useRevealed } from "../../../lib/screen/reveal";
 import { count, bytes, dayLabel } from "../../../lib/values/format";
-import { closeThen } from "../../../queries/client/client";
+import { closeThen, noop } from "../../../queries/client/client";
 import { useFiles, useLibraryItems, useMoveFile } from "../../../queries/library/library";
 import {
   KINDS,
@@ -98,7 +98,7 @@ export function Files() {
         if (!published) toast(`${f.name}: SHA-256 ${sha256}`);
         else if (published === sha256) toast.success(`${f.name} matches its source.`);
         else toast.error(`${f.name} doesn't match its source; download it again.`);
-      });
+      }, noop);
   const verifying = (f: AgentFile) =>
     verify.isPending &&
     verify.variables?.name === f.name &&

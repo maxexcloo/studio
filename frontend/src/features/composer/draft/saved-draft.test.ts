@@ -59,6 +59,11 @@ async function openTab() {
       this.write(kind, prompt);
     },
     sent: (kind: Kind) => own.noteSent(kind),
+    open(kind: Kind) {
+      own.switchKind(kind);
+      solid.flush();
+    },
+    opened: () => own.composer.kind,
     prompt: (kind: Kind) => {
       solid.flush();
       return own.composer[kind].prompt;
@@ -150,6 +155,12 @@ test("a prompt emptied is saved so where no other tab wrote one", async () => {
   mine.type("image", "a harbour");
   mine.type("image", "");
   expect((await openTab()).prompt("image")).toBe("");
+});
+
+test("the output opened is saved at once, so a new tab opens on it", async () => {
+  const one = await openTab();
+  one.open("video");
+  expect((await openTab()).opened()).toBe("video");
 });
 
 test("a prompt stays while storage refuses it, and is saved once it takes it", async () => {

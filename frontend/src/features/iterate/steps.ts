@@ -2,8 +2,7 @@ import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/solid-query";
 import { createMemo } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
-import { trail, trails } from "../../app/openers/trails";
-import { trailSteps } from "../../app/openers/trails";
+import { trail, trails, trailSteps } from "../../app/openers/trails";
 import { page } from "../../app/pages/pages";
 import { queries } from "../../data/cache/queries";
 import { useQueueJobs } from "../../queries/jobs/jobs";

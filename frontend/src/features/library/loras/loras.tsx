@@ -8,7 +8,7 @@ import { useBrowseItems, usePageHere } from "../../../app/browse/browse-entries"
 import { showFacet } from "../../../app/gallery/gallery-state";
 import { ROLES } from "../../../app/library/library-data";
 import { dataOf, loraLine, savedFacts } from "../../../app/library/library-data";
-import { editing, openEditor } from "../../../app/openers/record-editor";
+import { editing, openEditor, request } from "../../../app/openers/record-editor";
 import { kept } from "../../../lib/history/entry";
 import { matches } from "../../../lib/lists/search";
 import { byName, collate } from "../../../lib/lists/sort";
@@ -170,11 +170,14 @@ export function Loras() {
                 description: "Reads its source and file.",
                 icon: <Icon of={FileSearch} />,
                 disabled: filling(l),
-                onSelect: () =>
+                onSelect: () => {
+                  // Another record opened meanwhile keeps the editor, and what is typed in it.
+                  const was = request();
                   void fill
                     .mutate(l.id)
-                    .then((f) => openEditor({ entry: f.entry, filled: f }))
-                    .catch(() => {}),
+                    .then((f) => request() === was && openEditor({ entry: f.entry, filled: f }))
+                    .catch(() => {});
+                },
               },
             ]
           : []),
