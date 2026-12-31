@@ -507,12 +507,10 @@ export function Menu(props: {
   const close = () => setOpen(false);
   const tap = useOverlay(open, close);
   let content: HTMLElement | undefined;
-  /** What had focus as the menu opened: its button, after a key. */
-  let opener: HTMLElement | undefined;
+  /** The button now: the one it first opens from makes way for Kobalte's. */
+  let trigger: HTMLElement | undefined;
   const show = (next: boolean) => {
     if (next) {
-      const at = document.activeElement;
-      opener = at instanceof HTMLElement && at !== document.body ? at : undefined;
       opening(close);
       setModal(!!document.querySelector("[role=dialog]:not([inert], [inert] *)"));
       props.onOpen?.();
@@ -548,7 +546,7 @@ export function Menu(props: {
             placement={props.placement ?? "bottom-end"}
             gutter={6}
           >
-            <DropdownMenu.Trigger as={props.trigger} />
+            <DropdownMenu.Trigger as={props.trigger} ref={(el: HTMLElement) => (trigger = el)} />
             <DropdownMenu.Portal>
               {/* Catches outside taps (including iOS Safari, which needs a click listener/cursor-pointer) and keeps them off what lies beneath. */}
               <Show when={open()}>
@@ -569,7 +567,7 @@ export function Menu(props: {
                   closeFocus(e);
                   const at = document.activeElement;
                   if (at instanceof HTMLElement && at !== document.body && !content?.contains(at)) {
-                    openedFrom(at, opener);
+                    openedFrom(at, trigger);
                     queueMicrotask(() => focus(at));
                   }
                 }}
