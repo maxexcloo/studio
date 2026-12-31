@@ -1,26 +1,10 @@
-// Package writer is the words Library gives text models: what a template asks of whoever writes its prompt. Guides, a template's own words and what LoRAs' records say are records, which others read as they are.
-// It knows nothing of storage, routes or jobs, and is handed what it needs of them.
-package writer
-
-import "github.com/maxexcloo/studio/internal/llm/prompts"
+package target
 
 // Template is what a template asks of its writer. Change says it changes a picture there is, and Adapt that its
 // instruction is a direction rather than a script.
 type Template struct {
 	Instruction   string
 	Change, Adapt bool
-}
-
-// Approach is a template a writer may choose, and what it is in a few words.
-type Approach struct{ Name, Is string }
-
-// Choose asks for one of several approaches to a picture, as asks says.
-func Choose(asks string, approaches []Approach) string {
-	for _, approach := range approaches {
-		asks += "\n- " + approach.Name + ": " + approach.Is
-	}
-	return prompts.Lines(asks, "Only choose; the picture is written of below, and attached where you can see it.",
-		prompts.Data("what is written of it"), prompts.JSON(`{"choice": "<the name of the one chosen>"}`))
 }
 
 // adapted turns a dynamic template's instruction into a direction the writer finds its own way to

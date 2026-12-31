@@ -1,5 +1,5 @@
 // Package naming puts short names and words to what there is: a chat's title, a run's name and notes, what a group
-// of pictures or several of a person's entries share, and a LoRA's details.
+// of pictures or several of a person's entries share, a LoRA's details, and what a picture shows by its prompt.
 //
 // Callers hand over what is to be named as plain values, and keep what comes back.
 package naming

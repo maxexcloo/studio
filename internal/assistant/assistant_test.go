@@ -159,9 +159,6 @@ func TestAChangeOfLightIsAnEdit(t *testing.T) {
 	}
 }
 
-// anything is a check of an account whose Taste never includes nothing.
-func anything(string) string { return "" }
-
 func TestVaryWritesDistinctPrompts(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct{ change, asked, goal string }{
@@ -236,18 +233,6 @@ func TestAskChangeVariesOnlyWhenAsked(t *testing.T) {
 		if len(single.Variations) > 0 || string(single.Patch["prompt"]) != `"a woman in sunglasses"` || len(single.Ignored) > 0 {
 			t.Fatalf("%s: add sunglasses gave %+v", mode, single)
 		}
-	}
-}
-
-func TestMenuTextKeepsShortCleanBriefs(t *testing.T) {
-	t.Parallel()
-	got := steps([]NextStep{{
-		Label:   "Golden Dusk",
-		Brief:   "Warm backlit harbour glow across wet cobblestones and harbour mist",
-		Request: "Relight the harbour in warm dusk light.",
-	}}, anything)
-	if len(got) != 1 || len([]rune(got[0].Brief)) > 34 || strings.HasSuffix(got[0].Brief, "harbo") {
-		t.Fatalf("unexpected brief trim: %+v", got)
 	}
 }
 

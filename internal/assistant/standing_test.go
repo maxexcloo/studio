@@ -11,6 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/domains/domainstest"
 	"github.com/maxexcloo/studio/internal/llm/rewriting"
+	"github.com/maxexcloo/studio/internal/llm/suggesting"
 	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
@@ -42,7 +43,7 @@ func TestSavedSuggestionsKeepToNever(t *testing.T) {
 			t.Run(name+" "+string(mode), func(t *testing.T) {
 				t.Parallel()
 				asked := 0
-				s, a, item, events := suggesting(t, func(context.Context) (string, error) {
+				s, a, item, events := menuWriter(t, func(context.Context) (string, error) {
 					asked++
 					return written, nil
 				})
@@ -97,7 +98,7 @@ func TestSavedSuggestionsKeepToNever(t *testing.T) {
 	}
 }
 
-func said(steps []NextStep) string {
+func said(steps []suggesting.Step) string {
 	labels := make([]string, len(steps))
 	for i, step := range steps {
 		labels[i] = step.Label

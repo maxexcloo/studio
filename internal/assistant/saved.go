@@ -11,21 +11,21 @@ import (
 	"sync"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/llm/prompts"
 	"github.com/maxexcloo/studio/internal/llm/rewriting"
+	"github.com/maxexcloo/studio/internal/llm/suggesting"
 	"github.com/maxexcloo/studio/internal/llm/taste"
 )
 
-func storeSteps(list []NextStep) string {
-	data, _ := json.Marshal(slices.Concat([]NextStep{}, list))
+func storeSteps(list []suggesting.Step) string {
+	data, _ := json.Marshal(slices.Concat([]suggesting.Step{}, list))
 	return string(data)
 }
 
-func readSteps(data string) (list []NextStep, err error) {
+func readSteps(data string) (list []suggesting.Step, err error) {
 	err = json.Unmarshal([]byte(data), &list)
 	for i := range list {
 		// Older ones may start in lower case.
-		list[i].Brief = prompts.MenuBrief(list[i].Brief, maxBrief)
+		list[i].Brief = suggesting.Brief(list[i].Brief)
 	}
 	return list, err
 }
@@ -67,7 +67,7 @@ func (s *Service) standing(ctx context.Context, account int64, draft Draft, own 
 		return Draft{}, false, err
 	}
 	had := len(draft.Steps) + len(draft.Motion)
-	ruled := func(step NextStep) bool { return taste.Unwanted(step.words(), never) != "" }
+	ruled := func(step suggesting.Step) bool { return taste.Unwanted(step.Words(), never) != "" }
 	// Every menu shares the lists held in memory.
 	draft.Steps = slices.DeleteFunc(slices.Clone(draft.Steps), ruled)
 	draft.Motion = slices.DeleteFunc(slices.Clone(draft.Motion), ruled)
@@ -153,7 +153,7 @@ const recentIdeas = 60
 
 // ideas are the motion ideas the account's menus lately held: those of key's item first, then the
 // newest.
-func (c *savedSteps) ideas(key savedKey) []NextStep {
+func (c *savedSteps) ideas(key savedKey) []suggesting.Step {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	var keys []savedKey
@@ -171,7 +171,7 @@ func (c *savedSteps) ideas(key savedKey) []NextStep {
 		}
 		return c.items[b].until.Compare(c.items[a].until)
 	})
-	var out []NextStep
+	var out []suggesting.Step
 	for _, k := range keys {
 		out = append(out, c.items[k].draft.Motion...)
 	}

@@ -15,10 +15,10 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library/migrations"
 	"github.com/maxexcloo/studio/internal/library/records"
-	"github.com/maxexcloo/studio/internal/library/writer"
 	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/h3"
 	"github.com/maxexcloo/studio/internal/llm/motion"
+	"github.com/maxexcloo/studio/internal/llm/target"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -125,7 +125,7 @@ func TestDirectionAdaptsOnlyDynamicTemplates(t *testing.T) {
 func TestOnlyChangeTemplatesLeadWithTheSubject(t *testing.T) {
 	t.Parallel()
 	db := templateStore(t)
-	lead := writer.Direction(writer.Template{Change: true})
+	lead := target.Direction(target.Template{Change: true})
 	for _, kind := range []string{"animate", "change"} {
 		list, err := List(t.Context(), db, accounts.Account{}, kind)
 		if err != nil || len(list) == 0 {
@@ -165,6 +165,11 @@ func TestPickForMeOffersItsWholeFolder(t *testing.T) {
 				continue
 			}
 			picks++
+			// What a picture already shows always suits it, so a change says to choose something else. A clip may
+			// well go on with what its picture shows.
+			if strings.Contains(pick.Instruction, "isn't what it already shows") != (kind == "change") {
+				t.Errorf("%s asks for %q", pick.ID, pick.Instruction)
+			}
 			actions := []string{"edit", "recreate"}
 			if kind == "animate" {
 				actions = []string{""}

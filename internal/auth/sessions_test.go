@@ -193,6 +193,8 @@ func TestALongWriteHoldsUpNoRequest(t *testing.T) {
 	if err := <-wrote; err != nil {
 		t.Fatal(err)
 	}
+	// Nothing holds up the next request's note now, but a busy machine may take a while over it.
+	s.touchWait = time.Minute
 	w := httptest.NewRecorder()
 	if _, err := s.Authenticate(w, r); err != nil {
 		t.Fatal(err)

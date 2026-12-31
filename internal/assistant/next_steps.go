@@ -1,22 +1,19 @@
 package assistant
 
 import (
-	"cmp"
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
-	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
-	"github.com/maxexcloo/studio/internal/llm/prompts"
 	"github.com/maxexcloo/studio/internal/llm/rewriting"
+	"github.com/maxexcloo/studio/internal/llm/suggesting"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -24,13 +21,8 @@ import (
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
-// nextStepsCount caps a menu of changes to four high-signal options, chosen from the changesAsked its
-// writer names, and nextStepsBudget bounds writing next steps in the background.
-const (
-	nextStepsCount  = 4
-	changesAsked    = 3 * nextStepsCount
-	nextStepsBudget = 2 * time.Minute
-)
+// nextStepsBudget bounds writing next steps in the background.
+const nextStepsBudget = 2 * time.Minute
 
 // nextStepsItem is the visible gallery item next-steps suggests changes to, and the key its
 // suggestions are kept under.
@@ -103,93 +95,40 @@ func (s *Service) writeNextSteps(ctx context.Context, a accounts.Account, item i
 	if err != nil {
 		return Draft{}, err
 	}
-	prompt := []rune(strings.TrimSpace(item.Prompt))
-	text := string(prompt[:min(16384, len(prompt))])
-	if text == "" {
-		text = "(none recorded: work from what it shows)"
-	}
-	var image string
+	menu := suggesting.Menu{Item: item, Mode: key.mode, Context: combinedContext, Steering: steering, Unwanted: unwanted}
 	if item.Kind == "image" && s.Media != nil {
-		image, _ = s.Media.ThumbnailURL(item, 1<<20)
+		menu.Image, _ = s.Media.ThumbnailURL(item, 1<<20)
 	}
 	if item.Kind == "video" && key.mode == rewriting.ActionAnimate && s.Media != nil {
 		// A clip is continued from the frame it ends on; without it the ideas go by its details.
-		image, _ = s.Media.LastFrameURL(ctx, item, 1<<20)
+		menu.Image, _ = s.Media.LastFrameURL(ctx, item, 1<<20)
 	}
 	// On refresh, move away from what the menus last offered.
 	s.recall(ctx, key)
 	before, _ := s.saved.get(key)
-	labels := func(list []NextStep) []string {
-		out := make([]string, len(list))
-		for i, step := range list {
-			out[i] = step.Label
-		}
-		return out
-	}
-	offered, count := before.Steps, nextStepsCount
-	var motion *motionAsk
+	count := suggesting.Shown
+	menu.Offered = before.Steps
 	if key.mode == rewriting.ActionAnimate {
-		motion = s.motionAsk(ctx, a, key, item)
-		offered, count = motion.shown, motionIdeasCount
+		menu.Motion = s.motionAsk(ctx, a, key, item)
+		menu.Offered, count = menu.Motion.Shown, suggesting.MotionShown
 	}
-	build := func(seeing bool) string {
-		return nextStepsInstruction(item, key.mode, motion, seeing, combinedContext) + prompts.Offered(labels(offered)) + steering
-	}
-	list, err := s.suggestNext(ctx, a, model, build, unwanted, text, image, motion, cloudOnly)
+	// A preload keeps to the cloud, but where the away model writes, which may load.
+	menu.CloudOnly = cloudOnly && !s.away(ctx)
+	list, err := s.suggester(a, model).Next(ctx, menu)
 	if err != nil {
 		return Draft{}, err
 	}
-	if list, err = s.spread(ctx, a, "suggestions", item.Kind, item.Prompt, list, offered, count, cloudOnly); err != nil {
+	if list, err = s.spread(ctx, a, "suggestions", item.Kind, item.Prompt, list, menu.Offered, count, cloudOnly); err != nil {
 		return Draft{}, err
 	}
 	var draft Draft
-	if motion != nil {
+	if menu.Motion != nil {
 		draft.Motion = list
 	} else {
 		draft.Steps = list
 	}
 	s.keep(ctx, key, draft, gen, steadyContext(combinedContext))
 	return draft, nil
-}
-
-// menuReply is a writer's ideas for a menu, with those of them and of its earlier replies that can be offered.
-type menuReply struct {
-	Steps  []NextStep
-	Motion []motionIdea
-	list   []NextStep
-}
-
-// Usable has the ideas a first reply held stand when asking for more fails.
-func (r menuReply) Usable() bool { return len(r.list) > 0 }
-
-// suggestNext asks a text model for the ideas one menu's next steps are chosen from (spread):
-// motion ideas, asked for once more when they are too few to fill it, or changes where motion is nil. One that
-// reads images sees the item, so its suggestions follow what actually rendered. A preload keeps to the cloud,
-// but where the away model writes, which may load.
-func (s *Service) suggestNext(ctx context.Context, a accounts.Account, model string, instruction func(seeing bool) string, unwanted func(string) string, text, image string, motion *motionAsk, cloudOnly bool) ([]NextStep, error) {
-	var ideas []motionIdea
-	asked := false
-	request := choosing.Request{Blind: prompts.Written(a, instruction(false), text), Preferred: model, CloudFirst: true, CloudOnly: cloudOnly && !s.away(ctx)}
-	if image != "" {
-		request.Seeing = prompts.Written(a, instruction(true), text)
-		request.Seeing[1].Images = []string{image}
-	}
-	reply, err := choosing.InOrder(ctx, s.Texts(), a, request, func(parsed *menuReply) string {
-		if motion != nil {
-			ideas = append(ideas, slices.DeleteFunc(parsed.Motion, func(i motionIdea) bool { return unwanted(i.step().words()) != "" })...)
-			if parsed.list = motion.keep(ideas); len(parsed.list) < motionIdeasCount && !asked {
-				asked = true
-				return motion.more(len(parsed.list))
-			}
-		} else {
-			parsed.list = steps(parsed.Steps, unwanted)
-		}
-		if len(parsed.list) == 0 {
-			return "Your reply held no usable ideas."
-		}
-		return ""
-	})
-	return reply.list, err
 }
 
 type NextStepsQuery struct {
@@ -268,11 +207,11 @@ func (s *Service) ServeNextSteps(w http.ResponseWriter, r *http.Request, a accou
 type nextStepsWritten struct {
 	MediaID int64 `json:"mediaId"`
 	// Mode is the mode the viewer asked with: "" when none narrows them.
-	Mode    string     `json:"mode"`
-	Context string     `json:"context,omitempty"`
-	Steps   []NextStep `json:"steps,omitempty"`
-	Motion  []NextStep `json:"motion,omitempty"`
-	Error   string     `json:"error,omitempty"`
+	Mode    string            `json:"mode"`
+	Context string            `json:"context,omitempty"`
+	Steps   []suggesting.Step `json:"steps,omitempty"`
+	Motion  []suggesting.Step `json:"motion,omitempty"`
+	Error   string            `json:"error,omitempty"`
 	// Retry says no model could write them yet, so asking again shortly may.
 	Retry bool `json:"retry,omitempty"`
 }
@@ -367,59 +306,4 @@ func (s *Service) PreloadNextSteps(account int64, payload any) {
 		}
 	})
 	s.mu.Unlock()
-}
-
-func nextStepsInstruction(item items.Media, mode rewriting.Action, motion *motionAsk, seeing bool, extraContext string) string {
-	lead := "You suggest changes to a finished " + item.Kind + " a person made in a media studio, drawn from its details below, including what it shows and its tags, and its prompt (the user message)."
-	switch {
-	case seeing && item.Kind == "video":
-		lead = "You suggest what happens next in a finished video a person made in a media studio. The attached picture is the frame it ends on: go by what you see in it, with the video's details and prompt (the user message) as extra context."
-	case seeing:
-		lead = "You suggest changes to the attached finished " + item.Kind + " a person made in a media studio. Go by what you see in it, with its details and prompt (the user message) as extra context."
-	}
-	parts := []string{lead}
-	add := func(text string) { parts = append(parts, text) }
-	// What every menu of an item shares comes first, so it stays cached from one to the next.
-	details := []string{"Model: " + cmp.Or(item.Model, "unknown")}
-	if item.Width > 0 && item.Height > 0 {
-		details = append(details, fmt.Sprintf("Size: %d × %d", item.Width, item.Height))
-	}
-	if item.Title != "" {
-		details = append(details, "Title: "+prompts.MenuText(item.Title, 160))
-	}
-	if item.Caption != "" {
-		details = append(details, "What it shows: "+prompts.MenuText(item.Caption, 600))
-	}
-	if len(item.Tags) > 0 {
-		details = append(details, "Tags: "+prompts.MenuText(strings.Join(item.Tags, ", "), 300))
-	}
-	add("The " + item.Kind + "'s details, as data:\n" + strings.Join(details, "\n"))
-	if extraContext != "" {
-		add(strings.TrimPrefix(prompts.ContextLead, "\n") + extraContext)
-	}
-	switch {
-	case motion != nil:
-		// The motion ideas below are the whole reply.
-	case item.Kind == "video":
-		add("Suggest twelve contrasting ways to remake this clip, each grown from what is already in it and in its own register, with the same people, outfits and setting. Studio shows the person the four that differ most.")
-	default:
-		add("Suggest twelve changes the person will want to click at once, with the subject's identity kept. " + specificChanges)
-		switch mode {
-		case rewriting.ActionEdit:
-			add("Every idea is an edit of this very image that keeps its framing and its place; leave reframing and new locations to Recreate.")
-		case rewriting.ActionRecreate:
-			add("Every idea makes the picture anew, taking its recognizable subject somewhere distinctly different.")
-		default:
-			add("Mix edits that keep the composition with recreations that reimagine the scene.")
-		}
-	}
-	format := `{"steps": [{"label": "<label>", "brief": "<short brief>", "request": "<the change>"}]}`
-	if motion != nil {
-		add(menuItems + "\n" + motion.instruction())
-		format = `{"motion": [{"label": "<label>", "brief": "<short brief>", "beats": ["<what happens>", "<what that causes>"], "camera": "<camera move>"}]}`
-	} else {
-		add(menuItems + " Each request is one sentence of 14 to 35 words saying what visibly changes; Studio writes the full prompt when the person chooses one.")
-	}
-	add("Reply with JSON only: " + format + ".")
-	return strings.Join(parts, "\n")
 }

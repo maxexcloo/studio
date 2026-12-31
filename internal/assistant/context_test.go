@@ -10,6 +10,7 @@ import (
 	"github.com/maxexcloo/studio/internal/domains/domainstest"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/rewriting"
+	"github.com/maxexcloo/studio/internal/llm/suggesting"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
@@ -123,7 +124,7 @@ func TestSavedIdeasFollowTheirContext(t *testing.T) {
 	})
 	sum := func() uint64 { return steadyContext(s.ItemContext(t.Context(), a.ID, item)) }
 	key := savedKey{account: a.ID, media: item.ID}
-	s.saved.put(key, Draft{Steps: []NextStep{{Label: "Dusk"}}}, s.saved.restart(key), sum())
+	s.saved.put(key, Draft{Steps: []suggesting.Step{{Label: "Dusk"}}}, s.saved.restart(key), sum())
 	title, reply = "The Keeper", "Queued a lantern."
 	if _, ok := s.saved.current(key, sum); !ok {
 		t.Error("naming the chat or a new reply wrote its pictures' ideas again")
@@ -141,21 +142,5 @@ func TestTheirOwnDirectionFollowsAnItemsContext(t *testing.T) {
 	got := s.sourceContext(t.Context(), a.ID, Input{MediaID: item.ID, Context: "Keep it lively."})
 	if origin, own := strings.Index(got, chatLines[0]), strings.Index(got, "Keep it lively."); origin < 0 || own < origin {
 		t.Errorf("want the chat's direction, then the person's:\n%s", got)
-	}
-}
-
-// Every menu of an item starts alike, so a provider's cache holds that part from one to the next.
-func TestMenusShareTheirStart(t *testing.T) {
-	t.Parallel()
-	item := items.Media{Kind: "image", Model: "m", Caption: "a keeper"}
-	start := nextStepsInstruction(item, rewriting.ActionEdit, nil, true, "Source chat: Talk")
-	end := strings.Index(start, "Source chat: Talk") + len("Source chat: Talk")
-	for _, other := range []string{
-		nextStepsInstruction(item, rewriting.ActionRecreate, nil, true, "Source chat: Talk"),
-		nextStepsInstruction(item, rewriting.ActionAnimate, &motionAsk{seconds: 5}, true, "Source chat: Talk"),
-	} {
-		if !strings.HasPrefix(other, start[:end]) {
-			t.Errorf("a menu starts differently:\n%s", other)
-		}
 	}
 }

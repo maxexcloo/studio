@@ -26,8 +26,7 @@ const sessionCookie = "studio_session"
 const (
 	cookieAge    = 400 * 24 * time.Hour
 	sessionTouch = time.Hour
-	// touchWait is how long a request waits to note its session's use.
-	touchWait = 250 * time.Millisecond
+	touchWait    = 250 * time.Millisecond
 )
 
 type Service struct {
@@ -51,6 +50,8 @@ type Service struct {
 	// failures holds each username's wrong passwords in a row, guarded by checking.
 	failures map[string]failure
 	sessions sessions
+	// touchWait is how long a request waits to note its session's use.
+	touchWait time.Duration
 }
 
 // Session is who a request is from. Its Key is empty for one to single-user Studio that keeps no session.
@@ -60,7 +61,7 @@ type Session struct {
 }
 
 func New(ctx context.Context, db *store.Store, cfg config.Auth, publicURL string) (*Service, error) {
-	s := &Service{db: db, failures: map[string]failure{}, issuer: cfg.Issuer, adminSubject: cfg.AdminSubject, adminGroup: cfg.AdminGroup,
+	s := &Service{db: db, failures: map[string]failure{}, touchWait: touchWait, issuer: cfg.Issuer, adminSubject: cfg.AdminSubject, adminGroup: cfg.AdminGroup,
 		secure: strings.HasPrefix(publicURL, "https://")}
 	s.mode, s.passwords = cfg.Mode, cfg.Mode == "oidc" && cfg.PasswordSignIn
 	switch cfg.Mode {
@@ -136,7 +137,7 @@ func (s *Service) Authenticate(w http.ResponseWriter, r *http.Request) (Session,
 // database for many seconds, and noting a use isn't worth keeping every request of a page waiting for it, so
 // one that can't be noted soon is left to the session's next request.
 func (s *Service) touch(ctx context.Context, key string) bool {
-	ctx, cancel := context.WithTimeout(ctx, touchWait)
+	ctx, cancel := context.WithTimeout(ctx, s.touchWait)
 	defer cancel()
 	if err := s.db.Accounts.TouchSession(ctx, key); err != nil {
 		slog.Warn("A session's use wasn't noted; its next request tries again", "error", err)

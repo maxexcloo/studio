@@ -1,5 +1,6 @@
 // Package target is what a writer is told of the model it writes for: its prompting guide, what its record says
-// it does best, and the LoRAs loaded or on offer. It is handed the Library's records and reads none itself.
+// it does best, the LoRAs loaded or on offer, and what the template chosen asks for. It is handed the Library's records
+// and reads none itself.
 package target
 
 import "strings"
