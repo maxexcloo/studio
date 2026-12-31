@@ -14,6 +14,14 @@ func TestRefersBack(t *testing.T) {
 		"A harbor seen from above at dawn.":                                 false,
 		"Two sisters wear the same dress on a pier at dawn.":                false,
 		"A woman walks along a pier before sunrise.":                        false,
+		// Whatever it names, and only where the prompt hasn't shown it.
+		"The same silver-haired gardener kneels among tulips.":           true,
+		"In deep snow, the same gardener carries a lantern.":             true,
+		"A spade leans on the wall of the same walled garden.":           true,
+		"A gardener digs at dawn. By noon the same gardener rests.":      false,
+		"A man and a boy wear the same coat.":                            false,
+		"Three views side by side, with the same face and coat in each.": false,
+		"A gardener waves and at the same time a dog leaps the wall.":    false,
 	} {
 		if got := RefersBack(prompt) != ""; got != refers {
 			t.Errorf("%q: refers back %v, want %v", prompt, got, refers)
