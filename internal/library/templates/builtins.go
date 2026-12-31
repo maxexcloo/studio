@@ -25,6 +25,8 @@ const (
 	themselves = `Keep the subject's identity, face, and build.`
 	lively     = `Something physical happens from the first frame to the last, at brisk, real-time speed, each thing causing the next, and it ends on a picture visibly different from the opening.`
 	choose     = `Choose the one approach below that suits this picture best, by what it shows and its own mood, from quiet to wild.`
+	// A change that the picture already shows would change nothing, however well it suits it.
+	chooseNew = `Choose the one approach below that suits this picture best and isn't what it already shows, by its own mood, from quiet to wild.`
 )
 
 // systemTemplates are the built-in Improve Prompt, Animate and Edit & Recreate change templates, each
@@ -220,7 +222,7 @@ var systemTemplates = []Template{
 
 	// Edit & Recreate: Outfit & Pose
 	{ID: "change:pick-outfit", Name: "Pick for Me", Description: "What suits this picture best.", Kind: "change", Group: GroupOutfit, Dynamic: true, Pick: true,
-		Instruction: choose},
+		Instruction: chooseNew},
 	{ID: "change:wardrobe-swap", Name: "Evening Wear", Description: "Dressed for later tonight.", Kind: "change", Group: GroupOutfit, Dynamic: true,
 		Instruction: `Dress the subject for an occasion later tonight that suits them and this place, led by one saturated color the scene does not have yet. ` + redressed},
 	{ID: "change:retro-look", Name: "Retro Look", Description: "A past decade that suits them.", Kind: "change", Group: GroupOutfit, Dynamic: true,
@@ -252,7 +254,7 @@ var systemTemplates = []Template{
 
 	// Edit & Recreate: Scene, places and framing
 	{ID: "change:pick-scene", Name: "Pick for Me", Description: "What suits this picture best.", Kind: "change", Actions: []string{"recreate"}, Group: GroupScene, Dynamic: true, Pick: true,
-		Instruction: choose},
+		Instruction: chooseNew},
 	{ID: "change:lived-in-room", Name: "At Home", Description: "A room, well used.", Kind: "change", Actions: []string{"recreate"}, Group: GroupScene, Dynamic: true,
 		Instruction: `Move the subject, as they are, to a room at home that suits them, with signs of use on everything. ` + resettled},
 	{ID: "change:waters-edge", Name: "By the Water", Description: "River, pool, lake, or sea.", Kind: "change", Actions: []string{"recreate"}, Group: GroupScene, Dynamic: true,
@@ -270,7 +272,7 @@ var systemTemplates = []Template{
 
 	// Edit & Recreate: Social & Creative
 	{ID: "change:pick-social", Name: "Pick for Me", Description: "What suits this picture best.", Kind: "change", Group: GroupSocial, Dynamic: true, Pick: true,
-		Instruction: choose},
+		Instruction: chooseNew},
 	{ID: "change:collectible-figure", Name: "Collectible Figure", Description: "A boxed toy with accessories.", Kind: "change", Group: GroupSocial, Dynamic: true,
 		Instruction: `Turn the subject into a collectible toy figure standing in its window box: glossy molded plastic, visible joints, and three or four tiny accessories taken from the picture, each in its own molded slot. Keep their look and outfit recognizable. ` + unlettered},
 	{ID: "change:digicam-night-out", Name: "Digicam Night Out", Description: "Early-2000s flash and party mess.", Kind: "change", Group: GroupSocial, Dynamic: true, Aspect: "9:16",

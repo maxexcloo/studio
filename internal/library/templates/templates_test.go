@@ -165,6 +165,11 @@ func TestPickForMeOffersItsWholeFolder(t *testing.T) {
 				continue
 			}
 			picks++
+			// What a picture already shows always suits it, so a change says to choose something else. A clip may
+			// well go on with what its picture shows.
+			if strings.Contains(pick.Instruction, "isn't what it already shows") != (kind == "change") {
+				t.Errorf("%s asks for %q", pick.ID, pick.Instruction)
+			}
 			actions := []string{"edit", "recreate"}
 			if kind == "animate" {
 				actions = []string{""}
