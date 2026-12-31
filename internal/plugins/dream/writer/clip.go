@@ -328,7 +328,7 @@ func (s *Service) seeingReply(ctx context.Context, models []radiance.Model, mess
 		return "", radiance.ErrNoModel
 	}
 	reply, err := s.Assistant.AsPreset(ctx, model, messages, func(ctx context.Context) (string, error) {
-		reply, err := s.Radiance.Chat(radiance.FitTo(ctx, models, model), model, messages, nil, nil)
+		reply, err := radiance.Ask(radiance.FitTo(ctx, models, model), s.Radiance, model, messages, nil, nil)
 		return radiance.WithoutThinking(reply.Content), err
 	})
 	if err != nil {

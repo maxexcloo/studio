@@ -35,10 +35,9 @@ import (
 )
 
 type Radiance interface {
-	VisionReply(ctx context.Context, model, instruction string, images []string) (string, error)
+	radiance.Server
 	EmbedImages(ctx context.Context, model string, images []string) ([][]float64, error)
 	Catalogue(ctx context.Context, db *models.Store, account accounts.Account) ([]radiance.Model, error)
-	Chat(ctx context.Context, model string, messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string)) (radiance.ChatMessage, error)
 }
 
 type Service struct {
@@ -388,7 +387,7 @@ func (s *Service) describe(ctx context.Context, item items.Media) error {
 		release = done
 		ctx, cancel := context.WithTimeout(radiance.WithJSONObject(radiance.Because(ctx, vision, statistics.ReasonVision)), 2*time.Minute)
 		defer cancel()
-		reply, err = s.radiance.VisionReply(ctx, vision, prompt, []string{image})
+		reply, err = radiance.See(ctx, s.radiance, vision, prompt, []string{image})
 		return err
 	})
 	// A busy Radiance holds the item for Background's next turn.
@@ -515,7 +514,7 @@ func (s *Service) resident(ctx context.Context, account int64, messages []radian
 		ctx, cancel := context.WithTimeout(ctx, time.Minute)
 		defer cancel()
 		reply, err = s.assistant.AsPreset(ctx, model, messages, func(ctx context.Context) (string, error) {
-			message, err := s.radiance.Chat(radiance.FitTo(ctx, models, model), model, messages, nil, nil)
+			message, err := radiance.Ask(radiance.FitTo(ctx, models, model), s.radiance, model, messages, nil, nil)
 			return message.Content, err
 		})
 		return err

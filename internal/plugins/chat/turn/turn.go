@@ -64,7 +64,7 @@ func (s *Service) begin(ctx context.Context, a accounts.Account, id, model strin
 		if !modelnames.IsCloud(c.Model) {
 			slog.Info("Chat reply goes to Radiance", "conversation", c.ID, "model", c.Model, "trace", radiance.Trace(work))
 		}
-		last, err := s.reply(jobrequest.WithRequest(work), a, c, chosen)
+		last, err := s.reply(jobrequest.WithRequest(work), a, c, chosen.Model)
 		s.mu.Lock()
 		delete(s.running, c.ID)
 		s.mu.Unlock()
@@ -90,7 +90,7 @@ func (s *Service) begin(ctx context.Context, a accounts.Account, id, model strin
 // with its fallback, which carries on from what the thread has saved under the same settings. A
 // refusal stands where the fallback fails.
 func (s *Service) reply(ctx context.Context, a accounts.Account, c wire.Conversation, chosen radiance.Model) (*wire.Message, error) {
-	backup, usable := radiance.Model{}, false
+	backup, usable := radiance.Choice{}, false
 	if c.FallbackModel != "" && c.FallbackModel != c.Model {
 		var err error
 		if backup, err = s.Model(ctx, a, c.FallbackModel); err == nil {
@@ -112,7 +112,7 @@ func (s *Service) reply(ctx context.Context, a accounts.Account, c wire.Conversa
 	// What the first model streamed leaves the open thread.
 	conversations.DraftDropped.Publish(s.Publish, a.ID, wire.DroppedDraft{ConversationID: c.ID})
 	c.Model, c.FallbackModel = backup.ID, ""
-	other, otherErr := s.turn(radiance.Because(ctx, backup.ID, statistics.ReasonFallback), a.ID, c, backup)
+	other, otherErr := s.turn(radiance.Because(ctx, backup.ID, statistics.ReasonFallback), a.ID, c, backup.Model)
 	if refused && otherErr != nil && ctx.Err() == nil {
 		conversations.DraftDropped.Publish(s.Publish, a.ID, wire.DroppedDraft{ConversationID: c.ID})
 		return last, nil

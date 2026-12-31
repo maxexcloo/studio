@@ -117,7 +117,7 @@ func (a *Assistant) Answer(ctx context.Context, client *Client, list func(contex
 	ask := func(m Model, limit time.Duration, leave bool) (string, error) {
 		return a.AsPreset(ctx, m.ID, messages, func(ctx context.Context) (string, error) {
 			reply, err := Begin(Fit(ctx, m), m, limit, leave, func(ctx context.Context) (ChatMessage, error) {
-				return client.Chat(ctx, m.ID, messages, nil, nil)
+				return Ask(ctx, client, m.ID, messages, nil, nil)
 			})
 			return WithoutThinking(reply.Content), err
 		})
@@ -136,7 +136,7 @@ func (a *Assistant) Answer(ctx context.Context, client *Client, list func(contex
 			return reply, err
 		}
 		slog.Info("A Radiance text model isn't ready; the cloud writes", "job", Job(ctx), "model", own, "error", err)
-		cloud := WithPreferred(ctx, Model{})
+		cloud := WithPreferred(ctx, Choice{})
 		if reply, ok, err := a.AskCloud(Fit(cloud, Model{ID: usual}), messages); ok || err != nil {
 			return reply, err
 		}
@@ -392,20 +392,18 @@ func (m Model) reads() bool { return m.Capabilities.Chat && m.Capabilities.Image
 
 // eyes is the Vision model among models with why, or its uncensored version for an account that
 // prefers those; empty where neither is there to read.
-func (a *Assistant) eyes(ctx context.Context, models []Model) Model {
+func (a *Assistant) eyes(ctx context.Context, models []Model) Choice {
 	vision := a.sight()
 	if vision == "" {
-		return Model{}
+		return Choice{}
 	}
 	if m := ModelNamed(models, versionOf(ctx, vision)); m.reads() {
-		m.Why = statistics.ReasonUncensored
-		return m
+		return Choice{Model: m, Why: statistics.ReasonUncensored}
 	}
 	if m := ModelNamed(models, vision); m.reads() {
-		m.Why = statistics.ReasonDefault
-		return m
+		return Choice{Model: m, Why: statistics.ReasonDefault}
 	}
-	return Model{}
+	return Choice{}
 }
 
 func (a *Assistant) ask(ctx context.Context, model string, away bool, chosen statistics.ModelReason, messages []ChatMessage) (reply string, ok bool, err error) {

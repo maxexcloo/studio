@@ -211,7 +211,7 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 		return err
 	}
 	client := radiance.New(cfg.Radiance.URL, cfg.Radiance.APIKey).WithTextServer(cfg.Radiance.TextURL, cfg.Radiance.TextAPIKey)
-	client.Fits, client.Samples = db.Models, db.Statistics
+	client.Fits, client.Samples = db.Models, radiance.Recording(db.Statistics)
 	client.SetMaskModel(cfg.Models.Mask)
 	poll := time.Second
 	if raw := os.Getenv("STUDIO_POLL_INTERVAL"); raw != "" {

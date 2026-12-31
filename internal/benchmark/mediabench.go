@@ -176,7 +176,7 @@ func (r *Runner) score(ctx context.Context, vision string, video bool, runs []be
 		scores, err := radiance.Write(radiance.Because(radiance.WithJob(ctx, "benchmark"), vision, statistics.ReasonVision),
 			[]radiance.ChatMessage{{Role: "user", Content: instruction, Images: images}},
 			func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
-				reply, err := r.radiance.Chat(radiance.WithReasoningEffort(ctx, "none"), vision, messages, nil, nil)
+				reply, err := radiance.Ask(radiance.WithReasoningEffort(ctx, "none"), r.radiance, vision, messages, nil, nil)
 				return reply.Content, err
 			}, func(scores *map[string]float64) string {
 				for _, c := range criteria {

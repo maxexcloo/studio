@@ -113,14 +113,14 @@ func TestWithTextServerRoutesTextAndMergesModels(t *testing.T) {
 		t.Fatalf("FleetLoad cards=%d models=%d, want 1 card and 3 models: %+v", len(fleet.Cards), len(fleet.Models), fleet)
 	}
 
-	// Chat, VisionReply, InputTokens and Embed all route to textServer without invoking Turn.
-	reply, err := client.Chat(ctx, "qwen-text", []radiance.ChatMessage{{Role: "user", Content: "hi"}}, nil, nil)
+	// Ask, See, InputTokens and Embed all route to textServer without invoking Turn.
+	reply, err := radiance.Ask(ctx, client, "qwen-text", []radiance.ChatMessage{{Role: "user", Content: "hi"}}, nil, nil)
 	if err != nil || reply.Content != "from text server" {
 		t.Fatalf("Chat = %+v %v", reply, err)
 	}
-	vision, err := client.VisionReply(ctx, "qwen-text", "describe", []string{"data:image/png;base64,AA=="})
+	vision, err := radiance.See(ctx, client, "qwen-text", "describe", []string{"data:image/png;base64,AA=="})
 	if err != nil || vision != "from text server" {
-		t.Fatalf("VisionReply = %q %v", vision, err)
+		t.Fatalf("See = %q %v", vision, err)
 	}
 	tokens, err := client.InputTokens(ctx, "qwen-text", []radiance.ChatMessage{{Role: "user", Content: "hi"}}, nil)
 	if err != nil || tokens != 42 {

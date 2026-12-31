@@ -228,7 +228,7 @@ func (s *Service) Step(ctx context.Context, account int64) error {
 					release = done
 				}
 			}
-			text, err = s.Radiance.VisionReply(radiance.WithJSONObject(ctx), vision, qualityCheck(core.TrimPrompt(prompt), projectBrief, wantCaption), []string{image})
+			text, err = radiance.See(radiance.WithJSONObject(ctx), s.Radiance, vision, qualityCheck(core.TrimPrompt(prompt), projectBrief, wantCaption), []string{image})
 			return err
 		})
 	}

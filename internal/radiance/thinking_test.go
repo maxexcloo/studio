@@ -102,14 +102,14 @@ func TestALevelGoesAsChosenUntilRadianceRefusesIt(t *testing.T) {
 		}
 		for way, delta := range map[string]func(string){"whole": nil, "watched": func(string) {}} {
 			sent = nil
-			if _, err := client.Chat(ctx, "m", messages, nil, delta); (err != nil) != c.fails || !slices.Equal(sent, c.want) {
+			if _, err := Ask(ctx, client, "m", messages, nil, delta); (err != nil) != c.fails || !slices.Equal(sent, c.want) {
 				t.Errorf("%s, %s: asked %v, want %v (%v)", name, way, sent, c.want, err)
 			}
 		}
 	}
 	mapped, refusal, sent = nil, level, nil
 	look := WithPreset(WithJob(t.Context(), "run-name"), &Preset{ChatPreset: settings.ChatPreset{Model: "m", Thinking: "high"}})
-	if _, err := client.VisionReply(look, "m", "Look.", nil); err != nil || !slices.Equal(sent, []asked{{"high", 12300}, {"medium", 6300}}) {
+	if _, err := See(look, client, "m", "Look.", nil); err != nil || !slices.Equal(sent, []asked{{"high", 12300}, {"medium", 6300}}) {
 		t.Errorf("a look at a picture asked %v: %v", sent, err)
 	}
 }

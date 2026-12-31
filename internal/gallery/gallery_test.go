@@ -126,9 +126,11 @@ type captioner struct {
 	calls int
 }
 
-func (c *captioner) VisionReply(context.Context, string, string, []string) (string, error) {
+func (c *captioner) IsGateway() bool { return false }
+
+func (c *captioner) Vision(context.Context, string, string, []string, radiance.ChatSettings) (radiance.ChatMessage, error) {
 	c.calls++
-	return `{"title":"Gums","caption":"Gum trees at dusk.","tags":["gum"]}`, nil
+	return radiance.ChatMessage{Content: `{"title":"Gums","caption":"Gum trees at dusk.","tags":["gum"]}`}, nil
 }
 
 // A picture another pass is captioning, or has captioned while this one waited its turn, isn't
