@@ -14,9 +14,9 @@ import { deleting, setDeleting } from "./conversation/asked";
 import { chatAtList, current, setChatAtList, setCurrent, setShown } from "./conversation/current";
 import { useDeleteChats } from "./conversation/queries";
 import { ChatKeys } from "./keys";
-import { ChatList } from "./list";
-import { finished } from "./rows";
-import { Thread } from "./thread";
+import { ChatList } from "./list/list";
+import { finished } from "./menu/chat-menu";
+import { Thread } from "./thread/thread";
 
 /**
  * Chat: the list as a sidebar beside the thread on wide screens; on portrait tablets and phones the

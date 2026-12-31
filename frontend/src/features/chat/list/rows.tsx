@@ -1,144 +1,28 @@
 import { useNavigate } from "@solidjs/router";
-import {
-  FileDown,
-  Images,
-  Layers,
-  MessageSquare,
-  MessageSquarePlus,
-  Pencil,
-  Pin,
-  PinOff,
-  SquareCheck,
-  Trash2,
-} from "lucide";
+import { MessageSquare } from "lucide";
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
-import { thumbUrl } from "../../api/media";
-import type { ChatConversation } from "../../api/types.gen";
-import { follow } from "../../lib/history/link";
-import { SHORTCUTS } from "../../lib/keys/shortcut-keys";
-import { ticked } from "../../lib/lists/ticked";
-import { desktop } from "../../lib/screen/viewport";
-import { dayLabel, timeLabel } from "../../lib/values/format";
-import { reportError } from "../../queries/client/client";
-import { Tick } from "../../ui/bars/selection-bar";
-import { Button } from "../../ui/buttons/button";
-import { askText } from "../../ui/dialogs/dialogs";
-import { Empty } from "../../ui/marks/empty";
-import { Icon } from "../../ui/marks/icon";
-import { ContextMenu } from "../../ui/menus/context-menu";
-import { Menu, type MenuItem, MoreButton, newTab } from "../../ui/menus/menu";
-import { group, menuSection } from "../../ui/menus/menu-items";
-import { More } from "../../ui/pages/load-more";
-import { showResults } from "../items/send/show-results";
-import { setDeleting, setJump } from "./conversation/asked";
-import type { ChatView } from "./conversation/cache";
-import { current } from "./conversation/current";
-import { useOpenChat } from "./conversation/open-chat";
-import { chatItems, updateChat, useChats } from "./conversation/queries";
-import { exportChat } from "./export";
-import { useProjectMenu } from "./project-menu";
-import { menuOpen } from "./results/menu-open";
-import { copyLinks, shareRows, useChatLinks } from "./share";
-import { useIsUnread } from "./unread/unread";
-
-/** The conversations ticked in the list. */
-export const {
-  selecting,
-  setSelecting,
-  selected,
-  setSelected,
-  exitSelecting,
-  finished,
-  toggleSelected,
-} = ticked();
-
-/**
- * A conversation's menu, in the same sections on its list row and in the thread header (which counts
- * the chat's results): opening it, on a row alone; organising it; copying, exporting, sharing and its
- * results; then Revoke Link and Delete. Rename and Delete wait while it replies.
- */
-export function chatMenu(
-  c: ChatConversation,
-  navigate: (to: string) => void,
-  projectMenu: (chat: string) => MenuItem[],
-  row = false,
-  results?: number,
-): MenuItem[] {
-  const { share, revoke } = shareRows(c);
-  const open: MenuItem[] = row
-    ? [
-        {
-          label: "Select",
-          icon: <Icon of={SquareCheck} />,
-          onSelect: () => {
-            setSelected(new Set([c.id]));
-            setSelecting(true);
-          },
-        },
-        ...newTab(`/chat/${c.id}`),
-      ]
-    : [];
-  const organise: MenuItem[] = [
-    ...projectMenu(c.id),
-    {
-      label: c.pinned ? "Unpin" : "Pin",
-      slot: "Pin",
-      icon: <Icon of={c.pinned ? PinOff : Pin} />,
-      onSelect: () => void updateChat(c.id, { pinned: !c.pinned }).catch(reportError),
-    },
-    {
-      label: "Rename…",
-      icon: <Icon of={Pencil} />,
-      disabled: c.status === "running",
-      onSelect: () =>
-        askText({
-          title: "Rename Chat",
-          label: "Title",
-          action: "Rename",
-          initial: c.title,
-          run: (title) => void updateChat(c.id, { title }).catch(reportError),
-        }),
-    },
-  ];
-  return [
-    ...open,
-    ...(open.length ? group(organise) : organise),
-    ...group(
-      menuSection([
-        copyLinks(c),
-        {
-          label: "Export as Markdown",
-          icon: <Icon of={FileDown} />,
-          onSelect: () => void exportChat(c),
-        },
-        ...share,
-        {
-          label: "Review Chat",
-          icon: <Icon of={Layers} />,
-          onSelect: () =>
-            void showResults(navigate, { origin: "chat", ref: c.id, title: c.title }, true),
-        },
-        {
-          label: "Show in Gallery",
-          hint: results ? String(results) : undefined,
-          icon: <Icon of={Images} />,
-          onSelect: () => void showResults(navigate, { origin: "chat", ref: c.id, title: c.title }),
-        },
-      ]),
-    ),
-    ...group([
-      ...revoke,
-      {
-        label: "Delete",
-        icon: <Icon of={Trash2} />,
-        danger: true,
-        disabled: c.status === "running",
-        onSelect: () => setDeleting([c]),
-      },
-    ]),
-  ];
-}
+import { thumbUrl } from "../../../api/media";
+import type { ChatConversation } from "../../../api/types.gen";
+import { follow } from "../../../lib/history/link";
+import { desktop } from "../../../lib/screen/viewport";
+import { dayLabel, timeLabel } from "../../../lib/values/format";
+import { Tick } from "../../../ui/bars/selection-bar";
+import { Empty } from "../../../ui/marks/empty";
+import { Icon } from "../../../ui/marks/icon";
+import { ContextMenu } from "../../../ui/menus/context-menu";
+import { Menu, type MenuItem, MoreButton } from "../../../ui/menus/menu";
+import { More } from "../../../ui/pages/load-more";
+import { setJump } from "../conversation/asked";
+import type { ChatView } from "../conversation/cache";
+import { current } from "../conversation/current";
+import { useOpenChat } from "../conversation/open-chat";
+import { chatItems, useChats } from "../conversation/queries";
+import { chatMenu, selected, selecting, toggleSelected } from "../menu/chat-menu";
+import { useProjectMenu } from "../menu/project-menu";
+import { useChatLinks } from "../menu/share";
+import { menuOpen } from "../results/menu-open";
+import { useIsUnread } from "../unread/unread";
 
 /** Today's time, else the day. */
 const when = (t: number) => (dayLabel(t) === "Today" ? timeLabel(t) : dayLabel(t));
@@ -365,21 +249,5 @@ function Row(props: {
         </span>
       </Show>
     </div>
-  );
-}
-
-/** New Chat, beside the list's search and on the right of an open chat's header. */
-export function NewChat(props: { class?: string }) {
-  const openChat = useOpenChat();
-  return (
-    <Button
-      variant="ghost"
-      label="New Chat"
-      keys={SHORTCUTS.Chat.newChat.keys}
-      class={props.class}
-      onClick={() => openChat("new")}
-    >
-      <Icon of={MessageSquarePlus} />
-    </Button>
   );
 }

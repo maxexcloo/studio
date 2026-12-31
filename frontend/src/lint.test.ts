@@ -147,7 +147,7 @@ new RuleTester().run("cache-keys", plugin.rules["cache-keys"], {
     ["features/compare/events.ts", 'const all = ["plugin", "compare"];'],
     ["features/reddit/queries.ts", 'const k = { feeds: ["plugin", "reddit", "feeds"] };'],
     ["queries/jobs/runs.ts", 'use({ queryKey: ["sets"] });'],
-    ["features/chat/results.tsx", 'use({ queryKey: ["media-batch", ...ids] as const });'],
+    ["features/chat/results/results.tsx", 'use({ queryKey: ["media-batch", ...ids] as const });'],
     ["app/pages/pages.ts", 'client.setQueryData(["queue"], next);'],
     ["app/pages/pages.ts", 'use({ queryKey: on ? keys.x : (["sets"] as const) });'],
     ["app/pages/pages.ts", 'use({ queryKey: on ? ["sets"] : keys.x });'],

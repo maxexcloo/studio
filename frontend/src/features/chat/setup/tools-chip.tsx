@@ -1,10 +1,10 @@
 import { Plug } from "lucide";
 import { For, Show } from "solid-js";
 
-import { useMcpServers } from "../../queries/account/mcp";
-import { hasPlugin, useMe } from "../../queries/account/settings";
-import { Icon } from "../../ui/marks/icon";
-import { CHOICES, Choice, PickerChip } from "../../ui/pickers/picker-chip";
+import { useMcpServers } from "../../../queries/account/mcp";
+import { hasPlugin, useMe } from "../../../queries/account/settings";
+import { Icon } from "../../../ui/marks/icon";
+import { CHOICES, Choice, PickerChip } from "../../../ui/pickers/picker-chip";
 
 /** The outside servers whose tools this chat uses, shown once the account has any. */
 export function ToolsChip(props: { servers: string[]; onServers: (ids: string[]) => void }) {

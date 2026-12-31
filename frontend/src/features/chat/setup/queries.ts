@@ -1,9 +1,9 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
 
-import { api } from "../../api/client";
-import type { StoreChatPreset } from "../../api/types.gen";
-import { queryClient } from "../../queries/client/client";
-import { chatKeys, chatQueries } from "./conversation/cache";
+import { api } from "../../../api/client";
+import type { StoreChatPreset } from "../../../api/types.gen";
+import { queryClient } from "../../../queries/client/client";
+import { chatKeys, chatQueries } from "../conversation/cache";
 
 /** The presets administrators offer to everyone, of those the account may use. */
 export const useSharedPresets = () =>

@@ -9,7 +9,7 @@ import { copy } from "../../ui/notices/clipboard";
 import { shown } from "./conversation/current";
 import { useOpenChat } from "./conversation/open-chat";
 import { messagesOf } from "./conversation/queries";
-import { focusChatSearch } from "./list";
+import { focusChatSearch } from "./list/list";
 
 /** Chat's keys; the message box handles Stop and Edit itself. */
 export function ChatKeys() {
