@@ -154,7 +154,7 @@ func entries(p preferences.Preferences, asks []preferences.Ask) []entry {
 		}
 		e := entry{side: "likes", ref: taste.Ref{Kind: "words", ID: a.Phrase}, ask: &asks[i]}
 		if a.Kind == preferences.Avoid {
-			e.side, e.ref.Never = "dislikes", true
+			e.side = "dislikes"
 		}
 		out = append(out, e)
 	}

@@ -18,6 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/ideas/ideastest"
+	writertaste "github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream/migrations"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
@@ -128,6 +129,19 @@ func Tasted(db *store.Store, client *radiance.Client) *domains.Core {
 	return domains.New(tastes.Offers)
 }
 
+// NeverHats has the person mark hats never.
+func NeverHats(t *testing.T, db *store.Store, account int64) {
+	t.Helper()
+	if err := db.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := preferences.Edit(t.Context(), tx, account, preferences.PreferenceEdit{
+			Dislikes: &writertaste.Side{Refs: []writertaste.Ref{{Kind: "words", ID: "hats", Never: true}}}})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// AvoidHats has Studio learn that they ask for no hats, which is a dislike and no rule.
 func AvoidHats(t *testing.T, db *store.Store, account int64) {
 	t.Helper()
 	for i := range 3 {

@@ -278,3 +278,44 @@ func TestNonTeachingVerdictExcludedFromJudged(t *testing.T) {
 		t.Fatalf("a non-teaching star should stay out of judged results: %+v %v", judged, err)
 	}
 }
+
+// A learnt dislike becomes a rule only by the person accepting it, and goes where a rule of theirs says the same.
+func TestALearntDislikeIsNeverARuleByItself(t *testing.T) {
+	t.Parallel()
+	s, a := service(t)
+	ctx := t.Context()
+	s.learnt.Embedder = fakeEmbedder{"hats": {1, 0}, "headwear": {.99, .1}}
+	for i := range 3 {
+		hear(t, s, a.ID, fmt.Sprintf("chat:%d", i), "no hats")
+	}
+	tastetest.JudgedMedia(t, s.Store, a.ID, "a sailor in hats", 0, 60)
+	if err := s.tidy(ctx, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	waiting := pending(t, s, a.ID)
+	if len(waiting) != 1 || waiting[0].Kind != "never" {
+		t.Fatalf("suggestions = %+v", waiting)
+	}
+	if steering, err := s.learnt.Steering(ctx, a.ID, "dream"); err != nil || len(steering.Phrases()) != 0 {
+		t.Fatalf("it was a rule before they accepted it: %q %v", steering.Phrases(), err)
+	}
+	decide(t, s, a, waiting[0].ID, "accept")
+	if steering, err := s.learnt.Steering(ctx, a.ID, "dream"); err != nil || len(steering.Phrases()) != 1 {
+		t.Fatalf("accepting it made %q %v", steering.Phrases(), err)
+	}
+	decide(t, s, a, waiting[0].ID, "undo")
+	if steering, err := s.learnt.Steering(ctx, a.ID, "dream"); err != nil || len(steering.Phrases()) != 0 || !slices.Contains(steering.Dislikes.IDs("words"), "hats") {
+		t.Fatalf("undo left %+v %v", steering, err)
+	}
+	if got := learntAsks(t, s, a.ID); !slices.Equal(got, []string{"avoid:hats"}) {
+		t.Fatalf("undo made what was learnt their own: %q", got)
+	}
+
+	setPreferences(t, s, a.ID, preferences.PreferenceEdit{Dislikes: &taste.Side{Refs: []taste.Ref{{Kind: "words", ID: "headwear", Never: true}}}})
+	if err := s.tidy(ctx, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if waiting := pending(t, s, a.ID); !slices.ContainsFunc(waiting, func(sg Suggestion) bool { return sg.Kind == "remove" && strings.Contains(sg.Title, "hats") }) {
+		t.Errorf("a learnt dislike stays beside a rule that says the same: %+v", waiting)
+	}
+}

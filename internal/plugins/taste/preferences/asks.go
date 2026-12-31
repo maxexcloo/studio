@@ -19,8 +19,8 @@ import (
 )
 
 // An Ask is something the person keeps asking for ("want") or keeps asking Studio to leave out
-// ("avoid"), learnt from Count requests. A learnt avoidance is a rule everywhere, as a dislike
-// marked never is, until the person removes it; one they removed is never learnt again.
+// ("avoid"), learnt from Count requests. A learnt avoidance is a dislike like any other, which what they
+// ask for beats: only the person marks something never. One they removed is never learnt again.
 type Ask struct {
 	ID     int64  `json:"id"`
 	Kind   string `json:"kind"`
@@ -91,7 +91,7 @@ func PhrasesOf(asks []Ask, kind string) []string {
 	return out
 }
 
-// Effective is the account's preferences with each learnt avoidance as a dislike marked never,
+// Effective is the account's preferences with each learnt avoidance as a dislike, never a rule,
 // unless the person already likes or dislikes it themselves or only Dream suggests it.
 func Effective(ctx context.Context, tx *sql.Tx, account int64) (Preferences, []Ask, error) {
 	p, err := Read(ctx, tx, account)
@@ -109,7 +109,7 @@ func Effective(ctx context.Context, tx *sql.Tx, account int64) (Preferences, []A
 	})
 	for _, a := range asks {
 		if a.Kind == Avoid && !a.Suggested && phrases.Visual(a.Phrase) {
-			p.Dislikes.Refs = append(p.Dislikes.Refs, taste.Ref{Kind: "words", ID: a.Phrase, Never: true})
+			p.Dislikes.Refs = append(p.Dislikes.Refs, taste.Ref{Kind: "words", ID: a.Phrase})
 		}
 	}
 	return p, asks, nil

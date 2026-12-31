@@ -75,12 +75,18 @@ func TestRepeatedAvoidanceIsLearntUntilRemoved(t *testing.T) {
 	if got := learntAsks(t, s, a.ID); !slices.Equal(got, []string{"avoid:hat"}) {
 		t.Fatalf("three requests were not learnt as one avoidance: %q", got)
 	}
-	// It is a rule in every area, even one whose taste is off.
-	for _, area := range []string{"chats", "dream", "writing"} {
+	// It is a dislike where taste is on, never a rule, and gives way to a request that names it.
+	for area, on := range map[string]bool{"chats": false, "dream": true} {
 		steering, err := s.learnt.Steering(ctx, a.ID, area)
-		if err != nil || !slices.Equal(steering.Phrases(), []string{"hat"}) || !strings.Contains(strings.Join(steering.Lines(), "\n"), "Never include these or anything equivalent, not even negated: hat") {
-			t.Fatalf("%s was not told of the avoidance: %+v %v", area, steering, err)
+		if err != nil || len(steering.Phrases()) != 0 || slices.Contains(steering.Lines(), "Less of: hat") != on {
+			t.Fatalf("%s was told of the avoidance as %q %v", area, steering.Lines(), err)
 		}
+		if lines := steering.Allowing("a sailor in a hat").Lines(); slices.Contains(lines, "Less of: hat") {
+			t.Fatalf("%s kept off what was asked for: %q", area, lines)
+		}
+	}
+	if never, _, err := s.learnt.Broken(ctx, a.ID, "a sailor in a hat"); err != nil || len(never) != 0 {
+		t.Fatalf("a prompt was refused for what was only learnt: %q %v", never, err)
 	}
 	// The person's own preferences stay theirs.
 	if p, err := s.profile.ReadProfile(ctx, a, plugin.None{}); err != nil || len(p.Preferences.Dislikes.Refs) != 0 {

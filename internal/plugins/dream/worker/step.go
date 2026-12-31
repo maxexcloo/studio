@@ -630,7 +630,7 @@ func (s *Service) makeCard(ctx context.Context, t *turn) (string, error) {
 			return "", nil
 		}
 	}
-	// Taste may have learnt an avoidance since the card was written, or its writer may have failed and
+	// The person may have marked something never since the card was written, or its writer may have failed and
 	// left its source's prompt.
 	if generate.Unwanted(pending, lean.Steering.Phrases()) {
 		if err := s.Withdraw(ctx, id, "pending", []int64{pending.ID}); err != nil {
