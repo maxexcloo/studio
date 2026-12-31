@@ -147,6 +147,10 @@ export function SearchField(props: {
   };
   const rows = () => rowsFor(text().trim());
   const openList = () => active() && rows().length > 0;
+  // Closed, however it was, it leaves no suggestion for the field to name.
+  createEffect(openList, (open) => {
+    if (!open) root?.querySelector("input")?.removeAttribute("aria-activedescendant");
+  });
   const listId = createUniqueId();
   return (
     <div

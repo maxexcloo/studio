@@ -615,4 +615,7 @@ test("Reddit's search says which suggestion the arrows are on @shared", async ({
     "aria-activedescendant",
     (await options.nth(1).getAttribute("id"))!,
   );
+  await field.press("Escape");
+  await expect(options).toHaveCount(0);
+  await expect(field).not.toHaveAttribute("aria-activedescendant");
 });
