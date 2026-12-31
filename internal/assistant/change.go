@@ -220,10 +220,7 @@ Only when the person lists several separate changes to make one picture each of,
 	// The composer's own change may take either form, so its writer isn't told of one.
 	run := target.GuideRun{}
 	if input.Mode != "" {
-		run.Kind = capabilities.Kind
-		if editing && capabilities.Kind == "image" {
-			run.Kind = "edit"
-		}
+		run = s.changeRun(ctx, a, input, capabilities.Kind)
 	}
 	about, err := s.aboutModel(ctx, a, models, input.GenerationModel, run)
 	if err != nil {
@@ -289,6 +286,34 @@ Current settings, as data: `+string(current), input.Change)
 		draft.Patch["seed"], _ = json.Marshal(seed)
 	}
 	return draft, nil
+}
+
+// changeRun is the run a changed or varied prompt is for. A clip made again opens and ends on the pictures it did.
+// Of a clip edited in place it says nothing, as a guide may hold that among its rules for videos or for edits.
+func (s *Service) changeRun(ctx context.Context, a accounts.Account, input Input, kind string) target.GuideRun {
+	switch {
+	case input.Mode == ActionEdit && kind == "image":
+		return target.GuideRun{Kind: "edit"}
+	case input.Mode == ActionEdit:
+		return target.GuideRun{}
+	case input.Mode == ActionAnimate && kind == "video":
+		return target.GuideRun{Kind: kind, Opens: true}
+	}
+	if id := cmp.Or(input.MediaID, input.SourceID); id > 0 && kind == "video" {
+		if item, err := s.Store.Items.Media(ctx, a.ID, id); err == nil && item.Kind == kind {
+			return clipRun(item)
+		}
+	}
+	return input.run(kind)
+}
+
+// clipRun is the run that made a clip, by the pictures it was given.
+func clipRun(item items.Media) target.GuideRun {
+	run := target.GuideRun{Kind: "video"}
+	for _, ref := range item.Settings.References {
+		run.Opens, run.Ends = run.Opens || ref.Role == "start", run.Ends || ref.Role == "end"
+	}
+	return run
 }
 
 // pictureFor is an image for the text model id to see, none where it reads no images.

@@ -10,7 +10,7 @@ func TestAGuideIsGivenWhole(t *testing.T) {
 	t.Parallel()
 	const guide = "Rules:\n- Be plain.\n- For edits, state the change.\n\nImage rules:\n- Name the lens.\n\nVideo rules:\n- Define <Subject 1> once.\n\nExample with references:\nsubject_definitions: an egg."
 	for want, run := range map[string]GuideRun{
-		"a new picture": {Kind: "image"}, "an edit of a picture it is given": {Kind: "edit"}, "a clip from words alone": {Kind: "video"},
+		"a new picture": {Kind: "image"}, "an edit of a picture it is given": {Kind: "edit"}, "a clip from words alone": {Kind: "video", Words: true}, "a clip": {Kind: "video"},
 		"a clip that opens on a picture": {Kind: "video", Opens: true}, "a clip that ends on a picture": {Kind: "video", Ends: true},
 		"a clip that opens on one picture and ends on another": {Kind: "video", Opens: true, Ends: true},
 	} {

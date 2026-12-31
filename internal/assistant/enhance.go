@@ -446,7 +446,7 @@ func (s *Service) aboutLoRAs(ctx context.Context, a accounts.Account, names []st
 }
 
 // run is the run a draft's prompt is for, of no known kind for a clip whose references may be more than its
-// first and last frames.
+// first and last frames. Only a job is known to have no references, as a draft may not say.
 func (in Input) run(kind string) target.GuideRun {
 	switch {
 	case kind == "image" && len(in.ReferenceIDs) > 0:
@@ -457,7 +457,7 @@ func (in Input) run(kind string) target.GuideRun {
 		}
 		return target.GuideRun{Kind: kind, Opens: slices.Contains(in.roles, "start"), Ends: slices.Contains(in.roles, "end")}
 	}
-	return target.GuideRun{Kind: kind}
+	return target.GuideRun{Kind: kind, Words: in.roles != nil && len(in.ReferenceIDs) == 0}
 }
 
 // unenhanced is a failed rewrite as its job reports it. A refusal is final, as its uncensored
@@ -484,7 +484,7 @@ func (s *Service) rewrite(ctx context.Context, a accounts.Account, job *jobs.Job
 	if err != nil {
 		return enhancement{}, err
 	}
-	input := Input{Action: "rewrite", Model: writer, Prompt: prompt, Negative: strings.TrimSpace(negative), TemplateID: style, GenerationModel: job.Model, LoRAs: loras, setAside: job.SetAside}
+	input := Input{Action: "rewrite", Model: writer, Prompt: prompt, Negative: strings.TrimSpace(negative), TemplateID: style, GenerationModel: job.Model, LoRAs: loras, setAside: job.SetAside, roles: []string{}}
 	if job.EnhanceAddOns != nil {
 		input.AddOns = &job.EnhanceAddOns
 	}

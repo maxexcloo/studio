@@ -11,6 +11,9 @@ type GuideRun struct {
 	Kind string
 	// Opens is a video that starts from a picture, and Ends one that also ends on one.
 	Opens, Ends bool
+	// Words is a video known to be given nothing but its prompt. Without it, and with no picture named, a writer
+	// is told only that it makes a clip, as one it isn't told of may still be given.
+	Words bool
 }
 
 // makes says what the run makes, or is "" where it isn't known.
@@ -26,8 +29,10 @@ func (r GuideRun) makes() string {
 		return "a clip that opens on a picture"
 	case r.Kind == "video" && r.Ends:
 		return "a clip that ends on a picture"
-	case r.Kind == "video":
+	case r.Kind == "video" && r.Words:
 		return "a clip from words alone"
+	case r.Kind == "video":
+		return "a clip"
 	}
 	return ""
 }

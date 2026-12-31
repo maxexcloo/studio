@@ -80,7 +80,7 @@ type Input struct {
 	// writer reads the item's own LoRAs where they are unset.
 	LoRAs        []string `json:"loras,omitempty"`
 	ReferenceIDs []int64  `json:"referenceIds,omitempty"`
-	// roles are a job's references' roles, in ReferenceIDs' order.
+	// roles are a job's references' roles, in ReferenceIDs' order: empty for a job without any, and nil for a draft.
 	roles []string
 	// setAside are the words Taste always includes that a job's request goes against.
 	setAside []string

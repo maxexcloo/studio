@@ -398,7 +398,7 @@ func TestTheGuideSetsLengthAndForm(t *testing.T) {
 	for family, prompting := range map[string]models.Prompting{"sectioned": sectioned, "prose": {}} {
 		b := Brief{Model: "M", Prompting: prompting, Audio: true, Seconds: 8, Opening: opens("image"), Guides: []string{guide}}
 		got := b.Instruction()
-		if strings.Contains(got, "Write about ") || !strings.Contains(got, "as the guide below asks") || !strings.Contains(got, "never re-describe it") || strings.Contains(got, "Name the lens") || strings.Contains(got, "state the change") {
+		if strings.Contains(got, "Write about ") || !strings.Contains(got, "as the guide below asks") || !strings.Contains(got, guide) || !strings.Contains(got, "This prompt is for a clip that opens on a picture:") {
 			t.Errorf("%s with a guide:\n%s", family, got)
 		}
 		if h3 := strings.Contains(got, "integrated_multimodal_description:"); h3 != (Structured(prompting)) || h3 == strings.Contains(got, "Write one paragraph") {
