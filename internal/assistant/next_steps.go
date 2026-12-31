@@ -45,7 +45,7 @@ func (s *Service) nextStepsItem(ctx context.Context, a accounts.Account, input I
 	if item.Hidden && item.Origin != "dream" || item.Kind != "image" && item.Kind != "video" {
 		return items.Media{}, savedKey{}, sql.ErrNoRows
 	}
-	if item.Kind == "video" && input.Mode != "" && input.Mode != ActionAnimate {
+	if item.Kind == "video" && input.Mode != "" && input.Mode != rewriting.ActionAnimate {
 		return items.Media{}, savedKey{}, plugin.ErrToolArguments
 	}
 	return item, savedKey{account: a.ID, media: item.ID, mode: input.Mode}, nil
@@ -111,7 +111,7 @@ func (s *Service) writeNextSteps(ctx context.Context, a accounts.Account, item i
 	if item.Kind == "image" && s.Media != nil {
 		image, _ = s.Media.ThumbnailURL(item, 1<<20)
 	}
-	if item.Kind == "video" && key.mode == ActionAnimate && s.Media != nil {
+	if item.Kind == "video" && key.mode == rewriting.ActionAnimate && s.Media != nil {
 		// A clip is continued from the frame it ends on; without it the ideas go by its details.
 		image, _ = s.Media.LastFrameURL(ctx, item, 1<<20)
 	}

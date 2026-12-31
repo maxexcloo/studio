@@ -131,7 +131,7 @@ test("A project offers each LoRA a Civitai image needs before it downloads, and 
   await expect(offer).toBeHidden();
   expect(sent).toEqual([]);
   expect(await sources()).toEqual([["image", ""]]);
-  await browser(page).getByRole("button", { name: "Done", exact: true }).click();
+  // Choosing a project ended the selection.
   await add();
   await offer.getByRole("button", { name: "Install", exact: true }).click();
   await expect(page.getByText(`Ink Wash joins ${name}`)).toBeVisible();

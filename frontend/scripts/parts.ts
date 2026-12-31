@@ -335,7 +335,7 @@ export const PARTS: Record<string, Record<string, Part>> = {
     },
     loras: {
       job: "The LoRAs chip: the LoRAs to choose from, their ratings and the stack of those chosen.",
-      open: ["lora-rating"],
+      open: ["lora-rating", "suggested-loras"],
     },
     prompt: {
       job: "How the prompt comes to be: Enhance, the assistant's proposals, recent prompts, Recreate With AI and Iterate's trail.",

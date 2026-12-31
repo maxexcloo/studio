@@ -229,7 +229,7 @@ func TestMotionIdeasInstructionAsksForScenes(t *testing.T) {
 			t.Errorf("next steps lack %q:\n%s", want, ideas)
 		}
 	}
-	clip := nextStepsInstruction(items.Media{Kind: "video", Prompt: "lighthouse keeper at dusk"}, ActionAnimate, &motionAsk{seconds: 5, extends: true}, true, "")
+	clip := nextStepsInstruction(items.Media{Kind: "video", Prompt: "lighthouse keeper at dusk"}, rewriting.ActionAnimate, &motionAsk{seconds: 5, extends: true}, true, "")
 	for _, want := range []string{"The attached picture is the frame it ends on", "carries on from this one's last frame, without repeating"} {
 		if !strings.Contains(clip, want) {
 			t.Errorf("a clip's next steps lack %q:\n%s", want, clip)

@@ -1,5 +1,5 @@
 import { expect, test, unique } from "./fixtures";
-import { pick, shown, viewerAction, viewerReady } from "./helpers";
+import { pick, shown, viewerAction, viewerReady, withLoras } from "./helpers";
 import { createChat, log, openChat, say } from "./helpers-chat";
 
 test("A generation's card shows what it ran with, and Edit & Run queues a changed copy @shared", async ({
@@ -244,4 +244,37 @@ test("A reply's plan shows as its steps, ticked as done @shared", async ({ page,
   await say(page, `fixture:tool plan ${JSON.stringify({ steps })}`);
   const list = log(page).getByRole("listitem");
   await expect(list).toHaveText(["Write the prompts", "Queue the pictures"]);
+});
+
+test("A prompt Chat writes suggests LoRAs that suit it, and one opens the prompt with it @shared", async ({
+  page,
+  request,
+  seeded,
+}) => {
+  await withLoras(page, seeded);
+  const asked: { action?: string; prompt?: string }[] = [];
+  await page.route("**/api/assistant", (route) => {
+    asked.push(route.request().postDataJSON());
+    return route.fulfill({
+      json: { action: "loras", loras: [{ name: "ink-wash", strength: 0.7, reason: "Suits ink." }] },
+    });
+  });
+  const { id, title } = await createChat(request, "Suggests");
+  await openChat(page, { id, title });
+  await say(
+    page,
+    `fixture:tool rewrite_prompt ${JSON.stringify({ prompt: "a heron in ink", generation_model: "fixture-image" })}`,
+  );
+  const suggestions = log(page).getByRole("group", { name: "Prompt Suggestions", exact: true });
+  await expect(suggestions).toBeVisible();
+  expect(asked.map((a) => a.action)).toEqual(["loras"]);
+  await suggestions.getByRole("button", { name: /^Ink Wash/ }).click();
+  await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(
+    asked[0]!.prompt!,
+  );
+  await expect(
+    page
+      .getByRole("group", { name: "Generation Inputs", exact: true })
+      .getByRole("button", { name: /^LoRAs/ }),
+  ).toContainText("1");
 });
