@@ -16,6 +16,7 @@ func Tidied(name string, raw json.RawMessage) json.RawMessage {
 	}
 	if name == "generate" {
 		delete(args, "repeat")
+		delete(args, "same_person")
 		delete(args, "scenes")
 		// Some models write "model", as one ID or a list, however often the tool refuses it.
 		if _, named := args["models"]; !named {
@@ -49,12 +50,13 @@ func Tidied(name string, raw json.RawMessage) json.RawMessage {
 }
 
 // chatArguments are what Chat says of generate's arguments in place of the tool's own words, in the
-// order it offers them, last of all: repeat, which only Chat reads, and those that keep
+// order it offers them, last of all: repeat and same_person, which only Chat reads, and those that keep
 // each prompt apart and let it queue as it is written.
 var chatArguments = []struct{ name, schema, description string }{
 	{"characters", "", "Saved characters the results show, by name, whose appearance and pictures Studio adds. Omit for those this chat keeps, if any; [] for none."},
 	{"count", "", "Copies of each prompt on each model, so a call makes prompts × models × count results. For several different images pass one prompt each and count 1; a higher count only when this request asks for copies of the same image. Never copy a count from an earlier call."},
 	{"repeat", `{"type":"boolean"}`, "True only when the user asks for the same prompt again; otherwise Studio rewrites any prompt that repeats an earlier one of the chat."},
+	{"same_person", `{"type":"boolean"}`, "With prompts: true when one person who is no saved character runs through all the pictures, as through a year. Studio makes the first, then gives it to the rest as their reference, which holds the face where words alone can't, so the first prompt shows the face plainly. Every prompt still says who they are."},
 	{"prompt", "", "For one picture: a finished, standalone prompt (never referring to earlier prompts or turns). Several pictures go together in prompts, never in a call each."},
 	{"total", "", "With prompts: how many images they make in all, counting other calls for the same request. Give it after every other argument and before prompts."},
 	{"prompts", "", "Several distinct, standalone prompts, always the last argument: each starts as soon as you finish writing it."},

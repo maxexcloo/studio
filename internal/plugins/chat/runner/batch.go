@@ -68,10 +68,13 @@ type Batch struct {
 	// saving is held while a prompt queues or the reply is saved, so the thread has one of each. The
 	// rest is the queueing goroutine's until it ends, but for whole, which says all of the reply is
 	// saved.
-	saving  sync.Mutex
-	whole   bool
-	copies  map[string]int
-	queued  []int
+	saving sync.Mutex
+	whole  bool
+	copies map[string]int
+	queued []int
+	// told is what the model hears of the picture the rest follow, and led whether they do.
+	told    string
+	led     bool
 	out     any
 	refused string
 	result  wire.Message
@@ -95,6 +98,8 @@ type batchCall struct {
 	// which never queue again.
 	before, cut []string
 	repeat      bool
+	// person says one person runs through the call's pictures, so the first made is the others' reference.
+	person bool
 	// total is how many prompts the call has, or 0 while that isn't known.
 	total int
 	// tell is the call's result as the model reads it.
@@ -117,7 +122,7 @@ func (s *Service) newBatch(ctx context.Context, a accounts.Account, c wire.Conve
 		ctx, b.written = writer.WithWritings(ctx, c.Model)
 	}
 	b.ctx, b.cancel = context.WithCancelCause(ctx)
-	b.shared = &tools.Batch{Record: b.record}
+	b.shared = &tools.Batch{Record: b.record, Pictured: call.person}
 	if b.tell == nil {
 		b.tell = func(result any) string {
 			raw, _ := json.Marshal(result)
@@ -286,6 +291,9 @@ func (b *Batch) work() {
 	}
 	for i := range b.ready {
 		if b.ctx.Err() == nil {
+			b.followFirst()
+		}
+		if b.ctx.Err() == nil {
 			b.queue(i)
 		}
 	}
@@ -306,7 +314,7 @@ func (b *Batch) queue(i int) {
 		ctx = tools.WithGuides(ctx, b.sceneGuides)
 	}
 	out, err := b.s.callTool(jobrequest.WithRunTitle(b.shared.Queueing(ctx, b.copies[prompt]), b.was), b.a, b.c, b.asked, "generate", b.tool,
-		b.arguments([]string{prompt}, []string{b.title(i)}))
+		b.arguments([]string{b.following(prompt)}, []string{b.title(i)}))
 	b.copies[prompt]++
 	if len(b.shared.Jobs()) == had {
 		b.queued = b.queued[:len(b.queued)-1]
@@ -505,11 +513,14 @@ func (b *Batch) turnedDown() []rejection {
 	return out
 }
 
-// with is a result with the prompts turned down beside it, leaving the tool's own copy as it is.
+// with is a result with the prompts turned down and what became of one person beside it, leaving the tool's own copy as it is.
 func (b *Batch) with(turnedDown []rejection, result map[string]any) map[string]any {
 	result = maps.Clone(result)
 	if len(turnedDown) > 0 {
 		result["rejected"] = turnedDown
+	}
+	if b.told != "" {
+		result["samePerson"] = b.told
 	}
 	return result
 }
