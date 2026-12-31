@@ -19,10 +19,19 @@ export const queueChange = (
   writer: string,
   count?: number,
   context?: string,
+  generationModel?: string,
 ) =>
   api
     .request("POST /api/assistant/edit", {
-      body: { ...asked(ask), context, count, id: m.id, mode: "recreate", model: writer },
+      body: {
+        ...asked(ask),
+        context,
+        count,
+        ...(generationModel && { generationModel }),
+        id: m.id,
+        mode: "recreate",
+        model: writer,
+      },
     })
     .then(
       (r) => void (r.summary && toast(r.summary)),
@@ -38,15 +47,21 @@ export async function proposeChange(
   ask: ChangeAsk,
   writer: string,
   context?: string,
-  edit?: { generationModel?: string; loras?: string[]; variants?: number },
+  edit?: {
+    generationModel?: string;
+    loras?: string[];
+    mode?: "edit" | "recreate";
+    variants?: number;
+  },
 ): Promise<Written> {
+  const mode = edit?.mode ?? (edit?.generationModel ? "edit" : "recreate");
   const out = await askAssistant({
     action: "ask-change",
     context,
     mediaId: m.id,
     model: writer,
     generationModel: edit?.generationModel ? edit.generationModel : m.model,
-    mode: edit?.generationModel ? "edit" : "recreate",
+    mode,
     prompt: m.prompt,
     loras: edit?.loras,
     ...(edit?.variants && edit.variants > 1 ? { variants: edit.variants } : {}),

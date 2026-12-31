@@ -196,6 +196,9 @@ export function Composer(props: {
                 model={chat.model()}
                 disabled={replying()}
                 onPick={chat.pickModel}
+                useDefault={
+                  fresh() ? { differs: chat.modelDiffers(), reset: chat.clearModel } : undefined
+                }
                 thinking={chat.setup.thinking}
                 onThinking={chat.setThinking}
                 preset={chat.preset()}

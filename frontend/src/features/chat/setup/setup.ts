@@ -2,6 +2,7 @@ import { createSignal } from "solid-js";
 
 import type { ChatConversation, StoreChatPreset } from "../../../api/types.gen";
 import { handover } from "../../../app/openers/handover";
+import { onAccountReset } from "../../../lib/saved/account-reset";
 import { useMcpServers } from "../../../queries/account/mcp";
 import {
   hasPlugin,
@@ -27,20 +28,24 @@ import {
 } from "./presets";
 import { useSaveSharedPreset, useSharedPresets } from "./queries";
 
+/** The chat model or preset last picked in this session, which New Chat starts on until cleared. */
+const [sessionModel, setSessionModel] = createSignal<string>();
+onAccountReset(() => setSessionModel(undefined));
+
 /**
  * What the open chat answers with, and changing it: a chat's own as Studio has it, and a new chat's
  * here until it is made. `fresh` says a new chat is open.
  */
 export function useSetup(conversation: () => ChatConversation | undefined, fresh: () => boolean) {
-  // A new chat's picked model is its own: the next one starts on the text model again.
-  const [freshModel, setFreshModel] = createSignal<string>();
   const {
+    defaultId,
     known,
     model,
+    pickedActive,
     preset: standard,
     readsImages,
     readsDocuments,
-  } = useChatModel(conversation, freshModel);
+  } = useChatModel(conversation, sessionModel);
   const update = useUpdateChat();
   const prefs = usePreferences();
   const savePrefs = useSavePreferences();
@@ -67,9 +72,11 @@ export function useSetup(conversation: () => ChatConversation | undefined, fresh
     const open = conversation();
     return open && update.mutate({ id: open.id, change: c });
   };
-  const rememberModel = (id: string) => {
-    if (fresh()) setFreshModel(id);
-    saveChatPrefs({ recent: [id, ...chatPrefs.recent.filter((r) => r !== id)].slice(0, 5) });
+  const rememberModel = (id: string, recent = id) => {
+    setSessionModel(id);
+    saveChatPrefs({
+      recent: [recent, ...chatPrefs.recent.filter((r) => r !== recent)].slice(0, 5),
+    });
   };
   const sharedPresets = useSharedPresets();
   const saveShared = useSaveSharedPreset();
@@ -118,7 +125,7 @@ export function useSetup(conversation: () => ChatConversation | undefined, fresh
   };
   const applyPreset = (p: Preset) => {
     const own = setupOf(p);
-    rememberModel(own.model);
+    rememberModel(presetId(p), own.model);
     if (conversation()) return change(own);
     setFreshThinking(own.thinking);
     setFreshInstructions(own.instructions);
@@ -153,6 +160,15 @@ export function useSetup(conversation: () => ChatConversation | undefined, fresh
       // Another model leaves behind what only a preset sets.
       change({ model: id });
     },
+    modelDiffers: () => pickedActive() && sessionModel() !== defaultId(),
+    clearModel: () => {
+      setSessionModel(undefined);
+      setFreshThinking(undefined);
+      setFreshInstructions(undefined);
+      setFreshVariety(undefined);
+      setFreshServers(undefined);
+      setFreshExtras(undefined);
+    },
     setThinking: (thinking: string) =>
       conversation() ? change({ thinking }) : setFreshThinking(thinking),
     setInstructions: (instructions: string) =>
@@ -169,13 +185,11 @@ export function useSetup(conversation: () => ChatConversation | undefined, fresh
       const initial = {
         extras: freshExtras(),
         instructions: freshInstructions(),
-        model: freshModel(),
         servers: pickedServers(),
         thinking: freshThinking(),
         variety: freshVariety(),
       };
       const setFresh = (to: Partial<typeof initial>, kept: number[]) => {
-        setFreshModel(to.model);
         setFreshThinking(to.thinking);
         setFreshVariety(to.variety);
         setFreshExtras(to.extras);

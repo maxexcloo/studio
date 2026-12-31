@@ -83,7 +83,11 @@ export function upscaleItems(sel: Selected): MenuItem[] {
 /** Recreate's rows, read from an item with a prompt, as one without greys them. */
 export const recreateItems = (sel: Selected): MenuItem[] =>
   forSeveral(
-    sel.actions.menus.recreate(sel.picked.find((m) => m.prompt) ?? sel.picked[0]!),
+    sel.actions.menus.recreate(
+      sel.picked.find((m) => m.prompt) ?? sel.picked[0]!,
+      true,
+      sel.picked,
+    ),
     batch(sel),
   );
 
