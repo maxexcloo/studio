@@ -3,7 +3,10 @@ import { afterAll, beforeEach, expect, test, vi } from "vitest";
 let kept: string | null = null,
   full = false;
 const leave: (() => void)[] = [];
-vi.stubGlobal("performance", { getEntriesByType: () => [{ type: "reload" }] });
+vi.stubGlobal("performance", {
+  getEntriesByType: () => [{ type: "reload" }],
+  now: () => 0,
+});
 vi.stubGlobal("addEventListener", (_: string, on: () => void) => void leave.push(on));
 vi.stubGlobal("document", { addEventListener() {}, hidden: false });
 vi.stubGlobal("sessionStorage", {

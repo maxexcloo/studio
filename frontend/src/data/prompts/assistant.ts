@@ -108,6 +108,7 @@ export const assistantQueries = {
       },
       queryKey: assistantKeys.trailStep(trail, key),
       retry: false,
+      staleTime: Infinity,
     }),
 };
 
