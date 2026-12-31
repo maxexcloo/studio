@@ -7,7 +7,7 @@ import { civitaiLink, civitaiVersion } from "../../../app/browse/civitai-link";
 import { createSearch } from "../../../lib/lists/search";
 import { bytes } from "../../../lib/values/format";
 import { hasPlugin, useMe } from "../../../queries/account/settings";
-import { ready } from "../../../queries/client/client";
+import { closeThen, ready } from "../../../queries/client/client";
 import { useDownload, useFiles } from "../../../queries/library/library";
 import { Button } from "../../../ui/buttons/button";
 import { Select } from "../../../ui/fields/select";
@@ -136,7 +136,6 @@ export function AddFile(props: { open: boolean; onClose: () => void; kind?: "lor
           name: name() || undefined,
         })
         .catch(() => {});
-    props.onClose();
   };
   return (
     <Modal
@@ -160,7 +159,7 @@ export function AddFile(props: { open: boolean; onClose: () => void; kind?: "lor
         class="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
-          submit();
+          if (props.open) closeThen(props.onClose, submit);
         }}
       >
         <Show

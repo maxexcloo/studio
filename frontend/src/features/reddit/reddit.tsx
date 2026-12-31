@@ -14,7 +14,7 @@ import { unfinished } from "../../lib/lists/pick";
 import { collate } from "../../lib/lists/sort";
 import { columnsOn, withColumns } from "../../lib/screen/columns";
 import { onScrollFrame } from "../../lib/scroll/scroll-frame";
-import { queryClient } from "../../queries/client/client";
+import { closeThen, queryClient } from "../../queries/client/client";
 import { Empty } from "../../ui/marks/empty";
 import { toast } from "../../ui/notices/toast";
 import { More } from "../../ui/pages/load-more";
@@ -330,7 +330,13 @@ export default function Reddit() {
             onImport={pictured().some((p) => !allImported(p)) ? importSelected : undefined}
             importing={importing()}
             liked={reddit.liked(chosen())}
-            onLike={() => reddit.toggleLike(chosen())}
+            onLike={() => {
+              const posts = chosen();
+              closeThen(
+                () => setSelected(undefined),
+                () => reddit.toggleLike(posts),
+              );
+            }}
             collections={() => reddit.collectionItems(chosen())}
             hides={() => chosen().map(reddit.hideOf)}
             project={pictured().length ? toProject(reddit.postsToAdd(pictured())) : []}

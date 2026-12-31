@@ -87,6 +87,7 @@ function ChooseDialog(props: { choose: Choose; open: boolean }) {
           <Button
             disabled={!ticked().length}
             onClick={() => {
+              if (!props.open) return;
               const { options, together } = props.choose;
               const picked = [...ticked()].sort((a, b) => a - b);
               // Shut first, as Confirm is.
@@ -149,7 +150,8 @@ function AskDialog(props: { ask: Ask; open: boolean }) {
   const close = () => setAsking(false);
   const submit = (e: Event) => {
     e.preventDefault();
-    if (!ready()) return;
+    // Enter still reaches a dialog playing its exit.
+    if (!props.open || !ready()) return;
     const { run } = props.ask,
       written = text().trim();
     // Shut first, as Confirm is.

@@ -85,7 +85,7 @@ export function chatMenu(
       label: c.pinned ? "Unpin" : "Pin",
       slot: "Pin",
       icon: <Icon of={c.pinned ? PinOff : Pin} />,
-      onSelect: () => void updateChat(c.id, { pinned: !c.pinned }),
+      onSelect: () => void updateChat(c.id, { pinned: !c.pinned }).catch(reportError),
     },
     {
       label: "Rename…",

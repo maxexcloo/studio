@@ -2,6 +2,7 @@ import { createEffect, Show, untrack } from "solid-js";
 
 import type { LibraryEntry } from "../../../api/types.gen";
 import { shortDate } from "../../../lib/values/format";
+import { closeThen, noop } from "../../../queries/client/client";
 import type { FilterFacet } from "../../../ui/filters/filter-facets";
 import { useMarkReviewed } from "./queries";
 import { BulkButton } from "./selection";
@@ -74,8 +75,10 @@ export function MarkReviewed(props: {
     <Show when={waits().length}>
       <BulkButton
         onClick={() => {
-          for (const r of waits()) void mark.mutate(r).catch(() => {});
-          props.onDone?.();
+          const records = waits();
+          closeThen(props.onDone ?? noop, () => {
+            for (const r of records) void mark.mutate(r).catch(() => {});
+          });
         }}
       >
         Mark Reviewed

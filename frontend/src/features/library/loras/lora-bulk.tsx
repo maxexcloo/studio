@@ -4,6 +4,7 @@ import type { JSONValue, LibraryEntry } from "../../../api/types.gen";
 import { dataOf } from "../../../app/library/library-data";
 import { collate } from "../../../lib/lists/sort";
 import { count } from "../../../lib/values/format";
+import { closeThen } from "../../../queries/client/client";
 import { useDistinctFamilyName, useModels } from "../../../queries/models/models";
 import { Button } from "../../../ui/buttons/button";
 import { confirmAction } from "../../../ui/dialogs/dialogs";
@@ -86,9 +87,11 @@ export function LoraBulk(props: { loras: LibraryEntry[]; onDone: () => void }) {
       <Show when={installs() && outdated().length}>
         <BulkButton
           onClick={() => {
-            for (const l of outdated())
-              void install.mutate({ id: l.latest!.versionId, replaces: l.id }).catch(() => {});
-            props.onDone();
+            const loras = outdated();
+            closeThen(props.onDone, () => {
+              for (const l of loras)
+                void install.mutate({ id: l.latest!.versionId, replaces: l.id }).catch(() => {});
+            });
           }}
         >
           Update
@@ -106,10 +109,10 @@ export function LoraBulk(props: { loras: LibraryEntry[]; onDone: () => void }) {
               loras.length === 1
                 ? `${loras[0]!.name} is deleted from the Library and its file is removed from disk.`
                 : `${count(loras.length, "LoRA")} are deleted from the Library and their files removed from disk.`,
-            run: () => {
-              for (const l of loras) void remove.mutate(l).catch(() => {});
-              props.onDone();
-            },
+            run: () =>
+              closeThen(props.onDone, () => {
+                for (const l of loras) void remove.mutate(l).catch(() => {});
+              }),
           });
         }}
       >

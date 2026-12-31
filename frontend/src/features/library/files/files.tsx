@@ -17,6 +17,7 @@ import { collate } from "../../../lib/lists/sort";
 import { persisted } from "../../../lib/saved/persisted";
 import { useRevealed } from "../../../lib/screen/reveal";
 import { count, bytes, dayLabel } from "../../../lib/values/format";
+import { closeThen } from "../../../queries/client/client";
 import { useFiles, useLibraryItems, useMoveFile } from "../../../queries/library/library";
 import {
   KINDS,
@@ -192,13 +193,13 @@ export function Files() {
         files.length === 1
           ? `${files[0]!.name} is deleted from disk.`
           : `${count(files.length, "File")} are deleted from disk.`,
-      run: () => {
-        for (const f of files)
-          void remove
-            .mutate({ directory: f.directory, modelDir: f.modelDir, name: f.name })
-            .catch(() => {});
-        selection.exit();
-      },
+      run: () =>
+        closeThen(selection.exit, () => {
+          for (const f of files)
+            void remove
+              .mutate({ directory: f.directory, modelDir: f.modelDir, name: f.name })
+              .catch(() => {});
+        }),
     });
   };
   // Disks holding models are told apart by those folders, the rest by what they hold.

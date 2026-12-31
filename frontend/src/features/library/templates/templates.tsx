@@ -12,7 +12,7 @@ import { persisted } from "../../../lib/saved/persisted";
 import { useRevealed } from "../../../lib/screen/reveal";
 import { desktop } from "../../../lib/screen/viewport";
 import { count } from "../../../lib/values/format";
-import { optimistic } from "../../../queries/client/client";
+import { closeThen, optimistic } from "../../../queries/client/client";
 import { useLibraryItems } from "../../../queries/library/library";
 import { ShowMenu, Toolbar } from "../../../ui/bars/toolbar";
 import { Button } from "../../../ui/buttons/button";
@@ -147,10 +147,10 @@ export function Templates() {
         entries.length === 1
           ? `${entries[0]!.name} is deleted.`
           : `${count(entries.length, "Template")} are deleted.`,
-      run: () => {
-        for (const e of entries) void remove.mutate(e).catch(() => {});
-        selection.exit();
-      },
+      run: () =>
+        closeThen(selection.exit, () => {
+          for (const e of entries) void remove.mutate(e).catch(() => {});
+        }),
     });
   };
   const reset = () => {
