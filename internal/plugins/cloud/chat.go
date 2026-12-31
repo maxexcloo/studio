@@ -173,7 +173,7 @@ func (g chatGateway) cloud(samples *statistics.Store) (*plugin.Cloud, func(conte
 			if effort == "none" {
 				otherwise = thinkingLeast
 			}
-			return atEffort(taken, target, effort, otherwise, namesEffort, func(effort string) (radiance.ChatMessage, error) {
+			return atEffort(taken, target, effort, otherwise, mayRefuseEffort, func(effort string) (radiance.ChatMessage, error) {
 				return send(radiance.WithReasoningEffort(ctx, effort), target)
 			})
 		}
@@ -241,6 +241,10 @@ func atEffort[T any](taken *efforts, model, effort string, otherwise []string, r
 		if other == effort {
 			continue
 		}
+		if errors.Is(err, errThought) {
+			// It is known by now, whatever becomes of the next.
+			taken.instead.Store(model+" none", "low")
+		}
 		if reply, err = send(other); err == nil {
 			slog.Info("A cloud model doesn't take a reasoning effort", "model", model, "effort", effort, "instead", other)
 			taken.instead.Store(key, other)
@@ -288,6 +292,20 @@ func namesEffort(err error) bool {
 		message = e.Message
 	}
 	return (status == http.StatusBadRequest || status == http.StatusUnprocessableEntity) && effortWords.MatchString(message) && !policyWords.MatchString(message)
+}
+
+// otherFault matches a refusal of something a request without an effort would meet too.
+var otherFault = regexp.MustCompile(`(?i)length|too long|tokens|temperature|top_p`)
+
+// mayRefuseEffort is namesEffort, or a refusal that names nothing, as "Invalid request" and "Provider returned
+// error", which the effort could have caused.
+func mayRefuseEffort(err error) bool {
+	if namesEffort(err) {
+		return true
+	}
+	e, ok := errors.AsType[*radiance.HTTPError](err)
+	return ok && (e.Status == http.StatusBadRequest || e.Status == http.StatusUnprocessableEntity) &&
+		!otherFault.MatchString(e.Message) && !radiance.ContentError(e.Status, e.Message)
 }
 
 // refusesContent reports whether the gateway refused a whole reply's request for what it asks for.
@@ -347,7 +365,7 @@ func ask(client *remote.Client, listed *gatewayModels, samples *statistics.Store
 }
 
 // post asks the gateway for a whole reply and records how it ran. One its provider's filter stopped is
-// radiance.ErrRefused, and one that reached its cap radiance.ErrCutShort with as much as there is.
+// radiance.ErrRefused, and one that ended unfinished radiance.ErrCutShort with as much as there is.
 func post(ctx context.Context, client *remote.Client, samples *statistics.Store, model string, body []byte) (string, error) {
 	var reply struct {
 		Choices []struct {
@@ -379,7 +397,7 @@ func post(ctx context.Context, client *remote.Client, samples *statistics.Store,
 		return "", errors.New("The cloud chat gateway returned no reply")
 	}
 	message := reply.Choices[0].Message
-	if finish == "length" {
+	if radiance.Unfinished(finish, message.Content) {
 		said := radiance.WithoutThinking(message.Content)
 		reasoned := said == "" || said != strings.TrimSpace(message.Content) || message.ReasoningContent+message.Reasoning != "" || reply.Usage.Output.ReasoningTokens > 0
 		err = thought(ctx, reasoned, radiance.ErrCutShort)

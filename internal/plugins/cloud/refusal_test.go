@@ -68,7 +68,7 @@ func TestRefusedEffortAnswersWithoutOne(t *testing.T) {
 	var efforts []string
 	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet {
-			fmt.Fprint(w, `{"data":[{"id":"cloud/plain"},{"id":"cloud/streams"},{"id":"cloud/thinker"}]}`)
+			fmt.Fprint(w, `{"data":[{"id":"cloud/named"},{"id":"cloud/plain"},{"id":"cloud/streams"},{"id":"cloud/thinker"}]}`)
 			return
 		}
 		var body struct {
@@ -78,6 +78,10 @@ func TestRefusedEffortAnswersWithoutOne(t *testing.T) {
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		efforts = append(efforts, body.Effort)
 		if body.Effort != "" && body.Model == "cloud/plain" {
+			http.Error(w, `{"error":{"message":"Unsupported parameter"}}`, http.StatusBadRequest)
+			return
+		}
+		if body.Effort != "" && body.Model == "cloud/named" {
 			http.Error(w, `{"error":{"message":"Unsupported parameter: reasoning_effort"}}`, http.StatusBadRequest)
 			return
 		}
@@ -93,10 +97,10 @@ func TestRefusedEffortAnswersWithoutOne(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if models, err := cloud.Models(t.Context()); err != nil || len(models) != 3 || !models[0].Capabilities.Reasoning {
+	if models, err := cloud.Models(t.Context()); err != nil || len(models) != 4 || !models[0].Capabilities.Reasoning {
 		t.Fatalf("a cloud chat model should offer Thinking: %+v %v", models, err)
 	}
-	for model, want := range map[string][]string{"cloud/plain": {"low", "", ""}, "cloud/streams": {"low", "", ""}, "cloud/thinker": {"low", "low"}} {
+	for model, want := range map[string][]string{"cloud/named": {"low", "", ""}, "cloud/plain": {"low", "", ""}, "cloud/streams": {"low", "", ""}, "cloud/thinker": {"low", "low"}} {
 		efforts = nil
 		for range 2 {
 			got, err := cloud.Converse(radiance.WithReasoningEffort(t.Context(), "low"), model, []radiance.ChatMessage{{Role: "user", Content: "Hi"}}, nil, func(string) {})

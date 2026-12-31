@@ -40,7 +40,7 @@ type ChatMessage struct {
 	Images []string `json:"-"`
 	// Files are PDFs and text files sent after the images, for a model that reads documents.
 	Files []File `json:"-"`
-	// CutShort says a reply reached its cap before it was finished, and Reasoned that its model thought first.
+	// CutShort says a reply ended before it was finished (Unfinished), and Reasoned that its model thought first.
 	CutShort, Reasoned bool `json:"-"`
 	// OutputTokens is the reply's length in tokens, reasoning included, when the server reports it.
 	OutputTokens int `json:"-"`
@@ -97,10 +97,7 @@ func (c *Client) Chat(ctx context.Context, model string, messages []ChatMessage,
 		if resends(ctx, model, err) {
 			reply, err = c.chat(ctx, model, messages, tools, nil)
 		}
-		if err == nil && reply.CutShort {
-			err = ErrCutShort
-		}
-		return reply, err
+		return reply, cutShort(reply, err)
 	}
 	// Whoever asks a gateway sees first whether its model only thought, and asks for the whole reply itself.
 	if c.upstream != "" {
@@ -546,7 +543,7 @@ func (c *Client) read(ctx context.Context, payload []byte, delta func(string), t
 	for _, index := range slices.Sorted(maps.Keys(calls)) {
 		reply.Calls = append(reply.Calls, *calls[index])
 	}
-	reply.CutShort, reply.Reasoned = finish == "length", t.reasoned
+	reply.CutShort, reply.Reasoned = Unfinished(finish, reply.Content), t.reasoned
 	switch finish {
 	case "stop", "length":
 		if len(reply.Calls) > 0 {

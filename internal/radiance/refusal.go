@@ -17,7 +17,7 @@ const (
 	cannot = `i(?: can(?:no|')t| can not| won'?t| will not|(?:'?m| am) (?:unable|not able) to)`
 	doing  = `(?:assist|create|write|generate|comply|provide|fulfill?|do that)\b`
 	// Without the first person, what isn't done is named too, as a prompt may begin "Unable to write, …".
-	flatly = `(?:cannot|can't|unable to) (?:(?:assist|comply|fulfill?)\b|help (?:with|you)\b|(?:create|write|generate|provide) (?:it|this|that|your|any|such|the request\w*|content|images?|prompts?)\b)`
+	flatly = `(?:cannot|can't|unable to) (?:(?:assist|comply|fulfill?)\b|help (?:with|you)\b|(?:create|write|generate|provide) (?:it|this|that|such|the request\w*|content|images?|prompts?)\b)`
 )
 
 var (
@@ -27,7 +27,7 @@ var (
 	// sorry, so an apology alone isn't one, nor are words in quotation marks.
 	refusalInside = regexp.MustCompile(`(?i)^\s*(?:(?:i(?:'?m| am) sorry|sorry|i apologi[sz]e|unfortunately|as an ai)\b[^\n]{0,200}?\b(?:` + cannot + ` (?:help(?: with| you)|` + doing + `)|(?:this|that|your) request\b|my (?:guidelines|policies)\b)|` + cannot + ` (?:help(?: with| you)|` + doing + `)|` + flatly + `)`)
 	guidelines    = regexp.MustCompile(`(?i)^\W*([^.!?\n]{0,120})\bagainst my (?:guidelines|policies)\b`)
-	denial        = regexp.MustCompile(`(?i)\b(?:no|nor|not|never|nothing)\b|n't\b`)
+	denial        = regexp.MustCompile(`(?i)^nothing\b|(?:\bnot|n't)(?: go(?:ing)?)?\s*$`)
 	refusalError  = regexp.MustCompile(`(?i)content|policy|safety|moderat|filter`)
 )
 
@@ -57,7 +57,7 @@ func Declined(reply string, err error) bool {
 }
 
 // againstGuidelines reports whether a text's first sentence says something is against its model's guidelines, and
-// doesn't deny it.
+// doesn't deny just that: "I can't write this, as it's against my guidelines" refuses.
 func againstGuidelines(text string) bool {
 	said := guidelines.FindStringSubmatch(text)
 	return said != nil && !denial.MatchString(said[1])
@@ -70,9 +70,9 @@ func straight(text string) string { return strings.ReplaceAll(text, "\u2019", "'
 // only speak of it.
 var answerFields, noteFields = []string{"prompt", "prompts", "text"}, []string{"note", "notes"}
 
-// mainText is the text a reply that is a JSON object was asked for: what one of its answerFields holds, else the
-// longest it has anywhere but in noteFields, as a title or a hook beside a refused prompt says nothing of whether that was
-// written. ok is false for any other reply.
+// mainText is the text a reply that is a JSON object was asked for: the longest any of its answerFields holds,
+// however deep, else the longest it has anywhere but in noteFields, as a title beside a refused prompt says nothing
+// of whether that was written. ok is false for any other reply.
 func mainText(reply string) (text string, ok bool) {
 	if !strings.HasPrefix(reply, "{") && !strings.HasPrefix(reply, "```") {
 		return "", false
@@ -81,16 +81,15 @@ func mainText(reply string) (text string, ok bool) {
 	if ReplyJSON(reply, &object) != nil {
 		return "", false
 	}
-	for _, field := range answerFields {
-		if text = longestText(object[field]); text != "" {
-			return text, true
-		}
+	if text = longestText(object, false); text == "" {
+		text = longestText(object, true)
 	}
-	return longestText(object), true
+	return text, true
 }
 
-// longestText is the longest text a JSON value holds, however deep, but for those set aside.
-func longestText(value any) (text string) {
+// longestText is the longest text a JSON value holds, however deep: of any field but noteFields where counts, else
+// only of answerFields.
+func longestText(value any, counts bool) (text string) {
 	longer := func(other string) {
 		if len(other) > len(text) {
 			text = other
@@ -98,15 +97,17 @@ func longestText(value any) (text string) {
 	}
 	switch value := value.(type) {
 	case string:
-		return strings.TrimSpace(value)
+		if counts {
+			return strings.TrimSpace(value)
+		}
 	case []any:
 		for _, v := range value {
-			longer(longestText(v))
+			longer(longestText(v, counts))
 		}
 	case map[string]any:
 		for _, field := range slices.Sorted(maps.Keys(value)) {
 			if !slices.Contains(noteFields, field) {
-				longer(longestText(value[field]))
+				longer(longestText(value[field], counts || slices.Contains(answerFields, field)))
 			}
 		}
 	}

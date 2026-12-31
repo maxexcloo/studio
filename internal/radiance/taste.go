@@ -147,8 +147,5 @@ func (c *Client) visionReply(ctx context.Context, model, instruction string, ima
 		return "", err
 	}
 	reply, err := c.stream(ctx, model, payload, nil)
-	if err == nil && reply.CutShort {
-		err = ErrCutShort
-	}
-	return reply.Content, err
+	return reply.Content, cutShort(reply, err)
 }
