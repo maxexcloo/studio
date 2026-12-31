@@ -20,11 +20,10 @@ const characterSources = 2
 // any, else a picture from their appearance alone. Source is the picture they started from, 0 for
 // none. It is false for an unknown role.
 func CharacterPicture(c characters.Character, role string, source int64, provider provenance.Provider, model string, caps capability.Set) (jobs.Job, bool) {
-	i := slices.IndexFunc(prompts.Cards.Cards, func(card prompts.Card) bool { return card.Role == role })
-	if i < 0 {
+	card, ok := prompts.CardOf(role)
+	if !ok {
 		return jobs.Job{}, false
 	}
-	card := prompts.Cards.Cards[i]
 	parts := []string{strings.TrimSpace(c.Appearance)}
 	var references []provenance.Reference
 	if caps.Edit || caps.References > 0 {

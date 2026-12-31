@@ -31,10 +31,10 @@ func LocalDay(now time.Time) (start, end time.Time) {
 }
 
 // TodaysJobs are the jobs Dream started for an account (?1) in a day (from ?3 until ?4) that count
-// towards its daily limit, and SinceReset those of them started since Reset Limit that day (?2).
+// towards its daily limit, which one made again (remade) leaves to that other, and SinceReset those of them started since Reset Limit that day (?2).
 const (
 	TodaysJobs = `jobs j JOIN dream_jobs d ON d.job_id=j.id
-		WHERE j.account_id=?1 AND j.created_at>=?3 AND j.created_at<?4 AND j.status NOT IN ('cancelled','failed')`
+		WHERE j.account_id=?1 AND j.created_at>=?3 AND j.created_at<?4 AND j.status NOT IN ('cancelled','failed') AND NOT d.remade`
 	SinceReset = `j.id>coalesce((SELECT last_job_id FROM dream_quota_resets WHERE account_id=?1 AND kind=j.kind AND day=?2),0)`
 )
 

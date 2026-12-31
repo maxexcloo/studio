@@ -8,6 +8,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/generate"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	"github.com/maxexcloo/studio/internal/plugins/dream/projects"
+	"github.com/maxexcloo/studio/internal/plugins/dream/quality"
 	"github.com/maxexcloo/studio/internal/plugins/dream/review"
 	"github.com/maxexcloo/studio/internal/plugins/dream/writer"
 )
@@ -19,6 +20,7 @@ type Service struct {
 	generate *generate.Service
 	learn    *learn.Service
 	projects *projects.Service
+	quality  *quality.Service
 	review   *review.Service
 	writer   *writer.Service
 	// judging holds the models whose LoRAs judgeLoRAs is asking Radiance about.
@@ -39,5 +41,5 @@ type Service struct {
 }
 
 func New(c *core.Service) *Service {
-	return &Service{Service: c, deck: deck.New(c), generate: generate.New(c), learn: learn.New(c), projects: projects.New(c), review: review.New(c), writer: writer.New(c)}
+	return &Service{Service: c, deck: deck.New(c), generate: generate.New(c), learn: learn.New(c), projects: projects.New(c), quality: quality.New(c), review: review.New(c), writer: writer.New(c)}
 }
