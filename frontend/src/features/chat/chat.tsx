@@ -1,12 +1,11 @@
 import { useLocation, useNavigate } from "@solidjs/router";
-import { createEffect, createMemo, Errored, Loading, Show } from "solid-js";
+import { createEffect, createMemo, Loading, Show } from "solid-js";
 
-import { StudioError } from "../../api/client";
 import { handover } from "../../app/openers/handover";
+import { Guard } from "../../app/pages/guard";
 import { page, pagePlace, scrollers } from "../../app/pages/pages";
 import { desktop, wide } from "../../lib/screen/viewport";
 import { documentScroller, scrollWithWindow } from "../../lib/scroll/document-scroll";
-import { refetchFailed } from "../../queries/client/client";
 import { Button } from "../../ui/buttons/button";
 import { Confirm } from "../../ui/dialogs/confirm";
 import { Empty, LoadingState } from "../../ui/marks/empty";
@@ -77,47 +76,26 @@ function Open() {
     },
   );
   return (
-    <Errored
-      fallback={(error, reset) => {
-        // Another chat, or a new one, shows in its place.
-        createEffect(id, (_chat, was) => {
-          if (was) reset();
-        });
-        const failed = error();
-        return failed instanceof StudioError && failed.status === 404 ? (
-          <Empty
-            action={
-              <Button
-                variant="secondary"
-                onClick={() => navigate("/chat/new", { replace: true, scroll: false })}
-              >
-                New Chat
-              </Button>
-            }
-          >
-            Chat Not Found
-          </Empty>
-        ) : (
-          <Empty
-            action={
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  refetchFailed();
-                  reset();
-                }}
-              >
-                Try Again
-              </Button>
-            }
-          >
-            This chat couldn't load.
-          </Empty>
-        );
-      }}
+    <Guard
+      what="this chat"
+      of={id()}
+      gone={
+        <Empty
+          action={
+            <Button
+              variant="secondary"
+              onClick={() => navigate("/chat/new", { replace: true, scroll: false })}
+            >
+              New Chat
+            </Button>
+          }
+        >
+          Chat Not Found
+        </Empty>
+      }
     >
       <Thread id={id()} />
-    </Errored>
+    </Guard>
   );
 }
 

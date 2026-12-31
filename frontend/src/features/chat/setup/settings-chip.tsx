@@ -4,6 +4,7 @@ import { createSignal, For, Show } from "solid-js";
 import type { StoreChatPreset } from "../../../api/types.gen";
 import { closeThen } from "../../../queries/client/client";
 import { askText } from "../../../ui/dialogs/dialogs";
+import { EachOpening } from "../../../ui/layers/opening";
 import { Icon } from "../../../ui/marks/icon";
 import { PickerHeading } from "../../../ui/pickers/grouped-picker";
 import { CHOICES, Choice, PickerChip } from "../../../ui/pickers/picker-chip";
@@ -35,9 +36,8 @@ export function ChatSettingsChip(props: {
   setup: Setup;
   onSavePreset: (preset: StoreChatPreset, everyone: boolean) => Promise<unknown>;
 }) {
-  // Each opening of Save as Preset starts afresh; it stays mounted while closing.
-  const [saves, setSaves] = createSignal(0);
-  const [saving, setSaving] = createSignal(false);
+  /** Save as Preset's opening, a new one each time. */
+  const [saving, setSaving] = createSignal<object>();
   return (
     <>
       <PickerChip
@@ -109,8 +109,7 @@ export function ChatSettingsChip(props: {
               <Choice
                 onClick={() => {
                   close();
-                  setSaves((n) => n + 1);
-                  setSaving(true);
+                  setSaving({});
                 }}
               >
                 Save as Preset…
@@ -119,19 +118,19 @@ export function ChatSettingsChip(props: {
           </div>
         )}
       </PickerChip>
-      <Show when={saves()} keyed>
-        {(_run) => (
+      <EachOpening of={saving()} onClose={() => setSaving(undefined)}>
+        {(_saving, opening) => (
           <PresetForm
             title="Save as Preset"
             hint="Adds this chat's model and settings to the model picker; a preset with the same name is replaced."
             preset={{ name: "", ...props.setup }}
             offers
-            open={saving()}
-            onDone={() => setSaving(false)}
+            open={opening.open}
+            onDone={opening.onClose}
             onSave={(preset, everyone) => props.onSavePreset(preset, everyone)}
           />
         )}
-      </Show>
+      </EachOpening>
     </>
   );
 }
