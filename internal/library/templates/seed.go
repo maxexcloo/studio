@@ -201,7 +201,7 @@ func gain(ctx context.Context, tx *sql.Tx, record, before, current records.Entry
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE library_items SET reviewed_version=version WHERE owner_id=0 AND kind='styles' AND id=? AND reviewed_version=?`, saved.ID, saved.Version-1)
+	_, err = tx.ExecContext(ctx, `UPDATE library_items SET reviewed_version=version WHERE owner_id=0 AND kind='styles' AND id=? AND reviewed_version=?`, saved.ID, record.Version)
 	return err
 }
 
