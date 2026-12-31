@@ -177,7 +177,7 @@ func (s *Service) Assist(ctx context.Context, a accounts.Account, input Input) (
 		guides = adapting || slices.Contains(*input.AddOns, settings.AddOnGuides)
 		for _, id := range *input.AddOns {
 			switch id {
-			case settings.AddOnGuides:
+			case settings.AddOnGuides, settings.AddOnGuideNegative:
 			case settings.AddOnNegative:
 				writeNegative = input.Negative == ""
 			default:
@@ -188,6 +188,10 @@ func (s *Service) Assist(ctx context.Context, a accounts.Account, input Input) (
 				extra += "\nStyle: " + template.Instruction
 			}
 		}
+	}
+	// A rewrite that asks for guides has them, whatever a chat's prompts follow.
+	if adapting || input.AddOns != nil && guides {
+		ctx = libraryguides.Following(ctx, true)
 	}
 	styles := extra
 	switch {

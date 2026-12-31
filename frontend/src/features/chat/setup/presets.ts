@@ -2,6 +2,7 @@ import type { StoreChatPreset } from "../../../api/types.gen";
 import { sortedBy } from "../../../lib/lists/sort";
 import type { ChatModel } from "../../../queries/models/assistant";
 import type { Preset } from "../../models/chat-presets";
+import type { ChatChange } from "../conversation/queries";
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
@@ -24,7 +25,13 @@ export const withPreset = (
 ) => [...(own ?? []).filter((p) => !same(p.name, saved)), preset];
 
 /** What a preset saves of a chat, and what picking one sets. */
-export type Setup = Required<Omit<StoreChatPreset, "name" | "uncensored" | keyof Extras>> & Extras;
+export type Setup = Required<
+  Omit<StoreChatPreset, "enhanceAddOns" | "name" | "uncensored" | keyof Extras>
+> &
+  Extras & {
+    /** The chat's own Enhance add-ons, unset while it follows the account's. */
+    enhanceAddOns?: string[];
+  };
 /** What only a preset sets, and a chat keeps until another model is picked. */
 export type Extras = Pick<StoreChatPreset, "fallbackModel" | "temperature" | "topP">;
 
@@ -41,6 +48,7 @@ export const setupOf = (p: StoreChatPreset): Setup => ({
   instructions: p.instructions ?? "",
   variety: p.variety ?? "",
   servers: p.servers ?? [],
+  enhanceAddOns: p.enhanceAddOns ?? undefined,
   ...extrasOf(p),
 });
 
@@ -65,10 +73,17 @@ const compared = (s: Setup) =>
     s.instructions.trim(),
     s.variety,
     s.servers.toSorted(),
+    s.enhanceAddOns?.toSorted() ?? null,
     s.fallbackModel || null,
     s.temperature ?? null,
     s.topP ?? null,
   ]);
+
+/** A setup as a change to a chat, which drops the add-ons of its own where the setup has none. */
+export const changeTo = (s: Setup): ChatChange => ({
+  ...s,
+  enhanceDefault: s.enhanceAddOns ? undefined : true,
+});
 
 /** The first preset, A–Z, that a chat's setup still matches. */
 export const activePreset = (presets: StoreChatPreset[] | null | undefined, setup: Setup) =>

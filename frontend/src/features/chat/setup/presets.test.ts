@@ -43,6 +43,7 @@ it("matches a chat to a preset until any part of its setup changes", () => {
     { instructions: "Answer at length." },
     { variety: "high" },
     { servers: ["a"] },
+    { enhanceAddOns: ["guides"] },
     { temperature: 0 },
     { topP: 0.9 },
     { fallbackModel: "two" },

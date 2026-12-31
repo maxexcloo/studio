@@ -124,8 +124,8 @@ func (s *Service) Create(ctx context.Context, account int64, c wire.Conversation
 		}
 		c, err = scan(tx.QueryRowContext(ctx, `UPDATE chat_conversations SET instructions=coalesce(?2,instructions),thinking=coalesce(?3,thinking),
 			variety=coalesce(?4,variety),temperature=coalesce(?5,temperature),top_p=coalesce(?6,top_p),fallback_model=coalesce(?7,fallback_model),
-			servers=coalesce(?8,servers) WHERE id=?1 RETURNING `+fields,
-			c.ID, in.Instructions, in.Thinking, in.Variety, in.Temperature, in.TopP, in.FallbackModel, in.ServersJSON()))
+			servers=coalesce(?8,servers),enhance_add_ons=CASE WHEN ?9 THEN NULL ELSE coalesce(?10,enhance_add_ons) END WHERE id=?1 RETURNING `+fields,
+			c.ID, in.Instructions, in.Thinking, in.Variety, in.Temperature, in.TopP, in.FallbackModel, in.ServersJSON(), in.EnhanceDefault, wire.ListJSON(in.EnhanceAddOns)))
 		return err
 	})
 	return c, err

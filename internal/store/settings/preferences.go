@@ -80,14 +80,17 @@ type Preferences struct {
 }
 
 // ChatPreset is a saved setup of a text model, for chats and Studio's own writing: its model,
-// thinking, standing instructions, Variety, sampling and, for chats alone, outside servers.
+// thinking, standing instructions, Variety, sampling and, for chats alone, Enhance and outside servers.
 type ChatPreset struct {
-	Name         string   `json:"name"`
-	Model        string   `json:"model"`
-	Thinking     string   `json:"thinking,omitempty"`
-	Instructions string   `json:"instructions,omitempty"`
-	Variety      string   `json:"variety,omitempty"`
-	Servers      []string `json:"servers,omitempty"`
+	Name         string `json:"name"`
+	Model        string `json:"model"`
+	Thinking     string `json:"thinking,omitempty"`
+	Instructions string `json:"instructions,omitempty"`
+	Variety      string `json:"variety,omitempty"`
+	// EnhanceAddOns are, for chats alone, the Enhance add-ons theirs start with (see ChatAddOns);
+	// unset follows the account's.
+	EnhanceAddOns *[]string `json:"enhanceAddOns,omitempty"`
+	Servers       []string  `json:"servers,omitempty"`
 	// FallbackModel answers in the model's place, set up the same, where it fails or refuses.
 	FallbackModel string `json:"fallbackModel,omitempty"`
 	// Temperature, 0 to 2, and TopP, above 0 to 1, are how freely it writes; unset leaves each to
@@ -312,7 +315,31 @@ func (p Preferences) menusValid() bool {
 const (
 	AddOnGuides   = "guides"
 	AddOnNegative = "negative"
+	// AddOnGuideNegative keeps a guide's negative prompt on work that doesn't follow the guide. Studio
+	// adds it to the work of a chat with Follow Guides off; nobody picks it.
+	AddOnGuideNegative = "guide-negative"
 )
+
+// AddOnWrites reports whether an add-on has the writer write something; the guides' only steer.
+func AddOnWrites(id string) bool { return id != AddOnGuides && id != AddOnGuideNegative }
+
+// ChatAddOns are the Enhance add-ons a chat may choose for itself.
+var ChatAddOns = []string{AddOnGuides}
+
+// ChatAddOnsValid reports whether a chat may have these add-ons, nil following the account's.
+func ChatAddOnsValid(addOns *[]string) bool {
+	return addOns == nil || len(*addOns) <= len(ChatAddOns) &&
+		!slices.ContainsFunc(*addOns, func(id string) bool { return !slices.Contains(ChatAddOns, id) })
+}
+
+// FollowsGuides reports whether what is written for the account follows prompting guides, where own
+// are the add-ons a chat chose for itself, nil for the account's.
+func (p Preferences) FollowsGuides(own *[]string) bool {
+	if own == nil {
+		own = p.EnhanceAddOns
+	}
+	return own == nil || slices.Contains(*own, AddOnGuides)
+}
 
 // EnhanceGuides is the Enhance level that isn't a Library style: it keeps a finished prompt's scene and
 // adapts only its form to the model's prompting guide.
@@ -361,7 +388,7 @@ func PresetsValid(presets []ChatPreset) bool {
 		name := strings.ToLower(p.Name)
 		if p.Name == "" || len(p.Name) > 60 || strings.TrimSpace(p.Name) != p.Name || names[name] || len(p.Model) > 256 ||
 			len(p.Instructions) > MaxChatInstructions || len(p.Servers) > 50 ||
-			!slices.Contains(Thinkings, p.Thinking) || !slices.Contains(Varieties, p.Variety) || !p.samples() ||
+			!slices.Contains(Thinkings, p.Thinking) || !slices.Contains(Varieties, p.Variety) || !ChatAddOnsValid(p.EnhanceAddOns) || !p.samples() ||
 			!validModel(p.FallbackModel) || IsPreset(p.Model) || IsPreset(p.FallbackModel) {
 			return false
 		}

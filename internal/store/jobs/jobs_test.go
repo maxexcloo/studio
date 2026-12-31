@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/settings"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -630,6 +631,21 @@ func TestLatestPromptsAreOfTheKindAskedFor(t *testing.T) {
 			return err
 		}); err != nil || !slices.Equal(got, want) {
 			t.Errorf("%q: %q, %v, want %q", kind, got, err, want)
+		}
+	}
+}
+
+// A job of a chat with Follow Guides off leaves out the guide but for its negative prompt, which one with
+// no add-ons at all leaves out too.
+func TestAJobTakesItsGuidesNegativeApartFromTheGuide(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		addOns            []string
+		follows, negative bool
+	}{{nil, true, true}, {[]string{settings.AddOnGuides}, true, true}, {[]string{settings.AddOnGuideNegative}, false, true}, {[]string{}, false, false}} {
+		job := jobs.Job{EnhanceAddOns: test.addOns}
+		if job.FollowsGuides() != test.follows || job.TakesGuideNegative() != test.negative {
+			t.Errorf("%q follows guides %v and takes their negative %v", test.addOns, job.FollowsGuides(), job.TakesGuideNegative())
 		}
 	}
 }

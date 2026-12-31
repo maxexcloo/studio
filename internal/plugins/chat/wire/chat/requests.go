@@ -108,6 +108,10 @@ type ConversationSettings struct {
 	Instructions *string `json:"instructions,omitempty"`
 	Thinking     *string `json:"thinking,omitempty"`
 	Variety      *string `json:"variety,omitempty"`
+	// EnhanceAddOns replaces the chat's own Enhance add-ons, and EnhanceDefault drops them so that it
+	// follows the account's again.
+	EnhanceAddOns  *[]string `json:"enhanceAddOns,omitempty"`
+	EnhanceDefault bool      `json:"enhanceDefault,omitempty"`
 	// Temperature, TopP and FallbackModel are a preset's. An open conversation's are set only with
 	// its model; left out, they are unset with it.
 	Temperature   *float64 `json:"temperature,omitempty"`
@@ -127,17 +131,21 @@ func (c *ConversationSettings) Valid() bool {
 	return (c.Instructions == nil || len(*c.Instructions) <= settings.MaxChatInstructions) &&
 		(c.Thinking == nil || slices.Contains(settings.Thinkings, *c.Thinking)) &&
 		(c.Variety == nil || slices.Contains(settings.Varieties, *c.Variety)) &&
+		settings.ChatAddOnsValid(c.EnhanceAddOns) && (c.EnhanceAddOns == nil || !c.EnhanceDefault) &&
 		(c.Servers == nil || len(*c.Servers) <= maxServers) &&
 		(c.Characters == nil || len(*c.Characters) <= capability.MaxReferences) &&
 		settings.PresetsValid([]settings.ChatPreset{{Name: "chat", Temperature: c.Temperature, TopP: c.TopP, FallbackModel: *cmp.Or(c.FallbackModel, new(""))}})
 }
 
 // ServersJSON is the Servers column's new value, nil to keep the one it has.
-func (c *ConversationSettings) ServersJSON() *string {
-	if c.Servers == nil {
+func (c *ConversationSettings) ServersJSON() *string { return ListJSON(c.Servers) }
+
+// ListJSON is a list as a column holds it, nil for one that isn't set.
+func ListJSON(list *[]string) *string {
+	if list == nil {
 		return nil
 	}
-	raw, _ := json.Marshal(append([]string{}, *c.Servers...))
+	raw, _ := json.Marshal(append([]string{}, *list...))
 	return new(string(raw))
 }
 

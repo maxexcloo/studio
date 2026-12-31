@@ -469,6 +469,11 @@ func (j Job) FollowsGuides() bool {
 	return j.EnhanceAddOns == nil || slices.Contains(j.EnhanceAddOns, settings.AddOnGuides)
 }
 
+// TakesGuideNegative reports whether the job adds its model's guide's negative prompt to its own.
+func (j Job) TakesGuideNegative() bool {
+	return j.FollowsGuides() || slices.Contains(j.EnhanceAddOns, settings.AddOnGuideNegative)
+}
+
 // latestPrompts is how many of an account's latest jobs a new scene is drawn apart from.
 const latestPrompts = 200
 

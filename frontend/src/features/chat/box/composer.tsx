@@ -217,6 +217,8 @@ export function Composer(props: {
               onInstructions={chat.setInstructions}
               variety={chat.setup.variety}
               onVariety={chat.setVariety}
+              addOns={chat.setup.enhanceAddOns}
+              onAddOns={chat.setAddOns}
               presets={chat.presets()}
               preset={chat.preset()}
               onPreset={chat.applyPreset}

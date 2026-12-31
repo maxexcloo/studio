@@ -57,6 +57,38 @@ func TestLongClipPartsAreWrittenInTurn(t *testing.T) {
 	}
 }
 
+// The parts of a clip that doesn't follow its model's guide are written without it.
+func TestLongClipPartsFollowGuidesOnlyWhereTheirClipDoes(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		addOns []string
+		want   bool
+	}{"default": {nil, true}, "off": {[]string{}, false}, "a chat's off": {[]string{settings.AddOnGuideNegative}, false}} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s, a := partsService(t)
+			if err := records.Import(t.Context(), s.Store, []records.Entry{{Kind: "guides", ID: radiancefake.VideoModel, Name: "Clips", Data: []byte(`{"instruction":"Write beats."}`)},
+				{Kind: "guides", ID: "ltx2", Name: "Clips", Data: []byte(`{"instruction":"Write beats."}`)}}); err != nil {
+				t.Fatal(err)
+			}
+			var asked string
+			s.Cloud.Converse = func(_ context.Context, _ string, messages []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
+				asked = messages[0].Content
+				return radiance.ChatMessage{Role: "assistant", Content: `{"prompt":"A red boat pulls away from the jetty"}`}, nil
+			}
+			job := jobs.Job{Kind: "video", Model: radiancefake.VideoModel, EnhanceAddOns: test.addOns}
+			params := map[string]json.RawMessage{"prompt": json.RawMessage(`"a boat leaves"`)}
+			jobrequest.SetClipParts(params, []jobrequest.ClipPart{{Seconds: 8}})
+			if err := s.expand(t.Context(), a, &job, params); err != nil || asked == "" {
+				t.Fatalf("asked %q: %v", asked, err)
+			}
+			if got := strings.Contains(asked, "Write beats."); got != test.want {
+				t.Errorf("the writer was given the guide: %v, want %v", got, test.want)
+			}
+		})
+	}
+}
+
 // A clip a retry or fallback moved to another family of models is written again in that family's
 // form, and keeps its prompt on its own.
 func TestAMovedClipIsWrittenAgainForItsNewFamily(t *testing.T) {

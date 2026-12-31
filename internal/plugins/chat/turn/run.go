@@ -85,7 +85,11 @@ func (s *Service) Run(ctx context.Context, a accounts.Account, in wire.RunReques
 			}
 		}
 		// The call's prompts were written to the guides the chat is given.
-		_, guides, err := s.briefing.GenerationModels(work, a.ID, briefing.AboutVideo(c, records))
+		work, err := s.briefing.Guided(work, a.ID, c)
+		var guides [][]string
+		if err == nil {
+			_, guides, err = s.briefing.GenerationModels(work, a.ID, briefing.AboutVideo(c, records))
+		}
 		if err == nil {
 			work = tools.WithGuides(work, guides...)
 			args, err = s.calls.WithCharacters(work, a.ID, c.ID, name, calls.Tidied(name, args))

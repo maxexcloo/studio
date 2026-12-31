@@ -156,7 +156,7 @@ func (s *Service) PrepareEnhance(ctx context.Context, a accounts.Account, job *j
 	if style == enhanceOff {
 		style = ""
 	}
-	if (style != "" || slices.ContainsFunc(addOns, writes)) && !allowed {
+	if (style != "" || slices.ContainsFunc(addOns, settings.AddOnWrites)) && !allowed {
 		if chosen && style != "" || chosenAddOns {
 			return accounts.FeatureError("promptAssistant")
 		}
@@ -173,9 +173,14 @@ func (s *Service) PrepareEnhance(ctx context.Context, a accounts.Account, job *j
 	if !chosenAddOns && follows {
 		addOns = preferences.AddOns(style)
 	}
+	// The work of a chat with Follow Guides off keeps to that when it runs, but for a call that asks
+	// for the guide's form.
+	if !chosenAddOns && !guides.Followed(ctx) && style != settings.EnhanceGuides {
+		addOns = []string{settings.AddOnGuideNegative}
+	}
 	kept := []string{}
 	for _, id := range addOns {
-		if id != settings.AddOnGuides && id != settings.AddOnNegative {
+		if settings.AddOnWrites(id) && id != settings.AddOnNegative {
 			if _, err := s.style(ctx, a, "improve", id); err != nil {
 				if chosenAddOns || !errors.Is(err, templates.ErrUnknown) {
 					return failures.FieldError{Field: "request.enhanceAddOns", Err: err}
@@ -194,9 +199,6 @@ func (s *Service) PrepareEnhance(ctx context.Context, a accounts.Account, job *j
 	return nil
 }
 
-// writes reports whether an add-on has the writer write something; Follow Guides only steers it.
-func writes(addOn string) bool { return addOn != settings.AddOnGuides }
-
 // Enhance rewrites the prompt, and any negative prompt, of a job that names an Improve Prompt
 // level or an add-on that writes, just before it runs. A failed rewrite fails the job, saying why,
 // rather than running the prompt as typed. A prompt that is only adapted to its model's guide
@@ -205,7 +207,7 @@ func writes(addOn string) bool { return addOn != settings.AddOnGuides }
 // wrote (finishedMotion) runs as it is.
 func (s *Service) Enhance(ctx context.Context, a accounts.Account, job *jobs.Job, params map[string]json.RawMessage) (adapted bool, err error) {
 	var prompt, negative string
-	style, adds := job.Enhance, slices.ContainsFunc(job.EnhanceAddOns, writes)
+	style, adds := job.Enhance, slices.ContainsFunc(job.EnhanceAddOns, settings.AddOnWrites)
 	if style == "" && !adds || json.Unmarshal(params["prompt"], &prompt) != nil {
 		return false, nil
 	}
@@ -379,6 +381,9 @@ func (s *Service) aboutLoRAs(ctx context.Context, a accounts.Account, names []st
 	for _, name := range names[:min(8, len(names))] {
 		l := known.Of(name)
 		about := []string{string(l.Role)}
+		if !guides.Followed(ctx) {
+			l.Guidance = ""
+		}
 		for _, text := range []string{l.Description, l.Guidance} {
 			if text != "" {
 				about = append(about, MenuText(text, 600))

@@ -303,9 +303,16 @@ func (s *Service) turn(ctx context.Context, account int64, c wire.Conversation, 
 			return &wire.Message{ChatMessage: out.reply, Stats: out.stats}, nil
 		}
 		t.called = true
+		addOns := t.c.EnhanceAddOns
 		seen, asking, err := t.runCalls(ctx, step, out)
 		if err != nil {
 			return nil, err
+		}
+		// A reply that changed whether the chat follows guides writes the rest of its prompts so.
+		if t.c.EnhanceAddOns != addOns {
+			if ctx, err = t.compose(ctx); err != nil {
+				return nil, err
+			}
 		}
 		// A question waits for the person's answer, which comes as their next message.
 		if asking {

@@ -21,7 +21,7 @@ import (
 	"github.com/maxexcloo/studio/internal/wording"
 )
 
-const fields = `id,title,model,status,error,turn,updated_at,context_from,instructions,thinking,variety,temperature,top_p,fallback_model,servers,next,pinned,
+const fields = `id,title,model,status,error,turn,updated_at,context_from,instructions,thinking,variety,temperature,top_p,fallback_model,servers,enhance_add_ons,next,pinned,
 	(SELECT json_group_array(k.character_id ORDER BY k.id) FROM chat_characters k WHERE k.conversation_id=chat_conversations.id),
 	preview,
 	coalesce((SELECT r.id FROM media r WHERE r.account_id=chat_conversations.account_id AND r.origin_ref=chat_conversations.id
@@ -29,11 +29,14 @@ const fields = `id,title,model,status,error,turn,updated_at,context_from,instruc
 
 func scan(row interface{ Scan(...any) error }, extra ...any) (wire.Conversation, error) {
 	var c wire.Conversation
-	var servers, next, characters []byte
+	var servers, addOns, next, characters []byte
 	err := row.Scan(append([]any{&c.ID, &c.Title, &c.Model, &c.Status, &c.Error, &c.Turn, &c.UpdatedAt, &c.ContextFrom, &c.Instructions,
-		&c.Thinking, &c.Variety, &c.Temperature, &c.TopP, &c.FallbackModel, &servers, &next, &c.Pinned, &characters, &c.Preview, &c.Cover}, extra...)...)
+		&c.Thinking, &c.Variety, &c.Temperature, &c.TopP, &c.FallbackModel, &servers, &addOns, &next, &c.Pinned, &characters, &c.Preview, &c.Cover}, extra...)...)
 	if err == nil {
 		err = errors.Join(json.Unmarshal(servers, &c.Servers), json.Unmarshal(next, &c.Next), json.Unmarshal(characters, &c.Characters))
+	}
+	if err == nil && addOns != nil {
+		err = json.Unmarshal(addOns, &c.EnhanceAddOns)
 	}
 	return c, err
 }

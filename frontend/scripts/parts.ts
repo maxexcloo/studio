@@ -272,6 +272,10 @@ export const PARTS: Record<string, Record<string, Part>> = {
       job: "What a Library record holds and how a list words it, and templates in the folders every menu shows them under.",
       open: ["library-data", "record-line", "template-menu"],
     },
+    enhance: {
+      job: "Enhance as the composer, a chat and the account choose it: its levels and add-ons, what the account starts with, and their rows.",
+      open: ["add-on-rows", "enhance"],
+    },
     // A module here says what is open or handed over, and opens it. The screen, its form and its
     // requests stay with the feature that owns them, and so does an opener no other feature calls.
     openers: {
@@ -332,7 +336,7 @@ export const PARTS: Record<string, Record<string, Part>> = {
     },
     prompt: {
       job: "How the prompt comes to be: Enhance, the assistant's proposals, recent prompts, Recreate With AI and Iterate's trail.",
-      open: ["enhance", "trail", "write-recreation"],
+      open: ["trail", "write-recreation"],
     },
     compare: {
       job: "The Compare chip and the runs a comparison makes.",
@@ -465,7 +469,7 @@ export const PARTS: Record<string, Record<string, Part>> = {
       open: [],
     },
     setup: {
-      job: "What a chat answers with: its model, thinking, presets, tools, characters, variety and Standing Instructions, and a new chat's own until it is made.",
+      job: "What a chat answers with: its model, thinking, presets, tools, characters, variety, Enhance and Standing Instructions, and a new chat's own until it is made.",
       open: ["preset-form", "presets", "queries"],
     },
     box: {

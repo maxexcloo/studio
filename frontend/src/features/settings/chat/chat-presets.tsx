@@ -2,6 +2,7 @@ import { Pencil, Trash2 } from "lucide";
 import { createSignal, Show } from "solid-js";
 
 import { MAX_CHAT_INSTRUCTIONS, type StoreChatPreset } from "../../../api/types.gen";
+import { FOLLOW_GUIDES, followsGuides, GUIDES } from "../../../app/enhance/enhance";
 import { sortedBy } from "../../../lib/lists/sort";
 import { usePreferences, useSavePreferences } from "../../../queries/account/settings";
 import { ready } from "../../../queries/client/client";
@@ -10,6 +11,7 @@ import { Button } from "../../../ui/buttons/button";
 import { taken } from "../../../ui/dialogs/dialogs";
 import { Select } from "../../../ui/fields/select";
 import { Slider } from "../../../ui/fields/slider";
+import { SwitchRow } from "../../../ui/fields/switch";
 import { TextArea } from "../../../ui/fields/text-field";
 import { EachOpening } from "../../../ui/layers/opening";
 import { Icon } from "../../../ui/marks/icon";
@@ -192,6 +194,7 @@ function SetupFields(props: {
 }) {
   const lists = useChatModelLists();
   const models = useChatModels();
+  const preferences = usePreferences();
   const writers = () => [...lists.local(), ...lists.cloud()];
   const levels = () => ready(models)?.find((m) => m.id === props.preset.model)?.thinking ?? [];
   return (
@@ -258,6 +261,17 @@ function SetupFields(props: {
             onChange={(variety) => props.onChange({ variety })}
           />
         </Row>
+        <SwitchRow
+          label={FOLLOW_GUIDES.name}
+          hint="Chats follow each model's prompting guide."
+          checked={followsGuides(props.preset.enhanceAddOns ?? preferences.data?.enhanceAddOns)}
+          onChange={(on) => props.onChange({ enhanceAddOns: on ? [GUIDES] : [] })}
+          onDefault={
+            props.preset.enhanceAddOns
+              ? () => props.onChange({ enhanceAddOns: undefined })
+              : undefined
+          }
+        />
         <Sampling
           label="Temperature"
           hint="Lower is steadier, higher more surprising."

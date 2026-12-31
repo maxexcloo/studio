@@ -2,6 +2,7 @@
 import { useNavigate } from "@solidjs/router";
 import { createSignal, flush, snapshot, untrack } from "solid-js";
 
+import { GUIDES, OFF } from "../../../app/enhance/enhance";
 import { useReviewFirst } from "../../../app/items/review-first";
 import { firstReady } from "../../../data/models/models";
 import { onAccountReset } from "../../../lib/saved/account-reset";
@@ -32,7 +33,7 @@ import {
   type Draft,
 } from "../draft/draft";
 import { request } from "../draft/request";
-import { GUIDES, OFF, useEnhance, useEnhanceReview } from "../prompt/enhance";
+import { useEnhance, useEnhanceReview } from "../prompt/enhance";
 import { busy, previewed, settleProposal } from "../prompt/proposal";
 import {
   editingPrompt,

@@ -1,6 +1,7 @@
 import { createSignal, createUniqueId, For, Show, untrack } from "solid-js";
 
 import { api } from "../../../api/client";
+import { useEnhanceChoices } from "../../../app/enhance/enhance";
 import { touchOnly } from "../../../lib/screen/viewport";
 import {
   hasPlugin,
@@ -22,7 +23,6 @@ import { EachOpening } from "../../../ui/layers/opening";
 import { toast } from "../../../ui/notices/toast";
 import { Group } from "../../../ui/rows/group";
 import { Row } from "../../../ui/rows/row";
-import { useEnhance } from "../../composer/prompt/enhance";
 import { changePassword, changeUsername, useResetPreferences } from "./queries";
 import { Sessions } from "./sessions";
 import { SharedLinks } from "./shared-links";
@@ -33,7 +33,7 @@ export default function Account() {
   const deployment = useDeployment();
   const preferences = usePreferences();
   const save = useSavePreferences();
-  const enhance = useEnhance();
+  const enhance = useEnhanceChoices();
   const uncensored = useSetUncensored();
   const reset = useResetPreferences();
   const [changing, setChanging] = createSignal(false);

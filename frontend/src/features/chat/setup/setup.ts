@@ -17,6 +17,7 @@ import { type ChatChange, useUpdateChat } from "../conversation/queries";
 import { useChatModel } from "./chat-model";
 import {
   activePreset,
+  changeTo,
   type Extras,
   extrasOf,
   mergePresets,
@@ -44,11 +45,12 @@ export function useSetup(conversation: () => ChatConversation | undefined, fresh
   const update = useUpdateChat();
   const prefs = usePreferences();
   const savePrefs = useSavePreferences();
-  // A new chat keeps its Thinking, Tools, Variety and Standing Instructions until it's made; its
+  // A new chat keeps its Thinking, Tools, Variety, Enhance and Standing Instructions until it's made; its
   // instructions start as the account's Chat Instructions, as the server's do, and all of them as
   // the preset's where Studio's text model is one.
   const [freshThinking, setFreshThinking] = createSignal<string>();
   const [freshVariety, setFreshVariety] = createSignal<string>();
+  const [freshAddOns, setFreshAddOns] = createSignal<string[]>();
   const [freshExtras, setFreshExtras] = createSignal<Extras>();
   const [pickedServers, setFreshServers] = createSignal<string[]>();
   // Until picked, a new chat's servers are those ticked for new chats.
@@ -106,6 +108,12 @@ export function useSetup(conversation: () => ChatConversation | undefined, fresh
       const open = conversation();
       return open ? (open.servers ?? []) : freshServers();
     },
+    get enhanceAddOns() {
+      const open = conversation();
+      return open
+        ? (open.enhanceAddOns ?? undefined)
+        : (freshAddOns() ?? starting()?.enhanceAddOns);
+    },
     get fallbackModel() {
       return extras().fallbackModel;
     },
@@ -119,10 +127,11 @@ export function useSetup(conversation: () => ChatConversation | undefined, fresh
   const applyPreset = (p: Preset) => {
     const own = setupOf(p);
     rememberModel(own.model);
-    if (conversation()) return change(own);
+    if (conversation()) return change(changeTo(own));
     setFreshThinking(own.thinking);
     setFreshInstructions(own.instructions);
     setFreshVariety(own.variety);
+    setFreshAddOns(own.enhanceAddOns);
     setFreshServers(own.servers);
     setFreshExtras(extrasOf(own));
   };
@@ -159,6 +168,11 @@ export function useSetup(conversation: () => ChatConversation | undefined, fresh
       conversation() ? change({ instructions }) : setFreshInstructions(instructions),
     setVariety: (variety: string) =>
       conversation() ? change({ variety }) : setFreshVariety(variety),
+    /** Sets the chat's own Enhance add-ons, or has it follow the account's again. */
+    setAddOns: (enhanceAddOns?: string[]) =>
+      conversation()
+        ? change(enhanceAddOns ? { enhanceAddOns } : { enhanceDefault: true })
+        : setFreshAddOns(enhanceAddOns),
     setServers: (servers: string[]) =>
       conversation() ? change({ servers }) : setFreshServers(servers),
     setCharacters: (characters: number[]) =>
@@ -167,6 +181,7 @@ export function useSetup(conversation: () => ChatConversation | undefined, fresh
     take: () => {
       const initialCharacters = freshCharacters();
       const initial = {
+        addOns: freshAddOns(),
         extras: freshExtras(),
         instructions: freshInstructions(),
         model: freshModel(),
@@ -178,6 +193,7 @@ export function useSetup(conversation: () => ChatConversation | undefined, fresh
         setFreshModel(to.model);
         setFreshThinking(to.thinking);
         setFreshVariety(to.variety);
+        setFreshAddOns(to.addOns);
         setFreshExtras(to.extras);
         setFreshServers(to.servers);
         setFreshInstructions(to.instructions);
@@ -187,6 +203,7 @@ export function useSetup(conversation: () => ChatConversation | undefined, fresh
         ...(Object.values(extras()).some((v) => v !== undefined) && extras()),
         ...(setup.thinking && { thinking: setup.thinking }),
         ...(setup.variety && { variety: setup.variety }),
+        ...(setup.enhanceAddOns && { enhanceAddOns: setup.enhanceAddOns }),
         ...(freshServers().length && { servers: freshServers() }),
         ...(initialCharacters.length && { characters: initialCharacters }),
         ...((freshInstructions() !== undefined || starting()) && {

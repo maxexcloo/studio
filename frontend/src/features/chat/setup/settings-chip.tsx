@@ -2,11 +2,14 @@ import { SlidersHorizontal } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import type { StoreChatPreset } from "../../../api/types.gen";
+import { AddOnRows } from "../../../app/enhance/add-on-rows";
+import { FOLLOW_GUIDES, followsGuides, GUIDES } from "../../../app/enhance/enhance";
+import { usePreferences } from "../../../queries/account/settings";
 import { closeThen } from "../../../queries/client/client";
 import { askText } from "../../../ui/dialogs/dialogs";
 import { Icon } from "../../../ui/marks/icon";
 import { PickerHeading } from "../../../ui/pickers/grouped-picker";
-import { CHOICES, Choice, PickerChip } from "../../../ui/pickers/picker-chip";
+import { CHOICES, Choice, PickerChip, UseDefault } from "../../../ui/pickers/picker-chip";
 import type { Preset } from "../../models/chat-presets";
 import { PresetForm } from "./preset-form";
 import type { Setup } from "./presets";
@@ -20,14 +23,17 @@ const VARIETY = [
 
 /**
  * The chat's own settings beside its model: the Standing Instructions every reply follows, which
- * the assistant also saves as the person sets them, the Variety of the pictures it asks for, and
- * presets: saved setups to start from, made from the chat's own.
+ * the assistant also saves as the person sets them, the Variety of the pictures it asks for, how their
+ * prompts are enhanced, and presets: saved setups to start from, made from the chat's own.
  */
 export function ChatSettingsChip(props: {
   instructions: string;
   onInstructions: (v: string) => void;
   variety: string;
   onVariety: (v: string) => void;
+  /** The chat's own Enhance add-ons, unset while it follows the account's. */
+  addOns?: string[];
+  onAddOns: (v?: string[]) => void;
   presets: Preset[];
   preset?: Preset;
   onPreset: (p: Preset) => void;
@@ -38,6 +44,9 @@ export function ChatSettingsChip(props: {
   // Each opening of Save as Preset starts afresh; it stays mounted while closing.
   const [saves, setSaves] = createSignal(0);
   const [saving, setSaving] = createSignal(false);
+  const preferences = usePreferences();
+  const follows = (addOns?: string[]) => followsGuides(addOns ?? preferences.data?.enhanceAddOns);
+  const differs = () => follows(props.addOns) !== follows();
   return (
     <>
       <PickerChip
@@ -46,7 +55,7 @@ export function ChatSettingsChip(props: {
         size="md"
         panel
         narrow
-        active={!!props.instructions || !!props.variety}
+        active={!!props.instructions || !!props.variety || differs()}
       >
         {(close) => (
           <div class={CHOICES}>
@@ -88,6 +97,22 @@ export function ChatSettingsChip(props: {
             >
               Standing Instructions…
             </Choice>
+            <div
+              role="group"
+              aria-label="Enhance Prompts"
+              class="mt-1 border-t border-separator pt-1"
+            >
+              <PickerHeading
+                action={<UseDefault disabled={!differs()} onClick={() => props.onAddOns()} />}
+              >
+                Enhance Prompts
+              </PickerHeading>
+              <AddOnRows
+                addOns={[FOLLOW_GUIDES]}
+                on={follows(props.addOns) ? [GUIDES] : []}
+                onChange={(on) => props.onAddOns(on)}
+              />
+            </div>
             <div role="group" aria-label="Variety" class="mt-1 border-t border-separator pt-1">
               <PickerHeading>Variety</PickerHeading>
               <For each={VARIETY}>

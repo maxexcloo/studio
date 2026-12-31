@@ -1,6 +1,8 @@
 import { CircleMinus, PenLine, WandSparkles } from "lucide";
 import { flush, For, Show, snapshot } from "solid-js";
 
+import { AddOnRows } from "../../../app/enhance/add-on-rows";
+import { NEGATIVE } from "../../../app/enhance/enhance";
 import { useReviewFirst } from "../../../app/items/review-first";
 import { useMe } from "../../../queries/account/settings";
 import { useAssistantModel } from "../../../queries/models/assistant";
@@ -12,7 +14,7 @@ import { PickerHeading } from "../../../ui/pickers/grouped-picker";
 import { CHOICES, Choice, PickerChip } from "../../../ui/pickers/picker-chip";
 import { changeDraft, composer, draft, updateDraft } from "../draft/draft";
 import { shortened, stepped } from "../draft/prompt-steps";
-import { NEGATIVE, useEnhance } from "../prompt/enhance";
+import { useEnhance } from "../prompt/enhance";
 import { applyPatch, busy, propose, setBusy } from "../prompt/proposal";
 import { useGenerate } from "../submit/submit";
 import {
@@ -131,21 +133,11 @@ function Tools() {
               )}
             </For>
             <PickerHeading>Add-Ons</PickerHeading>
-            <For
-              each={enhance.addOns().filter((a) => a.id !== NEGATIVE || current()?.caps.negative)}
-              keyed={(a) => a.id}
-            >
-              {(a) => (
-                <Choice
-                  toggle
-                  on={enhance.addOnsOn().includes(a().id)}
-                  description={a().hint}
-                  onClick={() => enhance.toggle(a().id)}
-                >
-                  {a().name}
-                </Choice>
-              )}
-            </For>
+            <AddOnRows
+              addOns={enhance.addOns().filter((a) => a.id !== NEGATIVE || current()?.caps.negative)}
+              on={enhance.addOnsOn()}
+              onChange={enhance.setAddOns}
+            />
             <Show
               when={draft().prompt.trim()}
               fallback={

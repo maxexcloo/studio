@@ -154,9 +154,10 @@ func (s *Service) Edit(ctx context.Context, a accounts.Account, in wire.Conversa
 			temperature=CASE WHEN ?2 IS NULL THEN temperature ELSE ?12 END,top_p=CASE WHEN ?2 IS NULL THEN top_p ELSE ?13 END,
 			fallback_model=CASE WHEN ?2 IS NULL THEN fallback_model ELSE coalesce(?14,'') END,updated_at=CASE WHEN ?8 THEN ?3 ELSE updated_at END,
 			instructions=coalesce(?6,instructions),thinking=coalesce(?7,thinking),pinned=coalesce(?9,pinned),variety=coalesce(?10,variety),
-			servers=coalesce(?11,servers)
+			servers=coalesce(?11,servers),enhance_add_ons=CASE WHEN ?15 THEN NULL ELSE coalesce(?16,enhance_add_ons) END
 			WHERE account_id=?4 AND id=?5 AND (NOT ?8 OR status<>'running') RETURNING `+fields,
-			in.Title, in.Model, time.Now().UnixMilli(), a.ID, in.ID, in.Instructions, in.Thinking, moves, in.Pinned, in.Variety, in.ServersJSON(), in.Temperature, in.TopP, in.FallbackModel))
+			in.Title, in.Model, time.Now().UnixMilli(), a.ID, in.ID, in.Instructions, in.Thinking, moves, in.Pinned, in.Variety, in.ServersJSON(), in.Temperature, in.TopP, in.FallbackModel,
+			in.EnhanceDefault, wire.ListJSON(in.EnhanceAddOns)))
 		if err == sql.ErrNoRows {
 			return ErrRunning
 		}
@@ -246,7 +247,7 @@ func (s *Service) Fork(ctx context.Context, a accounts.Account, in wire.ForkRequ
 	const suffix = " (fork)"
 	f := wire.Conversation{ID: rand.Text(), Title: wording.Truncate(c.Title, 160-len(suffix)) + suffix, Model: c.Model, Status: "idle",
 		UpdatedAt: time.Now().UnixMilli(), Instructions: c.Instructions, Thinking: c.Thinking, Variety: c.Variety, Servers: c.Servers, Characters: c.Characters,
-		Temperature: c.Temperature, TopP: c.TopP, FallbackModel: c.FallbackModel}
+		EnhanceAddOns: c.EnhanceAddOns, Temperature: c.Temperature, TopP: c.TopP, FallbackModel: c.FallbackModel}
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 		err := tx.QueryRowContext(ctx, branch+`SELECT turn FROM chat_messages WHERE id=?2 AND id IN branch AND role IN ('user','assistant')`,
 			c.ID, in.MessageID).Scan(&f.Turn)
@@ -256,8 +257,8 @@ func (s *Service) Fork(ctx context.Context, a accounts.Account, in wire.ForkRequ
 		if err != nil {
 			return err
 		}
-		if _, err = tx.ExecContext(ctx, `INSERT INTO chat_conversations(id,account_id,title,model,status,error,turn,updated_at,title_auto,instructions,thinking,variety,servers,temperature,top_p,fallback_model)
-			SELECT ?,?,?,?,?,'',?,?,0,?,?,?,servers,temperature,top_p,fallback_model FROM chat_conversations WHERE id=?`, f.ID, a.ID, f.Title, f.Model, f.Status, f.Turn, f.UpdatedAt, f.Instructions, f.Thinking, f.Variety, c.ID); err != nil {
+		if _, err = tx.ExecContext(ctx, `INSERT INTO chat_conversations(id,account_id,title,model,status,error,turn,updated_at,title_auto,instructions,thinking,variety,servers,enhance,enhance_add_ons,temperature,top_p,fallback_model)
+			SELECT ?,?,?,?,?,'',?,?,0,?,?,?,servers,enhance,enhance_add_ons,temperature,top_p,fallback_model FROM chat_conversations WHERE id=?`, f.ID, a.ID, f.Title, f.Model, f.Status, f.Turn, f.UpdatedAt, f.Instructions, f.Thinking, f.Variety, c.ID); err != nil {
 			return err
 		}
 		if err = setCharacters(ctx, tx, a.ID, f.ID, f.Characters); err != nil {
