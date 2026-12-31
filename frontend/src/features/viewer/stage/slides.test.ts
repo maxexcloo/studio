@@ -14,6 +14,7 @@ vi.stubGlobal("document", {
 });
 vi.stubGlobal("localStorage", { getItem: () => null, setItem() {}, removeItem() {} });
 vi.stubGlobal("addEventListener", () => {});
+vi.stubGlobal("innerHeight", 844);
 vi.stubGlobal("window", globalThis);
 vi.stubGlobal("HTMLVideoElement", class {});
 afterAll(() => void vi.unstubAllGlobals());
