@@ -135,6 +135,26 @@ var systemTemplates = []Template{
 		Instruction: `One plays a small trick on the other with something in the scene, and the other gets their own back in kind. ` + shared,
 		Video:       `One person plays a small trick on the other with something in the scene, and the other laughs and gets their own back, at real-time speed and the picture's own energy, with the sound of the room.`},
 
+	// Animate: What Happens Next, for clips alone, which open on the frame the last one ended on
+	{ID: "animate:pick-next", Name: "Pick for Me", Description: "What suits this clip best.", Kind: "animate", Group: GroupNext, Actions: []string{ActionExtend}, Dynamic: true, Pick: true,
+		Instruction: choose,
+		Video:       `What the last frame caught carries on without a pause to its natural end and leads to one thing more that changes the scene, at real-time speed and the picture's own energy, with natural sound.`},
+	{ID: "animate:aftermath", Name: "Aftermath", Description: "What it all leads to.", Kind: "animate", Group: GroupNext, Actions: []string{ActionExtend}, Dynamic: true,
+		Instruction: `Show what has happened so far take effect: whoever and whatever it touched now answers it, and the place shows the mark it left. ` + carried,
+		Video:       `What has just happened takes effect: those it touched answer it at once, and the place shows the mark it left, while the camera follows the change at real-time speed and the picture's own energy, with natural sound.`},
+	{ID: "animate:look-beyond", Name: "Look Beyond", Description: "On past the edge of the frame.", Kind: "animate", Group: GroupNext, Actions: []string{ActionExtend}, Dynamic: true,
+		Instruction: `Carry what is going on past the edge of the frame into a part of this same place not seen yet, and let what is there belong to the scene and change what happens. ` + carried,
+		Video:       `What is going on carries past the edge of the frame, and the camera goes with it into a part of the same place not seen before, where what is found changes what happens, at real-time speed and the picture's own energy, with natural sound.`},
+	{ID: "animate:see-through", Name: "See It Through", Description: "Finishes what's under way.", Kind: "animate", Group: GroupNext, Actions: []string{ActionExtend}, Dynamic: true,
+		Instruction: `Carry on the movement the last frame caught, the way it was already heading and as fast, until it reaches its natural end, and let that end set off one thing more. ` + carried,
+		Video:       `The movement the last frame caught carries on the way it was heading until it reaches its natural end, which sets off one thing more, and the camera keeps the course it had, at real-time speed and the picture's own energy, with natural sound.`},
+	{ID: "animate:settle", Name: "Settle Down", Description: "Comes to rest on an ending.", Kind: "animate", Group: GroupNext, Actions: []string{ActionExtend}, Dynamic: true,
+		Instruction: `Bring what is going on to rest: each movement finishes in its own time, and the last of them settles the scene for good. ` + carried,
+		Video:       `Each movement under way finishes in its own time and comes to rest, and the camera eases to a stop on what the scene has become, at real-time speed and the picture's own energy, with the sounds dying away.`},
+	{ID: "animate:turnaround", Name: "Turnaround", Description: "Something sends it the other way.", Kind: "animate", Group: GroupNext, Actions: []string{ActionExtend}, Dynamic: true,
+		Instruction: `Turn round the way things were heading: something already in the scene stops them or sends them the other way, for a reason anyone can see. ` + carried,
+		Video:       `Something already in the scene stops what was going on and sends it the other way, for a reason anyone can see, and the camera swings round with it at real-time speed and the picture's own energy, with natural sound.`},
+
 	// Animate: Social & Creative
 	{ID: "animate:pick-social", Name: "Pick for Me", Description: "What suits this picture best.", Kind: "animate", Group: GroupSocial, Dynamic: true, Pick: true, Speech: SpeechAsked,
 		Instruction: choose,

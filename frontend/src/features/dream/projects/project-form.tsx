@@ -12,7 +12,7 @@ import type {
   DreamProposal,
   LibraryTemplate,
 } from "../../../api/types.gen";
-import { looseTemplates, templateFolders } from "../../../app/library/template-menu";
+import { allows, looseTemplates, templateFolders } from "../../../app/library/template-menu";
 import type { Written } from "../../../app/openers/new-project";
 import { reportError } from "../../../queries/client/client";
 import { useTemplates } from "../../../queries/library/library";
@@ -62,7 +62,7 @@ const optioned = (f: Form) =>
 
 function useAnimateOffered(saved: () => string = () => "") {
   const templates = useTemplates("animate", () => [saved()]);
-  return () => (templates.data ?? []).filter((t) => !t.modifier);
+  return () => (templates.data ?? []).filter((t) => !t.modifier && allows(t, "animate"));
 }
 /** The template a project saved, by its ID or, as older ones were, by its instruction. */
 const named = <T extends { id: string; instruction?: string }>(offered: T[], saved: string) =>

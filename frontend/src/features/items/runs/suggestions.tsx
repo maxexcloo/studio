@@ -37,9 +37,9 @@ const retryAfter = 30_000;
 /** Steps that were written, rather than still being written or failed. */
 const written = (data?: NextSteps): data is Written =>
   !!data && !("status" in data) && !("error" in data);
-/** The mode Studio writes a menu's suggestions under: a video's only ones are unnarrowed. */
+/** The mode Studio writes a menu's suggestions under: a video's changes are unnarrowed. */
 const answerMode = (m: StoreMedia, mode: Mode) =>
-  m.kind !== "image" ? "" : mode === "motion" ? "animate" : mode;
+  mode === "motion" ? "animate" : m.kind === "image" ? mode : "";
 
 /**
  * The assistant's suggestions for an item's Edit, Recreate and Animate menus (`next-steps`), asked
@@ -90,16 +90,17 @@ export function useSuggestions(pick: (mode: Mode, m: StoreMedia, request: string
   });
   const want = (mode: Mode, m: StoreMedia) => {
     const w = wanted();
-    // A video's only suggestions are Recreate's.
-    if (m.kind !== "image" && mode !== "recreate") return;
+    // A video has no Edit of its own to suggest for.
+    if (m.kind !== "image" && mode === "edit") return;
     // Kept even before the writer has loaded, so the menu fills once it has.
     if (w?.m.id !== m.id || w.mode !== mode) setWanted({ m, mode });
   };
-  // Every menu's suggestions for the item shown (a video has only Recreate's), so they are written
+  // Every menu's suggestions for the item shown (a video has no Edit's), so they are written
   // before a menu opens. Steps being written wait for their event rather than asking again.
   const prepare = (m: StoreMedia) => {
     if (!on()) return;
-    const modes: Mode[] = m.kind === "image" ? ["motion", "edit", "recreate"] : ["recreate"];
+    const modes: Mode[] =
+      m.kind === "image" ? ["motion", "edit", "recreate"] : ["motion", "recreate"];
     for (const mode of modes)
       void queryClient.prefetchQuery({
         ...assistantQueries.nextSteps(m.id, answerMode(m, mode), contextOf(m), true),
@@ -190,7 +191,7 @@ export function useSuggestions(pick: (mode: Mode, m: StoreMedia, request: string
       ],
     };
   };
-  /** The first motion idea already written for an image, if any. */
+  /** The first motion idea already written for an item, if any. */
   const motionIdea = (m: StoreMedia) => {
     const data = queryClient.getQueryData<NextSteps>(key(m, "motion"));
     return written(data) ? (data.motion?.[0]?.request ?? "") : "";

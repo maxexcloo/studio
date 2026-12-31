@@ -125,3 +125,38 @@ func TestExtendWritesMotionFromTheClipsLastFrame(t *testing.T) {
 		t.Fatal("the writer was not shown the clip's last frame")
 	}
 }
+
+// A clip's Extend menu is offered ideas for what happens next, from the frame it ends on.
+func TestMotionIdeasForAClipGoByItsLastFrame(t *testing.T) {
+	t.Parallel()
+	seen := make(chan string, 4)
+	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/models" {
+			io.WriteString(w, `{"data":[{"id":"cloud/fixture-vision","architecture":{"input_modalities":["text","image"],"output_modalities":["text"]}}]}`)
+			return
+		}
+		body, _ := io.ReadAll(r.Body)
+		seen <- string(body)
+		reply, _ := json.Marshal(`{"motion":[{"label":"Bank Gives Way","beats":["The bank slides into the water.","The creek turns brown."],"camera":"The camera follows it down."}]}`)
+		fmt.Fprintf(w, `{"choices":[{"message":{"role":"assistant","content":%s},"finish_reason":"stop"}]}`, reply)
+	}))
+	t.Cleanup(gateway.Close)
+	upstream := httptest.NewServer(radiancefake.New())
+	t.Cleanup(upstream.Close)
+	f := apitest.PluginStudio(t, upstream.URL, map[string]plugin.Plugin{"chat": chat.Plugin{}, "cloud": cloud.Plugin{}}, map[string]config.Plugin{
+		"chat": {Enabled: true},
+		"cloud": {Enabled: true, Settings: map[string]any{"url": "http://media.invalid", "api-key-env": "STUDIO_TEST_CLOUD",
+			"chat": map[string]any{"url": gateway.URL, "api-key-env": "STUDIO_TEST_CLOUD"}}},
+	})
+	clip := apitest.AddItems(t, f, []apitest.FixtureItem{{Kind: "video", Prompt: "a creek", Params: "{}", Width: 64, Height: 64, Created: 1000}})[0]
+	apitest.Request(t, f, "PATCH", "/api/preferences", `{"textModel":"cloud/fixture-vision"}`, nil, 200).Body.Close()
+	out := apitest.ReadJSON[struct{ Motion []struct{ Label string } }](t, apitest.Request(t, f, "POST", "/api/assistant",
+		fmt.Sprintf(`{"action":"next-steps","model":"cloud/fixture-vision","mediaId":%d,"mode":"animate"}`, clip), nil, 200))
+	if len(out.Motion) != 1 || out.Motion[0].Label != "Bank Gives Way" {
+		t.Fatalf("no ideas for the clip: %+v", out)
+	}
+	if asked := <-seen; !strings.Contains(asked, `"image_url"`) || !strings.Contains(asked, "the frame it ends on") {
+		t.Fatalf("the ideas weren't asked for from its last frame: %s", asked)
+	}
+	apitest.Request(t, f, "POST", "/api/assistant", fmt.Sprintf(`{"action":"next-steps","model":"cloud/fixture-vision","mediaId":%d,"mode":"edit"}`, clip), nil, 400).Body.Close()
+}
