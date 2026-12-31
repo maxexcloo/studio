@@ -40,6 +40,8 @@ type ChatMessage struct {
 	Images []string `json:"-"`
 	// Files are PDFs and text files sent after the images, for a model that reads documents.
 	Files []File `json:"-"`
+	// CutShort says a reply reached its cap before it was finished, and Reasoned that its model thought first.
+	CutShort, Reasoned bool `json:"-"`
 	// OutputTokens is the reply's length in tokens, reasoning included, when the server reports it.
 	OutputTokens int `json:"-"`
 }
@@ -83,15 +85,28 @@ func Wire(messages []ChatMessage) []any {
 }
 
 // Chat answers messages with model, streaming the reply's text to delta. A reply nobody reads as it
-// comes (a nil delta) is asked for again once when its model made way for another.
+// comes (a nil delta) is asked for again once when its model made way for another, or it was cut short (Whole).
 func (c *Client) Chat(ctx context.Context, model string, messages []ChatMessage, tools []ChatTool, delta func(string)) (ChatMessage, error) {
 	ctx, done := c.asking(ctx, model)
 	defer done()
-	reply, err := c.chat(ctx, model, messages, tools, delta)
-	if delta == nil && resends(ctx, model, err) {
-		return c.chat(ctx, model, messages, tools, nil)
+	if delta != nil {
+		return c.chat(ctx, model, messages, tools, delta)
 	}
-	return reply, err
+	unwatched := func(ctx context.Context) (ChatMessage, error) {
+		reply, err := c.chat(ctx, model, messages, tools, nil)
+		if resends(ctx, model, err) {
+			reply, err = c.chat(ctx, model, messages, tools, nil)
+		}
+		if err == nil && reply.CutShort {
+			err = ErrCutShort
+		}
+		return reply, err
+	}
+	// Whoever asks a gateway sees first whether its model only thought, and asks for the whole reply itself.
+	if c.upstream != "" {
+		return unwatched(ctx)
+	}
+	return Whole(ctx, model, unwatched)
 }
 
 // asking starts or joins ctx's call. The gateway is asked by a model's own name there, so whoever
@@ -122,7 +137,7 @@ func (c *Client) chat(ctx context.Context, model string, messages []ChatMessage,
 	}
 	defer done()
 	ctx, messages = Prepared(ctx, c.known(model), messages)
-	limit := cmp.Or(MaxTokens(ctx), 4096+thinkingRoom[ReasoningEffort(ctx)])
+	limit := Room(ctx, cmp.Or(MaxTokens(ctx), usualRoom+thinkingRoom[ReasoningEffort(ctx)]))
 	if limit == uncapped {
 		limit = 0
 	}
@@ -152,6 +167,9 @@ type Usage struct {
 	Details          struct {
 		CachedTokens int `json:"cached_tokens"`
 	} `json:"prompt_tokens_details"`
+	Output struct {
+		ReasoningTokens int `json:"reasoning_tokens"`
+	} `json:"completion_tokens_details"`
 	// CacheReadTokens is where some providers report the prompt tokens their cache held instead.
 	CacheReadTokens int `json:"cache_read_input_tokens"`
 }
@@ -456,6 +474,7 @@ func (c *Client) read(ctx context.Context, payload []byte, delta func(string), t
 		// The usage chunk, asked for in stream_options, comes last with no choices.
 		if chunk.Usage.CompletionTokens > 0 {
 			reply.OutputTokens = chunk.Usage.CompletionTokens
+			t.reasoned = t.reasoned || chunk.Usage.Output.ReasoningTokens > 0
 			t.prompt, t.output, t.cached = chunk.Usage.PromptTokens, chunk.Usage.CompletionTokens, chunk.Usage.Cached()
 		}
 		if chunk.Timings != nil {
@@ -527,12 +546,13 @@ func (c *Client) read(ctx context.Context, payload []byte, delta func(string), t
 	for _, index := range slices.Sorted(maps.Keys(calls)) {
 		reply.Calls = append(reply.Calls, *calls[index])
 	}
+	reply.CutShort, reply.Reasoned = finish == "length", t.reasoned
 	switch finish {
 	case "stop", "length":
 		if len(reply.Calls) > 0 {
 			return reply, fmt.Errorf("%s ended with unfinished tool calls", c.label())
 		}
-	case "content_filter":
+	case "content_filter", "sensitive":
 		return reply, fmt.Errorf("%w: %s", ErrRefused, c.label())
 	case "tool_calls":
 		if len(reply.Calls) == 0 {

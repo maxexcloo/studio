@@ -78,7 +78,7 @@ func TestRefusedEffortAnswersWithoutOne(t *testing.T) {
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		efforts = append(efforts, body.Effort)
 		if body.Effort != "" && body.Model == "cloud/plain" {
-			http.Error(w, `{"error":{"message":"Unsupported parameter"}}`, http.StatusBadRequest)
+			http.Error(w, `{"error":{"message":"Unsupported parameter: reasoning_effort"}}`, http.StatusBadRequest)
 			return
 		}
 		if body.Effort != "" && body.Model == "cloud/streams" {
@@ -193,5 +193,33 @@ func TestAModelThatMustThinkIsAskedAtLow(t *testing.T) {
 	}
 	if namesEffort(&radiance.HTTPError{Status: 400, Message: "Refused by our content policy, which we make every effort to apply"}) {
 		t.Error("a refusal of what was asked was taken for one of its effort")
+	}
+}
+
+// A request refused for anything but its effort is asked once, by either way of asking.
+func TestAnotherFaultIsNotTakenForTheEffort(t *testing.T) {
+	asked := 0
+	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			fmt.Fprint(w, `{"data":[{"id":"cloud/writer"}]}`)
+			return
+		}
+		asked++
+		w.WriteHeader(http.StatusBadRequest)
+		fmt.Fprint(w, `{"error":{"message":"This model's maximum context length is 8192 tokens"}}`)
+	}))
+	defer gateway.Close()
+	t.Setenv("STUDIO_TEST_CHAT_KEY", "key")
+	cloud, _, err := chatGateway{URL: gateway.URL, KeyEnv: "STUDIO_TEST_CHAT_KEY"}.cloud(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, messages := radiance.WithReasoningEffort(t.Context(), "none"), []radiance.ChatMessage{{Role: "user", Content: "Write it"}}
+	if _, err := cloud.Chat(ctx, "cloud/writer", messages); err == nil || asked != 1 {
+		t.Errorf("whole: %v after %d requests", err, asked)
+	}
+	asked = 0
+	if _, err := cloud.Converse(ctx, "cloud/writer", messages, nil, nil); err == nil || asked != 1 {
+		t.Errorf("streamed: %v after %d requests", err, asked)
 	}
 }
