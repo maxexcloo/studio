@@ -322,6 +322,7 @@ var stored = []plugin.Reference{
 	{Kind: "lora", Table: "media_loras", Column: "name", Merged: true},
 	{Kind: "lora", Table: "media", Column: "settings", Array: "$.loras", Field: "name"},
 	{Kind: "model", Table: "jobs", Column: "model", Where: Finished},
+	{Kind: "model", Table: "jobs", Column: "upscale_model", Where: Finished},
 	{Kind: "lora", Table: "jobs", Column: "loras", Array: "$", Where: Finished},
 	{Kind: "template", Table: "jobs", Column: "enhance", Where: Finished},
 	{Kind: "model", Table: "prompt_history", Column: "model"},
