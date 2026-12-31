@@ -100,7 +100,6 @@ const showing = (at: string, show: PostKind) => {
 };
 /** The listing as Browse's address holds it, with the post open over it. */
 export const address = (post?: string) => showing(listingAddress(listing(), post), spot().show);
-/** The address of the listing on screen as another tab shows it. */
 
 /** How far each listing was scrolled. */
 export const scrolled = new Map<string, number>();
