@@ -112,28 +112,25 @@ func (s Service) presetRuns(ctx context.Context, a accounts.Account, id string) 
 }
 
 // pickFrom is the model of a kind the default given comes to: a model or preset, or none. One that
-// can't run gives way to the best ready one: for text, a cloud Text model of Studio's, else the
-// assistant's local pick, else the first; otherwise the fastest sensible one (fast, turbo, standard,
-// then quality), one a job recently finished on before one none has, as a new model may not work
-// yet, and a loaded one before the rest. It also tells whether it switched from a default Radiance no
+// can't run gives way to the best ready one: for text as choosing.Assistant.Text says, otherwise the
+// fastest sensible one (fast, turbo, standard, then quality), one a job recently finished on before one
+// none has, as a new model may not work yet, and a loaded one before the rest. It also tells whether it switched from a default Radiance no
 // longer serves.
 func (s Service) pickFrom(ctx context.Context, a accounts.Account, kind, chosen string) (string, bool, error) {
+	if kind == "chat" {
+		model, err := s.pickText(ctx, a, chosen)
+		return model, false, err
+	}
 	edit := kind == "edit"
 	if edit {
 		kind = "image"
-	}
-	if kind == "chat" && settings.IsPreset(chosen) {
-		if s.presetRuns(ctx, a, chosen) {
-			return chosen, false, nil
-		}
-		chosen = ""
 	}
 	switchedCloud := false
 	if chosen != "" && (modelnames.IsCloud(chosen) || s.Queue.ProviderOf(kind, chosen) == provenance.ProviderCloud) {
 		if s.cloudAllowed(ctx, a, kind, chosen) {
 			return chosen, false, nil
 		}
-		chosen, switchedCloud = "", kind != "chat"
+		chosen, switchedCloud = "", true
 	}
 	models, err := s.catalogue(ctx, a, kind)
 	if err != nil {
@@ -150,42 +147,11 @@ func (s Service) pickFrom(ctx context.Context, a accounts.Account, kind, chosen 
 		return "", false, err
 	}
 	models = slices.DeleteFunc(models, func(m ModelEntry) bool { return withheld[m.ID] || edit && !m.Edits })
-	if chosen != "" && kind != "chat" {
+	if chosen != "" {
 		for _, id := range s.Queue.Nearest(ctx, kind, chosen) {
 			if slices.ContainsFunc(models, func(m ModelEntry) bool { return m.ID == id }) {
 				return id, true, nil
 			}
-		}
-	}
-	if kind == "chat" {
-		// A model that failed to load would fail again.
-		models = slices.DeleteFunc(models, func(m ModelEntry) bool { return m.state == "failed" })
-		// Then Studio's own Text model while the cloud answers it, else as the assistant picks
-		// a local model (choosing.Assistant.Local), else any other.
-		assistant := cmp.Or(s.Assistant, &choosing.Assistant{})
-		ctx = choosing.WithAccount(ctx, a)
-		set, usual := assistant.Default(ctx)
-		if modelnames.IsCloud(usual) && !assistant.CloudOut(ctx) && a.Access.Features["cloudModels"] &&
-			s.Cloud != nil && s.Cloud.Converse != nil {
-			blocked := false
-			if !a.Access.Features["uncensoredModels"] {
-				if restricted, err := s.Store.Models.RestrictedModel(ctx, usual); err != nil || restricted {
-					blocked = true
-				}
-			}
-			if !blocked {
-				return set, false, nil
-			}
-		}
-		listed := make([]radiance.Model, len(models))
-		for i, m := range models {
-			listed[i].ID, listed[i].State, listed[i].Capabilities.Chat = m.ID, m.state, true
-		}
-		if model, ok := assistant.Local(ctx, listed, "", true); ok {
-			return assistant.Named(ctx, model), false, nil
-		}
-		if len(models) > 0 {
-			return models[0].ID, false, nil
 		}
 	}
 	fits := ranked(models, []string{"fast", "turbo", "standard", "quality"}, func(ModelEntry) bool { return true })
@@ -197,6 +163,41 @@ func (s Service) pickFrom(ctx context.Context, a accounts.Account, kind, chosen 
 		return model, switchedCloud, nil
 	}
 	return "", false, Unavailable{Message: fmt.Sprintf("No %s model fits; name one from models", kind)}
+}
+
+// pickText is the text model the default given comes to (choosing.Assistant.Text).
+func (s Service) pickText(ctx context.Context, a accounts.Account, chosen string) (string, error) {
+	s = s.Once(ctx, a)
+	model, err := cmp.Or(s.Assistant, &choosing.Assistant{}).Text(ctx, a, chosen, choosing.Offer{
+		Cloud:  func(model string) bool { return s.cloudAllowed(ctx, a, "chat", model) },
+		Preset: func(id string) bool { return s.presetRuns(ctx, a, id) },
+		Served: func(model string) (bool, error) {
+			models, err := s.catalogue(ctx, a, "chat")
+			return err == nil && s.served(ctx, a, models, "chat", []string{model}) == nil, err
+		},
+		Ready: func() ([]radiance.Model, error) {
+			models, err := s.catalogue(ctx, a, "chat")
+			if err != nil {
+				return nil, err
+			}
+			// Studio's own pick never lands on a model turned off or that no administrator has reviewed.
+			withheld, err := s.withheld(ctx)
+			if err != nil {
+				return nil, err
+			}
+			listed := []radiance.Model{}
+			for _, m := range models {
+				// One that failed to load would fail again.
+				if !withheld[m.ID] && m.state != "failed" {
+					listed = append(listed, radiance.Model{ID: m.ID, State: m.state, Capabilities: radiance.Capabilities{Chat: true}})
+				}
+			}
+			return listed, nil
+		}})
+	if err == nil && model == "" {
+		err = Unavailable{Message: "No chat model fits; name one from models"}
+	}
+	return model, err
 }
 
 // firstFit is the first of models, in order, that a job recently finished on (proven), a loaded one

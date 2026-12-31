@@ -45,7 +45,7 @@ func TestAnAccountsTextModelGoesBeforeStudios(t *testing.T) {
 	for _, on := range []bool{false, true} {
 		s, a, asked := uncensoredChat(t, true, on, nil)
 		chooses(t, s, a, "cloud/talker")
-		if got, err := s.Writer(t.Context(), a, ""); err != nil || got != "cloud/talker" {
+		if got, err := s.Texts().TextModel(t.Context(), a, ""); err != nil || got != "cloud/talker" {
 			t.Errorf("preferring uncensored %v, %q writes: %v", on, got, err)
 		}
 		if _, err := s.Assistant.Answer(s.WriteFor(t.Context(), a), s.Radiance, choosing.Listed(nil), nil, true); err != nil || !slices.Equal(asked(), []string{"cloud/talker"}) {
@@ -70,10 +70,10 @@ func TestUncensoredTextModel(t *testing.T) {
 			t.Parallel()
 			ctx := t.Context()
 			s, a, asked := uncensoredChat(t, c.access, c.on, nil)
-			if got, err := s.Writer(ctx, a, ""); err != nil || got != c.want {
+			if got, err := s.Texts().TextModel(ctx, a, ""); err != nil || got != c.want {
 				t.Errorf("a tool writes with %q %v, want %q", got, err, c.want)
 			}
-			if got, err := s.Writer(ctx, a, "cloud/talker"); err != nil || got != "cloud/talker" {
+			if got, err := s.Texts().TextModel(ctx, a, "cloud/talker"); err != nil || got != "cloud/talker" {
 				t.Errorf("a named model became %q %v", got, err)
 			}
 			if made, err := s.Create(ctx, a, wire.NewConversation{}); err != nil || made.Model != c.want {
@@ -119,7 +119,7 @@ func TestUncensoredTextModel(t *testing.T) {
 func TestUncensoredTextModelLeavesChatsAlone(t *testing.T) {
 	t.Parallel()
 	s, a, asked := uncensoredChat(t, true, true, nil)
-	if _, err := s.Chat(t.Context(), "cloud/talker", nil, nil, nil); err != nil {
+	if _, err := s.Texts().Chat(t.Context(), "cloud/talker", nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := asked(); !slices.Equal(got, []string{"cloud/talker"}) {
@@ -160,11 +160,11 @@ func TestUncensoredTextModelGivesWay(t *testing.T) {
 	if !s.Assistant.Rest("cloud/writer-uncensored", &remote.Error{Status: 503}) {
 		t.Fatal("the outage didn't rest it")
 	}
-	if got, err := s.TextModel(t.Context(), a, ""); err != nil || got != "cloud/writer" {
+	if got, err := s.Texts().TextModel(t.Context(), a, ""); err != nil || got != "cloud/writer" {
 		t.Errorf("while it is out %q writes: %v", got, err)
 	}
 	chattest.Versioned(t, s.Store, "cloud/gone")
-	if got, err := s.TextModel(t.Context(), a, ""); err != nil || got != "cloud/writer" {
+	if got, err := s.Texts().TextModel(t.Context(), a, ""); err != nil || got != "cloud/writer" {
 		t.Errorf("without it %q writes: %v", got, err)
 	}
 	if got := s.OwnWriter(t.Context(), a).ID; got != "" {
@@ -183,7 +183,7 @@ func TestAPresetIsTheAccountsTextModel(t *testing.T) {
 	}
 	chooses(t, s, a, "preset:own:Open")
 	for _, want := range []string{"cloud/writer-uncensored", "cloud/other-uncensored"} {
-		if got, err := s.TextModel(t.Context(), a, ""); err != nil || got != "preset:own:Open" {
+		if got, err := s.Texts().TextModel(t.Context(), a, ""); err != nil || got != "preset:own:Open" {
 			t.Errorf("%q writes: %v", got, err)
 		}
 		if got := s.OwnWriter(t.Context(), a); got.ID != want || got.Named() != "preset:own:Open" {
@@ -218,7 +218,7 @@ func TestASummaryLeavesAColdModelUnasked(t *testing.T) {
 	upstream := httptest.NewServer(fake)
 	t.Cleanup(upstream.Close)
 	s.Radiance = radiance.New(upstream.URL, "")
-	if _, err := s.Write(t.Context(), a, radiancefake.ChatModel, "Sum it up.", "a harbour"); err != nil {
+	if _, err := s.Texts().Write(t.Context(), a, radiancefake.ChatModel, "Sum it up.", "a harbour"); err != nil {
 		t.Fatal(err)
 	}
 	if got := asked(); !slices.Equal(got, []string{"cloud/writer"}) || requests.Load() != 0 {

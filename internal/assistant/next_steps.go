@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/llm/asking"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -110,7 +111,7 @@ func (s *Service) writeNextSteps(ctx context.Context, a accounts.Account, item i
 	if item.Kind == "image" && s.Media != nil {
 		image, _ = s.Media.ThumbnailURL(item, 1<<20)
 	}
-	local := sync.OnceValues(func() (string, error) { return s.LocalModel(ctx, a, model) })
+	local := sync.OnceValues(func() (string, error) { return s.Texts().LocalModel(ctx, a, model) })
 	// On refresh, move away from what the menus last offered.
 	s.recall(ctx, key)
 	before, _ := s.saved.get(key)
@@ -177,10 +178,10 @@ func (s *Service) suggestNext(ctx context.Context, a accounts.Account, local fun
 	if image != "" {
 		messages := Written(a, instruction(true), text)
 		messages[1].Images = []string{image}
-		_, err = asking.Write(ctx, messages, s.askCloudVision, check)
+		_, err = asking.Write(ctx, messages, s.Texts().AskCloudVision, check)
 	}
-	if image == "" || errors.Is(err, ErrCloudOut) && len(list) == 0 {
-		_, err = asking.Write(ctx, Written(a, instruction(false), text), s.AskCloud, check)
+	if image == "" || errors.Is(err, choosing.ErrCloudOut) && len(list) == 0 {
+		_, err = asking.Write(ctx, Written(a, instruction(false), text), s.Texts().AskCloud, check)
 	}
 	switch {
 	case err == nil || len(list) > 0:
@@ -192,7 +193,7 @@ func (s *Service) suggestNext(ctx context.Context, a accounts.Account, local fun
 		return nil, err
 	case errors.Is(err, ErrReply):
 		slog.Warn("The cloud assistant model's next steps were unusable; a Radiance chat model writes them", "model", s.Assistant.Model)
-	case !errors.Is(err, ErrCloudOut):
+	case !errors.Is(err, choosing.ErrCloudOut):
 		return nil, err
 	}
 	model, err := local()
@@ -201,7 +202,7 @@ func (s *Service) suggestNext(ctx context.Context, a accounts.Account, local fun
 	}
 	seeing := false
 	if image != "" {
-		if m, mErr := s.Model(ctx, a, model); mErr == nil && m.Capabilities.ImageInput {
+		if m, mErr := s.Texts().Model(ctx, a, model); mErr == nil && m.Capabilities.ImageInput {
 			seeing = true
 		}
 	}
@@ -209,7 +210,7 @@ func (s *Service) suggestNext(ctx context.Context, a accounts.Account, local fun
 	if seeing {
 		messages[1].Images = []string{image}
 	}
-	if _, err = WriteAs(ctx, s, a, model, messages, check); len(list) > 0 {
+	if _, err = choosing.WriteAs(ctx, s.Texts(), a, model, messages, check); len(list) > 0 {
 		return list, nil
 	}
 	return nil, err
@@ -261,7 +262,7 @@ func (s *Service) ServeNextSteps(w http.ResponseWriter, r *http.Request, a accou
 		return
 	}
 	if out {
-		if _, err := s.LocalModel(r.Context(), a, ""); !respond(w, err) {
+		if _, err := s.Texts().LocalModel(r.Context(), a, ""); !respond(w, err) {
 			return
 		}
 	}
@@ -320,7 +321,7 @@ func (s *Service) backgroundNextSteps(a accounts.Account, item items.Media, key 
 func (s *Service) tellNextSteps(a accounts.Account, item items.Media, key savedKey, draft Draft, err error) {
 	event := nextStepsWritten{MediaID: item.ID, Mode: string(key.mode), Context: key.context, Steps: draft.Steps, Motion: draft.Motion}
 	switch {
-	case errors.Is(err, ErrUnavailable):
+	case errors.Is(err, choosing.ErrUnavailable):
 		event.Error, event.Retry = err.Error(), true
 	case err != nil:
 		slog.Warn("Studio could not write next steps", "media", item.ID, "error", err)

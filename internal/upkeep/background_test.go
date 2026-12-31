@@ -208,10 +208,10 @@ func TestBackgroundLoadsAnEmbeddingModelOnlyWhenThatEvictsNothing(t *testing.T) 
 	if err := b.Do(t.Context(), Embedding, radiancefake.EmbedModel, embed(client)); err != nil {
 		t.Fatalf("an idle fleet with room didn't load the embedding model: %v", err)
 	}
-	// A resident two-card model, a card without room or work in flight would be disturbed.
+	// It loads into memory a resident two-card model leaves, too.
 	fleet.Room("parked", 3<<30, true)
-	if sent(Embedding, radiancefake.EmbedModel) {
-		t.Fatal("loaded the embedding model beside a two-card model")
+	if !sent(Embedding, radiancefake.EmbedModel) {
+		t.Fatal("didn't load the embedding model beside a two-card model")
 	}
 	fleet.Room("cold", 2<<30, false)
 	if sent(Embedding, radiancefake.EmbedModel) {
@@ -219,13 +219,72 @@ func TestBackgroundLoadsAnEmbeddingModelOnlyWhenThatEvictsNothing(t *testing.T) 
 	}
 	fleet.Room("parked", 3<<30, false)
 	fleet.Busy(1, 0)
+	if !sent(Embedding, radiancefake.EmbedModel) {
+		t.Fatal("didn't load the embedding model beside a running one that leaves it room")
+	}
+	fleet.Room("parked", 2<<30, false)
 	if sent(Embedding, radiancefake.EmbedModel) {
-		t.Fatal("loaded the embedding model while another model was running")
+		t.Fatal("loaded the embedding model beside a running one without room to spare")
 	}
 	// Only embeddings load this way; captions and other work stay with resident models.
 	fleet.Busy(0, 0)
 	if sent(Vision, "fixture-parked") || sent(Text, "fixture-parked") {
 		t.Fatal("background work other than embeddings loaded a model")
+	}
+}
+
+// Dream keeps a clip running on every GPU, so an embedding model goes beside one, but only into memory Radiance says is
+// free, with some to spare, and never while anything waits for room or loads. Vision work never does.
+func TestEmbeddingsLoadBesideARunThatLeavesThemRoom(t *testing.T) {
+	const gib = 1 << 30
+	running := radiance.FleetModel{ID: "clip", State: "resident", TP: 2, InFlight: 1}
+	waiting, adapter := running, running
+	waiting.Waiting, adapter.Adapter = 1, true
+	for _, c := range []struct {
+		name   string
+		work   Work
+		charge int64
+		free   []int64
+		others []radiance.FleetModel
+		goes   bool
+	}{
+		{"with room on one card", Embedding, 2 * gib, []int64{0, 3 * gib}, []radiance.FleetModel{running}, true},
+		{"without room", Embedding, 2 * gib, []int64{gib, gib}, []radiance.FleetModel{running}, false},
+		{"with no more than it needs", Embedding, 2 * gib, []int64{2 * gib}, []radiance.FleetModel{running}, false},
+		{"with no more than it needs beside an adapter", Embedding, 2 * gib, []int64{2 * gib}, []radiance.FleetModel{adapter}, true},
+		{"too large for the room", Embedding, 4 * gib, []int64{3 * gib}, []radiance.FleetModel{running}, false},
+		{"before its charge is known", Embedding, 0, []int64{3 * gib}, []radiance.FleetModel{running}, true},
+		{"while a request waits", Embedding, 2 * gib, []int64{9 * gib}, []radiance.FleetModel{waiting}, false},
+		{"while another model loads", Embedding, 2 * gib, []int64{9 * gib}, []radiance.FleetModel{running, {ID: "next", State: "loading"}}, false},
+		{"for vision work", Vision, 2 * gib, []int64{9 * gib}, []radiance.FleetModel{running}, false},
+		{"for text", Text, 2 * gib, []int64{9 * gib}, []radiance.FleetModel{running}, false},
+	} {
+		fleet := radiance.Fleet{Models: append([]radiance.FleetModel{{ID: "small", State: "cold", Charge: c.charge}}, c.others...)}
+		for _, free := range c.free {
+			fleet.Cards = append(fleet.Cards, radiance.FleetCard{FreeBytes: free})
+		}
+		b := New(func(context.Context) (radiance.Fleet, error) { return fleet, nil }, Window{}, 60)
+		if wait, why, _ := b.check(t.Context(), c.work, "small"); (wait == 0) != c.goes {
+			t.Errorf("%s: waits %v because %q", c.name, wait, why)
+		}
+	}
+}
+
+// Upkeep's own turn loads nothing beside a model at work either, while one already open goes as ever.
+func TestUpkeepsTurnLoadsNothingBesideAModelAtWork(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		state    string
+		inFlight int
+		goes     bool
+	}{"idle": {"cold", 0, true}, "at work": {"cold", 1, false}, "parked, at work": {"parked", 1, false}, "open, at work": {"resident", 1, true}} {
+		b := New(func(context.Context) (radiance.Fleet, error) {
+			return radiance.Fleet{Models: []radiance.FleetModel{{ID: "embed", State: c.state}, {ID: "clip", State: "resident", TP: 2, InFlight: c.inFlight}}, Cards: []radiance.FleetCard{{}, {}}}, nil
+		}, Window{}, 60)
+		b.release = func() {}
+		if wait, why, _ := b.check(t.Context(), Embedding, "embed"); (wait == 0) != c.goes {
+			t.Errorf("%s: waits %v, %q", name, wait, why)
+		}
 	}
 }
 

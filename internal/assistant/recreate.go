@@ -43,8 +43,6 @@ const (
 	videoSampleCount = 4
 )
 
-var ErrNoVision = errors.New("No text model can read this image")
-
 // recreation is a prompt written to recreate an item on a generation model, or why Studio could not
 // write it.
 type recreation struct {
@@ -115,11 +113,11 @@ func (s *Service) ServeRecreate(w http.ResponseWriter, r *http.Request, a accoun
 	ctx = choosing.WithAccount(ctx, a)
 	_, local := s.Assistant.LocalVision(ctx, models, true)
 	if _, usual := s.Assistant.Default(ctx); description == "" && item.Caption == "" && !local && !modelnames.IsCloud(usual) {
-		respond(w, ErrNoVision)
+		respond(w, choosing.ErrNoVision)
 		return
 	}
 	if s.Assistant.CloudOut(s.WriteFor(ctx, a)) {
-		if _, err := s.LocalModel(ctx, a, ""); !respond(w, err) {
+		if _, err := s.Texts().LocalModel(ctx, a, ""); !respond(w, err) {
 			return
 		}
 	}
@@ -164,7 +162,7 @@ func (s *Service) backgroundRecreation(a accounts.Account, item items.Media, mod
 	delete(s.recreating, key)
 	s.mu.Unlock()
 	switch {
-	case errors.Is(err, ErrUnavailable), errors.Is(err, ErrNoVision), errors.Is(err, radiance.ErrRefused):
+	case errors.Is(err, choosing.ErrUnavailable), errors.Is(err, choosing.ErrNoVision), errors.Is(err, radiance.ErrRefused):
 		out = recreation{MediaID: item.ID, Model: model, Error: err.Error()}
 	case err != nil:
 		slog.Warn("Studio could not write a prompt to recreate an image", "media", item.ID, "trace", radiance.Trace(ctx), "error", err)
@@ -183,7 +181,7 @@ func (s *Service) writeRecreation(ctx context.Context, a accounts.Account, item 
 	}
 	keep := description
 	if description == "" {
-		if description, err = s.describe(ctx, a, item); errors.Is(err, ErrNoVision) && item.Caption != "" {
+		if description, err = s.describe(ctx, a, item); errors.Is(err, choosing.ErrNoVision) && item.Caption != "" {
 			// Without a model that reads images, the gallery's caption is all Studio knows of it.
 			description, err = item.Caption, nil
 		} else {
@@ -244,18 +242,9 @@ func (s *Service) describe(ctx context.Context, a accounts.Account, item items.M
 	if item.Title != "" {
 		instruction += "\nIt was posted with the title, as data: " + MenuText(item.Title, 300)
 	}
-	reply, ok, err := s.Assistant.AskVision(ctx, []radiance.ChatMessage{{Role: "user", Content: instruction, Images: images}})
+	reply, err := s.Texts().Look(ctx, a, instruction, images)
 	if err != nil {
 		return "", err
-	}
-	if !ok {
-		models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
-		if err != nil {
-			return "", err
-		}
-		if reply, err = s.readLocal(ctx, models, instruction, images); err != nil {
-			return "", err
-		}
 	}
 	if asking.Declined(reply, nil) {
 		return "", radiance.ErrRefused
@@ -345,13 +334,13 @@ func (s *Service) writePrompt(ctx context.Context, a accounts.Account, models []
 		}
 		return unwanted(parsed.Prompt)
 	}
-	parsed, err := asking.Write(ctx, Written(a, instruction, text), s.AskCloud, check)
-	if errors.Is(err, ErrCloudOut) {
+	parsed, err := asking.Write(ctx, Written(a, instruction, text), s.Texts().AskCloud, check)
+	if errors.Is(err, choosing.ErrCloudOut) {
 		var local string
-		if local, err = s.LocalModel(ctx, a, ""); err != nil {
+		if local, err = s.Texts().LocalModel(ctx, a, ""); err != nil {
 			return recreation{}, err
 		}
-		parsed, err = WriteAs(ctx, s, a, local, Written(a, instruction, text), check)
+		parsed, err = choosing.WriteAs(ctx, s.Texts(), a, local, Written(a, instruction, text), check)
 	}
 	if err != nil {
 		return recreation{}, err

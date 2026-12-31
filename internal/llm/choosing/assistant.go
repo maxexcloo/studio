@@ -1,6 +1,9 @@
 // Package choosing is which model writes or reads images for an account: its own, Studio's by role, a preset's,
 // one's uncensored version, or whichever is open, and which stands in where the first is out or refuses.
 //
+// Assistant is Studio's own choice, by role. Writers is the choice for an account's work, which begins at the model
+// that work or its account names, and Chosen for work that keeps to one a person picked for it alone.
+//
 // How a model is asked is asking's, and what it is asked stays with each job. Models are listed, and the cloud
 // reached, by what it is handed. Like all of internal/llm it knows no plugin, queue, route or tool.
 package choosing

@@ -597,7 +597,7 @@ func (s *Service) writeCharacter(ctx context.Context, a accounts.Account, words 
 	defer cancel()
 	messages := []radiance.ChatMessage{{Role: "system", Content: prompts.Lines(system...)}, {Role: "user", Content: prompts.Lines(user...)}}
 	reply := func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
-		return s.localReply(ctx, a, m.Listed, messages)
+		return s.Assistant.AnswerLocal(s.writer.Writing(ctx, a), s.Radiance, m.Listed, messages)
 	}
 	return asking.Write(asking.WithJob(ctx, "dream"), messages, reply, func(c *writtenCharacter) string {
 		c.Name, c.Appearance = wording.Line(c.Name, 80), wording.Line(c.Appearance, 1000)
@@ -619,18 +619,5 @@ func (s *Service) writeCharacter(ctx context.Context, a accounts.Account, words 
 			return "They are too like someone they already have or turned down; make up someone clearly different."
 		}
 		return ""
-	})
-}
-
-// localReply answers with a Radiance text model alone, but for the fallback of a preset that chose it.
-func (s *Service) localReply(ctx context.Context, a accounts.Account, models []radiance.Model, messages []radiance.ChatMessage) (string, error) {
-	ctx = s.writer.Writing(ctx, a)
-	model, ok := s.Assistant.Local(ctx, models, "", false)
-	if !ok {
-		return "", choosing.ErrNoModel
-	}
-	return s.Assistant.AsPreset(ctx, model, messages, func(ctx context.Context) (string, error) {
-		reply, err := asking.Ask(asking.FitTo(ctx, models, model), s.Radiance, model, messages, nil, nil)
-		return radiance.WithoutThinking(reply.Content), err
 	})
 }

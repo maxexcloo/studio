@@ -162,7 +162,7 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 				looked = append(looked, messages[2:]...)
 			}
 			looking, cancel := context.WithTimeout(ctx, WriterWait/2)
-			reply, err := s.seeingReply(s.Writing(looking, a), models, looked)
+			reply, err := s.Assistant.AnswerSeeing(s.Writing(looking, a), s.Radiance, models, looked)
 			cancel()
 			if err == nil || asking.Declined("", err) {
 				return reply, err
@@ -287,7 +287,7 @@ func (s *Service) clipIdea(ctx context.Context, a accounts.Account, models []rad
 			if !slices.ContainsFunc(messages, func(m radiance.ChatMessage) bool { return len(m.Images) > 0 }) {
 				return s.WriterReply(ctx, a, models, messages)
 			}
-			return s.seeingReply(s.Writing(ctx, a), models, messages)
+			return s.Assistant.AnswerSeeing(s.Writing(ctx, a), s.Radiance, models, messages)
 		}, true), seen, 1)
 		if err == nil {
 			return steps, pictures, nil
@@ -313,7 +313,7 @@ func (s *Service) pickTheme(ctx context.Context, a accounts.Account, models []ra
 	return choice.Make(ctx, prompts.Lines(brief.Source(), brief.Context, taste.Taste(brief.Taste)), pictures, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
 		if len(pictures) > 0 {
 			looking, cancel := context.WithTimeout(ctx, WriterWait/3)
-			reply, err := s.seeingReply(s.Writing(looking, a), models, messages)
+			reply, err := s.Assistant.AnswerSeeing(s.Writing(looking, a), s.Radiance, models, messages)
 			cancel()
 			if err == nil || asking.Declined("", err) || ctx.Err() != nil {
 				return reply, err
@@ -346,26 +346,4 @@ func (s *Service) framePicture(ctx context.Context, frame *items.Media) string {
 		return ""
 	}
 	return image
-}
-
-// seeingReply answers messages that hold a picture with a model that reads images: the cloud vision
-// model, else a resident Radiance one. It is choosing.ErrNoModel without either, or where the latter fails,
-// as the text writer then takes over.
-func (s *Service) seeingReply(ctx context.Context, models []radiance.Model, messages []radiance.ChatMessage) (string, error) {
-	if reply, ok, err := s.Assistant.AskVision(ctx, messages); err != nil || ok {
-		return reply, err
-	}
-	model, ok := s.Assistant.LocalVision(ctx, models, false)
-	if !ok {
-		return "", choosing.ErrNoModel
-	}
-	reply, err := s.Assistant.AsPreset(ctx, model, messages, func(ctx context.Context) (string, error) {
-		reply, err := asking.Ask(asking.FitTo(ctx, models, model), s.Radiance, model, messages, nil, nil)
-		return radiance.WithoutThinking(reply.Content), err
-	})
-	if err != nil {
-		slog.Warn("Dream's vision writer failed; falling back to text writer", "model", model, "error", err)
-		return "", choosing.ErrNoModel
-	}
-	return reply, nil
 }

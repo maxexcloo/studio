@@ -10,7 +10,6 @@ import (
 	"net"
 	"slices"
 
-	"github.com/maxexcloo/studio/internal/generation"
 	"github.com/maxexcloo/studio/internal/library/modelrecords"
 	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
@@ -19,123 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
-	"github.com/maxexcloo/studio/internal/store/models"
-	"github.com/maxexcloo/studio/internal/store/settings"
-	"github.com/maxexcloo/studio/internal/tools"
 )
-
-// Model is the chat model an ID names, or a preset's with the preset, where the account may use it. A
-// preset whose own model is gone comes to its fallback.
-func (s *Service) Model(ctx context.Context, a accounts.Account, id string) (choosing.Choice, error) {
-	if id == "" {
-		return choosing.Choice{}, ErrModel
-	}
-	if settings.IsPreset(id) {
-		p, err := s.preset(ctx, a, id)
-		if err != nil {
-			return choosing.Choice{}, err
-		}
-		m, err := s.Model(ctx, a, p.Model)
-		if errors.Is(err, ErrModel) && p.FallbackModel != "" {
-			p = p.Backup()
-			m, err = s.Model(ctx, a, p.Model)
-		}
-		m.Preset = p
-		return m, err
-	}
-	if modelnames.IsCloud(id) {
-		models, err := s.CloudModels(ctx, a)
-		if err != nil {
-			return choosing.Choice{}, err
-		}
-		m, err := ChatModel(models, id)
-		return choosing.Choice{Model: m}, err
-	}
-	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
-	if err != nil {
-		return choosing.Choice{}, err
-	}
-	m, err := ChatModel(models, id)
-	return choosing.Choice{Model: m}, err
-}
-
-func (s *Service) preset(ctx context.Context, a accounts.Account, id string) (*asking.Preset, error) {
-	p, err := s.Store.Settings.Preset(ctx, a, id)
-	if errors.Is(err, settings.ErrPreset) {
-		err = ErrModel
-	}
-	return &asking.Preset{ID: id, ChatPreset: p}, err
-}
-
-// modelID is the model an ID names itself or as a preset, or "" for a preset the account can't use.
-func (s *Service) modelID(ctx context.Context, a accounts.Account, id string) string {
-	if !settings.IsPreset(id) {
-		return id
-	}
-	p, err := s.preset(ctx, a, id)
-	if err != nil {
-		return ""
-	}
-	return p.Model
-}
-
-// CloudModels lists the Cloud plugin's chat models the account may use: none without cloud model
-// access, and uncensored ones only with uncensored model access.
-func (s *Service) CloudModels(ctx context.Context, a accounts.Account) ([]radiance.Model, error) {
-	if s.Cloud.Models == nil || !a.Access.Features["cloudModels"] {
-		return nil, nil
-	}
-	listed, err := s.Cloud.Models(ctx)
-	if err != nil {
-		return nil, err
-	}
-	var restricted *models.Restricted
-	if !a.Access.Features["uncensoredModels"] {
-		restricted, err = s.Store.Models.RestrictedModels(ctx)
-		if err != nil {
-			return nil, err
-		}
-	}
-	return slices.DeleteFunc(slices.Clone(listed), func(m radiance.Model) bool {
-		return restricted.Has(m.ID)
-	}), nil
-}
-
-// Chat answers with a cloud model through the Cloud plugin's gateway, else with Radiance.
-func (s *Service) Chat(ctx context.Context, model string, messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string)) (radiance.ChatMessage, error) {
-	if settings.IsPreset(model) {
-		return radiance.ChatMessage{}, ErrModel
-	}
-	if !modelnames.IsCloud(model) {
-		return asking.Ask(ctx, s.Radiance, model, messages, tools, delta)
-	}
-	if s.Cloud.Converse == nil {
-		return radiance.ChatMessage{}, ErrModel
-	}
-	return s.Cloud.Converse(ctx, model, messages, tools, delta)
-}
-
-func ChatModel(models []radiance.Model, id string) (radiance.Model, error) {
-	for _, m := range models {
-		if m.ID == id && m.Capabilities.Chat {
-			return m, nil
-		}
-	}
-	return radiance.Model{}, ErrModel
-}
-
-// Writer is the chat model, or the preset by its ID, a tool writes with: the one named, else the
-// default text model.
-func (s *Service) Writer(ctx context.Context, a accounts.Account, model string) (string, error) {
-	return s.TextModel(ctx, a, model)
-}
-
-// TextModel is the chat model named, or the account's default one (tools.ResolveModel), which may be a
-// preset's ID.
-func (s *Service) TextModel(ctx context.Context, a accounts.Account, model string) (string, error) {
-	r, err := tools.ResolveModel(ctx, s.Services, a, generation.RoleText, model)
-	return r.Model, err
-}
 
 func (s *Service) ModelCard(ctx context.Context, a accounts.Account, model string) capability.Set {
 	if model == "" || s.Radiance == nil {
@@ -150,21 +33,6 @@ func (s *Service) ModelCard(ctx context.Context, a accounts.Account, model strin
 		return capability.Set{}
 	}
 	return card
-}
-
-// ModelName names the Radiance model id as the picker does, or by its ID read as words when
-// Radiance or the Library can't say.
-func (s *Service) ModelName(ctx context.Context, id string) string {
-	model := radiance.Model{ID: id}
-	if raw, err := s.Radiance.Models(ctx); err == nil {
-		var catalogue struct{ Data []radiance.Model }
-		if json.Unmarshal(raw, &catalogue) == nil {
-			if i := slices.IndexFunc(catalogue.Data, func(m radiance.Model) bool { return m.ID == id }); i >= 0 {
-				model = catalogue.Data[i]
-			}
-		}
-	}
-	return radiance.NameOfCard(ctx, s.Store.Models, id, model)
 }
 
 // listedPreset is what a preset's entry in the text models says beside its model's.
@@ -222,7 +90,7 @@ func (s *Service) ServeModels(ctx context.Context, a accounts.Account, _ plugin.
 	if down != nil && !unanswered(down) {
 		return textModels{}, plugin.UpstreamError(down)
 	}
-	clouds, err := s.CloudModels(ctx, a)
+	clouds, err := s.Texts().CloudModels(ctx, a)
 	if err != nil {
 		// Radiance's models still chat while the gateway is out.
 		slog.Warn("Studio could not list the cloud chat models", "error", err)
@@ -288,8 +156,8 @@ func (s *Service) ServeModels(ctx context.Context, a accounts.Account, _ plugin.
 	}
 	ctx = choosing.WithAccount(ctx, a)
 	out := textModels{Data: list, Unavailable: down != nil, Vision: a.Access.Features["promptAssistant"] && s.Assistant.ReadsImages(ctx, models)}
-	out.Default, _ = s.TextModel(ctx, a, "")
-	out.Automatic, _ = tools.StudioText(ctx, s.Services, a)
+	out.Default, _ = s.Texts().TextModel(ctx, a, "")
+	out.Automatic, _ = s.Texts().Default(ctx, a, false)
 	return out, nil
 }
 

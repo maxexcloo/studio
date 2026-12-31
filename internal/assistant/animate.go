@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/library/guides"
 	"github.com/maxexcloo/studio/internal/library/templates"
 	"github.com/maxexcloo/studio/internal/llm/asking"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/h3"
 	"github.com/maxexcloo/studio/internal/llm/ideas"
 	"github.com/maxexcloo/studio/internal/llm/motion"
@@ -351,7 +352,7 @@ func (s *Service) recentMotions(ctx context.Context, account int64) []string {
 // openOn is ctx and the brief for a clip that opens on item, with its context and, for a writer that
 // reads images, its picture.
 func (s *Service) openOn(ctx context.Context, a accounts.Account, b animateBrief, item items.Media) (context.Context, animateBrief) {
-	ctx = asking.WithUncensored(s.named(asking.WithJob(ctx, "motion"), a, b.writerModel), a.Access.Features["uncensoredModels"])
+	ctx = asking.WithUncensored(s.Texts().Naming(asking.WithJob(ctx, "motion"), a, b.writerModel), a.Access.Features["uncensoredModels"])
 	b.Opening = &item
 	b.Context = s.combineContext(ctx, a.ID, item, b.Context)
 	b.Never = slices.DeleteFunc(slices.Clone(b.Never), func(phrase string) bool {
@@ -360,7 +361,7 @@ func (s *Service) openOn(ctx context.Context, a accounts.Account, b animateBrief
 	if s.Media == nil {
 		return ctx, b
 	}
-	if m, err := s.Model(ctx, a, b.writerModel); err == nil && m.Capabilities.ImageInput {
+	if m, err := s.Texts().Model(ctx, a, b.writerModel); err == nil && m.Capabilities.ImageInput {
 		// A clip is continued from the frame it ends on.
 		picture := func() (string, error) { return s.Media.ThumbnailURL(item, 1<<20) }
 		if item.Kind == "video" {
@@ -394,7 +395,7 @@ func (s *Service) writeMotion(ctx context.Context, a accounts.Account, b animate
 	item := *b.Opening
 	messages := b.Messages()
 	messages[1].Images = b.images
-	written, err := WriteAs(ctx, s, a, b.writerModel, messages, func(w *motion.Written) string {
+	written, err := choosing.WriteAs(ctx, s.Texts(), a, b.writerModel, messages, func(w *motion.Written) string {
 		problem := b.Check(w)
 		if w.Usable() && item.Kind == "video" && item.Prompt != "" {
 			const repeats = "Your prompt repeats the previous clip's action; advance from the final frame into a new beat and camera move instead of replaying it."
@@ -472,7 +473,7 @@ func (s *Service) Animate(ctx context.Context, a accounts.Account, input Animate
 		}
 		if motion.Structured(prompting) && !motion.Adapted(input.Prompt, prompting) {
 			if input.Model == "" {
-				if writer, wErr := s.Writer(ctx, a, ""); wErr == nil {
+				if writer, wErr := s.Texts().TextModel(ctx, a, ""); wErr == nil {
 					input.Model = writer
 				}
 			}
@@ -486,7 +487,7 @@ func (s *Service) Animate(ctx context.Context, a accounts.Account, input Animate
 		return result, err
 	}
 	if input.Prompt == "" {
-		if _, err := s.Model(ctx, a, input.Model); err != nil {
+		if _, err := s.Texts().Model(ctx, a, input.Model); err != nil {
 			return result, err
 		}
 	}

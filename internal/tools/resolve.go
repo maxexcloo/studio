@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	"github.com/maxexcloo/studio/internal/generation"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -37,10 +38,23 @@ func ResolveModel(ctx context.Context, s plugin.Services, a accounts.Account, ro
 	return told(generation.Service{Services: s}.ResolveModel(ctx, a, role, explicit))
 }
 
-// StudioText is the text model the account's work would take with none of its own chosen, which
-// Settings names beside Default.
-func StudioText(ctx context.Context, s plugin.Services, a accounts.Account) (string, error) {
-	return told(generation.Service{Services: s}.StudioText(ctx, a))
+// Texts chooses and asks the text models an account writes with, its default as ResolveModel says.
+func Texts(s plugin.Services) choosing.Writers {
+	w := choosing.Writers{Assistant: s.Assistant, Radiance: s.Radiance,
+		Default: func(ctx context.Context, a accounts.Account, own bool) (string, error) {
+			if !own {
+				return told(generation.Service{Services: s}.StudioText(ctx, a))
+			}
+			r, err := ResolveModel(ctx, s, a, generation.RoleText, "")
+			return r.Model, err
+		}}
+	if s.Store != nil {
+		w.Settings, w.Models = s.Store.Settings, s.Store.Models
+	}
+	if s.Cloud != nil {
+		w.Cloud = choosing.Cloud{Models: s.Cloud.Models, Converse: s.Cloud.Converse}
+	}
+	return w
 }
 
 // EditModel is the account's own Edit Model, which an edit that names no model runs on in place of

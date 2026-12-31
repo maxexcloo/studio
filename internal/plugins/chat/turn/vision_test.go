@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/assistant"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat/chattest"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
@@ -44,7 +45,7 @@ func TestCloudModelsReadImagesAsTheGatewaySays(t *testing.T) {
 	t.Cleanup(s.wait)
 
 	for id, reads := range map[string]bool{"cloud/blind": false, "cloud/sighted": true} {
-		m, err := s.Model(ctx, a, id)
+		m, err := s.Texts().Model(ctx, a, id)
 		if err != nil || m.Capabilities.ImageInput != reads {
 			t.Fatalf("%s reads images: %v, %v", id, m.Capabilities.ImageInput, err)
 		}
@@ -80,17 +81,17 @@ func TestCloudModelsHonourRestrictedModels(t *testing.T) {
 	}))
 
 	ordinary := accounts.Account{Access: accounts.Access{Features: map[string]bool{"cloudModels": true}}}
-	got, err := s.CloudModels(ctx, ordinary)
+	got, err := s.Texts().CloudModels(ctx, ordinary)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(got) != 1 || got[0].ID != "cloud/safe" {
 		t.Fatalf("ordinary account cloudModels = %+v, want only cloud/safe", got)
 	}
-	if err := s.mayUse(ctx, ordinary, "cloud/custom-raw"); !errors.Is(err, assistant.ErrModel) {
+	if err := s.mayUse(ctx, ordinary, "cloud/custom-raw"); !errors.Is(err, choosing.ErrModel) {
 		t.Fatalf("restricted cloud model without access returned %v, want errModel", err)
 	}
-	if err := s.mayUse(ctx, ordinary, "cloud/suffix-uncensored"); !errors.Is(err, assistant.ErrModel) {
+	if err := s.mayUse(ctx, ordinary, "cloud/suffix-uncensored"); !errors.Is(err, choosing.ErrModel) {
 		t.Fatalf("uncensored-suffixed cloud model without access returned %v, want errModel", err)
 	}
 	if err := s.mayUse(ctx, ordinary, "cloud/safe"); err != nil {
@@ -98,7 +99,7 @@ func TestCloudModelsHonourRestrictedModels(t *testing.T) {
 	}
 
 	unrestricted := accounts.Account{Access: accounts.Access{Features: map[string]bool{"cloudModels": true, "uncensoredModels": true}}}
-	got, err = s.CloudModels(ctx, unrestricted)
+	got, err = s.Texts().CloudModels(ctx, unrestricted)
 	if err != nil {
 		t.Fatal(err)
 	}

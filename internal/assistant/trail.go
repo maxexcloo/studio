@@ -109,7 +109,7 @@ func (s *Service) checkTrailStep(ctx context.Context, a accounts.Account, input 
 		len(input.Change) > 16384 || input.Change == "" && !input.Vary {
 		return plugin.ErrToolArguments
 	}
-	if _, err := s.assistantModel(ctx, a, input.Model); err != nil {
+	if _, err := s.Texts().Ready(ctx, a, input.Model); err != nil {
 		return err
 	}
 	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)

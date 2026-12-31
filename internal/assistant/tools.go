@@ -107,7 +107,7 @@ func (s *Service) writingTool(action string) func(context.Context, accounts.Acco
 		if err := plugin.Arguments(body, &args); err != nil {
 			return nil, err
 		}
-		model, err := s.Writer(ctx, a, args.Model)
+		model, err := s.Texts().TextModel(ctx, a, args.Model)
 		if err != nil {
 			return Refused(nil, err)
 		}
@@ -155,7 +155,7 @@ func (s *Service) animateTool(ctx context.Context, a accounts.Account, raw json.
 	}
 	var err error
 	if args.Prompt == "" {
-		if args.Model, err = s.Writer(ctx, a, args.Model); err != nil {
+		if args.Model, err = s.Texts().TextModel(ctx, a, args.Model); err != nil {
 			return Refused(nil, err)
 		}
 	}
@@ -270,7 +270,7 @@ func (s *Service) moreTool(ctx context.Context, a accounts.Account, raw json.Raw
 		return nil, err
 	}
 	args := MoreInput(input)
-	model, err := s.Writer(ctx, a, args.Model)
+	model, err := s.Texts().TextModel(ctx, a, args.Model)
 	if err != nil {
 		return Refused(nil, err)
 	}

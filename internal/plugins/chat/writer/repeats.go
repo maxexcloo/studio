@@ -8,6 +8,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/llm/asking"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
 	"github.com/maxexcloo/studio/internal/plugins/chat/promptlist"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
@@ -110,7 +111,7 @@ func (s *Service) rewritePrompts(ctx context.Context, a accounts.Account, model,
 	_ = json.Unmarshal(arguments, &asked)
 	always = always.Without(asked.SetAside)
 	ctx, writers := asking.WithWriters(asking.WithPrompts(ctx, len(positions)))
-	rewritten, err := assistant.WriteAs(ctx, s.Service, a, model, assistant.Written(a, instruction, string(given)), func(reply *rewrites) string {
+	rewritten, err := choosing.WriteAs(ctx, s.Texts(), a, model, assistant.Written(a, instruction, string(given)), func(reply *rewrites) string {
 		if len(reply.Prompts) != len(positions) {
 			return fmt.Sprintf(`Your reply's "prompts" should hold %d prompts, one for each given.`, len(positions))
 		}

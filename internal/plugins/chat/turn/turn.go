@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/modelnames"
@@ -40,7 +39,7 @@ func (s *Service) begin(ctx context.Context, a accounts.Account, id, model strin
 	if c.Status == "running" {
 		return c, conversations.ErrRunning
 	}
-	chosen, err := s.Model(ctx, a, cmp.Or(model, c.Model))
+	chosen, err := s.Texts().Model(ctx, a, cmp.Or(model, c.Model))
 	if err != nil {
 		return c, err
 	}
@@ -97,9 +96,9 @@ func (s *Service) reply(ctx context.Context, a accounts.Account, c wire.Conversa
 	backup, usable := choosing.Choice{}, false
 	if c.FallbackModel != "" && c.FallbackModel != c.Model {
 		var err error
-		if backup, err = s.Model(ctx, a, c.FallbackModel); err == nil {
+		if backup, err = s.Texts().Model(ctx, a, c.FallbackModel); err == nil {
 			usable = true
-		} else if !errors.Is(err, assistant.ErrModel) {
+		} else if !errors.Is(err, choosing.ErrModel) {
 			slog.Warn("Chat could not look up a fallback model", "conversation", c.ID, "model", c.FallbackModel, "error", err)
 		}
 	}
@@ -143,7 +142,7 @@ func modelFailed(err error) bool {
 		return true
 	}
 	return errors.Is(err, radiance.ErrRefused) || errors.Is(err, radiance.ErrEnded) || errors.Is(err, asking.ErrUnusable) || errors.Is(err, errBlank) ||
-		errors.Is(err, assistant.ErrModel) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, context.DeadlineExceeded) || radiance.Lost(err)
+		errors.Is(err, choosing.ErrModel) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, context.DeadlineExceeded) || radiance.Lost(err)
 }
 
 // maxRounds bounds the model-and-tool rounds in one reply.

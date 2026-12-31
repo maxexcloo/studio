@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/library/templates"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
 	"github.com/maxexcloo/studio/internal/llm/target"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -177,7 +178,7 @@ Only when the person lists several separate changes to make one picture each of,
 	var loras, recent string
 	if open {
 		if len(visionImages) == 0 && len(input.ReferenceIDs) > 0 {
-			if writer, err := s.Model(ctx, a, input.Model); err == nil && writer.Capabilities.ImageInput {
+			if writer, err := s.Texts().Model(ctx, a, input.Model); err == nil && writer.Capabilities.ImageInput {
 				if visionImages, err = s.ImageURLs(ctx, a.ID, input.ReferenceIDs[:min(capability.MaxReferences, len(input.ReferenceIDs))]); err != nil {
 					return Draft{}, err
 				}
@@ -240,7 +241,7 @@ Current settings, as data: `+string(current), input.Change)
 		messages[1].Images = visionImages
 	}
 	vary := false
-	patch, err := WriteAs(ctx, s, a, input.Model, messages, func(patch *map[string]json.RawMessage) string {
+	patch, err := choosing.WriteAs(ctx, s.Texts(), a, input.Model, messages, func(patch *map[string]json.RawMessage) string {
 		if len(offered) > 1 && (json.Unmarshal((*patch)["action"], &draft.Action) != nil || !slices.Contains(offered, draft.Action)) {
 			return `Your reply's "action" is none of those offered.`
 		}
@@ -321,7 +322,7 @@ func (s *Service) pictureFor(ctx context.Context, a accounts.Account, id string,
 	if item.Kind != "image" || s.Media == nil {
 		return nil
 	}
-	if m, err := s.Model(ctx, a, id); err != nil || !m.Capabilities.ImageInput {
+	if m, err := s.Texts().Model(ctx, a, id); err != nil || !m.Capabilities.ImageInput {
 		return nil
 	}
 	if image, err := s.Media.ThumbnailURL(item, 1<<20); err == nil && image != "" {
@@ -347,7 +348,7 @@ func (s *Service) pictureOf(ctx context.Context, a accounts.Account, id string, 
 
 // pickChange has the writer choose Pick for Me's template for the picture a change is to.
 func (s *Service) pickChange(ctx context.Context, a accounts.Account, input Input, pick templates.Template) (templates.Template, error) {
-	if _, err := s.assistantModel(ctx, a, input.Model); err != nil {
+	if _, err := s.Texts().Ready(ctx, a, input.Model); err != nil {
 		return pick, err
 	}
 	item := items.Media{Prompt: input.Prompt}
@@ -358,7 +359,7 @@ func (s *Service) pickChange(ctx context.Context, a accounts.Account, input Inpu
 			return pick, err
 		}
 		images = s.pictureFor(ctx, a, input.Model, item)
-	} else if m, err := s.Model(ctx, a, input.Model); err == nil && m.Capabilities.ImageInput {
+	} else if m, err := s.Texts().Model(ctx, a, input.Model); err == nil && m.Capabilities.ImageInput {
 		if images, err = s.ImageURLs(ctx, a.ID, input.ReferenceIDs[:min(capability.MaxReferences, len(input.ReferenceIDs))]); err != nil {
 			return pick, err
 		}
@@ -377,10 +378,7 @@ func (s *Service) pick(ctx context.Context, a accounts.Account, model string, ch
 		return templates.Template{}, err
 	}
 	shown := prompts.Lines("What it shows: "+cmp.Or(MenuText(item.Caption, 600), "(not described)"), "Its prompt: "+cmp.Or(MenuText(item.Prompt, 2000), "(none recorded)"), strings.TrimSpace(direction), strings.TrimSpace(steering))
-	m := s.card(ctx, a, model)
-	return choice.Make(ctx, shown, images, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
-		return s.reply(ctx, a, m, messages)
-	})
+	return choice.Make(ctx, shown, images, s.Texts().Asking(ctx, a, model))
 }
 
 // style finds a built-in style, or a Library one when Library is enabled.
