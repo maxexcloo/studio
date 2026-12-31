@@ -2,6 +2,9 @@ package radiance
 
 import (
 	"context"
+	"errors"
+	"log/slog"
+	"net/http"
 	"slices"
 	"strings"
 
@@ -31,9 +34,8 @@ func (m Model) ThinkingLevels() []string {
 	})
 }
 
-// nearest is the level a model that has only levels thinks at where someone chose another: the hardest below it
-// that thinks, else the least above. Radiance refuses a request for any other. The browser shows the same
-// (levelAt, frontend/src/features/models/thinking.ts).
+// nearest is the level to ask a model that has only levels for where it refused another: the hardest below it that
+// thinks, else the least above.
 func nearest(levels []string, chosen string) string {
 	at := slices.Index(settings.Thinkings, chosen)
 	if at < 0 || slices.Contains(levels, chosen) {
@@ -53,16 +55,29 @@ func nearest(levels []string, chosen string) string {
 	return chosen
 }
 
-// thinking is ctx with its effort one that model takes, as its card says. A gateway doesn't say, so whoever asks one
-// finds out.
-func (c *Client) thinking(ctx context.Context, model string) context.Context {
+// stepped has ask, a request at ctx's effort, go again at the nearest level its model has where Radiance refuses that
+// one, before any of the reply comes. Each goes as it was chosen first, as the fleet file may turn a level its
+// model's card doesn't list into one it does (reasoning-effort-map). A gateway's refusals are for whoever asks it.
+func stepped[T any](ctx context.Context, c *Client, model string, ask func(context.Context) (T, error)) (T, error) {
+	reply, err := ask(ctx)
+	if c.upstream != "" || !refusesLevel(err) {
+		return reply, err
+	}
+	card, cardErr := c.card(ctx, model)
+	if cardErr != nil {
+		return reply, err
+	}
 	effort := ReasoningEffort(ctx)
-	if effort == "" || effort == "none" || c.upstream != "" {
-		return ctx
+	other := nearest(card.ThinkingLevels(), effort)
+	if other == effort {
+		return reply, err
 	}
-	card, err := c.card(ctx, model)
-	if err != nil {
-		return ctx
-	}
-	return WithReasoningEffort(ctx, nearest(card.ThinkingLevels(), effort))
+	slog.Info("A model doesn't take a thinking level; it is asked at the nearest it has", "model", model, "level", effort, "instead", other)
+	return ask(WithReasoningEffort(ctx, other))
+}
+
+// refusesLevel reports whether Radiance refused a request as its model's template doesn't take its effort.
+func refusesLevel(err error) bool {
+	e, ok := errors.AsType[*HTTPError](err)
+	return ok && e.Status == http.StatusBadRequest && e.Code == "unsupported_value" && strings.Contains(e.Message, "is not a level")
 }

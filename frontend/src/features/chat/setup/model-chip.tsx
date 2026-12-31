@@ -7,7 +7,7 @@ import { Select } from "../../../ui/fields/select";
 import { PickerChip } from "../../../ui/pickers/picker-chip";
 import { ChatModelList } from "../../models/chat-model-list";
 import { type Preset, presetId } from "../../models/chat-presets";
-import { levelAt, thinkingOptions } from "../../models/thinking";
+import { thinkingOptions } from "../../models/thinking";
 import { thinkingOf } from "./presets";
 
 /** The chat's model chip, named by the preset the chat matches, with how hard the model thinks for a model that reasons. */
@@ -25,7 +25,8 @@ export function ChatModelChip(props: {
   // Hold the Thinking footer steady while a pick closes the popup so it never resizes mid-exit.
   const [frozen, setFrozen] = createSignal<string[] | undefined>(undefined, { ownedWrite: true });
   const levels = () => frozen() ?? current()?.thinking ?? [];
-  const level = () => levelAt(levels(), thinkingOf(props.model, props.thinking));
+  const level = () => thinkingOf(props.model, props.thinking);
+  const options = () => thinkingOptions(levels(), level());
   return (
     <PickerChip
       label="Model"
@@ -41,7 +42,7 @@ export function ChatModelChip(props: {
             <span class="text-sm">Thinking</span>
             {/* A row holds four; more are a list. */}
             <Show
-              when={levels().length <= 4}
+              when={options().length <= 4}
               fallback={
                 <Select
                   hideLabel
@@ -49,7 +50,7 @@ export function ChatModelChip(props: {
                   class="w-32"
                   value={level()}
                   onChange={props.onThinking}
-                  options={thinkingOptions(levels())}
+                  options={options()}
                 />
               }
             >
@@ -57,7 +58,7 @@ export function ChatModelChip(props: {
                 label="Thinking"
                 value={level()}
                 onChange={props.onThinking}
-                options={thinkingOptions(levels())}
+                options={options()}
               />
             </Show>
           </div>

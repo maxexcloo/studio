@@ -89,13 +89,18 @@ func Wire(messages []ChatMessage) []any {
 func (c *Client) Chat(ctx context.Context, model string, messages []ChatMessage, tools []ChatTool, delta func(string)) (ChatMessage, error) {
 	ctx, done := c.asking(ctx, model)
 	defer done()
+	ask := func(ctx context.Context) (ChatMessage, error) {
+		return stepped(ctx, c, model, func(ctx context.Context) (ChatMessage, error) {
+			return c.chat(ctx, model, messages, tools, delta)
+		})
+	}
 	if delta != nil {
-		return c.chat(ctx, model, messages, tools, delta)
+		return ask(ctx)
 	}
 	unwatched := func(ctx context.Context) (ChatMessage, error) {
-		reply, err := c.chat(ctx, model, messages, tools, nil)
+		reply, err := ask(ctx)
 		if resends(ctx, model, err) {
-			reply, err = c.chat(ctx, model, messages, tools, nil)
+			reply, err = ask(ctx)
 		}
 		return reply, cutShort(reply, err)
 	}
@@ -133,7 +138,7 @@ func (c *Client) chat(ctx context.Context, model string, messages []ChatMessage,
 		}
 	}
 	defer done()
-	ctx, messages = Prepared(c.thinking(ctx, model), c.known(model), messages)
+	ctx, messages = Prepared(ctx, c.known(model), messages)
 	limit := Room(ctx, cmp.Or(MaxTokens(ctx), usualRoom+thinkingRoom[ReasoningEffort(ctx)]))
 	if limit == uncapped {
 		limit = 0

@@ -79,7 +79,7 @@ test("A reasoning model's picker sets how hard the chat thinks @shared", async (
   await expect(thinking.getByRole("radio", { name: "High", exact: true })).toBeChecked();
 });
 
-test("A model with more than four levels lists them, and shows the nearest it has to the one chosen", async ({
+test("A model with more than four levels lists them, with the one chosen though it lacks it", async ({
   page,
   request,
 }) => {
@@ -94,7 +94,7 @@ test("A model with more than four levels lists them, and shows the nearest it ha
   await page.getByRole("button", { name: "Fixture Chat", exact: true }).click();
   const picker = page.getByRole("dialog", { name: "Model", exact: true });
   const thinking = picker.getByRole("button", { name: /Thinking/ });
-  await expect(thinking).toContainText("Medium");
+  await expect(thinking).toContainText("High");
   const saved = page.waitForRequest(
     (r) => r.method() === "PUT" && r.url().endsWith(`/conversations/${chat.id}`),
   );

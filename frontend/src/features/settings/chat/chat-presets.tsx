@@ -25,7 +25,7 @@ import {
 import { useChatModelLists } from "../../models/chat-model-options";
 import type { Preset } from "../../models/chat-presets";
 import { ModelSelect } from "../../models/model-select";
-import { levelAt, thinkingOptions } from "../../models/thinking";
+import { thinkingOptions } from "../../models/thinking";
 
 const LEVELS = [
   { value: "low", label: "Low" },
@@ -242,7 +242,7 @@ function SetupFields(props: {
             label="Thinking"
             hint={
               props.preset.model.startsWith("cloud/")
-                ? "Default is Low in chats and off in Studio's own writing."
+                ? "Default is Low in chats, off in Studio's own writing. Extra High and Max often pass the 45 seconds that writing gets."
                 : undefined
             }
             stack
@@ -250,8 +250,11 @@ function SetupFields(props: {
             <Select
               hideLabel
               label="Thinking"
-              value={levelAt(levels(), props.preset.thinking ?? "")}
-              options={[{ value: "", label: "Default" }, ...thinkingOptions(levels())]}
+              value={props.preset.thinking ?? ""}
+              options={[
+                { value: "", label: "Default" },
+                ...thinkingOptions(levels(), props.preset.thinking ?? ""),
+              ]}
               onChange={(thinking) => props.onChange({ thinking })}
             />
           </Row>
