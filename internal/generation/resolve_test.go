@@ -2,11 +2,16 @@ package generation
 
 import (
 	"database/sql"
+	"io"
+	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/domains"
+	"github.com/maxexcloo/studio/internal/domains/domainstest"
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/queue/provider"
@@ -91,5 +96,82 @@ func TestResolveModelKeepsOneOrder(t *testing.T) {
 				t.Errorf("came to %+v, want %+v: %v", got, c.want, err)
 			}
 		})
+	}
+}
+
+// Clips that start from a picture, wherever they are asked for, run on a video model that can: a default or a
+// class that makes video from words alone gives way, and says it switched.
+func TestAClipFromAPictureRunsOnAModelThatStartsFromOne(t *testing.T) {
+	t.Parallel()
+	const catalogue = `{"data":[{"id":"words","object":"model","state":"resident","capabilities":{"video_generation":true,"video_image_cond":false}},
+		{"id":"frames","object":"model","state":"cold","capabilities":{"video_generation":true}},
+		{"id":"others","object":"model","state":"cold","capabilities":{"video_generation":true}}]}`
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/models" {
+			http.NotFound(w, r)
+			return
+		}
+		io.WriteString(w, catalogue)
+	}))
+	t.Cleanup(upstream.Close)
+	ctx := t.Context()
+	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "studio.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	if err := library.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	a, err := db.Accounts.Account(ctx, "person", "Person")
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := radiance.New(upstream.URL, "")
+	s := Service{Services: plugin.Services{Store: db, Radiance: client, Enabled: func(string) bool { return true },
+		Queue: queue.New(ctx, db, nil, nil, provider.Radiance(db, nil, client, 0))}}
+	chosen := func(model string) {
+		t.Helper()
+		if _, err := db.Settings.PatchPreferences(ctx, a.ID, settings.Preferences{WorkOverrides: settings.WorkOverrides{VideoModel: &model}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db.Models.SetRoles(models.Roles{VideoFast: "words"})
+	for _, c := range []struct {
+		name, chosen, tier string
+		role               Role
+		want               string
+		switched           bool
+	}{
+		{"words", "words", "", RoleVideo, "words", false},
+		{"a picture", "words", "", RoleAnimate, "frames", true},
+		{"a picture, on a class", "words", settings.SpeedFast, RoleAnimate, "frames", true},
+		{"a picture, on a model that takes one", "frames", "", RoleAnimate, "frames", false},
+	} {
+		chosen(c.chosen)
+		if got, err := s.ResolveModel(ctx, a, c.role, c.tier); err != nil || got.Model != c.want || got.Switched != c.switched {
+			t.Errorf("%s came to %+v, %v", c.name, got, err)
+		}
+	}
+	chosen("words")
+	for name, c := range map[string]struct {
+		request Request
+		want    string
+	}{
+		"no picture":              {Request{Kind: "video"}, "words"},
+		"a picture":               {Request{Kind: "video", References: []int64{1}}, "frames"},
+		"a picture of a class":    {Request{Kind: "video", References: []int64{1}, Tier: "fast"}, "frames"},
+		"a picture to start from": {Request{Kind: "video", References: []int64{2, 1}, Roles: []string{"reference", "start"}}, "frames"},
+		"a picture to refer to":   {Request{Kind: "video", References: []int64{1}, Roles: []string{"reference"}}, "words"},
+	} {
+		if got, _, err := s.unnamedModel(ctx, a, c.request, false); err != nil || got != c.want {
+			t.Errorf("a clip of %s runs on %q, %v; want %q", name, got, err, c.want)
+		}
+	}
+
+	// Where Taste never uses the one it would move to, it moves to another that starts from a picture.
+	s.Core = domains.New(domains.Offers{Taste: domainstest.Taste{Steers: taste.Steering{Never: taste.Side{Refs: []taste.Ref{{Kind: "models", ID: "frames", Never: true}}}}}})
+	if got, _, err := s.unnamedModel(ctx, a, Request{Kind: "video", References: []int64{1}}, false); err != nil || got != "others" {
+		t.Errorf("with that model never used, a clip of a picture runs on %q, %v", got, err)
 	}
 }
