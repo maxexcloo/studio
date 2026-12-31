@@ -22,8 +22,10 @@ import (
 	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
-// outOfMemory, restarting and unknownModel match how Radiance and its engines word failures it gives no code.
+// longVoices, outOfMemory, restarting and unknownModel match how Radiance and its engines word failures it gives no
+// code. longVoices also reads how many seconds of voice clips the model takes, which no card says.
 var (
+	longVoices   = regexp.MustCompile(`\bthe references (?:are longer than this model takes|hold more than (\d+(?:\.\d+)?) seconds together)`)
 	outOfMemory  = regexp.MustCompile(`(?i)out[ _-]?of[ _-]?memory`)
 	restarting   = regexp.MustCompile(`(?i)\b(?:stopping|restarting|shutting down)\b`)
 	unknownModel = regexp.MustCompile(`(?i)\b(?:no|unknown) model\b`)
@@ -142,6 +144,11 @@ func responseReason(response *radiance.HTTPError) string {
 		return "The generator is busy right now"
 	case outOfMemory.MatchString(response.Message):
 		return "Out of memory — other models may hold it; try again shortly"
+	case response.Status < 500 && longVoices.MatchString(response.Message):
+		if most := longVoices.FindStringSubmatch(response.Message)[1]; most != "" {
+			return "The voice clips are too long for this model — use " + most + " seconds or less in all"
+		}
+		return "The voice clips are too long for this model — use shorter ones"
 	case response.Status < 500 && setting == "loras" && strings.Contains(detail, "no local adapter named"):
 		return "A LoRA in this request isn't installed"
 	case response.Status < 500 && setting == "loras" && strings.Contains(detail, "adapters' modules"):
