@@ -108,10 +108,16 @@ export function Toolbar(
     ) : (
       <SearchField
         ref={(el) => (input = el)}
-        class={phone ? "min-w-0 flex-1" : `w-72 ${props.count ? "min-w-24" : "min-w-32"}`}
+        class={
+          phone
+            ? "min-w-0 flex-1"
+            : `w-72 ${props.count ? "min-w-24 @min-[43rem]:min-w-40" : "min-w-32"}`
+        }
         label={`Search ${props.noun}`}
         autofocus={phone}
         disabled={props.searchDisabled}
+        // A phone's row ends in Close Search, which clears it too.
+        clearable={!phone}
         value={props.q ?? ""}
         onChange={onQ}
         onKeyDown={(e) => {
@@ -157,11 +163,11 @@ export function Toolbar(
             class={[
               "flex items-center gap-1 md:gap-2 pointer-coarse:gap-2 pointer-coarse:max-[359px]:gap-1",
               // Search gives way before what follows it, such as active filters, and beside a count down to
-              // its least width (with Filters) before that loses a word.
+              // its least width (with Filters) before that loses a word: enough for its own words, where the row has room.
               !desktop()
                 ? "shrink-0"
                 : props.count
-                  ? "min-w-35 shrink-[10000] pointer-coarse:min-w-37"
+                  ? "min-w-35 shrink-[10000] @min-[43rem]:min-w-51 pointer-coarse:min-w-37 pointer-coarse:@min-[43rem]:min-w-53"
                   : "min-w-0 shrink-[4]",
             ]}
           >

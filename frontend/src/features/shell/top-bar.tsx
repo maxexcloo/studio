@@ -197,7 +197,7 @@ const WORDMARK =
  * The logo of the site in view, Studio, Civitai or Reddit, opens the switch between them; while no
  * outside browser runs it goes to Images (scrolling it to the top there).
  */
-export function Wordmark(props: { crowded?: boolean }) {
+function Wordmark(props: { crowded?: boolean }) {
   const location = useLocation();
   const navigate = useNavigate();
   const browse = useBrowseItems();
@@ -219,11 +219,13 @@ export function Wordmark(props: { crowded?: boolean }) {
       checked: item.label.toLowerCase() === browsing(),
     })),
   ];
+  const site = () => ({ civitai: "Civitai", reddit: "Reddit", "": "Studio" })[browsing() ?? ""];
   const button = (trigger: object, menu = false) => (
     <Button
       {...trigger}
       variant="ghost"
-      aria-label="Studio"
+      aria-label={site()}
+      title={menu ? "Switch Site" : undefined}
       class={[
         "-ml-2 shrink-0 gap-1 justify-self-start px-2 text-foreground pointer-coarse:min-w-11 md:h-10",
         // Six tabs at their least width leave the narrowest phones no room; Import and Library open Browse there.

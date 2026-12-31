@@ -33,7 +33,8 @@ export const templateLine = (s: LibraryTemplate) =>
 
 /**
  * Library templates as a menu's rows, each with what `press` makes it do: a row per folder, then those in no folder.
- * A folder's row runs its Pick for Me, whose line it carries, and its arrow opens the rest; one without opens alone.
+ * A folder's row runs its Pick for Me, with no line of its own, as every folder's would read alike, and its arrow opens the rest;
+ * one without opens alone.
  */
 export const templateGroups = (
   styles: LibraryTemplate[],
@@ -49,7 +50,7 @@ export const templateGroups = (
       const pick = list.find((s) => s.pick),
         rest = list.filter((s) => s !== pick).map(row);
       return {
-        ...(pick && { ...row(pick), split: true }),
+        ...(pick && { ...press(pick), split: true }),
         label,
         items: rest.length ? rest : undefined,
       };

@@ -59,10 +59,7 @@ export default function About() {
         <Row label="Radiance" hint="Runs the image, video and text models.">
           <Link href="https://codeberg.org/StillDeadcode/radiance">Codeberg</Link>
         </Row>
-        <Row
-          label="Solid, Kobalte, TanStack Query, PhotoSwipe & Lucide"
-          hint="The interface's open-source parts."
-        />
+        <Row label="Web Libraries" hint="Solid, Kobalte, TanStack Query, PhotoSwipe and Lucide." />
       </Group>
       <Show when={deployment.data}>
         {(d) => (

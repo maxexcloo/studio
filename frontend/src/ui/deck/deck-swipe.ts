@@ -8,7 +8,7 @@ export type Fling = "right" | "left" | "down";
 export const FAR = 110;
 
 /** The way a drag leans: its larger offset decides. */
-export const lean = (x: number, y: number): Fling | "up" =>
+const lean = (x: number, y: number): Fling | "up" =>
   Math.abs(y) > Math.abs(x) ? (y < 0 ? "up" : "down") : x < 0 ? "left" : "right";
 
 /**

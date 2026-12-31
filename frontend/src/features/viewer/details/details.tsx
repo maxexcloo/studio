@@ -187,6 +187,10 @@ export function Details(props: { item: StoreMedia }) {
       "Model",
       (admin() ? name : plainModelName(name)) + cloudy,
       showIn(["model", props.item.model]),
+      // Administration › Models opens a model Radiance serves.
+      admin() && ready(models)?.some((m) => m.id === props.item.model)
+        ? `/administration/models?model=${encodeURIComponent(props.item.model)}`
+        : undefined,
     ];
   };
   // Those deleted since are named no longer. A character's own pictures show them too.

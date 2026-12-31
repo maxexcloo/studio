@@ -25,7 +25,7 @@ const ends = (span?: string) => {
   const [from, to] = (span ?? "").split("-").map((t) => t.trim().padStart(5, "0"));
   return from && to && from !== to ? { from, to } : undefined;
 };
-export const spanLabel = (span?: string) => {
+const spanLabel = (span?: string) => {
   const s = ends(span);
   return s ? `${s.from} – ${s.to}` : "Any Hour";
 };

@@ -13,8 +13,13 @@ import { LongText } from "../../../ui/text/long-text";
 
 /** Where a detail's value leads: its address for a new tab, and what a click does here. */
 export type FactLink = { href: string; open: () => void; title?: string };
-/** A labelled value; one marked stored holds an ID nothing names any more. */
-export type Fact = [label: string, value: string | undefined, how?: "stored" | FactLink];
+/** A labelled value; one marked stored holds an ID nothing names any more. `record` is the address of what it names in Library. */
+export type Fact = [
+  label: string,
+  value: string | undefined,
+  how?: "stored" | FactLink,
+  record?: string,
+];
 
 /** The facts with a value, A–Z by label, as the owner asked, unless `keep` holds their order. */
 const shown = (list: Fact[], keep = false) => {
@@ -50,7 +55,12 @@ export function FactSection(props: {
         <div class="divide-y divide-separator/40">
           <For each={rows()} keyed={([label, v]) => `${label} ${v}`}>
             {(row) => (
-              <Row dense wrap={row()[0] === "File Name"} label={row()[0]} class="tabular-nums">
+              <Row
+                dense
+                wrap={row()[0] === "File Name" || !!row()[3]}
+                label={row()[0]}
+                class="tabular-nums"
+              >
                 <Show
                   when={row()[2] === "stored" ? undefined : (row()[2] as FactLink | undefined)}
                   fallback={row()[2] === "stored" ? <NameOrId id={row()[1]!} /> : row()[1]}
@@ -63,6 +73,13 @@ export function FactSection(props: {
                     >
                       {row()[1]}
                     </DetailLink>
+                  )}
+                </Show>
+                <Show when={row()[3]}>
+                  {(record) => (
+                    <span class="block text-xs text-foreground/80">
+                      <DetailLink href={record()}>Library Record</DetailLink>
+                    </span>
                   )}
                 </Show>
               </Row>

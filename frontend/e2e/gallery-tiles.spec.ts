@@ -262,7 +262,7 @@ test("Opening a menu closes the one already open", async ({ page }) => {
   await expect(tileRow).toBeHidden();
 });
 
-test("A tile's menu shows key letters only with a keyboard, and Revoke Links greyed until it has a link", async ({
+test("A tile's menu shows key letters only with a keyboard, and Revoke Links once it has a link", async ({
   page,
   request,
 }) => {
@@ -276,24 +276,25 @@ test("A tile's menu shows key letters only with a keyboard, and Revoke Links gre
   const close = async () => {
     while (await page.getByRole("menu").count()) await page.keyboard.press("Escape");
   };
-  const openMenu = async () => {
-    await tile(page, made!).click({ button: "right" });
-    await expect(revoke).toBeVisible();
-  };
-  await tile(page, made!).click({ button: "right" });
-  await expect(like).toHaveText(isPhone(page) ? "Like" : "LikeF");
-  await close();
+  const openMenu = () => tile(page, made!).click({ button: "right" });
+  // Its links are asked for as its menu first opens.
+  const known = page.waitForResponse((r) => r.url().endsWith(`/api/plugins/shares/media/${made}`));
   await openMenu();
-  await expect(revoke).toBeDisabled();
+  await expect(like).toHaveText(isPhone(page) ? "Like" : "LikeF");
+  await known;
+  await expect(revoke).toHaveCount(0);
   await close();
   await request.post(`/api/plugins/shares/media/${made}`);
   await page.reload();
   await searchFor(page, prompt, 1);
   await openMenu();
+  await expect(revoke).toBeVisible();
   await revoke.click();
+  await expect(page.getByText("Links revoked.", { exact: true })).toBeVisible();
   await close();
   await openMenu();
-  await expect(revoke).toBeDisabled();
+  await expect(like).toBeVisible();
+  await expect(revoke).toHaveCount(0);
 });
 
 for (const path of ["/images", "/videos", "/audio"])

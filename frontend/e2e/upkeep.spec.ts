@@ -99,3 +99,14 @@ test("Upkeep keeps each task with its hours and how it stands @shared", async ({
   await done;
   await expect(hours).toHaveCount(1);
 });
+
+test("Upkeep's groups run A–Z, then the one that only acts @shared", async ({ page }) => {
+  await open(page, "/administration/upkeep");
+  const groups = page
+    .getByRole("dialog", { name: "Administration", exact: true })
+    .locator("h3:not(nav h3)");
+  await expect(groups.last()).toHaveText("Orphaned Metadata");
+  const settings = (await groups.allTextContents()).slice(0, -1);
+  expect(settings).toContain("Server");
+  expect(settings).toEqual(settings.toSorted((a, b) => a.localeCompare(b, "en-AU")));
+});

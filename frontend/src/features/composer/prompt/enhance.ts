@@ -23,25 +23,30 @@ const writes = (level: string, addOns: string[]) =>
 
 /**
  * With Check Prompt First on, Generate first puts the enhanced prompt, and any negative prompt Enhance
- * wrote, in their fields, with Undo; the next Generate sends them as shown. True when it wrote
- * one, so nothing should run yet. A motion prompt an assistant already wrote isn't enhanced again.
+ * wrote, in their fields, with Undo; the next Generate sends them as shown. `due` says whether it
+ * would, and `write` is true when it wrote one, so nothing should run yet. A motion prompt an
+ * assistant already wrote isn't enhanced again.
  */
 export function useEnhanceReview(
   model: () => { id: string; negative: boolean; pictures: number[] } | undefined,
 ) {
   const enhance = useEnhance(),
     writer = useAssistantModel();
-  return async () => {
-    const prompt = draft().prompt.trim(),
-      { kind } = composer;
-    // Audio's words are spoken as typed, as the queue leaves them too.
-    if (kind === "audio") return false;
-    if (kind === "video" && finished(draft())) return false;
-    // A typed negative is sent as typed; Negative Prompt writes one only where none was.
-    const addOns = enhance
+  // A typed negative is sent as typed; Negative Prompt writes one only where none was.
+  const addOnsSent = () =>
+    enhance
       .addOnsOn()
       .filter((a) => a !== NEGATIVE || (model()?.negative && !draft().negative.trim()));
-    if (!writes(enhance.level(), addOns) || !prompt || previewed() || !writer()) return false;
+  const due = () => {
+    // Audio's words are spoken as typed, as the queue leaves them too.
+    if (composer.kind === "audio") return false;
+    if (composer.kind === "video" && finished(draft())) return false;
+    if (!draft().prompt.trim() || previewed() || !writer()) return false;
+    return writes(enhance.level(), addOnsSent());
+  };
+  const write = async () => {
+    if (!due()) return false;
+    const { kind } = composer;
     setBusy("Enhancing Prompt…");
     try {
       const out = await stoppable((signal) =>
@@ -50,9 +55,9 @@ export function useEnhanceReview(
             action: "rewrite",
             model: writer()!,
             generationModel: model()?.id,
-            prompt,
+            prompt: draft().prompt.trim(),
             templateId: enhance.level(),
-            addOns,
+            addOns: addOnsSent(),
             loras: draft()
               .loras.filter((l) => l.enabled)
               .map((l) => l.name),
@@ -73,4 +78,5 @@ export function useEnhanceReview(
       setBusy("");
     }
   };
+  return { due, write };
 }

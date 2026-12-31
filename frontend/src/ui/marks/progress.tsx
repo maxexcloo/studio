@@ -58,7 +58,8 @@ export function ProgressRing(props: { value: number; label: string }) {
   );
 }
 
-const METER_TONES = {
+/** The fill of a meter by how near full it is. */
+export const METER_TONES = {
   default: "bg-foreground/70",
   warning: "bg-warning",
   danger: "bg-danger",

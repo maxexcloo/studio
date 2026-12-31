@@ -14,7 +14,7 @@ import { Button } from "../../../ui/buttons/button";
 import { EachOpening } from "../../../ui/layers/opening";
 import { Empty, LoadingState } from "../../../ui/marks/empty";
 import { Icon } from "../../../ui/marks/icon";
-import { Meter } from "../../../ui/marks/progress";
+import { Meter, METER_TONES } from "../../../ui/marks/progress";
 import { Menu, MoreButton } from "../../../ui/menus/menu";
 import { toast } from "../../../ui/notices/toast";
 import { Group } from "../../../ui/rows/group";
@@ -63,12 +63,6 @@ const STATE_ORDER: Record<string, number> = {
   parked: 5,
   cold: 6,
 };
-
-const BAR_TONES = {
-  default: "bg-foreground/70",
-  warning: "bg-warning",
-  danger: "bg-danger",
-} as const;
 
 const GiB = 2 ** 30;
 const fmtGib = (bytes: number | undefined) =>
@@ -417,7 +411,7 @@ function AcceleratorCard(props: {
               >
                 <Show when={radiancePct() > 0}>
                   <div
-                    class={["h-full", BAR_TONES[fill().tone]]}
+                    class={["h-full", METER_TONES[fill().tone]]}
                     style={{ width: `${radiancePct()}%` }}
                   />
                 </Show>
