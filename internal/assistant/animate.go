@@ -22,6 +22,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
@@ -257,7 +258,7 @@ func (s *Service) steerMotion(ctx context.Context, a accounts.Account, brief *mo
 	}
 	steering = steering.Allowing(own...)
 	brief.Taste = steering.Sampled(Seeded(), SampledTaste).Lines()
-	brief.Never, brief.Avoided = steering.Phrases(), append(steering.Avoided(), steering.Dislikes.Text)
+	brief.Never = steering.Phrases()
 	if !steering.On {
 		return nil
 	}
@@ -304,24 +305,25 @@ func (s *Service) combineContext(ctx context.Context, account int64, item items.
 // and Surprise Me keep apart from.
 func (s *Service) recentMotions(ctx context.Context, account int64) []string {
 	var out []string
-	_ = s.Store.Read(ctx, func(tx *sql.Tx) error {
+	if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx,
 			`SELECT prompt FROM media WHERE account_id=? AND kind='video' AND deleted_at IS NULL AND trim(prompt)<>''
 			 ORDER BY id DESC LIMIT ?`, account, recentMotionCount)
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
-		for rows.Next() {
+		_, err = database.Collect(rows, func(rows *sql.Rows) (none struct{}, err error) {
 			var prompt string
-			if rows.Scan(&prompt) == nil {
-				if preview := motion.ActionPreview(prompt); preview != "" {
-					out = append(out, preview)
-				}
+			err = rows.Scan(&prompt)
+			if preview := motion.ActionPreview(prompt); preview != "" {
+				out = append(out, preview)
 			}
-		}
-		return rows.Err()
-	})
+			return none, err
+		})
+		return err
+	}); err != nil && ctx.Err() == nil {
+		slog.Warn("read the latest videos' motions", "account", account, "error", err)
+	}
 	return out
 }
 
@@ -371,9 +373,7 @@ func (s *Service) writeMotion(ctx context.Context, a accounts.Account, b animate
 	item := *b.Opening
 	messages := b.Messages()
 	messages[1].Images = b.images
-	var tries []motion.Written
 	written, err := WriteAs(ctx, s, a, b.writerModel, messages, func(w *motion.Written) string {
-		defer func() { tries = append(tries, *w) }()
 		problem := b.Check(w)
 		if w.Usable() && item.Kind == "video" && item.Prompt != "" {
 			const repeats = "Your prompt repeats the previous clip's action; advance from the final frame into a new beat and camera move instead of replaying it."
@@ -382,15 +382,12 @@ func (s *Service) writeMotion(ctx context.Context, a accounts.Account, b animate
 				return w.Refuse(repeats)
 			}
 			if wording.Overlap(got, prev, "") >= 0.45 {
-				problem = strings.TrimSpace(problem + " " + repeats)
+				problem = w.Fault(problem, repeats)
 			}
 		}
 		return problem
 	})
-	if err != nil {
-		return written, err
-	}
-	return written.Fuller(tries[0]), nil
+	return written, err
 }
 
 // wantedMotion refuses a motion prompt an assistant wrote that names what Taste never includes.

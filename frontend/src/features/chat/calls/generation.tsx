@@ -9,7 +9,6 @@ import { count } from "../../../lib/values/format";
 import { isAdmin, useMe } from "../../../queries/account/settings";
 import { queryClient } from "../../../queries/client/client";
 import { same, useJobs } from "../../../queries/jobs/job-batch";
-import { useLoraStrength } from "../../../queries/library/library";
 import { fetchItem } from "../../../queries/media/media";
 import { useModelName } from "../../../queries/models/models";
 import { Button } from "../../../ui/buttons/button";
@@ -30,7 +29,7 @@ import { jobGroups } from "../results/runs";
 import { callCharacters, type CallInputs, callInputs, callVerbs } from "./call";
 import { CallEditor } from "./call-editor";
 import { Inputs } from "./call-inputs";
-import { useRunCall } from "./queries";
+import { useLoraStrength, useRunCall } from "./queries";
 import { Unfolded } from "./unfolded";
 import { Writers, writtenBy } from "./writers";
 

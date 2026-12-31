@@ -71,7 +71,7 @@ func (s *Server) startMove(w http.ResponseWriter, r *http.Request) {
 	}
 	// An entry that sees the folder at another path gives no way to tell what the new path would be.
 	if i := slices.IndexFunc(named, func(p string) bool {
-		return p != from.file(req.Name) && strings.HasSuffix(p, "/"+req.Name) && !s.fleet.inAnother(from.path, req.Name, p)
+		return p != from.file(req.Name) && strings.HasSuffix(filepath.ToSlash(p), "/"+req.Name) && !s.fleet.inAnother(from.path, req.Name, p)
 	}); i >= 0 {
 		problem(w, http.StatusConflict, "Radiance's fleet file names this file "+named[i]+"; mount the models folders at the same paths for both")
 		return

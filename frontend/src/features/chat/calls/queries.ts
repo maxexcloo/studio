@@ -1,8 +1,11 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
+import { createMemo } from "solid-js";
 
 import { api } from "../../../api/client";
 import type { JSONValue } from "../../../api/types.gen";
-import { queryClient, shared } from "../../../queries/client/client";
+import { loraStrength } from "../../../data/models/models";
+import { queryClient, ready, shared } from "../../../queries/client/client";
+import { useLibraryItems } from "../../../queries/library/library";
 import { chatQueries } from "../conversation/cache";
 
 /** The tools chat offers, by name, with their titles. */
@@ -34,3 +37,18 @@ export const useAllowCall = () =>
         body: { always: v.always },
       }),
   }));
+
+/** The strength a LoRA runs at when none is given. */
+export const useLoraStrength = shared(() => {
+  const entries = useLibraryItems(() => "loras");
+  const strengths = createMemo(
+    () =>
+      new Map(
+        (ready(entries) ?? []).map((e) => [
+          e.id,
+          loraStrength(e.data as Parameters<typeof loraStrength>[0]),
+        ]),
+      ),
+  );
+  return (name: string) => strengths().get(name) ?? loraStrength();
+});

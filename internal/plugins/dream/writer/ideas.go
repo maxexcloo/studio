@@ -53,6 +53,9 @@ func (s *Service) WriteIdea(ctx context.Context, a accounts.Account, c *wire.Car
 		return err
 	}
 	b = w.brief(b, guide)
+	if err := s.sounds(ctx, models, &b); err != nil {
+		return err
+	}
 	steps, err := s.choose(ctx, a, models, b, 1)
 	if err != nil {
 		if !errors.Is(err, radiance.ErrNoModel) {

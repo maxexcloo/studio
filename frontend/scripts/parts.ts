@@ -19,7 +19,7 @@ export const PARTS: Record<string, Record<string, Part>> = {
     },
     screen: {
       job: "The screen: its width and columns, what waits for a paint, refs that clean up, and animation.",
-      open: ["after-paint", "columns", "each-frame", "motion", "ref", "reveal", "viewport"],
+      open: ["after-paint", "columns", "motion", "ref", "reveal", "viewport"],
     },
     history: {
       job: "Studio's place in the browser's history: going back, links, and what an entry or a reload finds again.",

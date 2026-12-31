@@ -388,8 +388,8 @@ func TestChatQueuesEachSceneAsItIsWritten(t *testing.T) {
 	}
 }
 
-// An open picture, alone or in a batch, is written by itself from an idea of its own; described ones
-// queue as the chat's model wrote them.
+// Chat's model is told to write every prompt itself, and those it writes queue as they are. An older call
+// for scenes, as one run again from its card, still has each written from an idea of its own.
 func TestChatWritesEachOpenPictureFromAnIdea(t *testing.T) {
 	t.Parallel()
 	for name, test := range map[string]struct {
@@ -419,8 +419,8 @@ func TestChatWritesEachOpenPictureFromAnIdea(t *testing.T) {
 			}
 			f := batchStudio(t, t.TempDir(), s.serve(t))
 			settled(t, f, ask(t, f))
-			if got := <-asked; !strings.Contains(got, "even for one picture, call generate with scenes") {
-				t.Errorf("the chat's model was sent %s", got)
+			if got := <-asked; !strings.Contains(got, "write every prompt yourself") || strings.Contains(got, "with scenes") {
+				t.Errorf("the chat's model should be told to write every prompt itself: %s", got)
 			}
 			queued := slices.Sorted(slices.Values(promptsOf(jobsOf(t, f))))
 			if want := slices.Sorted(slices.Values(test.queued)); !slices.Equal(queued, want) {

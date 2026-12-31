@@ -140,16 +140,6 @@ export const useItem = (id: () => number, enabled?: () => boolean) =>
     initialData: () => cachedMedia(id()),
   }));
 /**
- * An item for one of many rows on a page, such as a chat's results: the same read as plain signals,
- * which costs a row far less to make than Solid Query's hook. Its `data` never suspends.
- */
-export const useShownItem = (id: () => number, enabled: () => boolean) =>
-  useObserved(() => ({
-    ...queries.item(id()),
-    enabled: enabled(),
-    initialData: () => cachedMedia(id()),
-  }));
-/**
  * The chosen items as plain signals, for a reader that must stay as it is while they change, such as
  * one with an open menu: the items it had show until the new ones arrive. Its `data` never suspends.
  */

@@ -35,13 +35,18 @@ const (
 )
 
 // Trim is records as the model is sent them: a generation call's result without the prompts its
-// call already gives, and long lookups from before the previous turn cut short. Each message
+// call already gives, long lookups from before the previous turn cut short, and a call from when Chat
+// left scenes to other writers as though it gave their prompts (whole), so it isn't copied. Each message
 // reads the same all through a turn, so its steps share a cached start. generates and mutates tell
 // which tools do.
 func Trim(records []wire.Message, generates, mutates func(tool string) bool) []radiance.ChatMessage {
 	out := make([]radiance.ChatMessage, len(records))
 	previous, asked := 0, 0
+	results := map[string]string{}
 	for i, m := range records {
+		if m.Role == "tool" {
+			results[m.ToolCallID] = m.Content
+		}
 		out[i] = m.ChatMessage
 		if m.Role == "user" && m.ID != 0 {
 			previous, asked = asked, i
@@ -49,8 +54,10 @@ func Trim(records []wire.Message, generates, mutates func(tool string) bool) []r
 	}
 	made := map[string]radiance.ChatFunction{}
 	for i, m := range records {
-		for _, call := range m.Calls {
-			made[call.ID] = call.Function
+		out[i].Calls = slices.Clone(m.Calls)
+		for n, call := range m.Calls {
+			call.Function = whole(call.Function, results[call.ID])
+			out[i].Calls[n], made[call.ID] = call, call.Function
 		}
 		if m.Role != "tool" {
 			continue
@@ -65,6 +72,32 @@ func Trim(records []wire.Message, generates, mutates func(tool string) bool) []r
 		}
 	}
 	return out
+}
+
+// whole is a generate call that asked for scenes with the prompts its result says were written for them,
+// and any other call as it is.
+func whole(call radiance.ChatFunction, result string) radiance.ChatFunction {
+	var args map[string]json.RawMessage
+	if call.Name != "generate" || json.Unmarshal([]byte(call.Arguments), &args) != nil || args["scenes"] == nil {
+		return call
+	}
+	var made struct{ Jobs []struct{ Prompt string } }
+	_ = json.Unmarshal([]byte(result), &made)
+	var written []string
+	for _, job := range made.Jobs {
+		if job.Prompt != "" && !slices.Contains(written, job.Prompt) {
+			written = append(written, job.Prompt)
+		}
+	}
+	delete(args, "scenes")
+	arguments, err := json.Marshal(args)
+	if len(written) > 0 {
+		arguments, err = promptlist.With(args, written)
+	}
+	if err == nil {
+		call.Arguments = string(arguments)
+	}
+	return call
 }
 
 // withoutPrompts is a generation call's result with each prompt it repeats left out: one the call

@@ -113,7 +113,7 @@ func (f *Files) MeasureDimensions(ctx context.Context) {
 				width, height = probed.width, probed.height
 			}
 			if err != nil || width <= 0 || height <= 0 {
-				slog.Warn("measure media dimensions", "id", item.ID, "error", err)
+				slog.Debug("measure media dimensions", "id", item.ID, "error", err)
 				continue
 			}
 			sizes[item.ID] = [2]int{width, height}

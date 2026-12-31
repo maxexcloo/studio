@@ -62,6 +62,9 @@ func TestBuiltInsSitInAtMostFiveFolders(t *testing.T) {
 		if s.Uncensored {
 			t.Errorf("%s: no built-in is uncensored", s.ID)
 		}
+		if strings.Contains(s.Instruction+s.Video, `"`) {
+			t.Errorf("%s quotes words a writer could copy", s.ID)
+		}
 		if s.Kind == "improve" || s.Modifier {
 			if s.Opposes != "" && !slices.ContainsFunc(systemTemplates, func(o Template) bool { return o.ID == s.Opposes && o.Opposes == s.ID }) {
 				t.Errorf("%s opposes %s, which doesn't oppose it back", s.ID, s.Opposes)

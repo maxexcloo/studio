@@ -94,15 +94,6 @@ export const useLoraTitle = () => {
   const titles = useLoraTitles();
   return (name: string) => titles(name) ?? name;
 };
-/** The strength a LoRA runs at when none is given. */
-export const useLoraStrength = shared(() => {
-  const entries = useLibraryItems(() => "loras");
-  const strengths = createMemo(
-    () =>
-      new Map((ready(entries) ?? []).map((e) => [e.id, loraStrength(e.data as LoraRecord | null)])),
-  );
-  return (name: string) => strengths().get(name) ?? loraStrength();
-});
 /** The account's saved recipes by name, and the combinations it often likes. */
 export const useRecipes = () => useQuery(() => libraryQueries.recipes());
 /** The LoRAs Radiance offers for a model, or every installed one. */

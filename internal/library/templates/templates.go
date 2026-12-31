@@ -117,7 +117,7 @@ func (t Template) Decides() (parts motion.Parts, talk bool) {
 	case t.Modifier:
 		parts.Camera = named.Camera
 	case t.Open:
-		parts.Events, parts.Camera, parts.Mood = true, true, true
+		parts.Events, parts.Camera = true, true
 	case t.Group == GroupCamera:
 		parts.Camera = true
 	default:

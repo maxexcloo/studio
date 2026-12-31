@@ -8,13 +8,12 @@ import (
 )
 
 // Parts are the parts of a clip its request already decides, which an idea leaves alone.
-// Silent is speech decided by ruling it out, and Mood one taken from the opening
-// picture itself.
-type Parts struct{ Events, Camera, Speech, Silent, Mood bool }
+// Silent is speech decided by ruling it out.
+type Parts struct{ Events, Camera, Speech, Silent bool }
 
 // With is the parts either decides.
 func (p Parts) With(other Parts) Parts {
-	return Parts{p.Events || other.Events, p.Camera || other.Camera, p.Speech || other.Speech, p.Silent || other.Silent, p.Mood || other.Mood}
+	return Parts{p.Events || other.Events, p.Camera || other.Camera, p.Speech || other.Speech, p.Silent || other.Silent}
 }
 
 // Settle adds what a template or modifier decides to the brief. Applied in turn, a later one's word

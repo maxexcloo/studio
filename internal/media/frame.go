@@ -37,6 +37,9 @@ func (f *Files) frame(ctx context.Context, item items.Media, seconds float64, lo
 		} else {
 			args = append(args, "-vf", "scale=w='min(2048,iw)':h=-2", "-filter_threads", "1", "-threads", "1", "-c:v", "libwebp")
 		}
+		// WebP says nothing of which colours a video's values stand for and is read as BT.601, so a BT.709
+		// clip's frame came out off, and what continued it jumped: it goes as RGB instead.
+		args = append(args, "-pix_fmt", "bgra")
 		return exec.CommandContext(ctx, "ffmpeg", append(args, output...)...)
 	}
 	if seconds >= 0 {

@@ -49,7 +49,7 @@ func newFixture(t *testing.T, maxBytes int64, hf, civitai http.HandlerFunc) fixt
 	}
 	server.interval, server.retries = 0, nil
 	api := httptest.NewServer(server.Handler())
-	t.Cleanup(func() { cancel(); server.Wait(); api.Close() })
+	t.Cleanup(func() { cancel(); server.Wait(); api.Close(); server.close() })
 	f.client, f.server = NewClient(api.URL, "fixture-key"), server
 	return f
 }

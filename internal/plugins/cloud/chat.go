@@ -160,10 +160,11 @@ func (g chatGateway) cloud(samples *statistics.Store) (*plugin.Cloud, func(conte
 				return gateway.Chat(ctx, resolve(ctx, target), messages, tools, delta)
 			}
 			return retryTransient(ctx, func() (radiance.ChatMessage, error) {
-				return gateway.Chat(ctx, resolve(ctx, target), messages, tools, nil)
+				reply, err := gateway.Chat(ctx, resolve(ctx, target), messages, tools, nil)
+				return reply, thought(ctx, reply.Reasoned || reply.Content == "", err)
 			})
 		}
-		run := func(target string) (radiance.ChatMessage, error) {
+		once := func(ctx context.Context, target string) (radiance.ChatMessage, error) {
 			effort := radiance.ReasoningEffort(ctx)
 			if effort == "" {
 				return send(ctx, target)
@@ -175,6 +176,12 @@ func (g chatGateway) cloud(samples *statistics.Store) (*plugin.Cloud, func(conte
 			return atEffort(taken, target, effort, otherwise, mayRefuseEffort, func(effort string) (radiance.ChatMessage, error) {
 				return send(radiance.WithReasoningEffort(ctx, effort), target)
 			})
+		}
+		run := func(target string) (radiance.ChatMessage, error) {
+			if delta != nil {
+				return once(ctx, target)
+			}
+			return radiance.Whole(ctx, target, func(ctx context.Context) (radiance.ChatMessage, error) { return once(ctx, target) })
 		}
 		reply, err := run(model)
 		// A streamed reply has been shown as it came, so only one nobody watched retries.
@@ -234,8 +241,12 @@ func atEffort[T any](taken *efforts, model, effort string, otherwise []string, r
 		if other == effort {
 			continue
 		}
+		if errors.Is(err, errThought) {
+			// It is known by now, whatever becomes of the next.
+			taken.instead.Store(model+" none", "low")
+		}
 		if reply, err = send(other); err == nil {
-			slog.Info("A cloud model refuses a reasoning effort", "model", model, "effort", effort, "instead", other)
+			slog.Info("A cloud model doesn't take a reasoning effort", "model", model, "effort", effort, "instead", other)
 			taken.instead.Store(key, other)
 		}
 	}
@@ -253,9 +264,25 @@ var (
 	policyWords = regexp.MustCompile(`(?i)policy|policies|safety|moderat|filter|flagged`)
 )
 
+// errThought is a reply asked for without thinking that was cut short with thinking in it, as its model can't turn
+// that off and its gateway didn't say so.
+var errThought = fmt.Errorf("%w by thinking", radiance.ErrCutShort)
+
+// thought is err, or errThought where that is what became of the reply asked for with ctx. A reply without a word
+// thought too, whether its gateway shows that or not.
+func thought(ctx context.Context, reasoned bool, err error) error {
+	if radiance.ReasoningEffort(ctx) == "none" && errors.Is(err, radiance.ErrCutShort) && reasoned {
+		return errThought
+	}
+	return err
+}
+
 // namesEffort reports whether a request was refused for the effort it asks for, which is never the model declining
 // what was asked, though it may speak of "reasoning content".
 func namesEffort(err error) bool {
+	if errors.Is(err, errThought) {
+		return true
+	}
 	status, message := http.StatusBadRequest, ""
 	if e, ok := errors.AsType[*remote.Error](err); ok {
 		status, message = e.Status, e.Message
@@ -267,19 +294,24 @@ func namesEffort(err error) bool {
 	return (status == http.StatusBadRequest || status == http.StatusUnprocessableEntity) && effortWords.MatchString(message) && !policyWords.MatchString(message)
 }
 
+// otherFault matches a refusal of something a request without an effort would meet too.
+var otherFault = regexp.MustCompile(`(?i)length|too long|tokens|temperature|top_p`)
+
+// mayRefuseEffort is namesEffort, or a refusal that names nothing, as "Invalid request" and "Provider returned
+// error", which the effort could have caused.
+func mayRefuseEffort(err error) bool {
+	if namesEffort(err) {
+		return true
+	}
+	e, ok := errors.AsType[*radiance.HTTPError](err)
+	return ok && (e.Status == http.StatusBadRequest || e.Status == http.StatusUnprocessableEntity) &&
+		!otherFault.MatchString(e.Message) && !radiance.ContentError(e.Status, e.Message)
+}
+
 // refusesContent reports whether the gateway refused a whole reply's request for what it asks for.
 func refusesContent(err error) bool {
 	failed, ok := errors.AsType[*remote.Error](err)
 	return ok && !namesEffort(err) && radiance.ContentError(failed.Status, failed.Message)
-}
-
-// mayRefuseEffort reports whether a chat request failed in a way its reasoning effort could have
-// caused, before any of the reply came.
-func mayRefuseEffort(err error) bool {
-	if e, ok := errors.AsType[*radiance.HTTPError](err); ok {
-		return namesEffort(err) || (e.Status == http.StatusBadRequest || e.Status == http.StatusUnprocessableEntity) && !radiance.ContentError(e.Status, e.Message)
-	}
-	return namesEffort(err)
 }
 
 func ask(client *remote.Client, listed *gatewayModels, samples *statistics.Store, taken *efforts) func(context.Context, string, []radiance.ChatMessage) (string, error) {
@@ -309,13 +341,15 @@ func ask(client *remote.Client, listed *gatewayModels, samples *statistics.Store
 		if p := radiance.TopP(ctx); p != nil {
 			request["top_p"] = *p
 		}
-		return atEffort(taken, model, effort, append([]string{"none"}, thinkingLeast...), namesEffort, func(effort string) (string, error) {
+		send := func(ctx context.Context, effort string) (string, error) {
 			request["reasoning_effort"] = effort
 			if effort == "" {
 				delete(request, "reasoning_effort")
 			}
-			// The cap leaves room for the thinking really asked for.
-			if tokens := radiance.MaxTokens(radiance.WithReasoningEffort(ctx, effort)); tokens > 0 {
+			// The cap leaves room for the thinking really asked for. A job without one leaves its reply to the
+			// provider, whose own may be short, until that has cut it.
+			ctx = radiance.WithReasoningEffort(ctx, effort)
+			if tokens := radiance.Room(ctx, radiance.MaxTokens(ctx)); tokens > 0 {
 				request["max_tokens"] = tokens
 			}
 			body, err := json.Marshal(request)
@@ -323,18 +357,37 @@ func ask(client *remote.Client, listed *gatewayModels, samples *statistics.Store
 				return "", err
 			}
 			return retry(ctx, chatDelay, func() (string, error) { return post(ctx, client, samples, model, body) })
+		}
+		return radiance.Whole(ctx, model, func(ctx context.Context) (string, error) {
+			return atEffort(taken, model, effort, append([]string{"none"}, thinkingLeast...), namesEffort, func(effort string) (string, error) { return send(ctx, effort) })
 		})
 	}
 }
 
-// post asks the gateway for a whole reply and records how it ran.
+// post asks the gateway for a whole reply and records how it ran. One its provider's filter stopped is
+// radiance.ErrRefused, and one that ended unfinished radiance.ErrCutShort with as much as there is.
 func post(ctx context.Context, client *remote.Client, samples *statistics.Store, model string, body []byte) (string, error) {
 	var reply struct {
-		Choices []struct{ Message struct{ Content string } }
-		Usage   radiance.Usage
+		Choices []struct {
+			Message struct {
+				Content string
+				// Gateways show a reply's thinking by either name, or only count it.
+				ReasoningContent string `json:"reasoning_content"`
+				Reasoning        string
+			}
+			Finish string `json:"finish_reason"`
+		}
+		Usage radiance.Usage
 	}
 	start := time.Now()
 	err := client.JSON(ctx, "POST", "/v1/chat/completions", body, &reply)
+	finish := ""
+	if len(reply.Choices) > 0 {
+		finish = reply.Choices[0].Finish
+	}
+	if err == nil && (finish == "content_filter" || finish == "sensitive") {
+		err = radiance.ErrRefused
+	}
 	radiance.Record(ctx, samples, statistics.ModelSample{Model: modelnames.CloudID(model), Provider: provenance.ProviderCloud, Kind: radiance.Job(ctx), Duration: time.Since(start),
 		PromptTokens: reply.Usage.PromptTokens, OutputTokens: reply.Usage.CompletionTokens, CachedTokens: reply.Usage.Cached(), Succeeded: err == nil})
 	if err != nil {
@@ -343,5 +396,11 @@ func post(ctx context.Context, client *remote.Client, samples *statistics.Store,
 	if len(reply.Choices) == 0 {
 		return "", errors.New("The cloud chat gateway returned no reply")
 	}
-	return reply.Choices[0].Message.Content, nil
+	message := reply.Choices[0].Message
+	if radiance.Unfinished(finish, message.Content) {
+		said := radiance.WithoutThinking(message.Content)
+		reasoned := said == "" || said != strings.TrimSpace(message.Content) || message.ReasoningContent+message.Reasoning != "" || reply.Usage.Output.ReasoningTokens > 0
+		err = thought(ctx, reasoned, radiance.ErrCutShort)
+	}
+	return message.Content, err
 }

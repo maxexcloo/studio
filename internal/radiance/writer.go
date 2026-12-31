@@ -155,8 +155,11 @@ func Write[T any](ctx context.Context, messages []ChatMessage, ask func(context.
 			return answer, nil
 		}
 		if u, ok := any(answer).(Usable); ok && u.Usable() {
-			kept := answer
-			usable, usableFrom = &kept, trace.model
+			// The later try is the better one unless it says otherwise.
+			later, ok := any(answer).(interface{ Below(T) bool })
+			if kept := answer; usable == nil || !ok || !later.Below(*usable) {
+				usable, usableFrom = &kept, trace.model
+			}
 		}
 		if attempt == 1 && usable != nil {
 			slog.Info("A text model's reply is used despite its check", "job", Job(ctx), "trace", Trace(ctx), "model", trace.model, "problem", problem)

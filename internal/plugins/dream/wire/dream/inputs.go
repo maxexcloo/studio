@@ -105,7 +105,10 @@ func WithInputs(c Card, in Inputs) Card {
 // LoRAs offered for the motion writer to select only where they fit.
 type ClipWriting struct {
 	Opening, Closing int64
-	Theme            string
+	// Alone is the card's reason where the clip opens on its first picture and ends as it likes, as
+	// nothing would happen on the way to the second; "" for two that stay joined whatever they show.
+	Alone string
+	Theme string
 	// Decided are the parts of the clip the theme and modifier settle, and talk says they ask for
 	// people to speak.
 	Decided motion.Parts
