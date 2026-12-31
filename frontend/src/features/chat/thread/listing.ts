@@ -4,11 +4,13 @@ import { createEffect, createMemo, createSignal } from "solid-js";
 
 import type { ChatMessage, StoreJob } from "../../../api/types.gen";
 import { isViewer, setListing } from "../../../app/viewer/viewer-link";
+import { cachedJob } from "../../../data/items/jobs";
 import { queryClient, ready } from "../../../queries/client/client";
 import { same, useJobs } from "../../../queries/jobs/job-batch";
 import { toolOutcome } from "../answers/tools";
 import { loadBackTo } from "../conversation/cache";
 import { chatResults } from "../conversation/queries";
+import { followUpsOf } from "../results/follow-ups";
 
 /**
  * Every item a chat shows, oldest first: what it made, what its calls' jobs made (a copied chat's
@@ -39,6 +41,7 @@ export function useChatListing(
   messages: () => ChatMessage[],
   /** The replies of the calls that make something. */
   results: () => string[],
+  /** What was started from a result, in this chat or another. */
   followUps: () => StoreJob[],
 ) {
   const location = useLocation();
@@ -55,30 +58,33 @@ export function useChatListing(
     },
   );
   const outcomes = createMemo(() => (open() ? results().map(toolOutcome) : []));
-  const jobs = useJobs(() => [
-    ...outcomes().flatMap((outcome) => outcome.jobs),
-    ...(open() ? followUps().map((job) => job.id) : []),
-  ]);
-  const ids = createMemo(
+  const jobs = useJobs(() => outcomes().flatMap((outcome) => outcome.jobs));
+  const own = createMemo(
     () => shownItems(ready(made)?.ids ?? [], jobs.list(), outcomes(), messages()),
     { equals: same },
   );
+  // The thread keeps those started in every chat it has shown, and each chat lists its own.
+  const since = useJobs(() =>
+    open() ? followUpsOf(own(), followUps(), (job) => cachedJob(queryClient, job.id) ?? job) : [],
+  );
+  const ids = createMemo(() => shownItems(own(), since.list(), [], []), { equals: same });
   // Whole from the start, as an item found late would join the end of a viewer already open; one
   // open keeps the list it has while more is read.
   const whole = createMemo<{ at: string; ids?: number[] }>((was) => {
     const at = `${chat()} ${open()}`;
     // Earlier messages that couldn't be read leave the list with those that were.
     const reading = open() && !complete() && failed() !== chat();
-    if (made.isPending || jobs.loading() || reading) return was?.at === at ? was : { at };
+    if (made.isPending || jobs.loading() || since.loading() || reading)
+      return was?.at === at ? was : { at };
     return { at, ids: ids() };
   });
   const known = () => whole().ids;
   createEffect(
     () => `/chat/${chat()}`,
     (from) => {
-      const own = { from, ids: known };
-      setListing(own);
-      return () => void setListing((now) => (now === own ? undefined : now));
+      const page = { from, ids: known };
+      setListing(page);
+      return () => void setListing((now) => (now === page ? undefined : now));
     },
   );
 }

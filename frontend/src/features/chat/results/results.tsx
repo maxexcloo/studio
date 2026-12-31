@@ -37,6 +37,7 @@ import { useItemActions } from "../../items/menus/actions";
 import { ratio } from "../../models/profile";
 import { CardActions, without } from "./card-actions";
 import { eachFrame } from "./each-frame";
+import { followUpsOf } from "./follow-ups";
 import { menuOpen } from "./menu-open";
 import { Pending, pendingCount } from "./pending";
 import { useShownItem } from "./queries";
@@ -135,25 +136,10 @@ export function Results(props: {
   );
   const extraIds = createMemo(
     () => {
-      const candidates = props.followUps?.() ?? [];
-      if (!candidates.length) return [];
-      const seenMedia = new Set(baseMadeIds());
-      const picked: number[] = [];
-      const pickedSet = new Set<number>();
-      let added = true;
-      // Transitive closure so follow-ups of follow-ups join the same card grid.
-      while (added) {
-        added = false;
-        for (const j of candidates) {
-          if (pickedSet.has(j.id) || !j.parentId || !seenMedia.has(j.parentId)) continue;
-          pickedSet.add(j.id);
-          picked.push(j.id);
-          added = true;
-          const full = cachedJob(queryClient, j.id) ?? j;
-          if (full.status === "done") for (const r of full.results ?? []) seenMedia.add(r.id);
-        }
-      }
-      return picked;
+      const started = props.followUps?.() ?? [];
+      return started.length
+        ? followUpsOf(baseMadeIds(), started, (job) => cachedJob(queryClient, job.id) ?? job)
+        : [];
     },
     { equals: same },
   );
