@@ -76,6 +76,9 @@ func TestAFaultsPlaceComesFromTheVisionModelsBox(t *testing.T) {
 	if got := locate(sign, nil); got.Repair != `Change the word "BRAED" to "BREAD", spelled B-R-E-A-D. `+KeepRest {
 		t.Errorf("a misspelt sign is repaired by %q", got.Repair)
 	}
+	if got := locate(`{"box":{"left":200,"top":300,"right":400,"bottom":400},"repair":"Redraw {the thing} as a hand."}`, nil); strings.Contains(got.Repair, "{") {
+		t.Errorf("a repair that copied the pattern is kept: %q", got.Repair)
+	}
 	if got := locate("", radiance.ErrRefused); !strings.Contains(got.Reason, "declined") {
 		t.Errorf("a refusal reads %q", got.Reason)
 	}

@@ -205,6 +205,9 @@ func sighted(reply string, err error) (out sighting, _ error) {
 	if err == nil {
 		err = radiance.ReplyJSON(reply, &out)
 	}
+	if err == nil && strings.Contains(out.Repair, "{") {
+		return out, errors.New("the repair repeats its pattern in place of what to put right")
+	}
 	return out, err
 }
 
@@ -286,9 +289,9 @@ func (s *Service) locateImage(ctx context.Context, a accounts.Account, prompt, f
 	summary, _ := json.Marshal(MenuText(prompt, 2000))
 	seen, err := s.sight(ctx, a, prompts.Lines(
 		"A person says what is wrong with one part of this image. Find that part, and write the edit that puts it right.",
-		`"box" is the whole faulty thing (the whole hand, not one finger), drawn tightly: its edges from 0 to 1000 across from the left and down from the top. A thin or small thing goes in with all of what holds it, never cut partway (a flag with its pole from top to bottom, a lamp with its post); part of something large stops at a natural joint (a hand at the wrist). Left and right are as seen in the image unless the words say whose. Where several parts fit, take the one that fits best. Where the image shows nothing the words could mean, "box" is null; never guess a place.`,
-		`"repair" is the prompt that has an image model make that edit. `+prompts.Instruct+`. Write one sentence that says which thing it is by how it looks and where it is or what it does, never by a person's left or right, and what it becomes: "Redraw the hand holding the umbrella as a natural hand with four fingers and a thumb, in the same light and skin." Say how it looks once right, not what is wrong with it, and what of its own look stays, such as its color, material and light.`,
-		`For lettering, "repair" gives the wrong word as it is written there and the right one, both in quotes, then spells the right one letter by letter: "Change the word \"COFFE\" on the top line of the sign to \"COFFEE\", spelled C-O-F-F-E-E, in the same white painted letters." Take the right word from the person's words, else from the image's prompt, else from what the lettering plainly means. Escape quotes inside the JSON as shown.`,
+		`"box" is the whole of the faulty thing, not only the part that is wrong, drawn tightly: its edges from 0 to 1000 across from the left and down from the top. A thin or small thing goes in with all of what holds it, never cut partway; part of something large stops at a natural joint. Left and right are as seen in the image unless the words say whose. Where several parts fit, take the one that fits best. Where the image shows nothing the words could mean, "box" is null; never guess a place.`,
+		`"repair" is the prompt that has an image model make that edit. `+prompts.Instruct+`. Write one sentence that says which thing it is by how it looks and where it is or what it does, never by a person's left or right, and what it becomes: "Redraw {the thing, and where it is} as {how it looks once right}, {what of its look stays}." Your own words take the place of every {...}. Say how it looks once right, not what is wrong with it, and what of its own look stays, such as its color, material and light.`,
+		`For lettering, "repair" gives the wrong word as it is written there and the right one, both in quotes, then spells the right one letter by letter: "Change the word \"{wrong word}\" {where it is} to \"{right word}\", spelled {its letters, with a hyphen between each}, in {the lettering's own look}." Take the right word from the person's words, else from the image's prompt, else from what the lettering plainly means. Escape quotes inside the JSON as shown.`,
 		`"repair" never mentions the box or the rest of the picture, which Studio says to keep. `+prompts.AmericanEnglish,
 		prompts.Data("the person's words and the image's prompt"),
 		prompts.JSON(`{"box": {"left": <0-1000>, "top": <0-1000>, "right": <0-1000>, "bottom": <0-1000>} or null, "repair": "<the instruction, or empty where box is null>"}`),

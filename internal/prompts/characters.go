@@ -30,7 +30,7 @@ var Cards = CharacterCards{
 		{"turnaround", "16:9", 1, "Character turnaround sheet of one person: three full-length views side by side at the same scale, standing upright with arms relaxed at the sides, facing the camera on the left, in side profile in the middle and seen from behind on the right, the whole body from the top of the head to the shoes in frame, with the same face, hair and clothing in each." + cardLight},
 		{"angle", "3:4", 2, "Waist-up portrait of one person turned to a three-quarter view, the head and shoulders angled away from the camera, neutral expression, the far cheek and the line of the nose clearly visible." + cardLight},
 		{"expressions", "3:2", 2, "Character expression sheet of one person: a neat grid of six equal head-and-shoulders portraits facing the camera, three across and two down, neutral, smiling and surprised in the top row, angry, sad and frightened in the bottom row, with the same face, hair and clothing in each." + cardLight},
-		{"scene", "3:4", 2, "Medium environmental portrait of one person standing naturally in soft daylight outdoors on a quiet city street, relaxed natural posture, candid documentary photography, sharp focus."},
+		{"scene", "3:4", 2, "Medium environmental portrait of one person standing naturally in a real place that suits them, in daylight, relaxed natural posture, true-to-life photography, the person in sharp focus."},
 	},
 }
 
