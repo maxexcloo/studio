@@ -35,7 +35,8 @@ func (s *Service) startModel(ctx context.Context, a accounts.Account, kind strin
 // GenerationModels names the models the account's images and videos start on for the system prompt,
 // with their prompting guides, the video one's only where video says the chat is about video, and
 // returns the guides it gives. A guide Radiance can't look up now is left out. A prompt for a model whose
-// guide it doesn't give is adapted as it runs (tools.WithGuides).
+// guide it doesn't give is adapted as it runs (tools.WithGuides). A ctx that doesn't follow guides
+// (Guided) has none to give.
 func (s *Service) GenerationModels(ctx context.Context, account int64, video bool) (told string, given [][]string, err error) {
 	a, err := s.Store.Accounts.EnabledAccount(ctx, account)
 	if err != nil {

@@ -33,11 +33,7 @@ func (t *turnState) assemble(ctx context.Context) (context.Context, error) {
 		zone = cmp.Or(m.TimeZone, zone)
 	}
 	ctx = plugin.WithZone(ctx, zone)
-	characters, err := s.conversations.Kept(ctx, t.account, t.c.ID)
-	if err != nil {
-		return ctx, err
-	}
-	if ctx, t.Brief, err = s.briefing.Compose(ctx, t.account, t.c, t.model, t.records, characters); err != nil {
+	if ctx, err = t.compose(ctx); err != nil {
 		return ctx, err
 	}
 	t.said = briefing.Said{}
@@ -77,6 +73,16 @@ func (t *turnState) assemble(ctx context.Context) (context.Context, error) {
 		}
 	}
 	return ctx, nil
+}
+
+// compose briefs the turn on the chat as it is set now, and returns the ctx its rounds run with.
+func (t *turnState) compose(ctx context.Context) (context.Context, error) {
+	characters, err := t.s.conversations.Kept(ctx, t.account, t.c.ID)
+	if err != nil {
+		return ctx, err
+	}
+	ctx, t.Brief, err = t.s.briefing.Compose(ctx, t.account, t.c, t.model, t.records, characters)
+	return ctx, err
 }
 
 // join adds the messages sent into the turn since its last step.

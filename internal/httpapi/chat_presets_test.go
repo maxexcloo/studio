@@ -79,6 +79,22 @@ func TestChatPresetsTool(t *testing.T) {
 	if own, _ = list(); own[0].Temperature != nil || own[0].TopP != nil || own[0].FallbackModel != "" {
 		t.Fatalf("cleared fields should be unset: %+v", own[0])
 	}
+	// So is whether its chats follow guides.
+	does(`{"action":"save","name":"Brief Helper","enhance_add_ons":[]}`)
+	does(`{"action":"save","name":"Brief Helper","variety":""}`)
+	if own, _ = list(); own[0].EnhanceAddOns == nil || len(*own[0].EnhanceAddOns) != 0 {
+		t.Fatalf("a change should keep the add-ons: %+v", own[0])
+	}
+	does(`{"action":"save","name":"Brief Helper","clear":["enhance_add_ons"]}`)
+	if own, _ = list(); own[0].EnhanceAddOns != nil {
+		t.Fatalf("cleared add-ons should be unset: %+v", own[0])
+	}
+	does(`{"action":"save","name":"Brief Helper","enhance":"improve:tidy","enhance_add_ons":["negative"]}`)
+	if own, _ = list(); own[0].Enhance != "improve:tidy" {
+		t.Fatalf("the level should be saved: %+v", own[0])
+	}
+	does(`{"action":"save","name":"Brief Helper","enhance":"off"}`)
+	refuses(`{"action":"save","name":"Brief Helper","enhance_add_ons":[""]}`)
 	refuses(`{"action":"save","name":"Brief Helper","temperature":2.5}`)
 	refuses(`{"action":"save","name":"Brief Helper","top_p":0}`)
 	refuses(`{"action":"save","name":"Brief Helper","clear":["model"]}`)

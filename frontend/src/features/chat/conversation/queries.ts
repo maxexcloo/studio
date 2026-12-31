@@ -81,8 +81,9 @@ export const useUpdateChat = () => {
           // As the server has it, a model without them drops a preset's sampling and fallback.
           if (change.model)
             for (const k of ["fallbackModel", "temperature", "topP"]) delete next[k];
-          for (const [k, v] of Object.entries(change))
-            if (v !== undefined) next[k] = v ?? undefined;
+          const { enhanceDefault, ...set } = change;
+          if (enhanceDefault) delete next.enhanceAddOns;
+          for (const [k, v] of Object.entries(set)) if (v !== undefined) next[k] = v ?? undefined;
           return { ...thread, conversation: next as ChatConversation };
         }).rollBack,
     ),

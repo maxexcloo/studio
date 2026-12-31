@@ -36,12 +36,13 @@ func (s *Service) Run(ctx context.Context, a accounts.Account, in wire.RunReques
 	}
 	var call radiance.ChatCall
 	var asked, latest, model string
-	for _, m := range records {
+	prior := 0
+	for at, m := range records {
 		if m.Role == "user" {
 			latest = m.Content
 		}
 		if i := slices.IndexFunc(m.Calls, func(k radiance.ChatCall) bool { return k.ID == in.CallID }); i >= 0 {
-			call, asked, model = m.Calls[i], latest, c.Model
+			call, asked, model, prior = m.Calls[i], latest, c.Model, at
 			if m.Stats != nil {
 				model = m.Stats.Model
 			}
@@ -85,7 +86,11 @@ func (s *Service) Run(ctx context.Context, a accounts.Account, in wire.RunReques
 			}
 		}
 		// The call's prompts were written to the guides the chat is given.
-		_, guides, err := s.briefing.GenerationModels(work, a.ID, briefing.AboutVideo(c, records))
+		work, err := s.briefing.Guided(work, a.ID, c)
+		var guides [][]string
+		if err == nil {
+			_, guides, err = s.briefing.GenerationModels(work, a.ID, briefing.AboutVideo(c, records))
+		}
 		if err == nil {
 			work = tools.WithGuides(work, guides...)
 			args, err = s.calls.WithCharacters(work, a.ID, c.ID, name, calls.Tidied(name, args))
@@ -93,7 +98,7 @@ func (s *Service) Run(ctx context.Context, a accounts.Account, in wire.RunReques
 		var result any
 		ran := int64(0)
 		if err == nil {
-			result, ran, err = s.runner.Again(work, a, c, runner.Call{ID: again.ID, Name: name, Tool: tool, Given: string(given), Args: args, Asked: asked, Records: records},
+			result, ran, err = s.runner.Again(work, a, c, runner.Call{ID: again.ID, Name: name, Tool: tool, Given: string(given), Args: args, Asked: asked, Records: records, Prior: prior},
 				func(result any) string { return calls.RanByPerson(result, changed) })
 		}
 		if err == nil {

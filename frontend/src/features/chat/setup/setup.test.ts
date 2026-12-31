@@ -15,6 +15,8 @@ let prefsData: {
     thinking?: string;
     instructions?: string;
     variety?: string;
+    enhance?: string;
+    enhanceAddOns?: string[];
     servers?: string[];
     fallbackModel?: string;
     temperature?: number;
@@ -179,6 +181,8 @@ test("Use Default after picking a preset in New Chat clears all preset settings"
     thinking: "high",
     instructions: "Answer in one line.",
     variety: "low",
+    enhance: "improve:tidy",
+    enhanceAddOns: [],
     servers: ["srv-extra"],
     fallbackModel: "default-chat",
     temperature: 0.3,
@@ -206,6 +210,8 @@ test("Use Default after picking a preset in New Chat clears all preset settings"
     expect(freshChat.setup.thinking).toBe("high");
     expect(freshChat.setup.instructions).toBe("Answer in one line.");
     expect(freshChat.setup.variety).toBe("low");
+    expect(freshChat.setup.enhance).toBe("improve:tidy");
+    expect(freshChat.setup.enhanceAddOns).toEqual([]);
     expect(freshChat.setup.servers).toEqual(["srv-extra"]);
     expect(freshChat.setup.temperature).toBe(0.3);
     expect(freshChat.setup.topP).toBe(0.8);
@@ -218,6 +224,8 @@ test("Use Default after picking a preset in New Chat clears all preset settings"
     expect(freshChat.setup.thinking).toBe("");
     expect(freshChat.setup.instructions).toBe("Account instructions.");
     expect(freshChat.setup.variety).toBe("");
+    expect(freshChat.setup.enhance).toBe("");
+    expect(freshChat.setup.enhanceAddOns).toBeUndefined();
     expect(freshChat.setup.servers).toEqual(["srv-default"]);
     expect(freshChat.setup.temperature).toBeUndefined();
     expect(freshChat.setup.topP).toBeUndefined();

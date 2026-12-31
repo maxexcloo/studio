@@ -95,7 +95,7 @@ func rewriteOf(job jobs.Job) (rewriteRun, rewriteKey) {
 	}
 	// One that can't be read fails as it is rewritten.
 	_ = json.Unmarshal(job.Request, &params)
-	writes := job.Enhance != "" || slices.ContainsFunc(job.EnhanceAddOns, func(id string) bool { return id != settings.AddOnGuides })
+	writes := job.Enhance != "" || slices.ContainsFunc(job.EnhanceAddOns, settings.AddOnWrites)
 	return rewriteRun{job.RewriteRun(), writes}, rewriteKey{job.Model, job.Enhance, strings.Join(job.EnhanceAddOns, ","), params.Prompt, params.Negative}
 }
 

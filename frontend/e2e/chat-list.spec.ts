@@ -61,6 +61,36 @@ test("Chat Settings beside the model set a chat's Standing Instructions and Vari
   await expect(log(page).getByText(/Answer like a pirate\./)).toBeVisible();
 });
 
+test("Chat Settings hold a chat's Enhance, and Use Default puts it back @shared", async ({
+  page,
+  request,
+}) => {
+  const chat = await createChat(request, "Unguided");
+  await openChat(page, chat);
+  await page.getByRole("button", { name: "Chat Settings", exact: true }).click();
+  const enhance = page.getByRole("group", { name: "Enhance Prompts", exact: true });
+  const follows = enhance.getByRole("button", { name: /^Follow Guides/ });
+  const reset = enhance.getByRole("button", { name: "Use Default", exact: true });
+  const saved = () =>
+    page.waitForRequest(
+      (r) => r.method() === "PUT" && r.url().endsWith(`/conversations/${chat.id}`),
+    );
+  await expect(follows).toHaveAttribute("aria-pressed", "true");
+  await expect(reset).toBeDisabled();
+  const off = saved();
+  await follows.click();
+  expect((await off).postDataJSON()).toEqual({ enhance: "", enhanceAddOns: [] });
+  await expect(follows).toHaveAttribute("aria-pressed", "false");
+  const level = saved();
+  await enhance.getByRole("button", { name: /^Tidy/ }).click();
+  expect((await level).postDataJSON()).toEqual({ enhance: "improve:tidy", enhanceAddOns: [] });
+  const back = saved();
+  await reset.click();
+  expect((await back).postDataJSON()).toEqual({ enhance: "", enhanceDefault: true });
+  await expect(follows).toHaveAttribute("aria-pressed", "true");
+  await expect(reset).toBeDisabled();
+});
+
 test("New Chat starts a chat from an open one", async ({ page, request }) => {
   const chat = await chatWithReply(request, "Open Already", "Earlier answer.");
   await openChat(page, chat);

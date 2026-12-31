@@ -58,6 +58,9 @@ type script struct {
 	// reword rewords a prompt that repeats an earlier one.
 	reword func(prompt string, end <-chan struct{}) string
 
+	// enhance rewrites a call's prompts together, asked with system, as {"prompts": …} holds them.
+	enhance func(system string, prompts []string) []map[string]string
+
 	// plan is the reply naming ideas for the scenes, any (ideastest.Reply) unless a test gives it.
 	plan func(system, request string, end <-chan struct{}) string
 
@@ -168,6 +171,16 @@ func (s *script) serve(t *testing.T) string {
 		switch system := body.Messages[0].Content; {
 		case strings.Contains(system, "nearly copy earlier ones"):
 			reply, _ := json.Marshal(map[string][]string{"prompts": {s.reword(body.Messages[1].Content, r.Context().Done())}})
+			apitest.ChatReply(w, string(reply))
+		case strings.Contains(system, "Write a negative prompt for each"):
+			var prompts []string
+			_ = json.Unmarshal([]byte(body.Messages[1].Content), &prompts)
+			reply, _ := json.Marshal(map[string][]string{"negatives": slices.Repeat([]string{"blur"}, len(prompts))})
+			apitest.ChatReply(w, string(reply))
+		case strings.Contains(system, "a JSON list of prompts made for one request"):
+			var prompts []string
+			_ = json.Unmarshal([]byte(body.Messages[1].Content), &prompts)
+			reply, _ := json.Marshal(map[string]any{"prompts": s.enhance(system, prompts)})
 			apitest.ChatReply(w, string(reply))
 		case strings.Contains(system, "ideas for what the person asks for"):
 			s.mu.Lock()

@@ -350,7 +350,8 @@ func (s Service) ListModels(ctx context.Context, a accounts.Account, kind string
 	for i, m := range models {
 		models[i].Used, models[i].LastUsedAt = uses[m.ID].Count, uses[m.ID].LastAt
 		if guided {
-			guides, err := guides.Texts(ctx, s.Store, a, m.kin)
+			// Read because the person asks about it, whatever a chat's prompts follow.
+			guides, err := guides.Texts(guides.Following(ctx, true), s.Store, a, m.kin)
 			if err != nil {
 				return nil, err
 			}

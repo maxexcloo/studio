@@ -25,6 +25,8 @@ func (s *Service) Answer(ctx context.Context, account int64, c *wire.Conversatio
 		if kept, ok := result.(map[string]string)["saved"]; ok {
 			c.Instructions = kept
 		}
+	case enhanceTool:
+		result, err = s.keepEnhance(ctx, account, c, arguments)
 	case charactersTool:
 		result, err = s.keepCharacters(ctx, account, c.ID, arguments)
 	case memoryTool:

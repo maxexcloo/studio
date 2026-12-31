@@ -4,6 +4,7 @@ import { flush } from "solid-js";
 
 import { api } from "../../../api/client";
 import type { StoreMedia } from "../../../api/types.gen";
+import { GUIDES, OFF, useEnhanceChoices } from "../../../app/enhance/enhance";
 import { openReview, type Kind } from "../../../app/gallery/gallery-state";
 import { useItemChoices, type LoraMenu } from "../../../app/items/item-choices";
 import { useReviewFirst } from "../../../app/items/review-first";
@@ -38,7 +39,6 @@ import {
   updateDraft,
 } from "../../composer/draft/draft";
 import { askMask } from "../../composer/mask/mask-ask";
-import { GUIDES, OFF, useEnhance } from "../../composer/prompt/enhance";
 import { useSaveAsRecipe } from "../../composer/settings/recipes";
 import { type Checked, reviewPrompt } from "../dialogs/review-prompt";
 import { chatOf, ofChats, stacked } from "../facts/stands-for";
@@ -75,7 +75,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     choices = useItemChoices(),
     editing = useEditSettings(),
     recreating = useRecreateSettings(),
-    enhance = useEnhance(),
+    enhance = useEnhanceChoices(),
     models = useMediaModels(),
     classes = useModelClasses(),
     saveAsRecipe = useSaveAsRecipe(),
