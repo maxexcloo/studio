@@ -83,7 +83,7 @@ export function useOpenTrail() {
 }
 
 /**
- * A trail's menu, shared by its row (which adds Select at the top and Pin) and the open trail's
+ * A trail's menu, shared by its row (which adds Select at the top and Open in New Tab) and the open trail's
  * header, ordered as Chat's: Select, organising, its link, the gallery, then Delete. All but Select and Delete
  * wait for the trail's first result; Delete waits for a step being written, which can't be stopped
  * before it has a job.
@@ -107,18 +107,14 @@ export function useTrailMenu() {
         ]
       : []),
     ...(row ? newTab(trailPath(t.ref)) : []),
-    ...(row
-      ? [
-          {
-            label: t.pinned ? "Unpin" : "Pin",
-            slot: "Pin",
-            divider: true,
-            icon: <Icon of={t.pinned ? PinOff : Pin} />,
-            disabled: !t.first,
-            onSelect: () => pin.mutate({ id: t.first!, pinned: !t.pinned }),
-          },
-        ]
-      : []),
+    {
+      label: t.pinned ? "Unpin" : "Pin",
+      slot: "Pin",
+      divider: true,
+      icon: <Icon of={t.pinned ? PinOff : Pin} />,
+      disabled: !t.first,
+      onSelect: () => pin.mutate({ id: t.first!, pinned: !t.pinned }),
+    },
     {
       label: "Rename…",
       icon: <Icon of={Pencil} />,
