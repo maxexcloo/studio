@@ -147,12 +147,6 @@ func (s Services) WriteFor(ctx context.Context, a accounts.Account) context.Cont
 	return choosing.WithPreferred(choosing.WithVersions(choosing.WithAccount(ctx, a), versions), s.OwnWriter(ctx, a))
 }
 
-// OwnWriterOut reports whether err is an outage of the account's OwnWriter, model, which then rests so
-// Studio's writes.
-func (s Services) OwnWriterOut(ctx context.Context, a accounts.Account, model string, err error) bool {
-	return err != nil && ctx.Err() == nil && s.OwnWriter(ctx, a).ID == model && s.Assistant.Rest(model, err)
-}
-
 // ImageURLs are the account's media items as data URLs of their thumbnails, for a model that
 // reads images, leaving out any purged since.
 func (s Services) ImageURLs(ctx context.Context, account int64, ids []int64) ([]string, error) {

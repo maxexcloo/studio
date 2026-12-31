@@ -8,6 +8,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/llm/asking"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
 	"github.com/maxexcloo/studio/internal/modelnames"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
@@ -53,13 +54,13 @@ func afterTurn[T any](ctx context.Context, s *Service, a accounts.Account, c wir
 		if err == nil || ctx.Err() != nil || errors.Is(err, radiance.ErrRefused) {
 			return err
 		}
-		if _, cloudErr := asking.Write(ctx, messages, s.AskCloud, check); cloudErr == nil {
+		if _, cloudErr := asking.Write(ctx, messages, s.Texts().AskCloud, check); cloudErr == nil {
 			return nil
 		}
 		return err
 	}
-	_, err := asking.Write(ctx, messages, s.AskCloud, check)
-	if errors.Is(err, assistant.ErrCloudOut) {
+	_, err := asking.Write(ctx, messages, s.Texts().AskCloud, check)
+	if errors.Is(err, choosing.ErrCloudOut) {
 		return afterTurnLocal(ctx, s, a, c, messages, check, h)
 	}
 	return err
@@ -70,10 +71,10 @@ func afterTurnLocal[T any](ctx context.Context, s *Service, a accounts.Account, 
 	var waited bool
 	for start := time.Now(); ; waited = true {
 		var model string
-		if model, err = s.LocalModel(ctx, a, c.Model); err != nil {
+		if model, err = s.Texts().LocalModel(ctx, a, c.Model); err != nil {
 			break
 		}
-		if _, err = assistant.WriteAs(ctx, s.Service, a, model, messages, check); err == nil || h.Wait(ctx, start, err) != nil {
+		if _, err = choosing.WriteAs(ctx, s.Texts(), a, model, messages, check); err == nil || h.Wait(ctx, start, err) != nil {
 			break
 		}
 	}

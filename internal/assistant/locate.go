@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/llm/asking"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -225,7 +226,7 @@ func (s *Service) sight(ctx context.Context, a accounts.Account, instruction, pi
 		call, done := asking.WithCall(looking)
 		defer done()
 		go func() {
-			reply, ok, err := s.lookCloud(call, instruction, picture)
+			reply, ok, err := s.Texts().LookCloud(call, instruction, []string{picture})
 			back <- glance{call, reply, ok, err}
 		}()
 	}
@@ -274,7 +275,7 @@ func (s *Service) sight(ctx context.Context, a accounts.Account, instruction, pi
 		return sighting{}, refused
 	case out != nil:
 		// It finishes the call of a look the cloud couldn't answer.
-		return sighted(s.lookLocal(out, a, instruction, picture))
+		return sighted(s.Texts().LookLocal(out, a, instruction, []string{picture}))
 	}
 	return sighting{}, failed
 }
@@ -295,7 +296,7 @@ func (s *Service) locateImage(ctx context.Context, a accounts.Account, prompt, f
 		prompts.JSON(`{"box": {"left": <0-1000>, "top": <0-1000>, "right": <0-1000>, "bottom": <0-1000>} or null, "repair": "<the instruction, or empty where box is null>"}`),
 		"What is wrong: "+string(named), "The image's prompt: "+string(summary)), picture)
 	switch {
-	case errors.Is(err, ErrNoVision):
+	case errors.Is(err, choosing.ErrNoVision):
 		return Inspection{Status: "unavailable", Reason: "No model can read images right now"}
 	case asking.Declined("", err):
 		return Inspection{Status: "unavailable", Reason: "The vision model declined to read this image"}

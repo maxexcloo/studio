@@ -23,10 +23,7 @@ import (
 
 // IdeasBy comes up with ideas (package ideas) with the text model id, Studio's own choice when "".
 func (s *Service) IdeasBy(ctx context.Context, a accounts.Account, id string) ideas.Compiler {
-	m := s.card(ctx, a, id)
-	return s.Compiler(func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
-		return s.reply(ctx, a, m, messages)
-	}, false)
+	return s.Compiler(s.Texts().Asking(ctx, a, id), false)
 }
 
 // ideasFor adds what the Library says of the generation model and its LoRAs to a brief: what the model
@@ -113,11 +110,11 @@ func (s *Service) ideasTool(ctx context.Context, a accounts.Account, raw json.Ra
 	if !a.Access.Features["promptAssistant"] {
 		return Refused(nil, accounts.FeatureError("promptAssistant"))
 	}
-	model, err := s.Writer(ctx, a, args.Model)
+	model, err := s.Texts().TextModel(ctx, a, args.Model)
 	if err != nil {
 		return Refused(nil, err)
 	}
-	ctx = asking.WithUncensored(s.named(ctx, a, model), a.Access.Features["uncensoredModels"])
+	ctx = asking.WithUncensored(s.Texts().Naming(ctx, a, model), a.Access.Features["uncensoredModels"])
 	kind, models := cmp.Or(args.Kind, "image"), s.known(ctx, a)
 	if args.GenerationModel != "" {
 		c, err := s.Generation(ctx, models, args.GenerationModel)
@@ -141,7 +138,7 @@ func (s *Service) ideasTool(ctx context.Context, a accounts.Account, raw json.Ra
 		return nil, err
 	}
 	if len(args.References) > 0 {
-		writer, err := s.assistantModel(ctx, a, model)
+		writer, err := s.Texts().Ready(ctx, a, model)
 		if err != nil {
 			return Refused(nil, err)
 		}

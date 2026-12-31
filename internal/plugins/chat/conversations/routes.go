@@ -128,7 +128,7 @@ func (s *Service) Edit(ctx context.Context, a accounts.Account, in wire.Conversa
 	// Renaming keeps a model that has since gone.
 	var preset *asking.Preset
 	if in.Model != nil && *in.Model != c.Model {
-		chosen, err := s.Model(ctx, a, *in.Model)
+		chosen, err := s.Texts().Model(ctx, a, *in.Model)
 		if err != nil {
 			return c, err
 		}

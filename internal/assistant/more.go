@@ -40,7 +40,7 @@ const (
 // More queues new results like an item or its set from written prompt variations.
 func (s *Service) More(ctx context.Context, a accounts.Account, input MoreInput) ([]jobs.Job, error) {
 	ctx = asking.WithJob(ctx, "more")
-	ctx = asking.WithUncensored(s.named(ctx, a, input.Model), a.Access.Features["uncensoredModels"])
+	ctx = asking.WithUncensored(s.Texts().Naming(ctx, a, input.Model), a.Access.Features["uncensoredModels"])
 	if input.Count == 0 {
 		input.Count = 2
 	}
@@ -63,7 +63,7 @@ func (s *Service) More(ctx context.Context, a accounts.Account, input MoreInput)
 	if err := jobrequest.SourceKept(ctx, s.Store, a.ID, item); err != nil {
 		return nil, err
 	}
-	if _, err := s.Model(ctx, a, input.Model); err != nil {
+	if _, err := s.Texts().Model(ctx, a, input.Model); err != nil {
 		return nil, err
 	}
 	earlier, err := s.earlierMorePrompts(ctx, a.ID, item, input.Scope)

@@ -9,6 +9,7 @@ import (
 	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/generation"
 	"github.com/maxexcloo/studio/internal/llm/asking"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/motion"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
 	"github.com/maxexcloo/studio/internal/llm/target"
@@ -36,7 +37,7 @@ func (s *Service) writeShots(ctx context.Context, a accounts.Account, brief doma
 	if !a.Access.Features["promptAssistant"] {
 		return domains.ShotList{}, accounts.FeatureError("promptAssistant")
 	}
-	model, err := s.Writer(ctx, a, "")
+	model, err := s.Texts().TextModel(ctx, a, "")
 	if err != nil {
 		return domains.ShotList{}, err
 	}
@@ -67,7 +68,7 @@ func (s *Service) writeShots(ctx context.Context, a accounts.Account, brief doma
 		prompts.Data("the story and the people"), prompts.JSON(`{"title": "<title>", "shots": [{"prompt": "<prompt>", "camera": "<camera>", "seconds": 5, "characters": ["<name>"]}]}`))
 	ctx = asking.WithJob(ctx, "storyboard")
 	ctx = asking.WithPrompts(ctx, brief.Count)
-	list, err := WriteAs(ctx, s, a, model, Written(a, instruction, brief.Brief), func(list *domains.ShotList) string {
+	list, err := choosing.WriteAs(ctx, s.Texts(), a, model, Written(a, instruction, brief.Brief), func(list *domains.ShotList) string {
 		if len(list.Shots) != brief.Count {
 			return fmt.Sprintf("Your reply had %d shots, not %d.", len(list.Shots), brief.Count)
 		}
@@ -140,7 +141,7 @@ func (s *Service) Clip(ctx context.Context, a accounts.Account, clip domains.Cli
 	brief := animateBrief{Brief: motion.Brief{Model: clip.Model, Prompting: prompting, Audio: video.Audio, Seconds: float64(clip.Seconds),
 		Explicit: a.Access.Features["uncensoredModels"], Opening: &still, Theme: directedTheme + clip.Prompt, Directed: true,
 		Decided: motion.Named(clip.Prompt).With(motion.Parts{Events: true}), Modifiers: []string{"Film it as one continuous take."}}}
-	if brief.writerModel, err = s.Writer(ctx, a, ""); err != nil {
+	if brief.writerModel, err = s.Texts().TextModel(ctx, a, ""); err != nil {
 		return "", "", Answer(err)
 	}
 	if brief.Guides, err = s.Guides(ctx, a, models, clip.Model); err != nil {

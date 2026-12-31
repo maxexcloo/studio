@@ -94,7 +94,7 @@ func (s *Service) Edit(ctx context.Context, a accounts.Account, input EditInput)
 			return editResult{}, plugin.ToolError{Message: "Choose a video model that takes a clip"}
 		}
 	}
-	model, err := s.Writer(ctx, a, input.Model)
+	model, err := s.Texts().TextModel(ctx, a, input.Model)
 	if err != nil {
 		return editResult{}, err
 	}

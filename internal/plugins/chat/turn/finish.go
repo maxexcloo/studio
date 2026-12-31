@@ -10,6 +10,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/llm/asking"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat/answering"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
@@ -80,7 +81,7 @@ func failed(err error) string {
 		return assistant.Because(cmp.Or(ended.Upstream, "Radiance")+" stopped this reply", ended.Error())
 	case isHeld:
 		return held.Error()
-	case errors.Is(err, assistant.ErrModel), errors.Is(err, errBlank), errors.Is(err, safety.ErrRefused):
+	case errors.Is(err, choosing.ErrModel), errors.Is(err, errBlank), errors.Is(err, safety.ErrRefused):
 		return err.Error()
 	case errors.Is(err, errToolRounds):
 		return "Reached the tool-round limit — send a follow-up to continue"

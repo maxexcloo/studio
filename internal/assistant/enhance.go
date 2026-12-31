@@ -150,7 +150,7 @@ func (s *Service) PrepareEnhance(ctx context.Context, a accounts.Account, job *j
 		}
 		// Nobody asked for the default level, so a Studio with no text model runs without it.
 		if !chosen && preferences.Enhance == "" {
-			_, err := s.Writer(ctx, a, "")
+			_, err := s.Texts().TextModel(ctx, a, "")
 			if _, none := errors.AsType[plugin.ToolError](err); none {
 				style = enhanceOff
 			}
@@ -340,20 +340,20 @@ const cloudRewrites = 6
 // rewriters is how many of a run's prompts may be rewritten at once for the account: a cloud model's,
 // also where it writes because the Radiance one isn't loaded, else one.
 func (s *Service) rewriters(ctx context.Context, a accounts.Account) int {
-	writer, err := s.Writer(ctx, a, "")
+	writer, err := s.Texts().TextModel(ctx, a, "")
 	if err != nil {
 		return 1
 	}
-	m, err := s.Model(ctx, a, writer)
+	m, err := s.Texts().Model(ctx, a, writer)
 	if err != nil {
 		return 1
 	}
 	id := m.ID
 	if !modelnames.IsCloud(id) && m.Closed() {
 		if m.Preset != nil && m.Preset.FallbackModel != "" {
-			id = s.modelID(ctx, a, m.Preset.FallbackModel)
+			id = s.Texts().ModelID(ctx, a, m.Preset.FallbackModel)
 		} else {
-			other, _ := s.spare(ctx, a, m)
+			other, _ := s.Texts().Spare(ctx, a, m)
 			id = other.ID
 		}
 	}
@@ -469,7 +469,7 @@ func unenhanced(err error) error {
 	switch {
 	case errors.Is(err, radiance.ErrRefused):
 		return failures.Permanent{Err: failed("The text model declined to enhance this prompt — edit it")}
-	case none, errors.Is(err, ErrModel), errors.Is(err, ErrUnavailable), errors.Is(err, choosing.ErrNoModel):
+	case none, errors.Is(err, choosing.ErrModel), errors.Is(err, choosing.ErrUnavailable), errors.Is(err, choosing.ErrNoModel):
 		return failed("Enhance has no text model to write with — try again later")
 	case radiance.Busy(err):
 		return failed("The text model Enhance uses is busy or not answering — try again later")
@@ -480,7 +480,7 @@ func unenhanced(err error) error {
 }
 
 func (s *Service) rewrite(ctx context.Context, a accounts.Account, job *jobs.Job, style string, loras []string, prompt, negative string) (enhancement, error) {
-	writer, err := s.Writer(ctx, a, "")
+	writer, err := s.Texts().TextModel(ctx, a, "")
 	if err != nil {
 		return enhancement{}, err
 	}

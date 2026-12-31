@@ -9,6 +9,7 @@ import (
 
 	libraryguides "github.com/maxexcloo/studio/internal/library/guides"
 	"github.com/maxexcloo/studio/internal/llm/asking"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -65,7 +66,7 @@ func (s *Service) negativesOnly(ctx context.Context, a accounts.Account, input I
 	if err != nil {
 		return Draft{}, err
 	}
-	written, err := WriteAs(ctx, s, a, input.Model, Written(a, negativesTask+draftContext(input)+steering+input.asked, listed(input.together)), func(reply *struct{ Negatives []string }) string {
+	written, err := choosing.WriteAs(ctx, s.Texts(), a, input.Model, Written(a, negativesTask+draftContext(input)+steering+input.asked, listed(input.together)), func(reply *struct{ Negatives []string }) string {
 		if len(reply.Negatives) != len(input.together) {
 			return fmt.Sprintf(`Your reply's "negatives" should hold %d negative prompts, one for each prompt given.`, len(input.together))
 		}
@@ -114,7 +115,7 @@ func (s *Service) rewriteTogether(ctx context.Context, a accounts.Account, input
 			return draft, err
 		}
 	}
-	written, err := WriteAs(ctx, s, a, input.Model, messages, func(reply *together) string {
+	written, err := choosing.WriteAs(ctx, s.Texts(), a, input.Model, messages, func(reply *together) string {
 		if len(reply.Prompts) != len(input.together) {
 			return fmt.Sprintf(`Your reply's "prompts" should hold %d prompts, one for each given.`, len(input.together))
 		}
