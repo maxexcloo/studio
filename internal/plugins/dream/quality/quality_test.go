@@ -27,6 +27,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/upkeep"
 )
 
 func TestQualityMarksWaitForAnImageOnceAndWeighItsModel(t *testing.T) {
@@ -333,7 +334,7 @@ func TestQualityStepCombinesQualityBriefReviewAndCaptionInOneVisionCall(t *testi
 	}))
 	defer srv.Close()
 	client := radiance.New(srv.URL, "")
-	bg := radiance.NewBackground(client.FleetLoad, radiance.Window{}, 6000)
+	bg := upkeep.New(client.FleetLoad, upkeep.Window{}, 6000)
 	gal := gallery.New(db, files, client, bg, hub, config.Models{Vision: "vis"}, config.Background{Captions: true}, nil)
 	var jobID, cardID, projectID int64
 	if err := db.Write(ctx, func(tx *sql.Tx) error {

@@ -26,6 +26,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/statistics"
+	"github.com/maxexcloo/studio/internal/upkeep"
 	"github.com/maxexcloo/studio/internal/wording"
 )
 
@@ -220,7 +221,7 @@ func (s *Service) Step(ctx context.Context, account int64) error {
 	image, err := s.Media.ThumbnailURL(item, 1<<20)
 	var text string
 	if err == nil {
-		err = s.Background.Do(ctx, radiance.Vision, vision, func(ctx context.Context) (err error) {
+		err = s.Background.Do(ctx, upkeep.Vision, vision, func(ctx context.Context) (err error) {
 			// The gallery may have captioned it while this waited its turn.
 			if s.Gallery != nil && s.Switches.Captions {
 				var done func()

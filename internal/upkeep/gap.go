@@ -1,4 +1,4 @@
-package radiance
+package upkeep
 
 import (
 	"context"
@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"slices"
 	"time"
+
+	"github.com/maxexcloo/studio/internal/radiance"
 )
 
 // ErrNoGap is work for the gap between two of Dream's runs that has none coming, or lost it to someone's own work.
@@ -163,21 +165,21 @@ func (b *Background) doInGap(ctx context.Context, work Work, model string, call 
 		b.embedder = model
 		b.mu.Unlock()
 	}
-	return call(WithBackground(ctx))
+	return call(radiance.WithBackground(ctx))
 }
 
 // occupied reports whether model would have to load beside another at work on its server, or whether that can't be
 // read. As in check, a request that waits for a model that failed is no work, and one already open loads nothing.
 func (b *Background) occupied(ctx context.Context, model string) bool {
 	fleet, err := b.load(ctx)
-	i := slices.IndexFunc(fleet.Models, func(m FleetModel) bool {
+	i := slices.IndexFunc(fleet.Models, func(m radiance.FleetModel) bool {
 		return !m.Adapter && (m.ID == model || slices.Contains(m.Aliases, model))
 	})
 	if err != nil || i < 0 {
 		return true
 	}
 	target := fleet.Models[i]
-	return target.State != "resident" && slices.ContainsFunc(fleet.Models, func(m FleetModel) bool {
+	return target.State != "resident" && slices.ContainsFunc(fleet.Models, func(m radiance.FleetModel) bool {
 		return !m.Adapter && m.TextServer == target.TextServer && m.ID != target.ID && (m.InFlight > 0 || m.Waiting > 0 && m.State != "failed")
 	})
 }

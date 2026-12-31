@@ -1,4 +1,4 @@
-package radiance
+package upkeep
 
 import (
 	"context"
@@ -7,13 +7,15 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/maxexcloo/studio/internal/radiance"
 )
 
 // gapped is a pacer whose embedding model has no room but by an idle model's, beside a run of Dream's that ends in a
 // minute, and how many times the gap after it was let go.
 func gapped() (b *Background, let func() int) {
-	b = NewBackground(func(context.Context) (Fleet, error) {
-		return Fleet{Models: []FleetModel{{ID: "embed", State: "cold"}, {ID: "clip", State: "resident", TP: 2}}, Cards: []FleetCard{{}, {}}}, nil
+	b = New(func(context.Context) (radiance.Fleet, error) {
+		return radiance.Fleet{Models: []radiance.FleetModel{{ID: "embed", State: "cold"}, {ID: "clip", State: "resident", TP: 2}}, Cards: []radiance.FleetCard{{}, {}}}, nil
 	}, Window{From: time.Hour, To: 2 * time.Hour, Location: time.UTC}, 60)
 	// Noon, outside Upkeep's hours.
 	midnight := time.Now().UTC().Truncate(24 * time.Hour)
@@ -184,10 +186,10 @@ func TestNothingLoadsBesideAClipThatStartsInTheGap(t *testing.T) {
 			defer mu.Unlock()
 			seen = running
 		}
-		b.load = func(context.Context) (Fleet, error) {
+		b.load = func(context.Context) (radiance.Fleet, error) {
 			mu.Lock()
 			defer mu.Unlock()
-			return Fleet{Models: []FleetModel{{ID: "embed", State: "cold"}, {ID: "clip", State: "resident", TP: 2, InFlight: seen}}, Cards: []FleetCard{{}, {}}}, nil
+			return radiance.Fleet{Models: []radiance.FleetModel{{ID: "embed", State: "cold"}, {ID: "clip", State: "resident", TP: 2, InFlight: seen}}, Cards: []radiance.FleetCard{{}, {}}}, nil
 		}
 		err := b.InGap(t.Context(), func(ctx context.Context) error {
 			mu.Lock()
@@ -209,23 +211,23 @@ func TestAGapGoesOnWhereNothingLoadsBesideWork(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
 		state string
-		other FleetModel
+		other radiance.FleetModel
 		goes  bool
 	}{
-		"beside a clip":                       {"cold", FleetModel{State: "resident", InFlight: 1}, false},
-		"beside a clip that waits":            {"cold", FleetModel{State: "cold", Waiting: 1}, false},
-		"one that failed, still waited for":   {"cold", FleetModel{State: "failed", Waiting: 1}, true},
-		"already open":                        {"resident", FleetModel{State: "resident", InFlight: 1}, true},
-		"beside a text server's model":        {"cold", FleetModel{State: "resident", InFlight: 1, TextServer: true}, true},
-		"beside an adapter of a running clip": {"cold", FleetModel{State: "resident", InFlight: 1, Adapter: true}, true},
+		"beside a clip":                       {"cold", radiance.FleetModel{State: "resident", InFlight: 1}, false},
+		"beside a clip that waits":            {"cold", radiance.FleetModel{State: "cold", Waiting: 1}, false},
+		"one that failed, still waited for":   {"cold", radiance.FleetModel{State: "failed", Waiting: 1}, true},
+		"already open":                        {"resident", radiance.FleetModel{State: "resident", InFlight: 1}, true},
+		"beside a text server's model":        {"cold", radiance.FleetModel{State: "resident", InFlight: 1, TextServer: true}, true},
+		"beside an adapter of a running clip": {"cold", radiance.FleetModel{State: "resident", InFlight: 1, Adapter: true}, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				b, let := gapped()
 				c.other.ID = "other"
-				b.load = func(context.Context) (Fleet, error) {
-					return Fleet{Models: []FleetModel{{ID: "embed", State: c.state}, c.other}, Cards: []FleetCard{{}, {}}}, nil
+				b.load = func(context.Context) (radiance.Fleet, error) {
+					return radiance.Fleet{Models: []radiance.FleetModel{{ID: "embed", State: c.state}, c.other}, Cards: []radiance.FleetCard{{}, {}}}, nil
 				}
 				start, want := time.Now(), 61*time.Second
 				err := b.InGap(t.Context(), embedFor(b, time.Second))
@@ -267,8 +269,8 @@ func TestUpkeepsTurnLoadsNothingBesideAModelAtWork(t *testing.T) {
 		inFlight int
 		goes     bool
 	}{"idle": {"cold", 0, true}, "at work": {"cold", 1, false}, "parked, at work": {"parked", 1, false}, "open, at work": {"resident", 1, true}} {
-		b := NewBackground(func(context.Context) (Fleet, error) {
-			return Fleet{Models: []FleetModel{{ID: "embed", State: c.state}, {ID: "clip", State: "resident", TP: 2, InFlight: c.inFlight}}, Cards: []FleetCard{{}, {}}}, nil
+		b := New(func(context.Context) (radiance.Fleet, error) {
+			return radiance.Fleet{Models: []radiance.FleetModel{{ID: "embed", State: c.state}, {ID: "clip", State: "resident", TP: 2, InFlight: c.inFlight}}, Cards: []radiance.FleetCard{{}, {}}}, nil
 		}, Window{}, 60)
 		b.release = func() {}
 		if wait, why, _ := b.check(t.Context(), Embedding, "embed"); (wait == 0) != c.goes {

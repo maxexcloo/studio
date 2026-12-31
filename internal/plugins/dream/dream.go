@@ -11,11 +11,11 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/migrations"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/settings"
+	"github.com/maxexcloo/studio/internal/upkeep"
 )
 
 type Plugin struct{}
@@ -52,7 +52,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		return plugin.Contribution{}, err
 	}
 	proposals, quality := core.NewScheduler(), core.NewScheduler()
-	s := newService(&core.Service{Services: deps, Settings: cfg, Hours: radiance.Window{From: from, To: to, Location: deps.Switches.Location}, Scheduler: core.NewScheduler(), Proposals: &proposals, Quality: &quality})
+	s := newService(&core.Service{Services: deps, Settings: cfg, Hours: upkeep.Window{From: from, To: to, Location: deps.Switches.Location}, Scheduler: core.NewScheduler(), Proposals: &proposals, Quality: &quality})
 	tasks := []func(context.Context){s.worker.Loop, s.Shutdown}
 	if deps.Switches.DreamProposals {
 		tasks = append(tasks, func(ctx context.Context) { s.Proposals.Run(ctx, s.proposals.Startup, s.proposals.Step) })

@@ -53,6 +53,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/models"
+	"github.com/maxexcloo/studio/internal/upkeep"
 )
 
 type Plugin interface {
@@ -80,7 +81,7 @@ type Services struct {
 	Context    context.Context
 	Radiance   *radiance.Client
 	// Background paces every background request to Radiance; foreground requests skip it.
-	Background *radiance.Background
+	Background *upkeep.Background
 	// Agent manages Radiance's files and fleet file; nil without studio.yaml's agent.
 	Agent   *agent.Client
 	Queue   *queue.Queue

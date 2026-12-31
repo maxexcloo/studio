@@ -11,10 +11,10 @@ import (
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/plugin"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/upkeep"
 )
 
 type EstimateQuery struct {
@@ -37,7 +37,7 @@ func (s *Service) Estimate(ctx context.Context, a accounts.Account, in EstimateQ
 		}
 		hours.From, hours.To = from, to
 	}
-	out := wire.Estimate{Upkeep: meets(hours, radiance.Window{From: s.Switches.From, To: s.Switches.To})}
+	out := wire.Estimate{Upkeep: meets(hours, upkeep.Window{From: s.Switches.From, To: s.Switches.To})}
 	limits, accounts, err := s.dailyLimits(ctx)
 	if err != nil {
 		return wire.Estimate{}, err
@@ -124,7 +124,7 @@ func (s *Service) dailyLimits(ctx context.Context) (map[string]int, int, error) 
 }
 
 // spanOf is how long a day's hours last.
-func spanOf(w radiance.Window) time.Duration {
+func spanOf(w upkeep.Window) time.Duration {
 	if w.From == w.To {
 		return 24 * time.Hour
 	}
@@ -132,8 +132,8 @@ func spanOf(w radiance.Window) time.Duration {
 }
 
 // meets reports whether two daily windows share any time.
-func meets(a, b radiance.Window) bool {
-	within := func(at time.Duration, w radiance.Window) bool {
+func meets(a, b upkeep.Window) bool {
+	within := func(at time.Duration, w upkeep.Window) bool {
 		return (at-w.From+24*time.Hour)%(24*time.Hour) < spanOf(w)
 	}
 	return within(a.From, b) || within(b.From, a)

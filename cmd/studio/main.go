@@ -52,6 +52,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/settings"
 	"github.com/maxexcloo/studio/internal/store/statistics"
 	"github.com/maxexcloo/studio/internal/updater"
+	"github.com/maxexcloo/studio/internal/upkeep"
 )
 
 // version is set at build time, as "YYYY.M.D.RUN (short SHA)", with -ldflags "-X main.version=...".
@@ -258,8 +259,8 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 		err = errors.Join(err, jobs.Requeue(context.Background()))
 	}()
 	pace := cfg.Background
-	background := radiance.NewBackground(client.FleetLoad, radiance.Window{From: pace.From, To: pace.To, Location: pace.Location}, pace.MaxPerMinute)
-	for task, hours := range map[radiance.Task]string{radiance.Captions: pace.CaptionsWindow, radiance.DreamReviews: pace.DreamReviewsWindow, radiance.Embeddings: pace.EmbeddingsWindow} {
+	background := upkeep.New(client.FleetLoad, upkeep.Window{From: pace.From, To: pace.To, Location: pace.Location}, pace.MaxPerMinute)
+	for task, hours := range map[upkeep.Task]string{upkeep.Captions: pace.CaptionsWindow, upkeep.DreamReviews: pace.DreamReviewsWindow, upkeep.Embeddings: pace.EmbeddingsWindow} {
 		if hours == "" {
 			continue
 		}
@@ -267,7 +268,7 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 		if err != nil {
 			return err
 		}
-		background.SetHours(task, radiance.Window{From: from, To: to, Location: pace.Location})
+		background.SetHours(task, upkeep.Window{From: from, To: to, Location: pace.Location})
 	}
 	background.Between, background.Gap, background.Refresh = jobs.BetweenDream, jobs.DreamGap, client.InvalidateFleet
 	background.SetIdle(time.Duration(pace.IdleMinutes) * time.Minute)

@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/upkeep"
 )
 
 // Dream compares ideas by meaning with an embedding model that is closed too, loading it where a card has room for it.
@@ -23,7 +24,7 @@ func TestIdeasLoadTheEmbeddingModelWhereThereIsRoom(t *testing.T) {
 	t.Cleanup(upstream.Close)
 	client := radiance.New(upstream.URL, "")
 	s := New(&core.Service{Services: plugin.Services{Radiance: client, Models: config.Models{Embedding: radiancefake.EmbedModel}, Ideas: ideas.NewMemory(),
-		Background: radiance.NewBackground(client.FleetLoad, radiance.Window{}, 6000)}})
+		Background: upkeep.New(client.FleetLoad, upkeep.Window{}, 6000)}})
 	plan := s.compiler(accounts.Account{}, nil).Keep(t.Context(), ideas.Brief{}, ideas.Candidates{Plan: ideas.Plan{Given: 3}, Ideas: []string{"boats at the harbor", "a baker scores loaves", "a fox in the woods"}, Wanted: 2})
 	if got := plan.Detail(); !strings.Contains(got, ideas.ByMeaning) || strings.Contains(got, "by words") {
 		t.Errorf("history says %q", got)

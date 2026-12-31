@@ -11,9 +11,9 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/httpapi/core"
-	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/failures"
+	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
@@ -97,7 +97,7 @@ type jobHistory struct {
 // one in Activity, and a chat's run.
 func (a API) jobHistory(ctx context.Context, account accounts.Account, in jobID) (jobHistory, error) {
 	steps, err := a.DB.Jobs.JobPromptHistory(ctx, account.ID, in.ID)
-	out := jobHistory{Steps: modelnames.ShownHistory(ctx, a.DB.Models, steps)}
+	out := jobHistory{Steps: prompthistory.Shown(ctx, a.DB.Models, steps)}
 	if out.Steps == nil {
 		out.Steps = provenance.PromptHistory{}
 	}

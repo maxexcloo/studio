@@ -61,6 +61,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/updater"
+	"github.com/maxexcloo/studio/internal/upkeep"
 )
 
 type API struct {
@@ -70,7 +71,7 @@ type API struct {
 	Media   *media.Files
 	Gallery *gallerydomain.Service
 	// Background learns when people use Studio; it may be nil.
-	Background *radiance.Background
+	Background *upkeep.Background
 	Queue      *queue.Queue
 	Radiance   *radiance.Client
 	// Assistant chooses the chat models Studio writes with; it may be nil.

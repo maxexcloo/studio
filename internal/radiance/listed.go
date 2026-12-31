@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 )
@@ -140,4 +141,46 @@ func (c *Client) fetchModels(ctx context.Context) (*listing, error) {
 		}
 	}
 	return newListing(models, partial), nil
+}
+
+// defaultModelsTTL bounds how long GET /v1/models is reused when Fits is set and ModelsTTL is 0;
+// fleet writes invalidate it immediately via InvalidateModels.
+const defaultModelsTTL = 5 * time.Second
+
+func (c *Client) modelsTTL() time.Duration {
+	if c.ModelsTTL > 0 {
+		return c.ModelsTTL
+	}
+	if c.Fits != nil {
+		return defaultModelsTTL
+	}
+	return 0
+}
+
+// InvalidateModels drops any cached GET /v1/models response, fleet snapshot and LoRA fit basis so
+// the next read sees fresh Radiance state immediately after a fleet write.
+func (c *Client) InvalidateModels() {
+	c.mu.Lock()
+	c.models = nil
+	c.modelsWrites++
+	c.fleetAt = time.Time{}
+	c.fleetWrites++
+	c.basis = fitBasis{}
+	c.mu.Unlock()
+}
+
+func (c *Client) Models(ctx context.Context) (json.RawMessage, error) {
+	models, _, err := c.ListModels(ctx)
+	return models, err
+}
+
+// ListModels is Models, saying too whether the list is partial: beside a separate text server, one
+// of the two didn't answer or listed nothing, as one still starting does. A model missing from a
+// partial list may only be out of reach, so nothing kept for it may go.
+func (c *Client) ListModels(ctx context.Context) (models json.RawMessage, partial bool, err error) {
+	listed, err := c.listed(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+	return slices.Clone(listed.raw), listed.partial, nil
 }

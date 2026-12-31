@@ -1,4 +1,4 @@
-package radiance
+package upkeep
 
 import (
 	"context"
@@ -13,11 +13,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 )
 
 func TestBackoffGrowsCapsAndHonoursRetryAfter(t *testing.T) {
-	busy := &HTTPError{Status: 429}
+	busy := &radiance.HTTPError{Status: 429}
 	b := Backoff{Min: 20 * time.Second, Max: 5 * time.Minute, jitter: func() float64 { return 0 }}
 	var delays []time.Duration
 	for range 6 {
@@ -33,7 +34,7 @@ func TestBackoffGrowsCapsAndHonoursRetryAfter(t *testing.T) {
 	if delay := b.Fail(busy); delay < 4*time.Minute || delay >= 5*time.Minute {
 		t.Fatalf("jitter took %v off the cap", 5*time.Minute-delay)
 	}
-	if delay := b.Fail(&HTTPError{Status: 503, RetryAfter: 10 * time.Minute}); delay != 10*time.Minute {
+	if delay := b.Fail(&radiance.HTTPError{Status: 503, RetryAfter: 10 * time.Minute}); delay != 10*time.Minute {
 		t.Fatalf("Retry-After ignored: %v", delay)
 	}
 	if !b.Reset() || b.Reset() || b.Fail(busy) > 20*time.Second {
@@ -66,7 +67,7 @@ func TestWindowCrossesMidnight(t *testing.T) {
 }
 
 func TestVisionRunsOutsideTheWindowOnceStudioIsIdle(t *testing.T) {
-	b := NewBackground(nil, Window{From: 1 * time.Hour, To: 2 * time.Hour, Location: time.UTC}, 60)
+	b := New(nil, Window{From: 1 * time.Hour, To: 2 * time.Hour, Location: time.UTC}, 60)
 	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
 	b.now = func() time.Time { return now }
 	b.SetIdle(15 * time.Minute)
@@ -83,11 +84,11 @@ func TestVisionRunsOutsideTheWindowOnceStudioIsIdle(t *testing.T) {
 	}
 }
 
-func fastBackground(t *testing.T, fleet *radiancefake.Fleet) (*Background, *Client) {
+func fastBackground(t *testing.T, fleet *radiancefake.Fleet) (*Background, *radiance.Client) {
 	server := httptest.NewServer(radiancefake.WithFleet(fleet))
 	t.Cleanup(server.Close)
-	client := New(server.URL, "fixture")
-	b := NewBackground(client.FleetLoad, Window{}, 60000)
+	client := radiance.New(server.URL, "fixture")
+	b := New(client.FleetLoad, Window{}, 60000)
 	b.poll = 5 * time.Millisecond
 	for _, lane := range []*lane{&b.embeds, &b.rest} {
 		lane.backoff.Min, lane.backoff.Max = 5*time.Millisecond, 20*time.Millisecond
@@ -95,7 +96,7 @@ func fastBackground(t *testing.T, fleet *radiancefake.Fleet) (*Background, *Clie
 	return b, client
 }
 
-func embed(client *Client) func(context.Context) error {
+func embed(client *radiance.Client) func(context.Context) error {
 	return func(ctx context.Context) error {
 		_, err := client.Embed(ctx, radiancefake.EmbedModel, []string{"gum trees"})
 		return err
@@ -122,9 +123,9 @@ func TestBackgroundSendsOneRequestAtATime(t *testing.T) {
 // A caption can take a minute, which vectors don't wait out, nor their backoff vision's; vision work
 // goes beside an embedding, which takes a moment.
 func TestEmbeddingsAndVisionWorkGoApart(t *testing.T) {
-	embedding := FleetModel{ID: "embed", State: "resident"}
-	b := NewBackground(func(context.Context) (Fleet, error) {
-		return Fleet{Models: []FleetModel{embedding, {ID: "vision", State: "resident"}}}, nil
+	embedding := radiance.FleetModel{ID: "embed", State: "resident"}
+	b := New(func(context.Context) (radiance.Fleet, error) {
+		return radiance.Fleet{Models: []radiance.FleetModel{embedding, {ID: "vision", State: "resident"}}}, nil
 	}, Window{}, 60000)
 	within, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
@@ -137,7 +138,7 @@ func TestEmbeddingsAndVisionWorkGoApart(t *testing.T) {
 	if wait, why, _ := b.check(t.Context(), Vision, "vision"); wait != 0 {
 		t.Fatalf("vision work waits because %q", why)
 	}
-	if err := b.Do(within, Vision, "vision", func(context.Context) error { return &HTTPError{Status: 503} }); !Busy(err) {
+	if err := b.Do(within, Vision, "vision", func(context.Context) error { return &radiance.HTTPError{Status: 503} }); !radiance.Busy(err) {
 		t.Fatal(err)
 	}
 	if wait, _ := b.wait(t.Context(), Vision); wait < 10*time.Second {
@@ -230,7 +231,7 @@ func TestBackgroundLoadsAnEmbeddingModelOnlyWhenThatEvictsNothing(t *testing.T) 
 // Inside the window vision work loads its model in place of idle ones, but not of running or waiting ones.
 func TestVisionLoadsInPlaceOfIdleModelsInsideTheWindow(t *testing.T) {
 	window := Window{From: time.Hour, To: 7 * time.Hour, Location: time.UTC}
-	idle := FleetModel{ID: "image", State: "resident", TP: 2}
+	idle := radiance.FleetModel{ID: "image", State: "resident", TP: 2}
 	running, waiting := idle, idle
 	running.InFlight, waiting.Waiting = 1, 1
 	for _, c := range []struct {
@@ -238,7 +239,7 @@ func TestVisionLoadsInPlaceOfIdleModelsInsideTheWindow(t *testing.T) {
 		window Window
 		hour   int
 		work   Work
-		other  FleetModel
+		other  radiance.FleetModel
 		goes   bool
 	}{
 		{"inside the window", window, 2, Vision, idle, true},
@@ -249,8 +250,8 @@ func TestVisionLoadsInPlaceOfIdleModelsInsideTheWindow(t *testing.T) {
 		{"for an embedding", window, 2, Embedding, idle, false},
 		{"for text", window, 2, Text, idle, false},
 	} {
-		b := NewBackground(func(context.Context) (Fleet, error) {
-			return Fleet{Models: []FleetModel{{ID: "small", State: "cold"}, c.other}, Cards: []FleetCard{{}, {}}}, nil
+		b := New(func(context.Context) (radiance.Fleet, error) {
+			return radiance.Fleet{Models: []radiance.FleetModel{{ID: "small", State: "cold"}, c.other}, Cards: []radiance.FleetCard{{}, {}}}, nil
 		}, c.window, 60)
 		b.now = func() time.Time { return time.Date(2026, 12, 6, c.hour, 0, 0, 0, time.UTC) }
 		if wait, why, _ := b.check(t.Context(), c.work, "small"); (wait == 0) != c.goes {
@@ -264,8 +265,8 @@ func TestBackgroundBacksOffWhileRadianceIsFull(t *testing.T) {
 	b, client := fastBackground(t, fleet)
 	fleet.Full(true, 7)
 	err := b.Do(t.Context(), Embedding, radiancefake.EmbedModel, embed(client))
-	var response *HTTPError
-	if !errors.As(err, &response) || !Busy(err) || response.RetryAfter != 7*time.Second {
+	var response *radiance.HTTPError
+	if !errors.As(err, &response) || !radiance.Busy(err) || response.RetryAfter != 7*time.Second {
 		t.Fatalf("admission refusal: %v", err)
 	}
 	if wait, _ := b.wait(t.Context(), Embedding); wait < 6*time.Second {
@@ -286,7 +287,7 @@ func TestBackgroundBacksOffWhileRadianceIsFull(t *testing.T) {
 }
 
 func TestBackgroundWaitsForTheFleet(t *testing.T) {
-	b := NewBackground(func(context.Context) (Fleet, error) { return Fleet{}, errors.New("403") }, Window{From: time.Hour, To: 2 * time.Hour, Location: time.UTC}, 6)
+	b := New(func(context.Context) (radiance.Fleet, error) { return radiance.Fleet{}, errors.New("403") }, Window{From: time.Hour, To: 2 * time.Hour, Location: time.UTC}, 6)
 	b.now = func() time.Time { return time.Date(2026, 12, 6, 0, 30, 0, 0, time.UTC) }
 	if wait, _ := b.wait(t.Context(), Vision); wait == 0 {
 		t.Fatal("the window should hold vision work")
@@ -304,9 +305,9 @@ func TestBackgroundWaitsForTheFleet(t *testing.T) {
 }
 
 func TestBackgroundSaysWhatItWaitsFor(t *testing.T) {
-	for _, other := range []FleetModel{{ID: "big", State: "loading"}, {ID: "big", State: "waiting", Waiting: 1, WaitingFor: "accelerator"}} {
-		b := NewBackground(func(context.Context) (Fleet, error) {
-			return Fleet{Models: []FleetModel{{ID: "small", State: "resident"}, other}}, nil
+	for _, other := range []radiance.FleetModel{{ID: "big", State: "loading"}, {ID: "big", State: "waiting", Waiting: 1, WaitingFor: "accelerator"}} {
+		b := New(func(context.Context) (radiance.Fleet, error) {
+			return radiance.Fleet{Models: []radiance.FleetModel{{ID: "small", State: "resident"}, other}}, nil
 		}, Window{}, 60)
 		if _, why, _ := b.check(t.Context(), Embedding, "small"); why != strings.TrimSuffix("big is "+other.State+" for "+other.WaitingFor, " for ") {
 			t.Errorf("waits because %q", why)
@@ -317,8 +318,8 @@ func TestBackgroundSaysWhatItWaitsFor(t *testing.T) {
 // A model that failed to load holds nobody else's work, though a request still waits for it.
 func TestBackgroundGoesPastAModelThatFailedToLoad(t *testing.T) {
 	// A model that failed to load holds nobody else's work, though a request still waits for it.
-	b := NewBackground(func(context.Context) (Fleet, error) {
-		return Fleet{Models: []FleetModel{{ID: "small", State: "resident"}, {ID: "big", State: "failed", ErrorCode: "insufficient_memory", Waiting: 1}}}, nil
+	b := New(func(context.Context) (radiance.Fleet, error) {
+		return radiance.Fleet{Models: []radiance.FleetModel{{ID: "small", State: "resident"}, {ID: "big", State: "failed", ErrorCode: "insufficient_memory", Waiting: 1}}}, nil
 	}, Window{}, 60)
 	if wait, why, _ := b.check(t.Context(), Text, "small"); wait != 0 {
 		t.Fatalf("waits because %q", why)
@@ -327,8 +328,8 @@ func TestBackgroundGoesPastAModelThatFailedToLoad(t *testing.T) {
 
 // Vision background work waits when the vision model itself is running a request.
 func TestBackgroundVisionWaitsWhileTargetModelRuns(t *testing.T) {
-	b := NewBackground(func(context.Context) (Fleet, error) {
-		return Fleet{Models: []FleetModel{{ID: "vision", State: "resident", InFlight: 1}}}, nil
+	b := New(func(context.Context) (radiance.Fleet, error) {
+		return radiance.Fleet{Models: []radiance.FleetModel{{ID: "vision", State: "resident", InFlight: 1}}}, nil
 	}, Window{}, 60)
 	if wait, why, _ := b.check(t.Context(), Vision, "vision"); wait == 0 || why != "vision is running" {
 		t.Fatalf("vision did not yield to in-flight request: wait=%v why=%q", wait, why)
@@ -350,16 +351,16 @@ func TestBackgroundChatAsksForLowerPriority(t *testing.T) {
 		io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
 	}))
 	t.Cleanup(server.Close)
-	client := New(server.URL, "fixture")
+	client := radiance.New(server.URL, "fixture")
 	ask := func(ctx context.Context) error {
-		_, err := Ask(ctx, client, "chat", []ChatMessage{{Role: "user", Content: "hi"}}, nil, nil)
+		_, err := radiance.Ask(ctx, client, "chat", []radiance.ChatMessage{{Role: "user", Content: "hi"}}, nil, nil)
 		return err
 	}
 	if err := ask(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	b := &Background{rest: newLane(), held: map[heldKey]string{}, now: time.Now, load: func(context.Context) (Fleet, error) {
-		return Fleet{Models: []FleetModel{{ID: "chat", State: "resident"}}}, nil
+	b := &Background{rest: newLane(), held: map[heldKey]string{}, now: time.Now, load: func(context.Context) (radiance.Fleet, error) {
+		return radiance.Fleet{Models: []radiance.FleetModel{{ID: "chat", State: "resident"}}}, nil
 	}}
 	if err := b.Do(t.Context(), Text, "chat", ask); err != nil {
 		t.Fatal(err)
@@ -380,8 +381,8 @@ func TestEmbeddingRoomFollowsTheModelsCharge(t *testing.T) {
 		{0, 3 << 30, true},        // unknown until it first loads: 2.5 GiB will do
 		{0, 2 << 30, false},
 	} {
-		m := FleetModel{ID: "embed", State: "cold", Charge: c.charge}
-		if got := (Fleet{Models: []FleetModel{m}, Cards: []FleetCard{{FreeBytes: c.free}}}).room(m, Embedding); got != c.fits {
+		m := radiance.FleetModel{ID: "embed", State: "cold", Charge: c.charge}
+		if got := room(radiance.Fleet{Models: []radiance.FleetModel{m}, Cards: []radiance.FleetCard{{FreeBytes: c.free}}}, m, Embedding); got != c.fits {
 			t.Errorf("charge %d into %d free: %v", c.charge, c.free, got)
 		}
 	}
@@ -389,8 +390,8 @@ func TestEmbeddingRoomFollowsTheModelsCharge(t *testing.T) {
 
 func TestBackgroundWakesImmediatelyAndIsolatesTextServer(t *testing.T) {
 	// TextServer models are not blocked by activity on the media server.
-	b := NewBackground(func(context.Context) (Fleet, error) {
-		return Fleet{Models: []FleetModel{
+	b := New(func(context.Context) (radiance.Fleet, error) {
+		return radiance.Fleet{Models: []radiance.FleetModel{
 			{ID: "flux", State: "resident", InFlight: 1, TextServer: false},
 			{ID: "vision", State: "resident", TextServer: true},
 		}}, nil
@@ -403,14 +404,14 @@ func TestBackgroundWakesImmediatelyAndIsolatesTextServer(t *testing.T) {
 	var busy bool
 	var mu sync.Mutex
 	busy = true
-	b2 := NewBackground(func(context.Context) (Fleet, error) {
+	b2 := New(func(context.Context) (radiance.Fleet, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		inFlight := 0
 		if busy {
 			inFlight = 1
 		}
-		return Fleet{Models: []FleetModel{{ID: "vision", State: "resident", InFlight: inFlight}}}, nil
+		return radiance.Fleet{Models: []radiance.FleetModel{{ID: "vision", State: "resident", InFlight: inFlight}}}, nil
 	}, Window{}, 6000)
 	b2.poll = 5 * time.Second
 	done := make(chan error, 1)
@@ -481,7 +482,7 @@ func TestLastCloseWaitsForUpkeepAndDream(t *testing.T) {
 		{hours(1, 7), hours(20, 23), 0, 4, 7},
 		{hours(1, 7), hours(20, 23), 8, 5, 7},
 	} {
-		b := NewBackground(nil, test.upkeep, 60)
+		b := New(nil, test.upkeep, 60)
 		b.now = func() time.Time { return time.Date(2026, 3, 5, test.now, 0, 0, 0, time.UTC) }
 		if got, want := b.LastClose(test.dream), time.Date(2026, 3, test.day, test.wantHour, 0, 0, 0, time.UTC); !got.Equal(want) {
 			t.Errorf("Upkeep %v and Dream %v at %d: closed %v, want %v", test.upkeep, test.dream, test.now, got, want)
@@ -494,14 +495,14 @@ func TestLastCloseWaitsForUpkeepAndDream(t *testing.T) {
 func TestUpkeepTakesATurnBeforeDream(t *testing.T) {
 	var mu sync.Mutex
 	hour, dreaming, holds := 12, true, 0
-	b := NewBackground(func(context.Context) (Fleet, error) {
+	b := New(func(context.Context) (radiance.Fleet, error) {
 		mu.Lock()
 		defer mu.Unlock()
-		dream := FleetModel{ID: "dream", State: "resident", TP: 2}
+		dream := radiance.FleetModel{ID: "dream", State: "resident", TP: 2}
 		if dreaming {
 			dream.InFlight = 1
 		}
-		return Fleet{Models: []FleetModel{{ID: "vision", State: "cold"}, {ID: "embed", State: "cold"}, dream}, Cards: []FleetCard{{}, {}}}, nil
+		return radiance.Fleet{Models: []radiance.FleetModel{{ID: "vision", State: "cold"}, {ID: "embed", State: "cold"}, dream}, Cards: []radiance.FleetCard{{}, {}}}, nil
 	}, Window{From: time.Hour, To: 7 * time.Hour, Location: time.UTC}, 6000)
 	started := time.Now()
 	b.now = func() time.Time {
@@ -531,7 +532,7 @@ func TestUpkeepTakesATurnBeforeDream(t *testing.T) {
 			work, model = Embedding, "embed"
 		}
 		asked.Go(func() {
-			if err := b.Do(WithJob(t.Context(), job), work, model, func(context.Context) error {
+			if err := b.Do(radiance.WithJob(t.Context(), job), work, model, func(context.Context) error {
 				mu.Lock()
 				went = append(went, task)
 				mu.Unlock()
@@ -565,18 +566,18 @@ func TestAReviewNeverJumpsATurnThatBeganAsItReadTheFleet(t *testing.T) {
 	dreaming := true
 	var once sync.Once
 	reading, held, reviewed := make(chan struct{}), make(chan struct{}), make(chan struct{})
-	b := NewBackground(func(ctx context.Context) (Fleet, error) {
-		if Job(ctx) == "quality" {
+	b := New(func(ctx context.Context) (radiance.Fleet, error) {
+		if radiance.Job(ctx) == "quality" {
 			once.Do(func() { close(reading) })
 			<-held
 		}
 		mu.Lock()
 		defer mu.Unlock()
-		dream := FleetModel{ID: "dream", State: "resident", TP: 2}
+		dream := radiance.FleetModel{ID: "dream", State: "resident", TP: 2}
 		if dreaming {
 			dream.InFlight = 1
 		}
-		return Fleet{Models: []FleetModel{{ID: "vision", State: "cold"}, {ID: "embed", State: "cold"}, dream}, Cards: []FleetCard{{}, {}}}, nil
+		return radiance.Fleet{Models: []radiance.FleetModel{{ID: "vision", State: "cold"}, {ID: "embed", State: "cold"}, dream}, Cards: []radiance.FleetCard{{}, {}}}, nil
 	}, Window{From: time.Hour, To: 7 * time.Hour, Location: time.UTC}, 6000)
 	started := time.Now()
 	b.now = func() time.Time { return time.Date(2026, 12, 6, 2, 0, 0, 0, time.UTC).Add(time.Since(started)) }
@@ -597,7 +598,7 @@ func TestAReviewNeverJumpsATurnThatBeganAsItReadTheFleet(t *testing.T) {
 	var asked sync.WaitGroup
 	ask := func(task Task, job string, work Work, model string, done func()) {
 		asked.Go(func() {
-			if err := b.Do(WithJob(t.Context(), job), work, model, func(context.Context) error {
+			if err := b.Do(radiance.WithJob(t.Context(), job), work, model, func(context.Context) error {
 				mu.Lock()
 				went = append(went, task)
 				mu.Unlock()
@@ -619,14 +620,14 @@ func TestAReviewNeverJumpsATurnThatBeganAsItReadTheFleet(t *testing.T) {
 
 // Catch Up opens the hours until nothing waits, and a model Radiance doesn't offer never holds Dream.
 func TestCatchUpOpensTheHoursUntilNothingWaits(t *testing.T) {
-	b := NewBackground(func(context.Context) (Fleet, error) {
-		return Fleet{Models: []FleetModel{{ID: "vision", State: "cold"}}}, nil
+	b := New(func(context.Context) (radiance.Fleet, error) {
+		return radiance.Fleet{Models: []radiance.FleetModel{{ID: "vision", State: "cold"}}}, nil
 	}, Window{From: time.Hour, To: 7 * time.Hour, Location: time.UTC}, 6000)
 	b.now = func() time.Time { return time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC) }
 	b.poll = 20 * time.Millisecond
 	var held atomic.Int32
 	b.Between = func(context.Context) (func(), bool) { held.Add(1); return func() {}, true }
-	ctx := WithJob(t.Context(), "caption")
+	ctx := radiance.WithJob(t.Context(), "caption")
 	b.CatchUp()
 	missing, cancel := context.WithTimeout(ctx, 10*time.Millisecond)
 	defer cancel()
@@ -654,21 +655,21 @@ func TestCatchUpOpensTheHoursUntilNothingWaits(t *testing.T) {
 // A model that can't run at all is told apart from one waiting for another cause, so nothing waits
 // behind it.
 func TestCheckTellsAModelThatCannotRunFromOneThatWaits(t *testing.T) {
-	small := func(state string) []FleetModel { return []FleetModel{{ID: "small", State: state}} }
+	small := func(state string) []radiance.FleetModel { return []radiance.FleetModel{{ID: "small", State: state}} }
 	for name, c := range map[string]struct {
-		models []FleetModel
+		models []radiance.FleetModel
 		err    error
 		stuck  bool
 	}{
 		"failed":     {models: small("failed"), stuck: true},
-		"missing":    {models: []FleetModel{{ID: "other", State: "resident"}}, stuck: true},
+		"missing":    {models: []radiance.FleetModel{{ID: "other", State: "resident"}}, stuck: true},
 		"unreadable": {err: errors.New("connection refused"), stuck: true},
 		"cold":       {models: small("cold")},
 		"loading":    {models: small("loading")},
 		// The words end as a failed model's do, but it is only what another model waits for.
-		"another": {models: append(small("resident"), FleetModel{ID: "big", State: "waiting", WaitingFor: "one that is failed"})},
+		"another": {models: append(small("resident"), radiance.FleetModel{ID: "big", State: "waiting", WaitingFor: "one that is failed"})},
 	} {
-		b := NewBackground(func(context.Context) (Fleet, error) { return Fleet{Models: c.models}, c.err }, Window{}, 6000)
+		b := New(func(context.Context) (radiance.Fleet, error) { return radiance.Fleet{Models: c.models}, c.err }, Window{}, 6000)
 		if wait, why, stuck := b.check(t.Context(), Text, "small"); wait == 0 || why == "" || stuck != c.stuck {
 			t.Errorf("%s: waits %v for %q, stuck %v", name, wait, why, stuck)
 		}

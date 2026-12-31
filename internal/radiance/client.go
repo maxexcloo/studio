@@ -340,6 +340,17 @@ func Again(err error) (time.Duration, bool) {
 	return 0, false
 }
 
+// Busy reports whether err means Radiance or the cloud gateway is busy (429, 503), did not answer,
+// gave the model's memory to another or can't serve the model at all, so the request should wait
+// rather than count against what it was for.
+func Busy(err error) bool {
+	if response, ok := errors.AsType[*HTTPError](err); ok {
+		return response.Status == 429 || response.Status == 503 || response.Withheld
+	}
+	_, transport := errors.AsType[*url.Error](err)
+	return transport || MadeWay(err) || errors.Is(err, errSilent) || errors.Is(err, context.DeadlineExceeded)
+}
+
 // maxRetryAfter caps how long a refusal's Retry-After holds a request.
 const maxRetryAfter = time.Minute
 

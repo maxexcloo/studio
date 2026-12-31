@@ -10,9 +10,11 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/jobs"
+	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -190,4 +192,12 @@ func origin(ctx context.Context, from provenance.Origin) provenance.PromptStep {
 		return provenance.PromptStep{Step: provenance.StepTyped}
 	}
 	return provenance.PromptStep{Step: provenance.StepAsked}
+}
+
+// Shown is a history as people read it, its models by name.
+func Shown(ctx context.Context, db *models.Store, h provenance.PromptHistory) provenance.PromptHistory {
+	if len(h) == 0 {
+		return nil
+	}
+	return h.Shown(modelnames.Namer(ctx, db))
 }

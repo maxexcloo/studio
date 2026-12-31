@@ -31,6 +31,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/statistics"
+	"github.com/maxexcloo/studio/internal/upkeep"
 	"github.com/maxexcloo/studio/internal/wording"
 )
 
@@ -261,7 +262,7 @@ func (s *Service) look(a accounts.Account, card int64, item plugin.Saved, import
 		image = "data:" + images[0].MIME + ";base64," + base64.StdEncoding.EncodeToString(images[0].Data)
 	}
 	var seen string
-	if err := s.Background.Do(ctx, radiance.Vision, vision, func(ctx context.Context) error {
+	if err := s.Background.Do(ctx, upkeep.Vision, vision, func(ctx context.Context) error {
 		if _, waiting, err := s.savedWaits(ctx, card); err != nil || !waiting {
 			return err
 		}

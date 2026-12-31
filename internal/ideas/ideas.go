@@ -55,7 +55,7 @@ type Compiler struct {
 	// Background says Embed waits its turn behind other work, so what it runs out of time for holds back
 	// only other background calls.
 	Background bool
-	// Turn says background work has its turn already (radiance.Background.InGap), so one it lately gave up waiting
+	// Turn says background work has its turn already (upkeep.Background.InGap), so one it lately gave up waiting
 	// for doesn't hold it back.
 	Turn bool
 	// Memory keeps digests and embeddings between calls; nil keeps none.

@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
+	"github.com/maxexcloo/studio/internal/upkeep"
 )
 
 // A background menu whose embeddings wait out a busy fleet never reaches Radiance, and leaves the
@@ -35,7 +36,7 @@ func TestAWaitForTheFleetLeavesForegroundEmbeddingsAlone(t *testing.T) {
 		const embedder = radiancefake.EmbedModel
 		cold := radiance.Fleet{Models: []radiance.FleetModel{{ID: embedder, State: "stopped"}, {ID: "painter", State: "resident", InFlight: 1}}}
 		s := plugin.Services{Radiance: radiance.New(upstream.URL, ""), Models: config.Models{Embedding: embedder}, Ideas: ideas.NewMemory(),
-			Background: radiance.NewBackground(func(context.Context) (radiance.Fleet, error) { return cold, nil }, radiance.Window{}, 60)}
+			Background: upkeep.New(func(context.Context) (radiance.Fleet, error) { return cold, nil }, upkeep.Window{}, 60)}
 		if _, compared, lost := s.Compiler(nil, true).Select(t.Context(), ideas.Brief{}, candidates, 2); compared != "" || !strings.HasPrefix(lost, "The embedding model was busy with other work") {
 			t.Errorf("the background menu compared by %q, lost %q", compared, lost)
 		}

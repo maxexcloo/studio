@@ -31,6 +31,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/settings"
 	"github.com/maxexcloo/studio/internal/store/statistics"
+	"github.com/maxexcloo/studio/internal/upkeep"
 	"github.com/maxexcloo/studio/internal/wording"
 )
 
@@ -44,7 +45,7 @@ type Service struct {
 	db         *store.Store
 	files      *media.Files
 	radiance   Radiance
-	background *radiance.Background
+	background *upkeep.Background
 	hub        *events.Hub
 	// started is the models Studio started with, whose Vision the store's replaces once set (sight).
 	started   config.Models
@@ -97,7 +98,7 @@ Leave out weights, model names and generation settings. Use American English spe
 // New returns nil when no background gallery work can run: neither vision nor embedding model is
 // set, captions are off, and prompt-based titles are off or have no assistant. A pass switched off runs
 // as if its model were unset, and captions wait while no Vision model is chosen.
-func New(db *store.Store, files *media.Files, client Radiance, background *radiance.Background, hub *events.Hub, models config.Models,
+func New(db *store.Store, files *media.Files, client Radiance, background *upkeep.Background, hub *events.Hub, models config.Models,
 	switches config.Background, assistant *radiance.Assistant) *Service {
 	if models.Vision == "" && models.Embedding == "" && !switches.Captions && (!switches.Titles || assistant == nil) {
 		return nil
@@ -319,7 +320,7 @@ func (s *Service) caption(ctx context.Context) (bool, error) {
 		return false, nil
 	}
 	free := s.db.Jobs.QueueIdle
-	if s.background.Due(radiance.Captions) {
+	if s.background.Due(upkeep.Captions) {
 		free = s.db.Jobs.Away
 	}
 	if ok, err := free(ctx); err != nil || !ok {
@@ -378,7 +379,7 @@ func (s *Service) describe(ctx context.Context, item items.Media) error {
 	release := func() {}
 	defer func() { release() }()
 	vision, version := s.vision(), s.Version()
-	err = s.background.Do(ctx, radiance.Vision, vision, func(ctx context.Context) (err error) {
+	err = s.background.Do(ctx, upkeep.Vision, vision, func(ctx context.Context) (err error) {
 		// Dream's check may have captioned it while this waited its turn.
 		var done func()
 		if done, claimed = s.Claim(ctx, item.ID); !claimed {
@@ -510,7 +511,7 @@ func (s *Service) resident(ctx context.Context, account int64, messages []radian
 	if !ok {
 		return "", errNoWriter
 	}
-	err = s.background.Do(ctx, radiance.Text, model, func(ctx context.Context) error {
+	err = s.background.Do(ctx, upkeep.Text, model, func(ctx context.Context) error {
 		ctx, cancel := context.WithTimeout(ctx, time.Minute)
 		defer cancel()
 		reply, err = s.assistant.AsPreset(ctx, model, messages, func(ctx context.Context) (string, error) {
@@ -572,7 +573,7 @@ func (s *Service) embed(ctx context.Context, listed []items.Media) error {
 		return nil
 	}
 	var vectors [][]float64
-	err := s.background.Do(ctx, radiance.Embedding, s.embedding, func(ctx context.Context) (err error) {
+	err := s.background.Do(ctx, upkeep.Embedding, s.embedding, func(ctx context.Context) (err error) {
 		ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		defer cancel()
 		vectors, err = s.radiance.EmbedImages(ctx, s.embedding, images)
