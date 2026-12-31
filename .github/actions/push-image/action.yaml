@@ -1,0 +1,75 @@
+name: Push Image
+description: Pushes an image by digest from the build cache, again up to twice as GHCR sometimes loses a layer it was just sent
+
+inputs:
+  build-args:
+    description: The image's build arguments
+    default: ""
+  image:
+    description: The repository to push to
+    required: true
+  labels:
+    description: The image's labels
+    required: true
+  scope:
+    description: The build cache's scope
+    required: true
+  target:
+    description: The stage to build, the last one by default
+    default: ""
+
+outputs:
+  digest:
+    description: The pushed image's digest
+    # The last attempt made, as a failed one may name a digest too and each has its own.
+    value: ${{ steps.third.outputs.digest || steps.second.outputs.digest || steps.first.outputs.digest }}
+
+runs:
+  using: composite
+  steps:
+    - id: first
+      continue-on-error: true
+      uses: docker/build-push-action@v7
+      with:
+        build-args: ${{ inputs.build-args }}
+        cache-from: type=gha,scope=${{ inputs.scope }}
+        context: .
+        labels: ${{ inputs.labels }}
+        outputs: type=image,name=${{ inputs.image }},push=true,push-by-digest=true
+        platforms: linux/amd64
+        provenance: mode=max
+        sbom: true
+        target: ${{ inputs.target }}
+    - if: steps.first.outcome == 'failure'
+      shell: bash
+      run: sleep 15
+    - id: second
+      if: steps.first.outcome == 'failure'
+      continue-on-error: true
+      uses: docker/build-push-action@v7
+      with:
+        build-args: ${{ inputs.build-args }}
+        cache-from: type=gha,scope=${{ inputs.scope }}
+        context: .
+        labels: ${{ inputs.labels }}
+        outputs: type=image,name=${{ inputs.image }},push=true,push-by-digest=true
+        platforms: linux/amd64
+        provenance: mode=max
+        sbom: true
+        target: ${{ inputs.target }}
+    - if: steps.second.outcome == 'failure'
+      shell: bash
+      run: sleep 30
+    - id: third
+      if: steps.second.outcome == 'failure'
+      uses: docker/build-push-action@v7
+      with:
+        build-args: ${{ inputs.build-args }}
+        cache-from: type=gha,scope=${{ inputs.scope }}
+        context: .
+        labels: ${{ inputs.labels }}
+        outputs: type=image,name=${{ inputs.image }},push=true,push-by-digest=true
+        platforms: linux/amd64
+        provenance: mode=max
+        sbom: true
+        target: ${{ inputs.target }}
