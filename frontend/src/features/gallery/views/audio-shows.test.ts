@@ -4,7 +4,7 @@ import { audioShows } from "./audio-shows";
 
 const none = { all: 0, archived: 0, disliked: 0, imported: 0 };
 
-test("Audio's tab hides only once no audio and no model that makes it are known", () => {
+test("Videos' Audio choice hides only once no audio and no model that makes it are known", () => {
   expect(audioShows(none, 0, true)).toBe(false);
   expect(audioShows(undefined, 0, true)).toBeUndefined();
   expect(audioShows(none, 0, false)).toBeUndefined();

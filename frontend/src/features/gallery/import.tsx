@@ -5,7 +5,7 @@ import { api } from "../../api/client";
 import { sourceOf, useBrowseItems } from "../../app/browse/browse-entries";
 import { openLink } from "../../app/browse/browsing";
 import { hasView } from "../../app/gallery/gallery-link";
-import { choose, setTransient, type Kind } from "../../app/gallery/gallery-state";
+import { choose, output, setTransient, type Kind } from "../../app/gallery/gallery-state";
 import { hasPlugin, useMe } from "../../queries/account/settings";
 import { noop } from "../../queries/client/client";
 import { useImportUrl, useUpload } from "../../queries/media/media";
@@ -25,7 +25,9 @@ export function useImport(kind: () => Kind) {
   const show = () => {
     setTransient(kind(), {});
     choose(kind(), {
-      view: hasView("uploads", kind(), (id) => hasPlugin(me, id)) ? "uploads" : "imported",
+      view: hasView("uploads", kind(), output(kind()), (id) => hasPlugin(me, id))
+        ? "uploads"
+        : "imported",
     });
   };
   const files = async (list: File[]) => {
@@ -82,7 +84,7 @@ export async function droppedFiles(data: DataTransfer) {
 export function ImportMenu(props: { kind: Kind; trigger: (p: object) => JSX.Element }) {
   const imports = useImport(() => props.kind);
   const browseItems = useBrowseItems();
-  const browse = () => (props.kind === "audio" ? [] : browseItems());
+  const browse = () => (output(props.kind) === "audio" ? [] : browseItems());
   const pick = (folder: boolean) => {
     const input = Object.assign(document.createElement("input"), {
       type: "file",

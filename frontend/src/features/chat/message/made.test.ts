@@ -18,11 +18,11 @@ test("a reply's runs are its turn's own and each the model named", () => {
   const runs = [run(3, "c1/night"), run(2, "c1/dawn"), run(1, "c1:t1"), run(4, "c1:t2")];
   // Nobody named it.
   expect(madeRuns(chat, "t1", runs, [], false, unread)).toEqual([
-    { title: "Run 1", count: 2, href: link("images", 1) },
+    { title: "Run 1", count: 2, reviewed: true, href: link("images", 1) },
   ]);
   // The model named it.
   expect(madeRuns(chat, "t3", runs, [job(2, "image")], false, unread)).toEqual([
-    { title: "Run 2", count: 2, href: link("images", 2) },
+    { title: "Run 2", count: 2, reviewed: true, href: link("images", 2) },
   ]);
   expect(
     madeRuns(chat, "t1", runs, [job(3, "image"), job(2, "image")], false, unread).map(
@@ -37,11 +37,13 @@ test("a named run counts only once this reply's jobs made something of it", () =
   expect(madeRuns(chat, "t1", runs, [], false, unread)).toEqual([]);
 });
 
-test("a run opens on the page of what it holds", () => {
+test("a run opens on the page of what it holds, and Review takes all but audio", () => {
   const runs = [run(1, "c1:t1"), run(2, "c1/dawn", { hasVideo: true }), run(3, "c1/night")];
   const jobs = [job(2, "video"), job(3, "image")];
-  expect(madeRuns(chat, "t1", runs, jobs, true, unread).map((r) => r.href)).toEqual([
-    link("audio", 1),
+  const made = madeRuns(chat, "t1", runs, jobs, true, unread);
+  expect(made.map((r) => r.reviewed)).toEqual([false, true, true]);
+  expect(made.map((r) => r.href)).toEqual([
+    link("videos", 1),
     link("videos", 2),
     link("images", 3),
   ]);

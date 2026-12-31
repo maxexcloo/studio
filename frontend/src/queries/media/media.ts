@@ -167,9 +167,9 @@ export const useFacets = (filter: () => MediaFilter, enabled: () => boolean = ()
 /** The gallery's days in the browser's time zone, for the scrubber and day headings. */
 export const timelineQuery = (filter: MediaFilter) =>
   queries.timeline({ ...filter, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
-export const usePageCounts = (kind: () => string) =>
+export const usePageCounts = (kind: () => string, wanted: () => boolean = () => true) =>
   useQuery(
-    () => queries.pageCounts(kind()),
+    () => ({ ...queries.pageCounts(kind()), enabled: wanted() }),
     () => queryClient,
   );
 export const useTimeline = (filter: () => MediaFilter, enabled: () => boolean = () => true) =>

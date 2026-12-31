@@ -1,16 +1,17 @@
-import type { Kind } from "../../app/gallery/gallery-state";
 import type { Page } from "../../app/pages/pages";
 import type { MediaFilter, SetFilter } from "../../data/cache/queries";
 
-const GALLERIES: Record<Kind, Page> = { audio: "audio", image: "images", video: "videos" };
+/** The gallery page that lists a filter's kind, which may name both of Videos' own. */
+const galleryFor = (kind?: string): Page | undefined =>
+  kind === "image" ? "images" : kind ? "videos" : undefined;
 /** What only Dream's own pages read; its projects also fill menus on every other page. */
 const DREAM_ONLY = new Set(["cards", "like-rates", "morning", "state"]);
 
 /** The pages a media list is one of; none for one any page may hold, as of items chosen by ID. */
 function mediaPages(filter: MediaFilter = {}) {
   const pages: Page[] = [];
-  const kind = filter.kind as Kind | undefined;
-  if (kind && kind in GALLERIES) pages.push(GALLERIES[kind]);
+  const gallery = galleryFor(filter.kind);
+  if (gallery) pages.push(gallery);
   // A gallery narrowed to one chat or session reads its items too.
   if ((filter["origin-ref-prefix"] ?? filter["origin-ref"])?.startsWith("trail:"))
     pages.push("iterate");
@@ -23,9 +24,8 @@ export function readBy([head, second, third]: readonly unknown[], shown: Page, p
   if (head === "gallery-timeline" || head === "gallery-facets" || head === "gallery-counts") {
     const kind =
       typeof second === "string" ? second : (second as { kind?: string } | undefined)?.kind;
-    // The top bar reads Audio's counts on every page, for whether to show its tab.
-    if (head === "gallery-counts" && kind === "audio") return true;
-    if (kind === "image" || kind === "video" || kind === "audio") return shown === GALLERIES[kind];
+    const gallery = galleryFor(kind);
+    if (gallery) return shown === gallery;
   }
   if (head === "plugin" && second === "dream" && DREAM_ONLY.has(String(third)))
     return shown === "dream" || path.startsWith("/dream-settings");

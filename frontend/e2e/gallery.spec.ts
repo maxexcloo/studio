@@ -503,7 +503,7 @@ test("Imported and Uploads show external items without generations @shared", asy
   await expect(tile(page, generated!)).toBeHidden();
 });
 
-test("Imported audio lists under Audio's Imported view and plays in the viewer @shared", async ({
+test("Imported audio lists under Videos' Imported view and plays in the viewer @shared", async ({
   page,
   request,
 }) => {
@@ -520,10 +520,11 @@ test("Imported audio lists under Audio's Imported view and plays in the viewer @
   });
   const [row] = (await response.json()) as { media: { id: number } }[];
   const id = row!.media.id;
-  await open(page, "/audio");
-  await chooseView(page, "Imported", "Audio");
+  await open(page, "/videos?output=audio");
+  await chooseView(page, "Imported", "Videos");
+  await expect(viewButton(page, "Videos")).toContainText("Imported · Audio");
   await tile(page, id).click();
-  await expect(page).toHaveURL(new RegExp(`/audio/${id}$`));
+  await expect(page).toHaveURL(new RegExp(`/videos/${id}$`));
   await expect(page.locator(`video[src$="/api/media/${id}/file"]`)).toBeAttached();
   await expect(action(page, "Like")).toBeVisible();
   // It has no text to run again, so Recreate's rows are greyed.

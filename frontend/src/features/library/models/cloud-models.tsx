@@ -2,7 +2,7 @@ import { useNavigate } from "@solidjs/router";
 import { BookOpen, Eye, EyeOff, Images, Pencil, WandSparkles } from "lucide";
 import { For, Show, snapshot } from "solid-js";
 
-import { showFacet, type Kind } from "../../../app/gallery/gallery-state";
+import { galleryOf, showFacet } from "../../../app/gallery/gallery-state";
 import { openEditor } from "../../../app/openers/record-editor";
 import { matches } from "../../../lib/lists/search";
 import { byName } from "../../../lib/lists/sort";
@@ -17,7 +17,7 @@ import { typeOrder, typeTitle } from "../list/type-groups";
 import { openGuide } from "../record/editor";
 import { modelRecord, turnedOn, useTurnModels } from "./model-list";
 
-const kindFor = (type: string): Kind | undefined =>
+const kindFor = (type: string): "audio" | "image" | "video" | undefined =>
   type === "Image" ? "image" : type === "Video" ? "video" : type === "Audio" ? "audio" : undefined;
 
 export function cloudModelRows(
@@ -139,7 +139,7 @@ export function CloudModels(props: { q: string; type: string; filtered: boolean 
                               label: "Show in Gallery",
                               icon: <Icon of={Images} />,
                               divider: true,
-                              onSelect: () => showFacet(navigate, kind, "model", m().id),
+                              onSelect: () => showFacet(navigate, galleryOf(kind), "model", m().id),
                             },
                           ]
                         : []),

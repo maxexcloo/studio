@@ -5,9 +5,17 @@ import { createEffect, createSignal, onCleanup } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { browsing, SOURCES } from "../../app/browse/browsing";
-import { choices, GALLERIES, kindAt, transient, type Kind } from "../../app/gallery/gallery-state";
+import {
+  choices,
+  galleryAt,
+  kindAt,
+  output,
+  transient,
+  type Kind,
+} from "../../app/gallery/gallery-state";
 import { setAwayNotice } from "../../app/pages/away-notice";
 import { layerTitle, page, TABS } from "../../app/pages/pages";
+import { holdsKind, VIDEO_AUDIO } from "../../data/cache/queries";
 import type { Away } from "../../data/changes/away";
 import { desktop } from "../../lib/screen/viewport";
 import { count } from "../../lib/values/format";
@@ -15,11 +23,12 @@ import { away } from "../../queries/account/events";
 import { activeCount } from "../gallery/filters/filters";
 import { highlight, revealTile } from "../gallery/tile/reveal";
 
-const NOUNS: Record<Kind, string> = {
+const NOUNS = {
   image: "New Image",
   video: "New Video",
   audio: "New Audio Clip",
 };
+type Made = StoreMedia & { kind: keyof typeof NOUNS };
 let skipUntil = 0;
 
 /** A push tap that brings the app back has already said what finished, so that return tells nothing. */
@@ -45,15 +54,14 @@ const plainGallery = (kind: Kind) => {
 
 /** What to tell of: new items only in their own plain gallery, and replies only in Chat (not the chat already open). */
 function awayNews(a: Away, gallery?: Kind, onChat?: boolean, openChat?: string) {
+  const kinds = gallery === "video" ? output("video") || VIDEO_AUDIO : gallery;
   const media =
     gallery && plainGallery(gallery)
-      ? a.media.filter(
-          (m): m is StoreMedia & { kind: Kind } => m.kind === gallery && m.origin !== "dream",
-        )
+      ? a.media.filter((m): m is Made => holdsKind(kinds, m.kind) && m.origin !== "dream")
       : [];
   const replies = onChat ? a.replies.filter((id) => id !== openChat) : [];
   const parts: string[] = [];
-  for (const kind of Object.keys(NOUNS) as Kind[]) {
+  for (const kind of Object.keys(NOUNS) as Made["kind"][]) {
     const n = media.filter((m) => m.kind === kind).length;
     if (n) parts.push(count(n, NOUNS[kind]));
   }
@@ -71,14 +79,14 @@ function useNews() {
     () => location.pathname,
     () => void setAwayNotice(undefined),
   );
-  return (message: string, media: (StoreMedia & { kind: Kind })[], chat?: string) => {
+  return (message: string, media: Made[], chat?: string) => {
     setAwayNotice({
       message,
       show: () => {
         setAwayNotice(undefined);
         const newest = media[0];
         if (!newest) return navigate(`/chat/${chat}`);
-        navigate(GALLERIES[newest.kind], { scroll: false });
+        navigate(galleryAt(newest.kind), { scroll: false });
         highlight(media.map((m) => m.id));
         revealTile(newest.id);
       },

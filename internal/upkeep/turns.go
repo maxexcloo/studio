@@ -57,9 +57,6 @@ const (
 func (b *Background) behind(w *waiter) (time.Duration, string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.gap != nil && b.gap.open {
-		return b.poll, "Dream's ideas go first"
-	}
 	place := slices.Index(order, w.task)
 	if place < 0 {
 		return 0, ""

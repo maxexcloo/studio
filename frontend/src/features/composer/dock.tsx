@@ -14,7 +14,14 @@ import {
 
 import { thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
-import { choices, galleryPage, kindAt } from "../../app/gallery/gallery-state";
+import {
+  choices,
+  choose,
+  galleryOf,
+  galleryPage,
+  kindAt,
+  output,
+} from "../../app/gallery/gallery-state";
 import { selecting } from "../../app/gallery/selected";
 import { listing } from "../../app/openers/trails";
 import { Guard } from "../../app/pages/guard";
@@ -179,7 +186,10 @@ function Docked() {
     refocusing = false;
   const onSwitchKind = (kind: Kind) => {
     switchKind(kind);
-    setPage(galleryPage(kind));
+    setPage(galleryPage(galleryOf(kind)));
+    // What is made next shows where it lands: Videos listing one output alone turns to the other.
+    if (kind !== "image" && output("video") && output("video") !== kind)
+      choose("video", { view: choices("video").view, output: kind });
     from = undefined;
     switched = true;
   };
@@ -212,8 +222,9 @@ function Docked() {
   document.addEventListener("pointerdown", onPointerDown, true);
   onCleanup(() => document.removeEventListener("pointerdown", onPointerDown, true));
 
-  // What the page shown makes, a gallery's kind or Iterate's images, which the composer makes too;
-  // Audio only once a model's card says it makes audio. Each kind keeps its own draft.
+  // What the page shown makes, a gallery's kind or Iterate's images, which the composer makes too:
+  // on Videos listing both, videos unless audio was chosen in the composer. Audio only once a model's
+  // card says it makes audio. Each kind keeps its own draft.
   const models = useMediaModels();
   // A phone's page that loads on the composer, as a reload does, opens it once its controls can show,
   // or after a second, so it rises whole rather than changing height as they come.
@@ -233,7 +244,9 @@ function Docked() {
   );
   const gallery = () => {
     const kind = iterating() ? "image" : kindAt(`/${barPage()}`);
-    return kind === "audio" && !models.list("audio").length ? undefined : kind;
+    if (kind !== "video") return kind;
+    const only = output("video") || (composer.kind === "audio" ? "audio" : "video");
+    return only === "audio" && !models.list("audio").length ? undefined : only;
   };
   createEffect(
     () => (!open() && !composing() ? gallery() : undefined),
@@ -330,7 +343,8 @@ function Docked() {
     if (open()) return true;
     if (iterating()) return !listing();
     const kind = kindAt(`/${barPage()}`);
-    if (!kind || (kind === "audio" && !models.list("audio").length)) return false;
+    if (!kind || (kind === "video" && output(kind) === "audio" && !models.list("audio").length))
+      return false;
     return !selecting(kind) && choices(kind).view !== "review";
   };
   // As tall as the desktop panel's rows with the space above and between them, so what loads gives way

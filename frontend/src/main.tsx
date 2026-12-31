@@ -1,11 +1,12 @@
 import "./theme/index.css";
 import "./theme/presets";
 import "./queries/account/events";
-import { browserHistory, createRouter, useNavigate } from "@solidjs/router";
+import { browserHistory, createRouter, useLocation, useNavigate } from "@solidjs/router";
 import { registerDelegatedContainer, render } from "@solidjs/web";
 import { QueryClientProvider } from "@tanstack/solid-query";
 import { type Component, lazy, Loading, onSettled } from "solid-js";
 
+import { moved } from "./app/pages/moved";
 import { App } from "./features/shell/app";
 import { PLUGINS } from "./features/shell/plugins";
 import { screens } from "./features/shell/preload";
@@ -21,6 +22,13 @@ const none = () => null;
 function ToImages() {
   const navigate = useNavigate();
   onSettled(() => navigate("/images", { replace: true }));
+  return null;
+}
+/** An address Studio no longer uses opens where its place is now. */
+function Moved() {
+  const navigate = useNavigate(),
+    location = useLocation();
+  onSettled(() => navigate(moved(location.pathname + location.search), { replace: true }));
   return null;
 }
 /**
@@ -42,13 +50,15 @@ const Router = createRouter({
     { path: "/dream-settings/:section?", component: own(screens.dreamScreen) },
     { path: "/settings/:section?", component: own(screens.settings) },
     { path: "/compare/:id", component: own(PLUGINS.compare.screen) },
-    { path: "/storyboard/:id?/:view?", component: own(PLUGINS.storyboard.screen) },
-    { path: ["/images/:id", "/videos/:id", "/audio/:id"], component: own(screens.viewer) },
+    { path: "/storyboard/:id/:view?", component: own(PLUGINS.storyboard.over) },
+    { path: ["/images/:id", "/videos/:id"], component: own(screens.viewer) },
     { path: ["/create", "/create/:id"], component: none },
     {
-      path: ["/images", "/videos", "/audio", "/chat/:id?", "/iterate/:id?", "/dream/*rest"],
+      path: ["/images", "/videos", "/chat/:id?", "/iterate/:id?", "/dream/*rest", "/storyboard"],
       component: none,
     },
+    // A link an older chat or notification holds.
+    { path: "/audio/:id?", component: Moved },
     // Reddit and Civitai open over a page (`features/shell/app.tsx`), which takes this address's place.
     { path: ["/browse/reddit/*rest", "/browse/civitai/*rest"], component: none },
     { path: "/*rest", component: ToImages },

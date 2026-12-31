@@ -483,7 +483,7 @@ test("The output switch links to each gallery page and switches behind the open 
   );
   await expect(output.getByRole("link", { name: "Audio", exact: true })).toHaveAttribute(
     "href",
-    "/audio",
+    "/videos?output=audio",
   );
   await output.getByRole("link", { name: "Video", exact: true }).click();
   await expect(page).toHaveURL(/\/create$/);
@@ -495,9 +495,15 @@ test("The output switch links to each gallery page and switches behind the open 
   ).toBeVisible();
   await output.getByRole("link", { name: "Audio", exact: true }).click();
   await expect(page).toHaveURL(/\/create$/);
-  await expect(page.locator('.page-view[aria-label="Audio"]:not([data-hidden])')).toHaveCount(1);
+  // Audio is on Videos' page.
+  await expect(page.locator('.page-view[aria-label="Videos"]:not([data-hidden])')).toHaveCount(1);
+  await expect(
+    page
+      .getByRole("group", { name: "Generation Actions", exact: true })
+      .getByRole("button", { name: /^Generate (Music|Speech)$/ }),
+  ).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page).toHaveURL(/\/audio$/);
+  await expect(page).toHaveURL(/\/videos$/);
 });
 
 test("Clear turns into Undo, which puts the draft back, and Shift-click clears it again @shared", async ({

@@ -10,9 +10,7 @@ import {
   sortsWhere,
 } from "../../app/gallery/gallery-state";
 import { selecting, setSelecting } from "../../app/gallery/selected";
-import { TABS } from "../../app/pages/pages";
 import { desktop } from "../../lib/screen/viewport";
-import { usePageCounts } from "../../queries/media/media";
 import { Toolbar as ToolbarShell } from "../../ui/bars/toolbar";
 import { Zoom } from "../../ui/bars/zoom";
 import { Button } from "../../ui/buttons/button";
@@ -28,6 +26,7 @@ import { useTypedSearch } from "./filters/typed-search";
 import { ImportMenu } from "./import";
 import { columnsOf, setColumns } from "./layout/columns";
 import { DeckUndo, reviewUndo } from "./review/deck-undo";
+import { galleryName, useGalleryCounts } from "./views/outputs";
 import { useSaveViewAs } from "./views/save-view";
 import { DisplayMenu, ViewMenu } from "./views/view-menu";
 
@@ -42,7 +41,7 @@ export function Toolbar(props: {
   search: (open: () => void) => void;
 }) {
   const c = () => choices(props.kind);
-  const pages = usePageCounts(() => props.kind);
+  const pages = useGalleryCounts(() => props.kind);
   const saveAs = useSaveViewAs(() => props.kind);
   const [text, type] = useTypedSearch(() => props.kind);
   // An empty gallery has nothing to search, sort or select.
@@ -51,7 +50,7 @@ export function Toolbar(props: {
   return (
     <ToolbarShell
       placed
-      noun={TABS[galleryPage(props.kind)].label}
+      noun={galleryName(props.kind)}
       q={c().view === "review" ? "" : text()}
       onQ={c().view === "review" ? undefined : type}
       searchDisabled={c().view === "review" ? undefined : empty()}
@@ -82,9 +81,7 @@ export function Toolbar(props: {
       sort={
         <SortMenu
           groups={sortsWhere((sort) =>
-            sort === "starred"
-              ? c().view !== "review"
-              : sort !== "best" || (pages.isSuccess && pages.data.best),
+            sort === "starred" ? c().view !== "review" : sort !== "best" || !!pages.views()?.best,
           )}
           value={c().sort}
           onChange={(sort) => choose(props.kind, { sort })}

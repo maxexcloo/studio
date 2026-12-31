@@ -31,8 +31,8 @@ const VIEWS: Record<Page, Component> = {
   iterate: screens.iterate,
   images: () => <screens.gallery kind="image" onShown={warmPages} />,
   videos: () => <screens.gallery kind="video" onShown={warmPages} />,
-  audio: () => <screens.gallery kind="audio" onShown={warmPages} />,
   dream: screens.dream,
+  storyboard: screens.storyboard,
 };
 
 /** Warms the other screens once the page it sits in has shown; a gallery waits for its first thumbnail instead. */
@@ -134,7 +134,7 @@ export function PageStack() {
                   <InPage value={true}>
                     <Dynamic component={VIEWS[s]} />
                   </InPage>
-                  <Show when={s === "chat" || s === "dream" || s === "iterate"}>
+                  <Show when={s !== "images" && s !== "videos"}>
                     <Warm />
                   </Show>
                 </Guard>

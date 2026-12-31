@@ -151,8 +151,7 @@ export function Reply(props: {
         ]
       : runs.map((run) => ({ ...row, onSelect: () => open(run) }));
   const runRows = () => {
-    // Audio has no Review.
-    const reviewed = made().filter((run) => !run.href.startsWith("/audio"));
+    const reviewed = made().filter((run) => run.reviewed);
     return group(
       menuSection([
         ...runRow({ label: "Review Run", icon: <Icon of={Layers} /> }, reviewed, (run) =>

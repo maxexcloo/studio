@@ -11,13 +11,22 @@ import type { SortChoice } from "../../ui/menus/sort-menu";
 import type { Page } from "../pages/pages";
 import { hasView, linkTarget } from "./gallery-link";
 
-/** Each kind's gallery page. */
-export const GALLERIES = { image: "/images", video: "/videos", audio: "/audio" } as const;
+/** Each gallery's page; Videos holds audio too, its `Output` saying which it lists. */
+export const GALLERIES = { image: "/images", video: "/videos" } as const;
 export type Kind = keyof typeof GALLERIES;
+/** What Videos lists: videos and audio (`""`), or one alone. */
+export type Output = "" | "audio" | "video";
+/** The gallery that lists an item's kind. */
+export const galleryOf = (kind: string): Kind => (kind === "image" ? "image" : "video");
+/** The page that lists an item's kind. */
+export const galleryAt = (kind: string) => GALLERIES[galleryOf(kind)];
 const KINDS = Object.keys(GALLERIES) as Kind[];
 /** What a grid keeps its tile size and selection for: a gallery, or Dream's discards. */
 export type Scope = Kind | "discards";
 export const galleryPage = (kind: Kind) => GALLERIES[kind].slice(1) as Page;
+/** The address that opens the gallery on one kind, audio being an output of Videos. */
+export const galleryLink = (kind: string) =>
+  kind === "audio" ? `${GALLERIES.video}?output=audio` : galleryAt(kind);
 /** The kind whose gallery page is at `path`. */
 export const kindAt = (path: string) => KINDS.find((k) => GALLERIES[k] === path);
 export const FACETS = [
@@ -38,6 +47,8 @@ export type Length = "any" | "short" | "medium" | "long" | "extended";
 export type Choices = Record<Facet, string[]> & {
   /** One of `VIEWS` (`gallery-link.ts`), or collection:<id>; Discards' is All or the one kind it lists. */
   view: string;
+  /** What Videos lists, remembered as it changes view; Images has none. */
+  output: Output;
   q: string;
   sort: Sort;
   /** Fixes the order of Shuffle and Best First until a sort is picked again. */
@@ -64,6 +75,7 @@ export type Choices = Record<Facet, string[]> & {
 
 const fresh = (): Choices => ({
   view: "all",
+  output: "",
   q: "",
   sort: "newest",
   seed: "0",
@@ -111,6 +123,8 @@ export const choose = (kind: Scope, patch: Partial<Choices>) => {
     const keys = Object.keys(patch);
     const moved = !!jump && keys.some((k) => !DISPLAY_ONLY.has(k));
     const refiltered = !!filtered && keys.some((k) => k === "q" || FILTERS.some((f) => f === k));
+    // What a link listed stays listed once its filters are changed by hand.
+    if (refiltered) patch = { output: output(kind), ...patch };
     if (moved || refiltered)
       setTransient(kind, {
         ...rest,
@@ -165,6 +179,8 @@ export const showAll = (kind: Kind, patch: Partial<Choices> = {}) => {
 
 /** Run narrowing: kept in memory only, so a reload or Back drops it. */
 export type Transient = {
+  /** The one output a link narrows Videos to, in place of the choice remembered. */
+  output?: Output;
   /** Comma-separated ids, as a link from Chat lists them. */
   ids?: string;
   /** Everything from one chat, or another thread of an origin; `from` as a run's. */
@@ -194,6 +210,14 @@ type Under = {
 };
 const hasNarrowing = (t: Transient) =>
   !!(t.set || t.ids || t.thread || t.similar || t.within || t.filtered);
+/**
+ * What Videos lists under choices and a narrowing: a narrowing shows all it holds whatever was
+ * chosen, and Review deals videos alone.
+ */
+export const outputOf = (c: Pick<Choices, "output" | "view">, t: Transient = {}): Output =>
+  c.view === "review" ? "video" : hasNarrowing(t) ? (t.output ?? "") : c.output;
+/** What a gallery lists now. */
+export const output = (kind: Scope) => outputOf(choices(kind), transient(kind));
 const transients = perKind(() => createSignal<Transient>({}));
 /** The choices each gallery had before a narrowing from elsewhere cleared them. */
 const before: Partial<Record<Scope, Choices>> = {};
@@ -220,6 +244,7 @@ export const setTransient = (kind: Scope, t: Transient) => {
   const kept = Object.fromEntries(Object.entries(t).filter(([, v]) => v)) as Transient;
   const { review } = transient(kind);
   if (!hasNarrowing(kept)) {
+    delete kept.output;
     delete kept.review;
     delete before[kind];
     arrivals[kind][1](false);
@@ -339,7 +364,14 @@ export function narrow(kind: Kind, t: Transient) {
 }
 /** Opens what a gallery link asks for, given whether a `plugin` is on; true when it did. */
 export function narrowFromLink(kind: Kind, search: string, plugin: (id: string) => boolean) {
-  const to = linkTarget(search, (view) => hasView(view, kind, plugin));
+  const named = new URLSearchParams(search).get("output"),
+    only: Output = kind === "video" && (named === "audio" || named === "video") ? named : "";
+  const to = linkTarget(search, (view) => hasView(view, kind, only, plugin));
+  // A link to one output alone chooses it, as the menu does.
+  if (only && !(to && Object.keys(to.narrowing).length)) {
+    setTransient(kind, {});
+    return choose(kind, { view: to?.view ?? "all", output: only });
+  }
   if (!to) return;
   if (to.view === "review" && hasNarrowing(to.narrowing))
     return narrowReview(kind, to.narrowing, 0);
@@ -347,7 +379,7 @@ export function narrowFromLink(kind: Kind, search: string, plugin: (id: string) 
   if (Object.keys(to.narrowing).length) ride(kind, 0);
   if (to.view === "all") showAll(kind);
   else choose(kind, { view: to.view });
-  setTransient(kind, to.narrowing);
+  setTransient(kind, { ...to.narrowing, output: only });
 }
 
 // Time first, then Best First and Liked First together, then Shuffle alone and last; the time pair keeps its direction order.

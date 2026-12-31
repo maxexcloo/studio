@@ -27,6 +27,8 @@ export type PluginUI = {
 export type PluginScreen = {
   /** Its page's, or its own address's, screen. */
   screen: Component & { preload: () => Promise<unknown> };
+  /** What its own address with something open shows over the page, for a plugin with a page too. */
+  over?: Component;
   /** Its page's first data, fetched ahead of a visit; as Studio starts, `path` is the address it opens at. */
   preload?: (path?: string) => void;
 };

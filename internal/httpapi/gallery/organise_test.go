@@ -66,6 +66,16 @@ func TestGalleryFiltersAndLineage(t *testing.T) {
 		t.Fatalf("wrong duration result: %+v", lengths)
 	}
 	apitest.Request(t, f, "GET", "/api/media?min-duration=long", "", nil, 400).Body.Close()
+	// The Videos page lists videos and audio together.
+	for kinds, want := range map[string]int{"video,audio": 1, "image,video": 3, "audio": 0} {
+		if both := apitest.ReadJSON[apitest.Pages[items.Media]](t, apitest.Request(t, f, "GET", "/api/media?kind="+kinds, "", nil, 200)); len(both.Items) != want {
+			t.Fatalf("%s lists %d items, want %d", kinds, len(both.Items), want)
+		}
+		if sets := apitest.ReadJSON[apitest.Pages[items.GallerySet]](t, apitest.Request(t, f, "GET", "/api/sets?kind="+kinds, "", nil, 200)); len(sets.Items) != min(want, 2) {
+			t.Fatalf("%s lists %d sets, want %d", kinds, len(sets.Items), min(want, 2))
+		}
+	}
+	apitest.Request(t, f, "GET", "/api/media?kind=video,sculpture", "", nil, 400).Body.Close()
 	sets := apitest.ReadJSON[apitest.Pages[items.GallerySet]](t, apitest.Request(t, f, "GET", "/api/sets", "", nil, 200))
 	if len(sets.Items) != 2 || sets.Items[1].Members != 2 || !sets.Items[1].HasVideo || sets.Items[0].Cover != ids[2] || sets.Items[1].Cover != ids[1] {
 		t.Fatalf("wrong gallery sets: %+v", sets)

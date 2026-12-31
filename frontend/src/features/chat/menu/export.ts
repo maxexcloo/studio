@@ -1,4 +1,5 @@
 import type { ChatConversation, StoreMedia } from "../../../api/types.gen";
+import { viewerPath } from "../../../app/viewer/viewer-link";
 import { assistantQueries } from "../../../data/prompts/assistant";
 import { queryClient } from "../../../queries/client/client";
 import { toolOutcome } from "../answers/tools";
@@ -6,9 +7,8 @@ import { askedBy } from "../calls/call";
 import { readWhole } from "../conversation/cache";
 import { chatResults } from "../conversation/queries";
 
-const PAGES: Record<string, string> = { image: "images", video: "videos", audio: "audio" };
 const link = (m: Pick<StoreMedia, "id" | "kind">) =>
-  `[${m.kind[0]!.toUpperCase()}${m.kind.slice(1)} ${m.id}](${location.origin}/${PAGES[m.kind] ?? "images"}/${m.id})`;
+  `[${m.kind[0]!.toUpperCase()}${m.kind.slice(1)} ${m.id}](${location.origin}${viewerPath(m)})`;
 
 /** The chat's shown branch as Markdown: each message under who wrote it, a reply under its model, Studio media as links. */
 async function chatMarkdown(c: ChatConversation) {

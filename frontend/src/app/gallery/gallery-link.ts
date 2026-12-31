@@ -1,4 +1,4 @@
-import type { Kind, Transient } from "./gallery-state";
+import type { Kind, Output, Transient } from "./gallery-state";
 
 /** The gallery's views: the ID, which its page count goes by too, and label. */
 export const VIEWS = [
@@ -17,27 +17,29 @@ export const VIEWS = [
   ["uploads", "Uploads"],
 ] as const;
 
+/** Views audio has none of: no chat, comparison, Dream or source makes it, and Review deals none. */
+const SEEN_ONLY = ["chats", "civitai", "comparisons", "dream", "reddit", "review"];
+/** The plugin a view needs. */
+const NEEDS: Record<string, string> = {
+  chats: "chat",
+  civitai: "civitai",
+  comparisons: "compare",
+  dream: "dream",
+  reddit: "reddit",
+};
+
 /**
- * Whether a gallery has a view: chats, comparisons, Dream, Civitai and Reddit need their plugin,
- * and none makes audio; Audio drops Review and always offers Uploads alongside Imported, while
- * Images and Videos split Uploads out only when Civitai or Reddit also lists beside it.
+ * Whether a gallery has a view while it lists `output`: some need their plugin and audio alone has
+ * few. Uploads is split out of Imported for audio, and elsewhere only when Civitai or Reddit also
+ * lists beside it.
  */
-export const hasView = (view: string, kind: Kind, plugin: (id: string) => boolean) =>
-  view === "chats"
-    ? kind !== "audio" && plugin("chat")
-    : view === "comparisons"
-      ? kind !== "audio" && plugin("compare")
-      : view === "dream"
-        ? kind !== "audio" && plugin("dream")
-        : view === "civitai"
-          ? kind !== "audio" && plugin("civitai")
-          : view === "reddit"
-            ? kind !== "audio" && plugin("reddit")
-            : view === "review"
-              ? kind !== "audio"
-              : view === "uploads"
-                ? kind === "audio" || plugin("civitai") || plugin("reddit")
-                : /^collection:\w+$/.test(view) || VIEWS.some(([id]) => id === view);
+export function hasView(view: string, kind: Kind, output: Output, plugin: (id: string) => boolean) {
+  const audio = kind === "video" && output === "audio";
+  if (audio && SEEN_ONLY.includes(view)) return false;
+  if (NEEDS[view]) return plugin(NEEDS[view]);
+  if (view === "uploads") return audio || plugin("civitai") || plugin("reddit");
+  return /^collection:\w+$/.test(view) || VIEWS.some(([id]) => id === view);
+}
 
 /**
  * What a gallery link opens: `?ids=` or `?origin=&origin-ref=` (with the thread's `title`, and
