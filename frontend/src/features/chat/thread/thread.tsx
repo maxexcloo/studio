@@ -68,6 +68,7 @@ export function Thread(props: { id: string }) {
   // The thread always scrolls its own pane so the header and message box stay anchored to the viewport.
   const scroller = () => pane;
   const live = () => desktop() || (page() === "chat" && !listing());
+  const drawn = () => live() || pane.clientHeight > 0;
   // Only a scroll up leaves the end, as a scroll event can arrive after the thread has grown
   // beneath it. Reaching the end rejoins it.
   let lastTop = 0,
@@ -76,7 +77,8 @@ export function Thread(props: { id: string }) {
     used = -Infinity;
   let press: ReturnType<typeof watchPress> | undefined;
   const pin = () => {
-    if (!live() || press?.pressed()) return;
+    // Drawn beside another view by a swipe, it is at its end before it is live.
+    if (!drawn() || press?.pressed()) return;
     // Read together, then written once: a scroll that lands where this put it reads nothing more.
     const { clientHeight, scrollHeight } = pane;
     pane.scrollTop = scrollHeight;
@@ -333,7 +335,7 @@ export function Thread(props: { id: string }) {
     // A reader who leaves the end, or jumps to the top as earlier rows mount, stays where they went.
     const follow = new ResizeObserver(() => {
       if (returning) {
-        if (live()) goBack();
+        if (drawn()) goBack();
       } else if (atEnd) pin();
       else if (live()) {
         hold();

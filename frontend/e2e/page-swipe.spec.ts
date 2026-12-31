@@ -59,24 +59,25 @@ test("Swiping sideways moves between the pages and stops at each end", async ({ 
   await expect(page).toHaveURL(/\/dream$/);
 });
 
-test("Swiping crosses Chat and Iterate cleanly without opening their list", async ({
+test("Swiping from Images opens Chat as it was left, which keeps its own swipes", async ({
   page,
   request,
 }) => {
   const { id, title } = await createChat(request, "Swiped Along");
   await openChat(page, { id, title });
-  // Chat is the first page: swiping right at its open thread springs back instead of opening the list.
-  await right(page, 300);
-  await clean(page);
-  await expect(page).toHaveURL(new RegExp(`/chat/${id}$`));
-  await left(page, 300);
+  await tab(page, "Images").tap();
   await expect(page).toHaveURL(/\/images$/);
   await right(page, 300);
   await expect(page).toHaveURL(new RegExp(`/chat/${id}$`));
-  // Iterate is on Chat's page, whose list a phone opens on its sessions, so it swipes to Images and back too.
+  await clean(page);
+  // Chat's own swipes go between its list and what is open (`chat-swipe.spec.ts`).
+  await right(page, 300);
+  await clean(page);
+  await expect(page).toHaveURL(new RegExp(`/chat/${id}$`));
+  // Iterate is on Chat's page, whose list a phone opens on its sessions.
   await open(page, "/iterate");
   await expect(page).toHaveURL(/\/chat$/);
-  await left(page, 300);
+  await tab(page, "Images").tap();
   await expect(page).toHaveURL(/\/images$/);
   await right(page, 300);
   await expect(page).toHaveURL(/\/chat$/);
@@ -241,11 +242,11 @@ test("A pull past the last page gives way, then bounces back", async ({ page }) 
 });
 
 test("A gallery not visited yet is drawn as it is dragged in", async ({ page }) => {
-  await open(page, "/chat");
+  await open(page, "/videos");
   const tiles = page.locator('.page-view[aria-label="Images"] [data-id]');
   await expect(page.locator('.page-view[aria-label="Images"] > *')).toHaveCount(0);
-  const lift = await touchDrag(page, [330, 300], [60, 300], true);
-  await expect(page).toHaveURL(/\/chat$/);
+  const lift = await touchDrag(page, [60, 300], [330, 300], true);
+  await expect(page).toHaveURL(/\/videos$/);
   await expect(tiles.first()).toBeInViewport();
   await lift();
   await expect(page).toHaveURL(/\/images$/);
@@ -322,19 +323,19 @@ const scrolledTo = (page: Page, top: number) =>
     expect(await scrollY(page)).toBe(top);
   }).toPass();
 
-test("A gallery swiped to from far down Chat is drawn at its top and all the way down", async ({
+test("A gallery swiped to from far down Videos is drawn at its top and all the way down", async ({
   page,
 }) => {
   await longGallery(page);
-  // Chat's list, which scrolls with the window as an open chat doesn't, as long as many chats make it.
-  await open(page, "/chat");
+  // As long as many videos make it.
+  await open(page, "/videos");
   await page.addStyleTag({
-    content: '.page-view[aria-label="Chat"] > * { min-height: 8000px !important }',
+    content: '.page-view[aria-label="Videos"] > * { min-height: 8000px !important }',
   });
   // Further than the rows drawn past the view reach, as anything nearer would hide a wrong place.
   await scrolledTo(page, 6000);
   await watchTiles(page);
-  await carried(page, 330, 60, 300);
+  await carried(page, 60, 330, 300);
   await expect(page).toHaveURL(/\/images$/);
   await clean(page);
   expect(await scrollY(page)).toBe(0);
@@ -349,16 +350,16 @@ test("A gallery left far down is drawn where it was as a swipe comes back to it"
   page,
 }) => {
   await longGallery(page);
-  await open(page, "/chat");
-  await carried(page, 330, 60, 300);
+  await open(page, "/videos");
+  await carried(page, 60, 330, 300);
   await expect(page).toHaveURL(/\/images$/);
   await scrolledTo(page, 6000);
-  await carried(page, 60, 330, 400);
-  await expect(page).toHaveURL(/\/chat$/);
+  await carried(page, 330, 60, 400);
+  await expect(page).toHaveURL(/\/videos$/);
   await clean(page);
   await expect.poll(() => scrollY(page)).toBe(0);
   await watchTiles(page);
-  const lift = await touchDrag(page, [330, 300], [60, 300], true);
+  const lift = await touchDrag(page, [60, 300], [330, 300], true);
   expect(await inView(page)).toBeGreaterThan(5);
   await page.waitForTimeout(150);
   await lift();
@@ -377,7 +378,7 @@ test("A gallery whose items are already read is drawn as it is first dragged in"
   page,
 }) => {
   await longGallery(page);
-  await open(page, "/chat");
+  await open(page, "/videos");
   await expect(page.locator('.page-view[aria-label="Images"] > *')).toHaveCount(0);
   // Reaching for its tab reads its code and first page.
   const read = page.waitForResponse(/\/api\/media\?/);
@@ -385,8 +386,8 @@ test("A gallery whose items are already read is drawn as it is first dragged in"
   await read;
   await page.waitForLoadState("networkidle");
   await expect(page.locator('.page-view[aria-label="Images"] > *')).toHaveCount(0);
-  const lift = await touchDrag(page, [330, 300], [60, 300], true);
-  await expect(page).toHaveURL(/\/chat$/);
+  const lift = await touchDrag(page, [60, 300], [330, 300], true);
+  await expect(page).toHaveURL(/\/videos$/);
   await expect.poll(() => inView(page)).toBeGreaterThan(5);
   await lift();
   await expect(page).toHaveURL(/\/images$/);
@@ -451,8 +452,9 @@ test.describe("On iOS", () => {
     await open(page, "/chat");
     await tall(page);
     for (const name of ["Chat", "Images", "Videos", "Dream", "Storyboards"]) {
-      // Dream's toolbar swipes as its card doesn't.
-      if (name !== "Chat") await carried(page, 330, 60, name === "Storyboards" ? 84 : 300);
+      // Chat's swipes are its own, and Dream's toolbar swipes as its card doesn't.
+      if (name === "Images") await tab(page, name).tap();
+      else if (name !== "Chat") await carried(page, 330, 60, name === "Storyboards" ? 84 : 300);
       await expect(tab(page, name)).toHaveAttribute("aria-current", "page");
       await expect(page.locator("html")).toHaveAttribute("data-scroll", "page");
       await clean(page);
