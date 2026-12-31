@@ -53,22 +53,26 @@ func TestPresetSetsUpARadianceRequest(t *testing.T) {
 	}
 }
 
-// A preset sets up what is written, not what only reads, and says how prompts differ only where one reply holds several.
+// A preset sets up what is written, not what only reads or sorts, and says how prompts differ only where one reply
+// holds several that are its to tell apart. Every job a request goes out as is listed, so a new one is placed on purpose.
 func TestAPresetLeavesReadingAlone(t *testing.T) {
 	t.Parallel()
 	p := &Preset{ChatPreset: settings.ChatPreset{Model: "writer", Instructions: "Be brief.", Variety: "high", Temperature: number(1.2)}}
-	for job, want := range map[string]struct{ voice, varies bool }{
-		"character-check": {}, "ideas-digest": {}, "quality": {}, "template-pick": {},
-		"dream": {voice: true}, "ideas-prompt": {voice: true}, "motion": {voice: true},
-		"chat": {voice: true, varies: true}, "ideas": {voice: true, varies: true}, "vary": {voice: true, varies: true},
-	} {
-		ctx := WithJob(WithPreset(t.Context(), p), job)
-		usual := Temperature(ctx)
-		ctx, messages := Prepared(ctx, "writer", []radiance.ChatMessage{{Role: "system", Content: "Reply with JSON."}})
-		said, at := messages[0].Content, Temperature(ctx)
-		if strings.Contains(said, "Be brief.") != want.voice || strings.Contains(said, strings.TrimSpace(Variety["high"])) != want.varies ||
-			!want.voice && at != usual || want.voice && *at != 1.2 {
-			t.Errorf("%s: told %q at %v", job, said, at)
+	check := func(voice, varies bool, jobs ...string) {
+		for _, job := range jobs {
+			ctx := WithJob(WithPreset(t.Context(), p), job)
+			usual := Temperature(ctx)
+			ctx, messages := Prepared(ctx, "writer", []radiance.ChatMessage{{Role: "system", Content: "Reply with JSON."}})
+			said, at := messages[0].Content, Temperature(ctx)
+			if strings.Contains(said, "Be brief.") != voice || strings.Contains(said, strings.TrimSpace(Variety["high"])) != varies ||
+				!voice && at != usual || voice && *at != 1.2 {
+				t.Errorf("%s: told %q at %v", job, said, at)
+			}
 		}
 	}
+	check(false, false, "benchmark", "caption", "character-check", "describe", "gallery-title", "guide", "ideas-digest", "inspect", "library-fill",
+		"loras", "quality", "saved", "summary", "taste-themes", "taste-tidy", "template-pick")
+	check(true, false, "ask-change", "avoid", "brief", "character", "chat-prompts", "dream", "dream-proposal", "enhance-batch", "fix", "ideas-prompt",
+		"moodboard", "motion", "name", "negative", "next-messages", "next-steps", "recreate", "rewrite", "run-name", "storyboard", "style", "suggest", "title")
+	check(true, true, "chat", "ideas")
 }
