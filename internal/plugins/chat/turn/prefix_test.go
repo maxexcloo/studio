@@ -52,8 +52,8 @@ func TestChatTurnsShareTheirPrefix(t *testing.T) {
 	if len(first) != 2 || len(second) != 4 || first[0].Content != second[0].Content || second[1].Content != "Hello" {
 		t.Fatalf("the turns share no prefix: %+v then %+v", first, second)
 	}
-	if last := second[3].Content; !strings.HasPrefix(last, "And now?\n\nFrom Studio, not the person:") || strings.Contains(last, "Lighthouses") || strings.Contains(last, "Gum Trees") {
-		t.Fatalf("the latest message lacks Studio's note, or shows the model recent work, which it copies: %q", last)
+	if last := second[3].Content; last != "And now?" {
+		t.Fatalf("the latest message says more than the person did, such as the day or recent work, which the model copies: %q", last)
 	}
 }
 
@@ -96,6 +96,9 @@ func TestChatDrawsLikedWordsForEachReply(t *testing.T) {
 	}
 	if regexp.MustCompile(`liked\d\d`).MatchString(first[0].Content) {
 		t.Error("the system prompt holds liked words")
+	}
+	if last := second[len(second)-1].Content; !strings.HasPrefix(last, "And now?\n\nFrom Studio, not the person:") {
+		t.Errorf("Studio's note doesn't follow the person's words: %q", last)
 	}
 	words := func(messages []radiance.ChatMessage) []string {
 		return regexp.MustCompile(`liked\d\d`).FindAllString(messages[len(messages)-1].Content, -1)
