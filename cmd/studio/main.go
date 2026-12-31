@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -193,9 +194,9 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 	}
 	safety.Use(words)
 	hub := events.New()
-	if _, err := exec.LookPath("ffmpeg"); err != nil {
-		slog.Warn("Studio makes thumbnails and edits video with ffmpeg and ffprobe; install ffmpeg", "error", err)
-	} else if _, err := exec.LookPath("ffprobe"); err != nil {
+	_, ffmpeg := exec.LookPath("ffmpeg")
+	_, ffprobe := exec.LookPath("ffprobe")
+	if err := cmp.Or(ffmpeg, ffprobe); err != nil {
 		slog.Warn("Studio makes thumbnails and edits video with ffmpeg and ffprobe; install ffmpeg", "error", err)
 	}
 	files, err := media.New(filepath.Join(cfg.DataDir, "studio"), db, hub)
@@ -395,7 +396,8 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 	}
 	tasks.Go("upgrade liked drafts", func() { jobs.RunUpgrades(ctx, idleFor) })
 	tasks.Go("benchmark", func() { <-ctx.Done(); benchmarks.Wait() })
-	tasks.Go("keep performance samples", func() { db.Statistics.KeepSamples(ctx) })
+	// Until the jobs a stop lets finish have, so their samples are kept too.
+	tasks.Go("keep performance samples", func() { db.Statistics.KeepSamples(jobCtx) })
 	tasks.Go("refresh database statistics", func() { db.KeepOptimised(ctx) })
 	tasks.Go("reap", func() { files.Reap(ctx) })
 	tasks.Go("erase deleted accounts", func() { api.EraseDeleted(ctx) })

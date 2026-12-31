@@ -3,6 +3,7 @@ package updater
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -185,17 +186,6 @@ func Detect(opts Options) *Updater {
 	if InContainer() {
 		return nil
 	}
-	goos := opts.GOOS
-	if goos == "" {
-		goos = runtime.GOOS
-	}
-	goarch := opts.GOARCH
-	if goarch == "" {
-		goarch = runtime.GOARCH
-	}
-	if _, ok := AssetNameFor(opts.Binary, goos, goarch); !ok {
-		return nil
-	}
 	if opts.ExecutablePath == "" {
 		exe, err := ExecutablePath()
 		if err != nil {
@@ -203,22 +193,16 @@ func Detect(opts Options) *Updater {
 		}
 		opts.ExecutablePath = exe
 	}
-	if !DirWritable(filepath.Dir(opts.ExecutablePath)) {
+	u := New(opts)
+	if u.assetName == "" || !DirWritable(filepath.Dir(u.exePath)) {
 		return nil
 	}
-	return New(opts)
+	return u
 }
 
 // New constructs an Updater directly (used by Detect and tests).
 func New(opts Options) *Updater {
-	goos := opts.GOOS
-	if goos == "" {
-		goos = runtime.GOOS
-	}
-	goarch := opts.GOARCH
-	if goarch == "" {
-		goarch = runtime.GOARCH
-	}
+	goos, goarch := cmp.Or(opts.GOOS, runtime.GOOS), cmp.Or(opts.GOARCH, runtime.GOARCH)
 	asset, _ := AssetNameFor(opts.Binary, goos, goarch)
 	releaseURL := opts.ReleaseURL
 	if releaseURL == "" {

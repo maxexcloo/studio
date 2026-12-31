@@ -26,7 +26,7 @@ func checkMask(args Request) error {
 // a picture its size, white where the model repaints.
 func (s Service) paintMask(ctx context.Context, a accounts.Account, args Request) (string, error) {
 	item, err := s.Store.Items.Media(ctx, a.ID, args.References[0])
-	if err != nil || item.Kind != "image" {
+	if err != nil || item.Kind != "image" || item.Width <= 0 || item.Height <= 0 {
 		return "", failures.ErrReference
 	}
 	file, err := s.Media.Open(item, false)
