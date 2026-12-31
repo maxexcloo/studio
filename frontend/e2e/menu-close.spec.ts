@@ -1,4 +1,4 @@
-import { expect, generate, open, ownAppearance, test, unique } from "./fixtures";
+import { expect, generate, isPhone, open, ownAppearance, test, unique } from "./fixtures";
 import { viewerAction, viewerReady } from "./helpers";
 
 test("A sort choice closes its menu @shared", async ({ page }) => {
@@ -38,6 +38,26 @@ test("A colour scheme or theme previews with the account menu still open @shared
   await choice("Bloom").click();
   await expect(choice("Bloom")).toBeChecked();
   await expect(page.locator("html")).toHaveAttribute("data-preset", "bloom");
+});
+
+test("A phone submenu's heading and Back stay in view while its rows scroll", async ({ page }) => {
+  test.skip(!isPhone(page), "Phones drill into submenus");
+  await page.setViewportSize({ width: 390, height: 420 });
+  await open(page, "/images");
+  await page.getByRole("button", { name: "Account", exact: true }).tap();
+  await page.getByRole("menuitem", { name: "Theme" }).tap();
+  const up = page.getByRole("menu").getByRole("button", { name: "Back", exact: true });
+  await expect(up).toBeVisible();
+  const menu = up.locator("xpath=ancestor::*[@role='menu'][1]");
+  const before = (await up.boundingBox())!.y;
+  const scrolled = await menu.evaluate((el) => {
+    const list = Array.from(el.children).find((c) => c.scrollHeight > c.clientHeight);
+    if (!list) return 0;
+    list.scrollTop = list.scrollHeight;
+    return list.scrollTop;
+  });
+  expect(scrolled).toBeGreaterThan(0);
+  expect(Math.abs((await up.boundingBox())!.y - before)).toBeLessThan(1);
 });
 
 test("A list a click opens rings no row, and one a key opens rings its row @shared", async ({
