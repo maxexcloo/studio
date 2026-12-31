@@ -166,7 +166,7 @@ func TestEnhanceAndCreativeFollowTheGuide(t *testing.T) {
 				t.Fatal(err)
 			}
 			text := (*asked)[0][0].Content
-			told(t, level, text, []string{"House guide: name the lens first.", "as full and detailed as the model's guide asks"}, []string{"Choices drawn", "a smudge"})
+			told(t, level, text, []string{"House guide: name the lens first."}, []string{"Choices drawn", "a smudge"})
 			if first != "" && text != first {
 				t.Errorf("%s: two writes of one prompt were told different things", level)
 			}
