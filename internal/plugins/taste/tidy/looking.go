@@ -302,7 +302,9 @@ func (t *tidying) candidates() []Suggestion {
 			}
 			var c Change
 			if a.side == b.side {
-				if drop.ref.Always != keep.ref.Always || drop.ref.Never != keep.ref.Never {
+				// A learnt dislike adds nothing to a rule that says the same.
+				learnt := drop.ask != nil && drop.side == "dislikes"
+				if !learnt && (drop.ref.Always != keep.ref.Always || drop.ref.Never != keep.ref.Never) {
 					continue
 				}
 				drop.remove(&c)
@@ -347,12 +349,15 @@ func (t *tidying) candidates() []Suggestion {
 			s.Add = append(s.Add, ref)
 			add("always", "always:"+e.key(), "Always Include "+e.name(), fmt.Sprintf("You liked %d of the %d results with it.", liked, with), with, c)
 		case e.side == "dislikes" && !e.ref.Never && 1-share >= ruleShare:
-			s.Remove, s.Add = []taste.Ref{e.ref}, []taste.Ref{{Kind: e.ref.Kind, ID: e.ref.ID, Never: true}}
+			if e.ask == nil {
+				s.Remove = append(s.Remove, e.ref)
+			}
+			s.Add = append(s.Add, taste.Ref{Kind: e.ref.Kind, ID: e.ref.ID, Never: true})
 			add("never", "never:"+e.key(), "Never Include "+e.name(), fmt.Sprintf("You disliked %d of the %d results with it.", with-liked, with), with, c)
 		case e.side == "likes" && e.ref.Always && share < looseShare:
 			s.Remove, s.Add = []taste.Ref{e.ref}, []taste.Ref{{Kind: e.ref.Kind, ID: e.ref.ID}}
 			add("loosen", "loosen:"+e.key(), "Stop Always Including "+e.name(), fmt.Sprintf("You liked only %d of the %d results with it.", liked, with), with, c)
-		case e.side == "dislikes" && e.ref.Never && share >= looseShare:
+		case e.side == "dislikes" && (e.ref.Never || e.ask != nil) && share >= looseShare:
 			if e.ask != nil {
 				e.remove(&c)
 			} else {

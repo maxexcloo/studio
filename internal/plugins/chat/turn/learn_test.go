@@ -15,8 +15,8 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
-// What the person keeps asking a generating chat to leave out becomes a rule its next reply is
-// given; a chat that never made anything teaches nothing.
+// What the person keeps asking a generating chat to leave out becomes a dislike its next reply is
+// given, never a rule; a chat that never made anything teaches nothing.
 func TestChatLearnsRepeatedCorrections(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
@@ -64,18 +64,21 @@ func TestChatLearnsRepeatedCorrections(t *testing.T) {
 		t.Fatalf("a chat that never made anything taught Taste: %s", got)
 	}
 	if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`INSERT INTO taste_profiles VALUES (?,'{"areas":["chats"]}')`, a.ID); err != nil {
+			return err
+		}
 		_, err := tx.Exec(`INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at,origin,origin_ref) VALUES (?,'image','m','{}','done',0,0,'chat','c')`, a.ID)
 		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
 	for _, words := range []string{"A sailor, but no hats", "Stop adding hats!"} {
-		if got := ask(words); strings.Contains(got, "Never include") {
+		if got := ask(words); strings.Contains(got, "Less of") {
 			t.Fatalf("learnt too soon: %s", got)
 		}
 	}
 	ask("Remove the hat")
-	if got := ask("Another sailor"); !strings.Contains(got, "Never include these or anything equivalent, not even negated: hat") ||
+	if got := ask("Another sailor"); !strings.Contains(got, "Less of: hat") || strings.Contains(got, "Never include") ||
 		!strings.Contains(got, writertaste.Dislikes) {
 		t.Fatalf("the chat wasn't given what it learnt: %s", got)
 	}

@@ -115,3 +115,16 @@ func (s *Store) ClearSetting(ctx context.Context, actor int64, key string) error
 		return err
 	})
 }
+
+// DreamHoldKey is the setting there while an administrator pauses Dream for every account.
+const DreamHoldKey = "dream-hold"
+
+// SetDreamHold pauses or resumes Dream for every account, leaving each account's own pause as it is.
+func (s *Store) SetDreamHold(ctx context.Context, held bool) error {
+	query := `DELETE FROM studio_settings WHERE key=?`
+	if held {
+		query = `INSERT OR IGNORE INTO studio_settings(key,value) VALUES (?,'true')`
+	}
+	_, err := s.db.WriteDB.ExecContext(ctx, query, DreamHoldKey)
+	return err
+}

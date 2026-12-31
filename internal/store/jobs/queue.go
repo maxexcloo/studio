@@ -11,6 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 type QueueState struct {
@@ -36,11 +37,8 @@ type HeldModel struct {
 	Error string `json:"error"`
 }
 
-// dreamHoldKey is the studio_settings row there while an administrator pauses Dream for every account.
-const dreamHoldKey = "dream-hold"
-
 // DreamHeldSQL is whether an administrator paused Dream for every account.
-const DreamHeldSQL = `EXISTS (SELECT 1 FROM studio_settings WHERE key='` + dreamHoldKey + `')`
+const DreamHeldSQL = `EXISTS (SELECT 1 FROM studio_settings WHERE key='` + settings.DreamHoldKey + `')`
 
 // HeldJobSQL matches a queued job held by an account pause, group pause, held model, queue hold,
 // paused Radiance service or, for Dream's own work, Dream's pause for everyone. A liked draft's
@@ -246,16 +244,6 @@ func (s *Store) SetQueueHold(ctx context.Context, held bool) error {
 		query = `INSERT OR IGNORE INTO queue_hold VALUES (1)`
 	}
 	_, err := s.db.WriteDB.ExecContext(ctx, query)
-	return err
-}
-
-// SetDreamHold pauses or resumes Dream for every account, leaving each account's own pause as it is.
-func (s *Store) SetDreamHold(ctx context.Context, held bool) error {
-	query := `DELETE FROM studio_settings WHERE key=?`
-	if held {
-		query = `INSERT OR IGNORE INTO studio_settings(key,value) VALUES (?,'true')`
-	}
-	_, err := s.db.WriteDB.ExecContext(ctx, query, dreamHoldKey)
 	return err
 }
 
@@ -490,6 +478,24 @@ func (s *Store) ClaimRetry(ctx context.Context, account, id int64) (bool, error)
 	}
 	n, err := result.RowsAffected()
 	return n == 1, err
+}
+
+// SetAside takes a job out of the queue's lists, as the one now tried in its place does it instead.
+func SetAside(ctx context.Context, tx *sql.Tx, id int64) error {
+	_, err := tx.ExecContext(ctx, "UPDATE jobs SET archived_at=? WHERE id=? AND archived_at IS NULL", time.Now().UnixMilli(), id)
+	return err
+}
+
+// Join marks a job as asked for by what origin and ref name, whose results go in the set.
+func Join(ctx context.Context, tx *sql.Tx, id int64, origin, ref string, set int64) error {
+	_, err := tx.ExecContext(ctx, "UPDATE jobs SET origin=?,origin_ref=?,set_id=? WHERE id=?", origin, ref, set, id)
+	return err
+}
+
+// Retitle gives the jobs that origin and ref asked for its new title.
+func Retitle(ctx context.Context, tx *sql.Tx, account int64, origin, ref, title string) error {
+	_, err := tx.ExecContext(ctx, "UPDATE jobs SET origin_detail=? WHERE account_id=? AND origin=? AND origin_ref=?", title, account, origin, ref)
+	return err
 }
 
 // Unarchive returns a claimed job to the failed list when its retry could not be admitted.

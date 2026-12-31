@@ -245,7 +245,7 @@ test("Taste lists what was learnt once, with where it came from, and resets as m
   await expect(list(page, "Leans Towards")).toContainText(
     "Word · Asked 4 Times · Ratings & Creations",
   );
-  await expect(list(page, "Leans Away From")).toContainText("Left Out Everywhere · Asked 3 Times");
+  await expect(list(page, "Leans Away From")).toContainText("Asked 3 Times");
   const forgotten = page.waitForRequest((r) => r.url().endsWith("/taste/asks/9902"));
   await page.getByRole("button", { name: "More for old pier", exact: true }).click();
   await page.getByRole("menuitem", { name: "Remove", exact: true }).click();

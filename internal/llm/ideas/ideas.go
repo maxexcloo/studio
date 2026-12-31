@@ -353,11 +353,11 @@ var ErrDeferred = errors.New("the embedding model was busy with other work")
 
 // embedWait is how long embeddings someone waits for may take before ideas are compared by words. On live,
 // a local image takes 10 to 15 seconds and the embedding model then loads in about 4, so 20 seconds could
-// run out behind a single image. Background ones wait turnWait for their turn as well, no longer than
-// before, as Dream asks for them all day. After embeddings that didn't come, the next embedRest compares by words at once.
+// run out behind a single image. Background ones wait turnWait, long enough for their turn to come at the
+// second look at the fleet and the model to load. After embeddings that didn't come, the next embedRest compares by words at once.
 const (
 	embedWait = 30 * time.Second
-	turnWait  = 20 * time.Second
+	turnWait  = radiance.FleetLook + 15*time.Second
 	embedRest = 2 * time.Minute
 )
 

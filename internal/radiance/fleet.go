@@ -130,6 +130,10 @@ func cloneFleet(f Fleet) Fleet {
 	return f
 }
 
+// FleetLook is the longest background work waits between two looks at the fleet, so whoever gives up on it
+// waits longer than this, or one unlucky look is all it gets.
+const FleetLook = 30 * time.Second
+
 // FleetLoad reads what every model in Radiance's fleet is doing, for every client, from
 // /admin/fleet, which Studio's key reads as an operator. When a separate text server is configured,
 // its fleet models are merged in (falling back to /v1/models when the text server does not expose
