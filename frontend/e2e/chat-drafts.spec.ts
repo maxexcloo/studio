@@ -57,6 +57,55 @@ test("A chat's unsent message follows the account to another browser @shared", a
   await expect(messageBox(page)).toHaveValue("Half a thought");
 });
 
+test("Text sent or cleared on another device is gone here too, but not newer text @shared", async ({
+  page,
+  request,
+}) => {
+  const chat = await chatWithReply(request, "Two Devices", "One");
+  const other = await chatWithReply(request, "Meanwhile", "Two");
+  const path = `/api/plugins/chat/conversations/${chat.id}`;
+  const go = async ({ title }: { title: string }) => {
+    await page.getByRole("link", { name: new RegExp(`^${title} `) }).click();
+    await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
+  };
+  const type = async (text: string) => {
+    const saved = page.waitForResponse(
+      (r) => r.request().method() === "PUT" && r.url().endsWith(`${path}/draft`),
+    );
+    await messageBox(page).fill(text);
+    await saved;
+  };
+  await openChat(page, chat);
+  // Another message sent elsewhere leaves this one be.
+  await type("Sent elsewhere");
+  await request.post(`${path}/messages`, { data: { content: "fixture:reply Another." } });
+  await expect(log(page).getByText("Another.", { exact: true })).toBeVisible();
+  await expect(messageBox(page)).toHaveValue("Sent elsewhere");
+  // The chat stays open here as that is sent.
+  await request.post(`${path}/messages`, { data: { content: "Sent elsewhere" } });
+  await expect(log(page).getByText("Sent elsewhere", { exact: true })).toBeVisible();
+  await expect(messageBox(page)).toHaveValue("");
+  // Or as another chat shows.
+  await type("Sent from another chat");
+  await go(other);
+  await request.post(`${path}/messages`, { data: { content: "Sent from another chat" } });
+  await go(chat);
+  await expect(messageBox(page)).toHaveValue("");
+  await type("Cleared elsewhere");
+  // While this device is closed.
+  await open(page, "about:blank");
+  await request.put(`${path}/draft`, { data: { unsent: "" } });
+  await openChat(page, chat);
+  await expect(messageBox(page)).toHaveValue("");
+  // The account can't take what is typed next.
+  await page.route(`**${path}/draft`, (route) => route.abort());
+  await messageBox(page).fill("Newer");
+  await request.put(`${path}/draft`, { data: { unsent: "" } });
+  await go(other);
+  await go(chat);
+  await expect(messageBox(page)).toHaveValue("Newer");
+});
+
 test("Going back to a chat shows the newest text typed in it @shared", async ({
   page,
   request,

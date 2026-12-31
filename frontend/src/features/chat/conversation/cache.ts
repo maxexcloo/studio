@@ -151,7 +151,9 @@ export const chatQueries = {
           keepRow(saved.id, was.id);
           sending = sending.filter((m) => m !== was);
         }
-        return { ...thread, messages: [...messages, ...sending], nextBefore };
+        // Studio leaves out text that is empty, which is known all the same.
+        const conversation = { unsent: "", ...thread.conversation };
+        return { ...thread, conversation, messages: [...messages, ...sending], nextBefore };
       },
       queryKey: chatKeys.conversation(id),
     }),

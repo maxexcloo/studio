@@ -190,6 +190,8 @@ type ForkRequest struct {
 type UnsentMessage struct {
 	ConversationPath
 	Unsent string `json:"unsent"`
+	// Was is the text this replaces, where one saved since on another device should stay.
+	Was *string `json:"was,omitempty"`
 }
 
 type NewMessage struct {

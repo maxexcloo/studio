@@ -29,7 +29,7 @@ func (s *Service) Start(ctx context.Context, a accounts.Account, in wire.NewMess
 	s.Queue.Attend()
 	// A sent message is no longer the conversation's unsent one.
 	sent := func(c wire.Conversation) (wire.Conversation, error) {
-		if err := s.conversations.SaveUnsent(ctx, a.ID, c.ID, ""); err != nil {
+		if err := s.conversations.ClearSent(ctx, a.ID, c.ID, in.Content); err != nil {
 			slog.Warn("Clear a chat's unsent message", "conversation", c.ID, "error", err)
 		}
 		return c, nil

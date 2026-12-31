@@ -23,10 +23,16 @@ import { sent } from "../conversation/sending";
  * this browser's storage took it, for its other tabs to show, send or clear.
  */
 const typed = new Map<string, { text: string; stored: boolean }>();
+/**
+ * What the account last had of each chat's text, as far as this tab knows. Only that is cleared, as
+ * another device may have saved more since.
+ */
+const accountHad = new Map<string, string>();
 /** A chat whose text was put back after a failed send, for the message box now open on it to show. */
 export const [putBack, setPutBack] = createSignal<{ chat: string }>();
 onAccountReset(() => {
   typed.clear();
+  accountHad.clear();
   setPutBack(undefined);
 });
 
@@ -43,6 +49,18 @@ window.addEventListener("storage", (e) => {
 export const unsentText = (id: string) => typed.get(id)?.text ?? savedChatPrefs().drafts[id] ?? "";
 /** Whether this browser has text of a chat's that the account has yet to take. */
 export const isUnsaved = (id: string) => typed.has(id) || !!savedChatPrefs().unsaved[id];
+/**
+ * What a chat's message box shows now the account's copy is `text`: that, unless this browser has
+ * text it has yet to take. This browser's own copy follows, as one sent from another device would
+ * otherwise show again.
+ */
+export function fromAccount(id: string, text: string) {
+  accountHad.set(id, text);
+  if (isUnsaved(id)) return unsentText(id);
+  const { drafts } = savedChatPrefs();
+  if ((drafts[id] ?? "") !== text) saveChatPrefs({ drafts: { ...drafts, [id]: text } });
+  return text;
+}
 /** Notes a chat's text at each key; `keepUnsent` stores it once typing rests. */
 export const noteUnsent = (id: string, text: string) => void typed.set(id, { text, stored: false });
 
@@ -82,7 +100,7 @@ function markSaved(id: string, text: string) {
   if (unsaved[id] && drafts[id] !== text) return;
   const { [id]: _, ...rest } = unsaved;
   saveChatPrefs({ drafts: { ...drafts, [id]: text }, unsaved: rest });
-  // Nothing tells of a chat's text; the account's events keep New Chat's, another device's newer one too.
+  // A chat's text is told of only as it is cleared; the account's events keep New Chat's, another device's newer one too.
   if (id !== "new") patchUnsent(id, text);
 }
 
@@ -100,7 +118,7 @@ const save = async (id: string, text: string): Promise<unknown> => {
   await sent(id);
   return api.request("PUT /api/plugins/chat/conversations/{id}/draft", {
     params: { id },
-    body: { unsent: text },
+    body: { unsent: text, was: text ? undefined : accountHad.get(id) },
   });
 };
 
@@ -115,6 +133,7 @@ export function saveUnsent(id: string) {
     const text = unsentText(id);
     try {
       await save(id, text);
+      accountHad.set(id, text);
     } catch (error) {
       // A deleted chat has nowhere to keep it.
       if (!(error instanceof StudioError && error.status === 404)) return;

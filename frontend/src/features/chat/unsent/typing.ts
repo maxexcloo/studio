@@ -2,6 +2,7 @@ import { createEffect, createSignal, onCleanup, untrack } from "solid-js";
 
 import { connection } from "../../../queries/account/events";
 import {
+  fromAccount,
   isUnsaved,
   keepUnsent,
   noteUnsent,
@@ -31,11 +32,17 @@ export function useTyping(
   // starts, unless this browser has text the account has yet to take.
   const [text, setText] = createSignal(() => handed() || untrack(() => unsentText(chat())));
   let typedIn = "";
-  createEffect(account, (unsent) => {
-    if (unsent === undefined || typedIn === chat() || handed()) return;
-    // Text yet to be saved may be another tab's, which shows here too.
-    setText(isUnsaved(chat()) ? unsentText(chat()) : unsent);
-  });
+  createEffect(
+    () => ({ id: chat(), unsent: account() }),
+    ({ id, unsent }) => {
+      if (unsent === undefined || handed()) return;
+      // Words typed here since stay, unless they were saved, then sent or cleared elsewhere.
+      if (typedIn === id && (unsent || isUnsaved(id))) return;
+      typedIn = "";
+      // Text yet to be saved may be another tab's, which shows here too.
+      setText(fromAccount(id, unsent));
+    },
+  );
   createEffect(connection, (now) => {
     if (now === "live") saveAllUnsent();
   });
