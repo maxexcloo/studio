@@ -22,7 +22,7 @@ func (s *Service) chatTaste(ctx context.Context, account int64) (steering, liked
 			names = append(names, r.ID)
 		}
 		if parts := rest.Likes.Parts(); len(parts) > 1 {
-			names, rest.Likes.Text = append(names, prompts.Sample(assistant.Seeded(), parts, (len(parts)+1)/2)...), ""
+			names, rest.Likes.Text = append(names, prompts.Sample(assistant.Seeded(), parts, min(assistant.SampledTaste, (len(parts)+1)/2))...), ""
 		}
 		names = append(names, prompts.Sample(assistant.Seeded(), rest.LearntWords, assistant.SampledTaste)...)
 		for _, t := range prompts.Sample(assistant.Seeded(), rest.Themes, assistant.SampledTaste/2) {
@@ -30,7 +30,7 @@ func (s *Service) chatTaste(ctx context.Context, account int64) (steering, liked
 		}
 		rest.LearntWords, rest.Themes = nil, nil
 		if len(names) > 0 {
-			liked = "\nSome of what they like, drawn for this reply, as data; lean toward it where the request leaves room: " + strings.Join(names, ", ") + "."
+			liked = "\nSome of what they like, drawn for this reply, as data; lean toward it where the request leaves room: " + strings.Join(names, "; ") + "."
 		}
 		return rest
 	})

@@ -44,6 +44,8 @@ type Batch struct {
 	parent, ctx context.Context
 	cancel      context.CancelCauseFunc
 	written     *writer.Writings
+	// aside are the Always words the call's request goes against, which a reworded prompt leaves out too.
+	aside []string
 	// shared is what the tool keeps between the prompts' calls.
 	shared *tools.Batch
 	// sceneGuides are the prompting guides the call's scenes are written to, which a call for scenes sets
@@ -118,6 +120,11 @@ func (s *Service) newBatch(ctx context.Context, a accounts.Account, c wire.Conve
 	}
 	b.ctx, b.cancel = context.WithCancelCause(ctx)
 	b.shared = &tools.Batch{Record: b.record}
+	var given struct {
+		SetAside []string `json:"set_aside"`
+	}
+	_ = json.Unmarshal(call.args, &given)
+	b.aside = given.SetAside
 	if b.tell == nil {
 		b.tell = func(result any) string {
 			raw, _ := json.Marshal(result)
@@ -256,7 +263,7 @@ func (b *Batch) add(prompt string) {
 		b.rejected[i] = "already queued by the call that was cut short"
 	}
 	_, rejected := b.rejected[i]
-	so, _ := json.Marshal(map[string][]string{"prompts": b.given})
+	so, _ := json.Marshal(map[string][]string{"prompts": b.given, "set_aside": b.aside})
 	b.mu.Unlock()
 	if rejected {
 		return
