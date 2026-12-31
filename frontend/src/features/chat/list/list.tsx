@@ -173,7 +173,7 @@ export function ChatList(props: { trails: Trail[]; loading: boolean; chats: bool
       search={
         <SearchField
           class="min-w-0 flex-1"
-          label="Search Chats"
+          label="Search Chat"
           // Beside the Show menu the row has no room for the label whole.
           placeholder={choice() ? "Search" : undefined}
           ref={(el) => (searchField = el)}

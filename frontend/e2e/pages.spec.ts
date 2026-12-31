@@ -12,9 +12,9 @@ test("Returning to the chat list and reopening the chat keeps its draft", async 
   await say(page, "fixture:reply Ready.");
   const draft = unique("A draft kept across views");
   await messageBox(page).fill(draft);
-  await page.getByRole("button", { name: "Chats", exact: true }).click();
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
   await expect(page).toHaveURL(/\/chat$/);
-  await expect(page.getByRole("textbox", { name: "Search Chats", exact: true })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Search Chat", exact: true })).toBeVisible();
   await page
     .getByRole("navigation", { name: "Chats", exact: true })
     .getByRole("link", { name: new RegExp(`^${title}`) })
@@ -100,7 +100,7 @@ test("Tiles and chat rows are links to their pages, so they open in a new tab @s
   await expect(tile(page, made!)).toHaveAttribute("href", `/images/${made}`);
   const chat = await chatWithReply(request, "Linked", "Listed.");
   await open(page, "/chat");
-  await page.getByRole("textbox", { name: "Search Chats", exact: true }).fill(chat.title);
+  await page.getByRole("textbox", { name: "Search Chat", exact: true }).fill(chat.title);
   await expect(
     page
       .getByRole("navigation", { name: "Chats", exact: true })

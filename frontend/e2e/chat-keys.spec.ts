@@ -23,7 +23,7 @@ test("Chat's keys search, start a chat and copy the last reply from the message 
     .poll(() => page.evaluate(() => navigator.clipboard.readText()))
     .toBe("The copied reply.");
   await page.keyboard.press("ControlOrMeta+K");
-  await expect(page.getByRole("textbox", { name: "Search Chats", exact: true })).toBeFocused();
+  await expect(page.getByRole("textbox", { name: "Search Chat", exact: true })).toBeFocused();
   await page.keyboard.press("ControlOrMeta+Shift+O");
   await expect(page.getByRole("heading", { name: "New Chat", exact: true })).toBeVisible();
   await expect(messageBox(page)).toBeFocused();

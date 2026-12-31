@@ -82,7 +82,7 @@ export function Tool(props: {
       ? {}
       : toolInfo(props.name, props.arguments, props.result, { model: modelName, lora: loraName }),
   );
-  const asked = createMemo(() => (open() ? toolLine(props.arguments) : ""));
+  const asked = createMemo(() => (open() ? toolLine(props.arguments, modelName) : ""));
   const badge = () => foundLabel() || info().badge || "";
   const hasContent = () => !!(info().rows?.length || info().lines?.length || found().length);
   const quiet = () =>

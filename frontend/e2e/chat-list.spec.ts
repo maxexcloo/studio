@@ -10,7 +10,7 @@ test("A pinned chat heads the list under Pinned until it's unpinned @shared", as
   const older = await chatWithReply(request, `${tag} Older`, "Listed.");
   await chatWithReply(request, `${tag} Newer`, "Listed.");
   await open(page, "/chat");
-  await page.getByRole("textbox", { name: "Search Chats", exact: true }).fill(tag);
+  await page.getByRole("textbox", { name: "Search Chat", exact: true }).fill(tag);
   const chats = page.getByRole("navigation", { name: "Chats", exact: true });
   const pinned = chats.getByRole("region", { name: "Pinned", exact: true });
   const row = chats.getByRole("link", { name: new RegExp(`^${older.title} `) });
@@ -109,7 +109,7 @@ test("Chats sort by name, filter to pinned or made media, and Use Default restor
   await open(page, "/chat");
   // The list is a sidebar on desktop and a page of its own on phones.
   const side = page.locator('aside[aria-label="Chats"], section[aria-label="Chats"]');
-  await side.getByRole("textbox", { name: "Search Chats", exact: true }).fill(tag);
+  await side.getByRole("textbox", { name: "Search Chat", exact: true }).fill(tag);
   const rows = side.getByRole("navigation").getByRole("link", { name: new RegExp(`^${tag} `) });
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText(banana.title);
@@ -120,7 +120,7 @@ test("Chats sort by name, filter to pinned or made media, and Use Default restor
     data: { title: banana.title, model: "fixture-chat", pinned: true },
   });
   await page.reload();
-  await side.getByRole("textbox", { name: "Search Chats", exact: true }).fill(tag);
+  await side.getByRole("textbox", { name: "Search Chat", exact: true }).fill(tag);
   // The sort is kept, and a pinned chat still heads the list.
   await expect(rows.first()).toContainText(banana.title);
   const filters = side.getByRole("button", { name: "Filters", exact: true });
@@ -143,7 +143,7 @@ test("A new session opens on the list, and the chat opened then stays open", asy
 }) => {
   const { id, title } = await chatWithReply(request, unique("Latest"), "Listed.");
   await open(page, "/chat");
-  const search = page.getByRole("textbox", { name: "Search Chats", exact: true });
+  const search = page.getByRole("textbox", { name: "Search Chat", exact: true });
   await expect(search).toBeVisible();
   await expect(page.getByRole("heading", { name: title, level: 2 })).toHaveCount(0);
   await search.fill(title);

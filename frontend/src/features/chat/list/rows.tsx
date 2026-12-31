@@ -10,6 +10,7 @@ import { count, dayLabel, timeLabel } from "../../../lib/values/format";
 import { Tick } from "../../../ui/bars/selection-bar";
 import { Empty, LoadingState } from "../../../ui/marks/empty";
 import { Icon } from "../../../ui/marks/icon";
+import { Poster } from "../../../ui/media/tile-media";
 import { ContextMenu } from "../../../ui/menus/context-menu";
 import { Menu, type MenuItem, MoreButton } from "../../../ui/menus/menu";
 import { More } from "../../../ui/pages/load-more";
@@ -235,21 +236,12 @@ function Row(props: {
         aria-current={!selecting() && isOpen() ? "page" : undefined}
         class="flex min-h-row min-w-0 flex-1 items-center gap-3 rounded-md px-2 py-2.5 text-left"
       >
-        <span class="grid size-10 shrink-0 place-items-center overflow-hidden rounded-md bg-default text-muted">
+        <span class="relative grid size-10 shrink-0 place-items-center overflow-hidden rounded-md bg-default text-muted">
           <Show
             when={cover()}
             fallback={<Icon of={e().trail ? IterationCw : MessageSquare} class="opacity-60" />}
           >
-            {(id) => (
-              <img
-                src={thumbUrl({ id: id() })}
-                alt=""
-                loading="lazy"
-                decoding="async"
-                draggable="false"
-                class="size-full object-cover"
-              />
-            )}
+            {(id) => <Poster src={thumbUrl({ id: id() })} />}
           </Show>
         </span>
         <span class="flex min-w-0 flex-1 flex-col gap-0.5">

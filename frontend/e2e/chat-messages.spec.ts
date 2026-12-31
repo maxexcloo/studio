@@ -528,7 +528,7 @@ test("Going back to a chat left partway up comes back to the message being read,
   const before = await place();
   const go = async ({ title }: { title: string }) => {
     // A phone's list is a page of its own.
-    if (isPhone(page)) await page.getByRole("button", { name: "Chats", exact: true }).click();
+    if (isPhone(page)) await page.getByRole("button", { name: "Chat", exact: true }).click();
     await page.getByRole("link", { name: new RegExp(`^${title} `) }).click();
     await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
   };

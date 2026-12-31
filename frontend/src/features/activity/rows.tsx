@@ -224,6 +224,9 @@ export function JobRow(props: {
   const line = (parts: (string | number | false | undefined)[]) =>
     parts.filter(Boolean).join(" · ");
   const gpuMode = () => speedLabel(job(), !!model()?.twoWays);
+  const slowly = () => job().status === "running" && slow(job(), now(), typical());
+  // A closed row on a phone has room for Slow alone, which says it has been long; opened, it has the rest.
+  const tight = () => slowly() && !desktop() && !open();
   const progress = () =>
     line([
       job().status === "cancelling"
@@ -235,10 +238,10 @@ export function JobRow(props: {
               steps(),
               timeLeft(job(), now(), typical()),
               loading(),
-              runTime(job(), now()),
+              tight() ? undefined : runTime(job(), now()),
               job().phase,
             ),
-      job().status === "running" && slow(job(), now(), typical()) && "Slow",
+      slowly() && "Slow",
     ]);
   const switched = () => !!props.run && !props.run.comparison && job().model !== props.run.model;
   // A run names its model in its heading, or in each row's title where it compares models, so only
@@ -253,7 +256,7 @@ export function JobRow(props: {
       failed() && job().retryAt && (retryIn() ? `Retrying in ${duration(retryIn())}` : "Retrying…"),
       job().fallback,
       usual(),
-      ...asker(),
+      ...(tight() ? [] : asker()),
     ]),
   );
   const compact = () => !!props.run && queued() && !meta();

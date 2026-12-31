@@ -26,13 +26,13 @@ export const rowMenu = (page: Page, name: string) =>
 export const row = (page: Page, name: string) =>
   trailList(page).locator("[data-trail]").filter({ hasText: name });
 export const backToTrails = (page: Page) =>
-  page.getByRole("button", { name: "Chats", exact: true }).click();
+  page.getByRole("button", { name: "Chat", exact: true }).click();
 /**
  * Opens a trail from the list, searched for by name so other specs' trails arriving can't move its
  * row from under the tap.
  */
 export async function openFromList(page: Page, name: string) {
-  await page.getByRole("textbox", { name: "Search Chats", exact: true }).fill(name);
+  await page.getByRole("textbox", { name: "Search Chat", exact: true }).fill(name);
   await row(page, name).getByRole("link").click();
 }
 

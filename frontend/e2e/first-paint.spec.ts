@@ -27,7 +27,7 @@ const pages: Record<
   },
   Iterate: {
     path: "/iterate",
-    last: (page) => [page.getByRole("textbox", { name: "Search Chats", exact: true })],
+    last: (page) => [page.getByRole("textbox", { name: "Search Chat", exact: true })],
   },
   Chat: { path: (seeded) => `/chat/${seeded.conversation}`, last: (page) => [messageBox(page)] },
   Templates: {

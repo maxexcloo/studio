@@ -6,7 +6,7 @@ import { collate } from "../../../lib/lists/sort";
 import { NameOrId } from "../../../ui/marks/stored-id";
 import { CopyButton } from "../../../ui/notices/copy-button";
 import { DetailSection as Section } from "../../../ui/rows/detail-section";
-import { DetailLink, Row } from "../../../ui/rows/row";
+import { DetailLink, RecordLink, Row } from "../../../ui/rows/row";
 import { LongText } from "../../../ui/text/long-text";
 
 // The parts of an item's Details, shared by the gallery's viewer and Browse's, so both read alike.
@@ -61,27 +61,25 @@ export function FactSection(props: {
                 label={row()[0]}
                 class="tabular-nums"
               >
-                <Show
-                  when={row()[2] === "stored" ? undefined : (row()[2] as FactLink | undefined)}
-                  fallback={row()[2] === "stored" ? <NameOrId id={row()[1]!} /> : row()[1]}
-                >
-                  {(link) => (
-                    <DetailLink
-                      href={link().href}
-                      title={link().title}
-                      onClick={(e: MouseEvent) => follow(e, link().open)}
+                <span class={row()[3] ? "flex items-center justify-end gap-1" : "contents"}>
+                  <span class={row()[3] ? "min-w-0 truncate" : "contents"}>
+                    <Show
+                      when={row()[2] === "stored" ? undefined : (row()[2] as FactLink | undefined)}
+                      fallback={row()[2] === "stored" ? <NameOrId id={row()[1]!} /> : row()[1]}
                     >
-                      {row()[1]}
-                    </DetailLink>
-                  )}
-                </Show>
-                <Show when={row()[3]}>
-                  {(record) => (
-                    <span class="block text-xs text-foreground/80">
-                      <DetailLink href={record()}>Library Record</DetailLink>
-                    </span>
-                  )}
-                </Show>
+                      {(link) => (
+                        <DetailLink
+                          href={link().href}
+                          title={link().title}
+                          onClick={(e: MouseEvent) => follow(e, link().open)}
+                        >
+                          {row()[1]}
+                        </DetailLink>
+                      )}
+                    </Show>
+                  </span>
+                  <Show when={row()[3]}>{(record) => <RecordLink href={record()} />}</Show>
+                </span>
               </Row>
             )}
           </For>

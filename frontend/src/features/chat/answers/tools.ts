@@ -1,5 +1,5 @@
 import type { StoreMedia } from "../../../api/types.gen";
-import { toolTitle } from "../../../app/tools/words";
+import { type ToolResolvers, toolTitle } from "../../../app/tools/words";
 import { onAccountReset } from "../../../lib/saved/account-reset";
 import { isRecord } from "../../../lib/values/is-record";
 
@@ -74,9 +74,9 @@ export function toolOutcome(content: string | undefined): ToolOutcome {
 
 /**
  * What a call asked for as one plain line of its values: `{"limit":50,"sort":"newest"}` is
- * 50 · Newest. A switch that is on shows as its name; nested values are left out.
+ * 50 · Newest. A switch that is on shows as its name, a model as `modelName` has it; nested values are left out.
  */
-export function toolLine(json: string | undefined): string {
+export function toolLine(json: string | undefined, modelName: ToolResolvers["model"]): string {
   let value: unknown;
   try {
     value = JSON.parse(json || "{}");
@@ -84,12 +84,17 @@ export function toolLine(json: string | undefined): string {
     return json ?? "";
   }
   if (!isRecord(value)) return "";
-  const word = (v: unknown) => (typeof v === "string" && /^[a-z_]+$/.test(v) ? toolTitle(v) : v);
+  const word = (key: string, v: unknown) => {
+    if (typeof v !== "string") return v;
+    const named = /(^|_)models?$/.test(key) ? modelName(v) : v;
+    return named === v && /^[a-z_]+$/.test(v) ? toolTitle(v) : named;
+  };
   return Object.entries(value)
     .flatMap(([key, v]) => {
       if (v === true) return [toolTitle(key)];
-      if (typeof v === "string" || typeof v === "number") return v === "" ? [] : [word(v)];
-      if (Array.isArray(v)) return [v.filter((x) => !isRecord(x) && !Array.isArray(x)).map(word)];
+      if (typeof v === "string" || typeof v === "number") return v === "" ? [] : [word(key, v)];
+      if (Array.isArray(v))
+        return [v.filter((x) => !isRecord(x) && !Array.isArray(x)).map((x) => word(key, x))];
       return [];
     })
     .map((v) => (Array.isArray(v) ? v.join(", ") : String(v)))
