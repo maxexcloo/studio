@@ -229,7 +229,8 @@ func (s *Service) Assist(ctx context.Context, a accounts.Account, input Input) (
 	if err != nil {
 		return Draft{}, err
 	}
-	// form asks for a clip's rewrite again where it isn't in the form its model's guide asks for.
+	// form asks for a rewrite again where it isn't in the form its model takes. A model's sections are asked
+	// for only of a writer that was given its guide.
 	form := func(string) string { return "" }
 	switch input.Action {
 	case "loras", "ask-change", "vary":
@@ -254,6 +255,16 @@ func (s *Service) Assist(ctx context.Context, a accounts.Account, input Input) (
 				return Draft{}, err
 			}
 			writeNegative = writeNegative && c.Negative
+			prompting, err := s.Store.Models.Prompting(ctx, radiance.Kin(models, input.GenerationModel))
+			if err != nil {
+				return Draft{}, err
+			}
+			form = func(prompt string) string {
+				if motion.Structured(prompting) && !followed {
+					return ""
+				}
+				return motion.FormProblem(prompt, prompting)
+			}
 			if adapting && !c.Negative {
 				input.Negative = ""
 			}
@@ -264,13 +275,6 @@ func (s *Service) Assist(ctx context.Context, a accounts.Account, input Input) (
 				}
 				if len(texts) > 0 {
 					followed = true
-					if c.Kind == "video" {
-						prompting, err := s.Store.Models.Prompting(ctx, radiance.Kin(models, input.GenerationModel))
-						if err != nil {
-							return Draft{}, err
-						}
-						form = func(prompt string) string { return motion.FormProblem(prompt, prompting) }
-					}
 					extra = "\n" + input.guideOf(c.Kind, texts) + extra
 				} else if adapting {
 					return Draft{Text: input.Prompt}, nil

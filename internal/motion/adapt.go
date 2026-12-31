@@ -15,7 +15,10 @@ func Structured(p models.Prompting) bool { return p.Format == h3.Sections }
 
 // Adapted reports whether prompt already has the format the model's prompts take.
 func Adapted(prompt string, p models.Prompting) bool {
-	return Structured(p) == strings.Contains(prompt, h3.Description)
+	if Structured(p) {
+		return strings.Contains(prompt, h3.Description)
+	}
+	return !h3.Marked(prompt)
 }
 
 // FormProblem asks for prompt again where it isn't in the format the model takes its prompts in, or is "".
@@ -39,8 +42,7 @@ func Plain(prompt string, opening, closing bool) string {
 			names = append(names, "the closing image")
 		}
 	}
-	text := h3.Descriptive(h3.Pictures(strings.ReplaceAll(prompt, h3.FirstFrame, ""), names...))
-	return strings.TrimSuffix(strings.Join(strings.Fields(text), " "), " N/A")
+	return h3.Line(h3.Quoted(prompt), names...)
 }
 
 // Adapt makes the brief that of prompt, written for another model, and asks for it again in this

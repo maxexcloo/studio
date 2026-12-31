@@ -29,11 +29,13 @@ func TestStillLeavesOutWhatAPictureCannotShow(t *testing.T) {
 	}
 	for prompt, want := range map[string]string{
 		"a sign reading \"Bait\"": "a sign reading \"Bait\"",
-		sections("Live-action, a medium shot of the woman shown in <Picture 1>, walking."):              "Live-action, a medium shot of the woman, walking.",
-		sections("The gull of <Picture 1> lands."):                                                      "The gull lands.",
-		sections("Continuing from <Picture 12> in one take, she turns."):                                "Continuing in one take, she turns.",
-		sections("The fisherman in a dry voice (S1) says: <d>[English] Tide's turning.</d> He smiles."): "The fisherman in a dry voice speaks. He smiles.",
-		sections("He (S1) says: <d>[English] Now!</d>, and the mate (S2) says: <d>[English] Aye.</d>"):  "He speaks, and the mate speaks.",
+		sections("Live-action, a medium shot of the woman shown in <Picture 1>, walking."):                                   "Live-action, a medium shot of the woman, walking.",
+		sections("The gull of <Picture 1> lands."):                                                                           "The gull lands.",
+		sections("Continuing from <Picture 12> in one take, she turns."):                                                     "Continuing in one take, she turns.",
+		sections("The fisherman in a dry voice (S1) says: <d>[English] Tide's turning.</d> He smiles."):                      "The fisherman in a dry voice speaks. He smiles.",
+		sections("He (S1) says: <d>[English] Now!</d>, and the mate (S2) says: <d>[English] Aye.</d>"):                       "He speaks, and the mate speaks.",
+		sections("Continuing directly from <Picture 1> in one take, he turns, ending on the composition <Picture 2> shows."): "Continuing in one take, he turns.",
+		sections("He (S1) says: <d>[English] Go!</d> and runs."):                                                             "He speaks and runs.",
 	} {
 		if got := Still(prompt); got != want {
 			t.Errorf("Still(%q) = %q, want %q", prompt, got, want)
@@ -71,7 +73,7 @@ func TestAppendKeepsTheSoundLast(t *testing.T) {
 func TestDescriptiveDropsTheFormat(t *testing.T) {
 	prompt := FirstFrame + "\n\nintegrated_multimodal_description: [Shot 1] Live-action, a fisherman mends a net. [Shot 2] At 00:03.000, the old fisherman (S1) says: <d>[English] Tide's turning.</d>\n\noverall_soundscape: Gulls.\n\nnon_diegetic_music: N/A"
 	got := strings.Join(strings.Fields(Descriptive(prompt)), " ")
-	if want := "Live-action, a fisherman mends a net. the old fisherman says: Tide's turning. Gulls. N/A"; got != want {
+	if want := "Live-action, a fisherman mends a net. the old fisherman says: Tide's turning. Gulls."; got != want {
 		t.Errorf("Descriptive = %q, want %q", got, want)
 	}
 }

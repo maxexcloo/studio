@@ -42,8 +42,15 @@ const (
 var Labels = []string{Description, Soundscape, Music}
 
 // format is what a sectioned prompt adds around its description: section labels, shot markers and cut
-// times, speaker IDs and dialogue tags.
-var format = regexp.MustCompile(`(?m)^(integrated_multimodal_description|overall_soundscape|non_diegetic_music):|\[Shot \d+\]|\bAt \d\d:\d\d\.\d{3},|\(S\d(?:,S\d)*\)|</?d>|\[[A-Z][a-z]+\]`)
+// times, speaker IDs and dialogue tags, and a section that says there is nothing in it.
+var format = regexp.MustCompile(`(?m)^(?:overall_soundscape|non_diegetic_music):[ \t]*N/A\.?[ \t]*$|^(integrated_multimodal_description|overall_soundscape|non_diegetic_music):|\[Shot \d+\]|\bAt \d\d:\d\d\.\d{3},|\(S\d(?:,S\d)*\)|<d>\s*\[[^\]\n]*\]|</?d>|\[[A-Z][a-z]+\]`)
+
+// marked is any of that format no other prompt has, whole or in part.
+var marked = regexp.MustCompile(`(?:integrated_multimodal_description|overall_soundscape|non_diegetic_music):|\[Shot \d+\]|\(S\d(?:,S\d)*\)\s*says:|<d>`)
+
+// Marked reports whether a prompt has any of the format of a sectioned one, which other models would read as
+// words.
+func Marked(prompt string) bool { return marked.MatchString(prompt) || alignment.MatchString(prompt) }
 
 // alignment is a line Aligned leads a prompt with, whichever pictures it places, with the first of their
 // numbers.
@@ -89,18 +96,31 @@ func Shown(prompt string) string {
 		return ""
 	}
 	if _, after, ok := strings.Cut(prompt, Description); ok {
-		prompt, _, _ = strings.Cut(after, Soundscape)
-		prompt, _, _ = strings.Cut(prompt, Music)
+		prompt = after
 	}
-	text := Pictures(Descriptive(prompt))
+	prompt, _, _ = strings.Cut(prompt, Soundscape)
+	prompt, _, _ = strings.Cut(prompt, Music)
+	return Line(prompt)
+}
+
+// Line is what a sectioned prompt describes, its sound and music with it, as one plain line that calls its
+// pictures by name (Pictures).
+func Line(prompt string, names ...string) string {
+	text := Pictures(Descriptive(prompt), names...)
 	return gap.ReplaceAllString(strings.Join(strings.Fields(text), " "), "$1")
 }
+
+// Quoted is a prompt with its spoken lines in quotation marks, as prose gives them.
+func Quoted(prompt string) string { return spoken.ReplaceAllString(prompt, `"$1"`) }
 
 var (
 	// speech is a speaker's line, with the punctuation after it where there is any.
 	speech = regexp.MustCompile(`(?s)\s*(?:\(S\d(?:,S\d)*\)\s*)?\bsays:\s*<d>.*?</d>([.,;:]?)`)
+	// spoken is the words of one, without their language, and onward a line its sentence goes on after.
+	spoken = regexp.MustCompile(`(?s)<d>\s*(?:\[[^\]\n]*\]\s*)?(.*?)\s*</d>`)
+	onward = regexp.MustCompile(`\bspeaks\.(\s+\p{Ll})`)
 	// pointer is a mention of a picture the clip is made from, with the words that point to it.
-	pointer = regexp.MustCompile(`(?i)(?:\s*\b(?:(?:as )?(?:seen|shown) )?(?:from|in|of|on)\b)?\s*<Picture \d+>`)
+	pointer = regexp.MustCompile(`(?i)(?:,?\s*\b(?:and )?end(?:s|ing)? on\b|\s*\b(?:(?:as )?(?:seen|shown) )?(?:directly )?(?:from|into|in|of|on)\b)?(?: (?:the composition|what))?\s*<Picture \d+>(?: shows\b)?`)
 )
 
 // Still is what a sectioned prompt describes as a picture can show it: Shown without the words spoken,
@@ -109,7 +129,7 @@ func Still(prompt string) string {
 	silent := speech.ReplaceAllStringFunc(prompt, func(line string) string {
 		return " speaks" + cmp.Or(speech.FindStringSubmatch(line)[1], ".")
 	})
-	return cmp.Or(Shown(silent), prompt)
+	return cmp.Or(Shown(onward.ReplaceAllString(silent, "speaks$1")), prompt)
 }
 
 // Pictures is a prompt with each picture it numbers called by its name, the first name being Picture 1's,
