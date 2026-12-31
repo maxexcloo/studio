@@ -161,6 +161,9 @@ type Background struct {
 	// Between holds Dream's next run and waits out its current one, until release
 	// (queue.BetweenDream); nil never does.
 	Between func(ctx context.Context) (release func(), ok bool)
+	// GapComing reports whether Dream's run under way has another waiting behind it (queue.GapComing), for InGap;
+	// nil never does.
+	GapComing func(ctx context.Context) bool
 	// hours are the tasks' own windows; a task without one keeps window.
 	hours map[Task]Window
 	// waiting are the requests in Do, and running the tasks whose request Radiance has.

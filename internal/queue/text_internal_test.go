@@ -149,6 +149,25 @@ func TestBetweenDreamHoldsItsNextRun(t *testing.T) {
 	}
 }
 
+// A gap is coming only between a run of Dream's and another that waits, with nobody's own work about.
+func TestAGapComesOnlyBetweenDreamsRuns(t *testing.T) {
+	f := newAffinityFixture(t)
+	coming := func(when string, want bool) {
+		t.Helper()
+		if got := f.q.GapComing(t.Context()); got != want {
+			t.Errorf("%s: a gap coming is %v", when, got)
+		}
+	}
+	coming("with nothing under way", false)
+	f.admit("warm", "dream")
+	f.next()
+	coming("with nothing behind Dream's run", false)
+	f.admit("warm", "dream")
+	coming("with another of Dream's waiting", true)
+	f.admit("warm", "")
+	coming("with someone's own work waiting", false)
+}
+
 // A job waiting for another model's run says about how long that run has left, from its pace.
 func TestWaitSaysHowLongTheRunHasLeft(t *testing.T) {
 	q := &Queue{active: map[int64]*run{}}

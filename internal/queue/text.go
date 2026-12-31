@@ -2,6 +2,7 @@ package queue
 
 import (
 	"context"
+	"log/slog"
 	"slices"
 	"time"
 
@@ -116,6 +117,29 @@ func (q *Queue) BetweenDream(ctx context.Context) (done func(), ok bool) {
 		}
 		timer.Stop()
 	}
+}
+
+// GapComing reports whether one run of Dream's holds the GPUs with another waiting, and nobody's own work runs or
+// waits: the gap between the two then costs the GPUs only what is done in it (radiance.Background.InGap). With two
+// runs side by side, the first to end would leave its GPU idle until the other does.
+func (q *Queue) GapComing(ctx context.Context) bool {
+	q.mu.Lock()
+	runs := 0
+	for _, r := range q.active {
+		if r.dream && r.paced {
+			runs++
+		}
+	}
+	own := q.ownWorkInFlight()
+	q.mu.Unlock()
+	if runs != 1 || own || q.ownWorkWaitsDB() {
+		return false
+	}
+	waits, err := q.db.Jobs.DreamWaits(ctx, q.pausedModels())
+	if err != nil && ctx.Err() == nil {
+		slog.Error("read Dream's waiting work; no gap is counted on", "error", err)
+	}
+	return waits && err == nil
 }
 
 func (q *Queue) textWakeLocked() <-chan struct{} {
