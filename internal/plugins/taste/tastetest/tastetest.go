@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/ideas/ideastest"
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/llm/ideas/ideastest"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/taste/migrations"
 	"github.com/maxexcloo/studio/internal/radiance"

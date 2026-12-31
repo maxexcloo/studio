@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/prompts"
+	"github.com/maxexcloo/studio/internal/llm/prompts"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/provenance"

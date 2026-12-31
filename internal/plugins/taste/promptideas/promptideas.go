@@ -1,5 +1,5 @@
 // Package promptideas answers a request for prompt ideas: whether the person may use the model they chose, and
-// what their draft's model and guide ask of a prompt. internal/ideas has the ideas written, by writer's call.
+// what their draft's model and guide ask of a prompt. internal/llm/ideas has the ideas written, by writer's call.
 package promptideas
 
 import (
@@ -10,16 +10,16 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/maxexcloo/studio/internal/ideas"
 	libraryguides "github.com/maxexcloo/studio/internal/library/guides"
 	"github.com/maxexcloo/studio/internal/library/modelrecords"
 	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
+	"github.com/maxexcloo/studio/internal/llm/ideas"
+	"github.com/maxexcloo/studio/internal/llm/prompts"
 	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/taste/writer"
-	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"

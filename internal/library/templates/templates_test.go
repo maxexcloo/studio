@@ -13,11 +13,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/library/migrations"
 	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/library/writer"
 	"github.com/maxexcloo/studio/internal/llm/asking"
+	"github.com/maxexcloo/studio/internal/llm/h3"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"

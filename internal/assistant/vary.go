@@ -10,8 +10,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/ideas"
-	"github.com/maxexcloo/studio/internal/prompts"
+	"github.com/maxexcloo/studio/internal/llm/ideas"
+	"github.com/maxexcloo/studio/internal/llm/prompts"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"

@@ -14,7 +14,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
-	"github.com/maxexcloo/studio/internal/ideas/ideastest"
+	"github.com/maxexcloo/studio/internal/llm/ideas/ideastest"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	plugintaste "github.com/maxexcloo/studio/internal/plugin/taste"

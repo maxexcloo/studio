@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/ideas"
-	"github.com/maxexcloo/studio/internal/prompts"
+	"github.com/maxexcloo/studio/internal/llm/ideas"
+	"github.com/maxexcloo/studio/internal/llm/prompts"
 )
 
 // Ideas is a brief for ideas of what the clip shows, one of which becomes its Concept: base, with what

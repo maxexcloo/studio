@@ -4,8 +4,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/llm/prompts"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
-	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 

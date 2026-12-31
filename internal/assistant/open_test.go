@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/library/templates"
-	"github.com/maxexcloo/studio/internal/prompts"
+	"github.com/maxexcloo/studio/internal/llm/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store/accounts"

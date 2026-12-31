@@ -16,11 +16,11 @@ const module = "github.com/maxexcloo/studio/internal/"
 
 // parts are the packages all language-model work belongs in, in the order they may import one another, each only
 // those before it.
-var parts = []string{"asking", "choosing"}
+var parts = []string{"asking", "choosing", "h3", "prompts", "ideas"}
 
 // below is all else of Studio a part may import. So none knows a plugin, a queue, a route or a tool, and what
 // one needs of those it is handed.
-var below = []string{"modelnames", "radiance", "remote", "store/accounts", "store/models", "store/settings", "store/statistics", "wording"}
+var below = []string{"modelnames", "radiance", "remote", "store/accounts", "store/items", "store/models", "store/provenance", "store/settings", "store/statistics", "wording"}
 
 // outside are the files beyond the tree that still write to a text model, with what each asks for and the job it
 // will move here under (#5555, wave 4). Nothing may be added: such work begins in the tree. One that has moved is
@@ -44,9 +44,6 @@ var outside = map[string]string{
 	"benchmark/mediabench.go":            "a score of a picture, for seeing",
 	"gallery/character.go":               "whether a picture shows a character as its card asks, for seeing",
 	"gallery/gallery.go":                 "a caption and an outline, for seeing and naming",
-	"ideas/compile.go":                   "a prompt from an idea, for ideas",
-	"ideas/digest.go":                    "what recent work repeats, for ideas",
-	"ideas/ideas.go":                     "ideas, for ideas",
 	"library/templates/choice.go":        "which template suits a picture, for suggesting",
 	"library/writer/details.go":          "a LoRA's details, for suggesting",
 	"motion/adapt.go":                    "a clip's prompt for another model, for motion",

@@ -4,7 +4,7 @@ Answer each question for every change to prompts, Dream, Taste, models or settin
 
 ## Prompts & Variety
 
-1. **Content lists.** Does the change add, extend or swap entries in a compiled list of places, activities, subjects, moods, stories, looks or camera moves? **Fail.** Variety comes from the person's Taste, history and request, and from what the model does well; new ideas go through `internal/ideas`. Library records people can edit are fine.
+1. **Content lists.** Does the change add, extend or swap entries in a compiled list of places, activities, subjects, moods, stories, looks or camera moves? **Fail.** Variety comes from the person's Taste, history and request, and from what the model does well; new ideas go through `internal/llm/ideas`. Library records people can edit are fine.
 2. **Blind rolls.** Is a random value put to a writer before it has named ideas from the brief, picture, notes and Taste? **Fail.** Chance may choose which of a person's own context is shown, or offer a loose cue after an idea is chosen.
 3. **Slots.** Is an instruction built from one sentence per drawn value ("Set it in…", "Light it with…")? **Fail.**
 4. **Examples.** Does an instruction hold a scene, person, garment, title or spoken line a writer could copy? **Fail.** Use placeholders such as `<title>` or `{shot size}`.
@@ -18,7 +18,7 @@ Answer each question for every change to prompts, Dream, Taste, models or settin
 
 ## Models
 
-9. **Knowledge as data.** Does code outside the format adapter (`internal/h3`, `internal/motion`) compare a family or model ID, or does the frontend parse a prompt's format? **Fail.** Use Radiance's card or a Library record: a guide says its prompt format and cuts, a template what it needs and rules out, and a cloud model what it takes. Go serves prompts as plain text beside the original.
+9. **Knowledge as data.** Does code outside the format adapter (`internal/llm/h3`, `internal/motion`) compare a family or model ID, or does the frontend parse a prompt's format? **Fail.** Use Radiance's card or a Library record: a guide says its prompt format and cuts, a template what it needs and rules out, and a cloud model what it takes. Go serves prompts as plain text beside the original.
 10. **Guides.** Does every path that writes a prompt receive the target model's guide unchanged, and what the Library says of the model and its LoRAs? **Fail** if one is missing, or if shared text overrides it.
 11. **One resolver.** Does it add a second model picker, or its own fallback between models? **Fail.** Each choice has one home, and `internal/generation` resolves it.
 

@@ -3,8 +3,8 @@ package motion
 import (
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/h3"
-	"github.com/maxexcloo/studio/internal/prompts"
+	"github.com/maxexcloo/studio/internal/llm/h3"
+	"github.com/maxexcloo/studio/internal/llm/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/models"
 )

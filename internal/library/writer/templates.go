@@ -4,7 +4,7 @@
 // It knows nothing of storage, routes or jobs, and is handed what it needs of them.
 package writer
 
-import "github.com/maxexcloo/studio/internal/prompts"
+import "github.com/maxexcloo/studio/internal/llm/prompts"
 
 // Template is what a template asks of its writer. Change says it changes a picture there is, and Adapt that its
 // instruction is a direction rather than a script.

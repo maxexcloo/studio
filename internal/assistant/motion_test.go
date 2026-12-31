@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
+	"github.com/maxexcloo/studio/internal/llm/h3"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/items"

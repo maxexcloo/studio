@@ -5,7 +5,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/prompts"
+	"github.com/maxexcloo/studio/internal/llm/prompts"
 )
 
 // countWord is a number an instruction asks for, in digits or words.

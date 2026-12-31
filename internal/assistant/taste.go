@@ -6,9 +6,9 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/llm/prompts"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
-	"github.com/maxexcloo/studio/internal/prompts"
 )
 
 // SampledTaste is how many liked words and tags a writer sees, drawn afresh each time.
