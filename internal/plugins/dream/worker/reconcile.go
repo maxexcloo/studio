@@ -23,7 +23,7 @@ import (
 // reconcile settles each generating card whose jobs have ended: ready with a result, a comparison
 // only with every side's, else failed. A comparison whose side ran on another model than it asked
 // for, as the cloud's refusal moves it, is withdrawn: its sides would no longer differ as planned.
-// A character is ready with all its pictures alone (characterStep makes them in turn).
+// A character's own step settles it (settleCharacter), once its pictures have been looked at.
 //
 // A step starts with it and a job's end runs it beside whatever the step does (JobFinished), one at a
 // time for an account. What a step read may so have settled or run again since: each of its writes
@@ -53,9 +53,7 @@ func (s *Service) reconcile(ctx context.Context, account int64) error {
 		      error=coalesce((SELECT coalesce(nullif(j.error,''),'Dream generation was stopped')
 		      FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
 		      WHERE d.card_id=c.id AND d.active=1 AND j.status IN ('failed','cancelled') LIMIT 1),'')
-		  WHERE c.account_id=?1 AND c.status='generating'
-		    AND (c.source!='character' OR (SELECT count(DISTINCT d.label) FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
-		        WHERE d.card_id=c.id AND d.active=1 AND j.status='done')=c.members)
+		  WHERE c.account_id=?1 AND c.status='generating' AND c.source!='character'
 		    AND NOT EXISTS (
 		        SELECT 1 FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
 		        WHERE d.card_id=c.id AND d.active=1 AND (j.status IN ('queued','running','cancelling')

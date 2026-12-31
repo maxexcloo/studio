@@ -43,6 +43,7 @@ export const JOBS: Record<string, string> = {
   brief: "Brief",
   caption: "Caption",
   character: "Character",
+  "character-check": "Character Check",
   "chat-plan": "Chat Plan",
   "chat-prompts": "Chat Prompts",
   describe: "Describe",

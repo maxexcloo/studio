@@ -81,6 +81,9 @@ type CharacterInput struct {
 	Appearance string `json:"appearance,omitempty"`
 	// Words describe someone from Taste's old cast, whom the name and appearance are written from.
 	Words string `json:"words,omitempty"`
+	// Faults is what was plainly wrong with the pictures of each role Dream set aside, at most two:
+	// one is made again and a second leaves the role out.
+	Faults map[string][]string `json:"faults,omitempty"`
 	// Tried is when Dream last started making them.
 	Tried int64 `json:"tried,omitempty"`
 	// Saved is the character as the card's verdict saved them, for its undo.
