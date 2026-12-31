@@ -92,11 +92,12 @@ function Glyph() {
         }
       >
         {(src) => (
+          // As with an icon, the button takes the press: one on a picture gone by its release is lost.
           <img
             src={src()}
             alt=""
             onError={(e) => setBroken(e.currentTarget.getAttribute("src") ?? "")}
-            class="size-6 rounded-full object-cover"
+            class="pointer-events-none size-6 rounded-full object-cover"
           />
         )}
       </Show>
