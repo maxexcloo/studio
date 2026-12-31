@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"context"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"regexp"
@@ -11,9 +12,11 @@ import (
 	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat"
 	"github.com/maxexcloo/studio/internal/plugins/civitai"
+	"github.com/maxexcloo/studio/internal/plugins/cloud"
 	"github.com/maxexcloo/studio/internal/plugins/compare"
 	"github.com/maxexcloo/studio/internal/plugins/dream"
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
@@ -302,25 +305,33 @@ func (p *toolsOf) Configure(s plugin.Services, _ map[string]any) (plugin.Contrib
 	return plugin.Contribution{}, nil
 }
 
-// everyTool starts a Studio with every plugin that adds tools, and answers with them all by name.
+// everyTool starts a Studio with every plugin, and answers with them all by name.
 func everyTool(t *testing.T) (apitest.Fixture, map[string]plugin.Tool) {
 	t.Helper()
+	return everyToolOn(t, radiancefake.New())
+}
+
+// everyToolOn is everyTool with radiance standing in for Radiance and every other server a plugin asks.
+func everyToolOn(t *testing.T, radiance http.Handler, options ...func(*plugin.Services)) (apitest.Fixture, map[string]plugin.Tool) {
+	t.Helper()
 	var tools toolsOf
-	upstream := httptest.NewServer(radiancefake.New())
+	upstream := httptest.NewServer(radiance)
 	t.Cleanup(upstream.Close)
 	f := apitest.PluginStudio(t, upstream.URL,
 		map[string]plugin.Plugin{"mcp": mcp.Plugin{}, "chat": chat.Plugin{}, "compare": compare.Plugin{}, "dream": dream.Plugin{},
-			"taste": taste.Plugin{}, "shares": shares.Plugin{}, "storyboard": storyboard.Plugin{}, "push": push.Plugin{}, "civitai": civitai.Plugin{}, "reddit": reddit.Plugin{}, "tools": &tools},
+			"taste": taste.Plugin{}, "shares": shares.Plugin{}, "storyboard": storyboard.Plugin{}, "push": push.Plugin{}, "civitai": civitai.Plugin{}, "reddit": reddit.Plugin{}, "cloud": cloud.Plugin{}, "tools": &tools,
+			"library": library.Plugin{AdapterPaths: map[string]string{radiancefake.Adapter: "/worker/adapters/fixture.safetensors"}}},
 		map[string]config.Plugin{"mcp": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}},
 			"chat": {Enabled: true}, "compare": {Enabled: true}, "taste": {Enabled: true}, "shares": {Enabled: true}, "storyboard": {Enabled: true}, "push": {Enabled: true},
 			"dream":   {Enabled: true},
 			"tools":   {Enabled: true},
 			"civitai": {Enabled: true, Settings: map[string]any{"url": upstream.URL, "api-key-env": "STUDIO_TEST_CIVITAI"}},
+			"cloud":   {Enabled: true, Settings: map[string]any{"url": upstream.URL, "api-key-env": "STUDIO_TEST_CLOUD"}},
 			"reddit":  {Enabled: true, Settings: map[string]any{"redlib-url": upstream.URL}}},
-		func(s *plugin.Services) {
+		append([]func(*plugin.Services){func(s *plugin.Services) {
 			s.DataDir, s.Agent = t.TempDir(), agent.NewClient(upstream.URL, "fixture-key")
 			s.Admin.Benchmarks = func(context.Context, accounts.Account, plugin.BenchmarkQuery) (any, error) { return nil, nil }
-		})
+		}}, options...)...)
 	return f, tools.registered
 }
 

@@ -133,7 +133,7 @@ func PluginStudioIn(t *testing.T, dir, url string, registered map[string]plugin.
 	server.Config.Handler = api.Handler()
 	server.Start()
 	t.Cleanup(func() { server.CloseClientConnections(); server.Close() })
-	f := Fixture{URL: server.URL, Client: NewClient(server), Stop: stop, DB: db, Files: files, Queue: jobs}
+	f := Fixture{URL: server.URL, Client: NewClient(server), Stop: stop, DB: db, Files: files, Queue: jobs, api: api}
 	Request(t, f, "GET", "/api/me", "", nil, 200).Body.Close()
 	return f
 }

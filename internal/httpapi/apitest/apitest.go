@@ -43,6 +43,17 @@ type Fixture struct {
 	DB     *store.Store
 	Files  *media.Files
 	Queue  *queue.Queue
+	api    httpapi.API
+}
+
+// Again serves the same Studio at another address with its API changed, for no one signed in.
+func (f Fixture) Again(t *testing.T, change func(*httpapi.API)) Fixture {
+	t.Helper()
+	change(&f.api)
+	server := httptest.NewServer(f.api.Handler())
+	t.Cleanup(func() { server.CloseClientConnections(); server.Close() })
+	f.URL, f.Client = server.URL, NewClient(server)
+	return f
 }
 
 // Studio starts a Studio without plugins, keeping its data in dir and asking upstream as Radiance.
@@ -84,7 +95,7 @@ func Studio(t *testing.T, dir, upstream string) Fixture {
 		db.Close()
 	})
 	t.Cleanup(stop)
-	f := Fixture{URL: server.URL, Client: NewClient(server), Stop: stop, DB: db, Files: files, Queue: jobs}
+	f := Fixture{URL: server.URL, Client: NewClient(server), Stop: stop, DB: db, Files: files, Queue: jobs, api: api}
 	Request(t, f, "GET", "/api/me", "", nil, 200).Body.Close()
 	return f
 }
