@@ -81,10 +81,12 @@ func TopP(ctx context.Context) *float64 {
 
 // Prepared readies a request to model as ctx's preset sets it up: its sampling on the ctx returned,
 // and its standing instructions and Variety before Studio's own prompt, whose reply format so comes
-// last. Without a preset for model both are as given.
+// last. Without a preset for model both are as given, as they are for a job that only reads. Variety goes
+// to the jobs that write several prompts at once alone.
 func Prepared(ctx context.Context, model string, messages []radiance.ChatMessage) (context.Context, []radiance.ChatMessage) {
 	p := presetOf(ctx, model)
-	if p == nil {
+	job := jobSettings[Job(ctx)]
+	if p == nil || job.reads {
 		return ctx, messages
 	}
 	ctx = WithSampling(ctx, p.Temperature, p.TopP)
@@ -92,7 +94,7 @@ func Prepared(ctx context.Context, model string, messages []radiance.ChatMessage
 	if instructions := strings.TrimSpace(p.Instructions); instructions != "" {
 		standing = "Standing instructions for what you write, which hold as far as the task and reply format after them allow:\n" + instructions + "\n\n"
 	}
-	if variety := strings.TrimSpace(Variety[p.Variety]); variety != "" {
+	if variety := strings.TrimSpace(Variety[p.Variety]); variety != "" && job.several {
 		standing += variety + "\n\n"
 	}
 	if standing == "" || len(messages) == 0 {
