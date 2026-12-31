@@ -40,8 +40,7 @@ const Router = createRouter({
     { path: "/setup/:step?", component: own(lazy(() => import("./features/setup/setup"))) },
     { path: "/administration/:section?", component: own(screens.administration) },
     { path: "/dream-settings/:section?", component: own(screens.dreamScreen) },
-    // Settings sends Library's old addresses on.
-    { path: ["/settings/:section?", "/library/:section?"], component: own(screens.settings) },
+    { path: "/settings/:section?", component: own(screens.settings) },
     { path: "/compare/:id", component: own(PLUGINS.compare.screen) },
     { path: "/storyboard/:id?/:view?", component: own(PLUGINS.storyboard.screen) },
     { path: ["/images/:id", "/videos/:id", "/audio/:id"], component: own(screens.viewer) },

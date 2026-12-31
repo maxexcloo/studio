@@ -618,10 +618,11 @@ test("Older steps load above without moving the step being read", async ({ page 
   await expect(region(names[1]!)).toHaveCount(0);
   await expect(region(names[4]!)).toBeInViewport();
   await read.evaluate((el) => el.scrollIntoView({ block: "center" }));
-  await page.waitForTimeout(200);
-  const before = (await read.boundingBox())!.y;
+  const place = async () => (await read.boundingBox())!.y;
+  let before = NaN;
+  await expect.poll(async () => before === (before = await place())).toBe(true);
   release();
   await expect(region(first)).toBeAttached();
   await page.waitForTimeout(200);
-  expect(Math.abs((await read.boundingBox())!.y - before)).toBeLessThan(2);
+  expect(Math.abs((await place()) - before)).toBeLessThan(2);
 });

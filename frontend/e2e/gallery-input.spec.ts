@@ -203,9 +203,13 @@ test("Uploads arriving while the list refreshes both show @shared", async ({ pag
       await new Promise((later) => setTimeout(later, 1500));
     await route.continue();
   });
+  const refresh = page.waitForRequest((r) => {
+    const { pathname, searchParams } = new URL(r.url());
+    return pathname === "/api/media" && searchParams.has("uploads") && !searchParams.has("cursor");
+  });
   const second = await upload(request, `${unique("A second kite")}.png`, randomColour());
-  // Past the half-second batch of refreshes, so the third upload's refresh lands mid-fetch.
-  await page.waitForTimeout(1000);
+  // Once its refresh is under way, so the third upload's lands mid-fetch.
+  await refresh;
   const third = await upload(request, `${unique("A third kite")}.png`, randomColour());
   await expect(tile(page, second)).toBeVisible();
   await expect(tile(page, third)).toBeVisible();
