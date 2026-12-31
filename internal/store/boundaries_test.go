@@ -83,21 +83,15 @@ var writers = map[string][]string{
 	// Who an item shows is part of it, so changing a character counts as changing the gallery. Erasing an
 	// account clears its count.
 	"media_revisions": {".", "characters"},
-	// Dream's hold is kept as a runtime setting, and the queue both sets it and reads it in its line. The
-	// Library takes its models' old settings into its own records once.
-	"studio_settings": {"jobs", "library/modelrecords/take.go", "settings"},
+	// The Library takes its models' old settings into its own records once.
+	"studio_settings": {"library/modelrecords/take.go", "settings"},
 	// A job's results, the run they join and their files are recorded with its end, in one transaction.
-	// Dream rates and shows what a card holds in the transaction that decides or reopens the card.
-	"media":          {"items", "jobs", "plugins/dream/review/discards.go", "plugins/dream/review/undo.go", "plugins/dream/review/verdict.go"},
-	"media_verdicts": {"items", "plugins/dream/review/discards.go", "plugins/dream/review/undo.go", "plugins/dream/review/verdict.go"},
-	"sets":           {"items", "jobs"},
+	"media": {"items", "jobs"},
+	"sets":  {"items", "jobs"},
 	// The same goes for those files. Erasing an account adds those of what a job finished after its gallery went.
 	"media_garbage": {".", "items", "jobs"},
 	// Reopening a card takes back the character it saved.
 	"characters": {"characters", "plugins/dream/review/characters.go"},
-	// A comparison takes a job in, and sets a failed attempt's aside as it tries again; a storyboard sets a
-	// replaced still's aside. Each does so with its own rows.
-	"jobs": {"jobs", "plugins/compare/run.go", "plugins/storyboard/stills.go"},
 }
 
 // unnamed is a write that doesn't say which table it is to, as either that or its verb comes from elsewhere.
@@ -116,8 +110,6 @@ var joined = []string{
 	"library/references/normalise.go rewrite",
 	// Each site to browse keeps what an account hid in a table of its own, which it gives.
 	"plugin/hides.go change",
-	// A chat's title goes on the media and jobs it made, which it lists beside the statement.
-	"plugins/chat/conversations/settings.go retitle",
 	// It empties whatever refers to an account, which the schema says.
 	"store/erase.go EraseAccount",
 	// It clears two tables of the queue's own, which it lists beside the statement.

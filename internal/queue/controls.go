@@ -234,7 +234,7 @@ func (q *Queue) Hold(ctx context.Context, held bool) error {
 // work stays, while everyone's own goes on. Accounts' own pauses of Dream stay as they are.
 func (q *Queue) HoldDream(ctx context.Context, held bool) error {
 	q.creating.Lock()
-	err := q.db.Jobs.SetDreamHold(ctx, held)
+	err := q.db.Settings.SetDreamHold(ctx, held)
 	q.creating.Unlock()
 	if err != nil {
 		return err

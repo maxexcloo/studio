@@ -102,3 +102,20 @@ func (s *Store) ArchiveUnrated(ctx context.Context, before int64, limit int) (ma
 	})
 	return out, err
 }
+
+// SetHidden hides an account's items from its gallery or shows them there, answering those it changed.
+func SetHidden(ctx context.Context, tx *sql.Tx, account int64, hidden bool, ids ...int64) ([]int64, error) {
+	raw, _ := json.Marshal(ids)
+	rows, err := tx.QueryContext(ctx, `UPDATE media SET hidden=?1 WHERE account_id=?2 AND hidden<>?1 AND id IN (SELECT value FROM json_each(?3)) RETURNING id`,
+		hidden, account, string(raw))
+	if err != nil {
+		return nil, err
+	}
+	return database.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
+}
+
+// Retitle gives the items that origin and ref asked for its new title.
+func Retitle(ctx context.Context, tx *sql.Tx, account int64, origin, ref, title string) error {
+	_, err := tx.ExecContext(ctx, "UPDATE media SET origin_detail=? WHERE account_id=? AND origin=? AND origin_ref=?", title, account, origin, ref)
+	return err
+}

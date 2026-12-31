@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 var errVerdict error = plugin.InputError("Invalid verdict for this Dream card")
@@ -248,22 +249,13 @@ func (s *Service) Decide(ctx context.Context, tx *sql.Tx, account, id int64, vot
 func setMember(ctx context.Context, tx *sql.Tx, account, card, media int64, choice, verdict string, teaches bool) error {
 	var previous *string
 	if verdict != "" {
-		var current string
-		if err := tx.QueryRowContext(ctx, "SELECT verdict FROM media WHERE id=? AND account_id=?", media, account).Scan(&current); err != nil {
+		var err error
+		if previous, err = items.Judge(ctx, tx, account, media, verdict, teaches); err != nil {
 			return err
-		}
-		if current != verdict {
-			previous = &current
-			if _, err := tx.ExecContext(ctx, "INSERT INTO media_verdicts(media_id,previous,created_at,teaches) VALUES (?,?,?,?)", media, current, time.Now().UnixMilli(), teaches); err != nil {
-				return err
-			}
-			if _, err := tx.ExecContext(ctx, "UPDATE media SET verdict=? WHERE id=?", verdict, media); err != nil {
-				return err
-			}
 		}
 	}
 	if choice != "pass" {
-		if _, err := tx.ExecContext(ctx, "UPDATE media SET hidden=0 WHERE id=? AND account_id=?", media, account); err != nil {
+		if _, err := items.SetHidden(ctx, tx, account, false, media); err != nil {
 			return err
 		}
 	}

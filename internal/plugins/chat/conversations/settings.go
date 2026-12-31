@@ -10,6 +10,8 @@ import (
 	"github.com/maxexcloo/studio/internal/assistant"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/store/characters"
+	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
@@ -38,13 +40,10 @@ func (s *Service) SetTitle(ctx context.Context, account int64, id, title string)
 
 // retitle gives a conversation's results and work its new title, which Runs' headings show.
 func retitle(ctx context.Context, tx *sql.Tx, account int64, id, title string) error {
-	for _, table := range []string{"media", "jobs"} {
-		if _, err := tx.ExecContext(ctx, "UPDATE "+table+" SET origin_detail = ? WHERE account_id = ? AND origin = 'chat' AND origin_ref = ?",
-			title, account, id); err != nil {
-			return err
-		}
+	if err := items.Retitle(ctx, tx, account, "chat", id, title); err != nil {
+		return err
 	}
-	return nil
+	return jobs.Retitle(ctx, tx, account, "chat", id, title)
 }
 
 // SetNext offers messages under a chat's newest reply, sql.ErrNoRows where a turn began meanwhile, which
