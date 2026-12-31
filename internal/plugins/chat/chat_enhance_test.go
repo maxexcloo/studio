@@ -35,11 +35,12 @@ func TestAChatFollowsGuidesOnlyWhereItsSettingsSay(t *testing.T) {
 		// enhance is the other model's job's level, and addOns what every job runs with.
 		enhance, addOns string
 	}{
-		"never chosen":         {follows: true, enhance: "guides"},
-		"account off":          {account: off, addOns: `["guide-negative"]`},
-		"chat off":             {chat: off, addOns: `["guide-negative"]`},
-		"chat on, account off": {account: off, chat: on, follows: true, enhance: "guides"},
-		"chat off, asked for":  {chat: off, call: map[string]any{"enhance": "guides"}, enhance: "guides"},
+		"never chosen":               {follows: true, enhance: "guides"},
+		"account off":                {account: off, addOns: `["guide-negative"]`},
+		"chat off":                   {chat: off, addOns: `["guide-negative"]`},
+		"chat on, account off":       {account: off, chat: on, follows: true, enhance: "guides"},
+		"chat off, asked for":        {chat: off, call: map[string]any{"enhance": "guides"}, enhance: "guides"},
+		"chat off, add-on asked for": {chat: off, call: map[string]any{"enhance_add_ons": []string{"guides"}}, enhance: "guides", addOns: `["guides"]`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

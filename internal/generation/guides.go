@@ -68,9 +68,13 @@ func (s Service) guided(ctx context.Context, a accounts.Account, guides []string
 // adapting is the Enhance level of each model a call's prompts are adapted for as they run: those with
 // a prompting guide the prompts weren't written to. A prompt has one form, so where the writer knows
 // the guides of several of the models, and they differ, it is adapted for each. A call that chooses its
-// own enhance, or leaves guides out of its add-ons, keeps to that, as a chat with Follow Guides off does.
+// own enhance, or leaves guides out of its add-ons, keeps to that, as a chat with Follow Guides off does
+// unless the call names guides itself.
 func (s Service) adapting(ctx context.Context, a accounts.Account, args Request, entries []ModelEntry, models []string) (map[string]string, error) {
 	out := map[string]string{}
+	if args.EnhanceAddOns != nil && slices.Contains(*args.EnhanceAddOns, settings.AddOnGuides) {
+		ctx = guides.Following(ctx, true)
+	}
 	if args.Enhance != "" || args.Kind == "audio" || !guides.Followed(ctx) || !a.Access.Features["promptAssistant"] ||
 		args.EnhanceAddOns != nil && !slices.Contains(*args.EnhanceAddOns, settings.AddOnGuides) {
 		return out, nil
