@@ -281,14 +281,6 @@ func (s Steering) Avoided() []string {
 	return slices.Concat(s.Phrases(), s.Dislikes.IDs("words"), s.Dislikes.IDs("tags"))
 }
 
-// Avoids reports whether a drawn choice names what Avoided leaves out.
-func (s Steering) Avoids() func(value string) bool {
-	avoided := s.Avoided()
-	return func(value string) bool {
-		return slices.ContainsFunc(avoided, func(phrase string) bool { return Mentions(value, phrase) })
-	}
-}
-
 // Lines labels the steering for a text model, Always and Never last.
 func (s Steering) Lines() []string {
 	var lines []string

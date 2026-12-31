@@ -8,7 +8,7 @@ import { PILL } from "../../ui/media/tile-corners";
 import { InlineVideo } from "./inline-video";
 
 /** What a card shows of one image or video: `video` plays it in place, unless it is veiled. */
-export type Slide = {
+type Slide = {
   key: string;
   kind: "image" | "video";
   video?: { file: string; stream?: string; poster?: string };

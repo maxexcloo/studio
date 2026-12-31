@@ -18,7 +18,7 @@ export const PILL =
 export const ICON_PILL = `${PILL} w-6 shrink-0 justify-center px-0`;
 
 /** A round control over media, as a tile's buttons. */
-export const ROUND =
+const ROUND =
   "grid size-6 shrink-0 place-items-center rounded-full bg-scrim text-on-media [&_svg]:size-3.5";
 /** The same control with a square's corners, over a square picture. */
 export const SQUARE =
@@ -162,7 +162,7 @@ export function TileFoot(props: {
  * One line of a tile's caption in two parts: what it is at the left, and a time, length or count
  * at the right. Each cuts short on its own, the left one first, so the line never runs together.
  */
-export const CaptionLine = (props: {
+const CaptionLine = (props: {
   left?: JSX.Element;
   right?: JSX.Element;
   class?: JSX.ClassValue;

@@ -197,7 +197,7 @@ const WORDMARK =
  * The logo of the site in view, Studio, Civitai or Reddit, opens the switch between them; while no
  * outside browser runs it goes to Images (scrolling it to the top there).
  */
-export function Wordmark(props: { crowded?: boolean }) {
+function Wordmark(props: { crowded?: boolean }) {
   const location = useLocation();
   const navigate = useNavigate();
   const browse = useBrowseItems();
