@@ -138,8 +138,8 @@ func theirWords(left []wire.Message, said Said, room int) string {
 	return "\n\nWhat the person said in it, in their own words, oldest first. What they asked to hold still holds unless they changed it since:\n" + strings.Join(kept, "\n")
 }
 
-// Made is what one job of the chat's made: the gallery items, and what they show.
-type Made struct {
+// madeByJob is what one job of the chat's made: the gallery items, and what they show.
+type madeByJob struct {
 	Job   int64
 	Items []string
 	Shows string
@@ -148,7 +148,7 @@ type Made struct {
 // shown lists what the chat has made, newest last: all of it, or only what no call among sent, the
 // messages the model sees, says, which older calls made or the person ran themselves. The newest that
 // fit in room characters are told; 0 is no bound but madeLines.
-func shown(made []Made, all bool, sent []radiance.ChatMessage, room int) string {
+func shown(made []madeByJob, all bool, sent []radiance.ChatMessage, room int) string {
 	seen := map[int64]bool{}
 	if all {
 		sent = nil

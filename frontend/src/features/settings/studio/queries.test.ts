@@ -5,7 +5,9 @@ import { settingsKeys } from "../../../data/cache/settings";
 vi.stubGlobal("localStorage", { getItem: () => null, setItem() {}, removeItem() {} });
 Object.assign(globalThis, { window: globalThis });
 const { queryClient } = await import("../../../queries/client/client");
-const { sent } = await import("../../../queries/client/sent.fixture");
+const { answering, read, sent } = await import("../../../queries/client/sent.fixture");
+const { within } = await import("../../../queries/client/within.fixture");
+const { createRoot } = await import("solid-js");
 const studio = await import("./queries");
 
 afterEach(() => {
@@ -38,4 +40,19 @@ test("Catch Up and the update's check and start show the status Studio answers w
     ["POST /api/admin/update"],
   ]);
   expect(queryClient.getQueryData(settingsKeys.update)).toEqual({ state: "downloading" });
+});
+
+test("the update status is read only where Studio can update itself", async () => {
+  const requests = answering();
+  createRoot((dispose) => {
+    within(() => studio.useUpdateStatus(() => false));
+    dispose();
+  });
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(requests).toEqual([]);
+
+  const status = { current: "1", state: "current" };
+  const shown = await read(() => studio.useUpdateStatus(() => true), status);
+  expect(shown.requests).toEqual([["GET /api/admin/update"]]);
+  expect(shown.data).toEqual(status);
 });

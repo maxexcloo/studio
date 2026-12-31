@@ -34,3 +34,20 @@ export async function sent<V>(use: () => Change<V>, vars: V, ...answers: unknown
   }
   return requests;
 }
+
+/** What a hook that reads asks for once shown, answered in turn, and the data it then holds. */
+export async function read<T>(use: () => { data: T }, ...answers: unknown[]) {
+  const requests = answering(...answers);
+  const { query, dispose } = createRoot((dispose) => ({ query: within(use), dispose }));
+  try {
+    const data = await vi.waitFor(() => {
+      flush();
+      const data = query.data;
+      if (data === undefined) throw new Error("Nothing read yet");
+      return data;
+    });
+    return { data, requests };
+  } finally {
+    dispose();
+  }
+}

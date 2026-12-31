@@ -57,14 +57,6 @@ func TrimPrompt(prompt string) string {
 	return prompt
 }
 
-func Sentence(text string) string {
-	text = strings.TrimSpace(text)
-	if text == "" || strings.HasSuffix(text, ".") {
-		return text
-	}
-	return text + "."
-}
-
 // Apart counts only actual comparisons apart from the feed's other ready cards, against
 // ComparisonUnseen, which stop at a limit of their own.
 const Apart = `(c.source='comparison')`

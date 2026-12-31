@@ -9,8 +9,8 @@ import { desktop } from "../../lib/screen/viewport";
 import { tileShown, type Layout, type TileShow } from "../../ui/media/tile-view";
 import { MEDIA_ORDER, MODEL_ORDER } from "./following";
 
-export const NEWEST = "Newest";
-export const OLDEST = "Oldest";
+const NEWEST = "Newest";
+const OLDEST = "Oldest";
 /** Civitai's sorts for each kind of listing in pairs of the most alike, the usual pair first. */
 export const SORTS = {
   models: [
@@ -27,7 +27,7 @@ export const ranked = (sort: string) => sort !== NEWEST && sort !== OLDEST;
 export type Kind = keyof typeof SORTS;
 type Sorting = { sort: string; period: string };
 /** Each kind's usual sort. */
-export const USUAL: Record<Kind, Sorting> = {
+const USUAL: Record<Kind, Sorting> = {
   models: { sort: "Highest Rated", period: "AllTime" },
   images: { sort: "Most Reactions", period: "Month" },
   videos: { sort: "Most Reactions", period: "Month" },
@@ -249,7 +249,7 @@ export const setSort = (sort: string, period?: string) => {
   });
 };
 /** One trail step: full view snapshot (including non-URL filters) plus the address (for open model/media). */
-export type TrailStep = {
+type TrailStep = {
   address: string;
   view: Pick<
     View,

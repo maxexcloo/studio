@@ -570,11 +570,6 @@ func (b *Background) LastClose(dream Window) time.Time {
 	return closed
 }
 
-// InWindow reports whether a window is set and open.
-func (b *Background) InWindow() bool {
-	return b.window.Location != nil && b.window.From != b.window.To && b.window.Open(b.now())
-}
-
 // SetIdle sets how long Studio must be unused before vision work runs outside the window.
 func (b *Background) SetIdle(idle time.Duration) { b.idle.Store(int64(idle)) }
 
