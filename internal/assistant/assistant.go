@@ -22,8 +22,11 @@ import (
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
+// rewriteTask is what Enhance asks of its writer, of one prompt or of several together.
+const rewriteTask = "Rewrite the visual generation prompt so the model renders it well. Keep every subject, detail, style, mood, framing and quoted text the person asked for, translating any other language into English."
+
 var assistantInstructions = map[string]string{
-	"rewrite": prompts.Lines("Rewrite the visual generation prompt so the model renders it well. Keep every subject, detail, style, mood, framing and quoted text the person asked for, translating any other language into English.",
+	"rewrite": prompts.Lines(rewriteTask,
 		prompts.Craft, prompts.JSON(`{"text": "<the rewritten prompt>"}`)),
 	"adapt": prompts.Lines("Adapt a finished visual generation prompt (the user message) to the form the model it runs on responds to best, as the prompting guide below says. Keep exactly the same scene: every subject and how many there are, each one's age, appearance, clothing and action, the place, props, light, mood, style, camera, framing and quoted text stay as specific as they are, translated into English where they aren't quoted. Add nothing, drop nothing and change no fact, even where the guide suggests more to describe. Never invent an age, outfit, prop, location, room or background the prompt doesn't state; leave a setting it doesn't name unnamed. Change only the form: syntax, structure, order, length, formatting and emphasis, leaving behind any labels, tags or weights meant for another model. Where the guide wants a shorter prompt, tighten the wording and never the content. A prompt that already has the guide's form comes back as it is.",
 		prompts.JSON(`{"text": "<the adapted prompt>"}`)),
@@ -77,6 +80,10 @@ type Input struct {
 	roles []string
 	// setAside are the words Taste always includes that a job's request goes against.
 	setAside []string
+	// together are a chat's prompts rewritten in one reply, in Prompt's place (EnhanceTogether), and asked
+	// what the person said of them.
+	together []string
+	asked    string
 	// Offered are the labels suggest already showed, which a refresh moves away from.
 	Offered []string `json:"offered,omitempty"`
 	// template is the change template Change came from.
@@ -112,6 +119,8 @@ type Draft struct {
 	// and what was lost on the way, for Prompt History.
 	Writer string `json:"writer,omitempty"`
 	Guide  string `json:"guide,omitempty"`
+	// together are the prompts EnhanceTogether rewrote.
+	together []Enhanced
 }
 
 // assisted is a writer's reply to Assist.
@@ -136,6 +145,9 @@ func (s *Service) Assist(ctx context.Context, a accounts.Account, input Input) (
 		return Draft{}, plugin.ErrToolArguments
 	}
 	ctx = settingAside(radiance.WithJob(ctx, input.Action), input.setAside)
+	if input.together != nil {
+		ctx = radiance.WithJob(ctx, batchJob)
+	}
 	extra := ""
 	adapting := input.Action == "rewrite" && input.TemplateID == settings.EnhanceGuides
 	if adapting {
@@ -179,7 +191,7 @@ func (s *Service) Assist(ctx context.Context, a accounts.Account, input Input) (
 		guides = adapting || slices.Contains(*input.AddOns, settings.AddOnGuides)
 		for _, id := range *input.AddOns {
 			switch id {
-			case settings.AddOnGuides:
+			case settings.AddOnGuides, settings.AddOnGuideNegative:
 			case settings.AddOnNegative:
 				writeNegative = input.Negative == ""
 			default:
@@ -191,10 +203,17 @@ func (s *Service) Assist(ctx context.Context, a accounts.Account, input Input) (
 			}
 		}
 	}
+	// A rewrite that asks for guides has them, whatever a chat's prompts follow.
+	if adapting || input.AddOns != nil && guides {
+		ctx = libraryguides.Following(ctx, true)
+	}
 	styles := extra
 	switch {
 	case levelOff && extra == "":
 		// No level or style: the prompt stays as typed, and only a negative may be written.
+		if input.together != nil {
+			return s.negativesOnly(ctx, a, input, writeNegative)
+		}
 		return s.negativeOnly(ctx, a, input, writeNegative)
 	case levelOff:
 		extra = "\nChange only what the styles below ask for, and keep everything else exactly as written." + extra
@@ -220,7 +239,11 @@ func (s *Service) Assist(ctx context.Context, a accounts.Account, input Input) (
 	if input.Action == "ask-change" {
 		text = input.Change
 	}
-	if strings.TrimSpace(text) == "" || len(text) > 16384 || len(input.Change) > 16384 {
+	if input.together != nil {
+		raw, _ := json.Marshal(input.together)
+		text = string(raw)
+	}
+	if strings.TrimSpace(text) == "" || len(text) > 16384 && input.together == nil || len(input.Change) > 16384 {
 		return Draft{}, plugin.ErrToolArguments
 	}
 	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
@@ -314,7 +337,8 @@ func (s *Service) Assist(ctx context.Context, a accounts.Account, input Input) (
 		area = "suggestions"
 	}
 	// A fix, Tidy, a guide's form and add-ons alone leave nothing open for what the person likes to fill.
-	limited := input.Action == "fix" || levelOff || adapting || input.TemplateID == tidyStyle
+	// Nor do a chat's, which its model wrote with that in view: added to each, it would make them alike.
+	limited := input.together != nil || input.Action == "fix" || levelOff || adapting || input.TemplateID == tidyStyle
 	var steering string
 	var unwanted func(prompt string) string
 	switch {
@@ -355,8 +379,12 @@ func (s *Service) Assist(ctx context.Context, a accounts.Account, input Input) (
 			rule = adaptNegative
 		}
 		steering += "\n" + rule + " " + negativeReply + "\nNegative prompt, as data: " + input.Negative
-	case writeNegative:
+	case writeNegative && input.together == nil:
 		steering += "\n" + writtenNegative + " " + negativeReply
+	}
+	if input.together != nil {
+		return s.rewriteTogether(ctx, a, input, extra+draftContext(input)+steering, radiance.Kin(models, input.GenerationModel),
+			writer.Capabilities.ImageInput, followed, writeNegative, unwanted, form)
 	}
 	if input.Action == "suggest" {
 		input.Context = s.sourceContext(ctx, a.ID, input)

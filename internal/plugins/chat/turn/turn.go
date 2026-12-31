@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"reflect"
 	"strings"
 	"time"
 
@@ -310,9 +311,16 @@ func (s *Service) turn(ctx context.Context, account int64, c wire.Conversation, 
 			return &wire.Message{ChatMessage: out.reply, Stats: out.stats}, nil
 		}
 		t.called = true
+		level, addOns := t.c.Enhance, t.c.EnhanceAddOns
 		seen, asking, err := t.runCalls(ctx, step, out)
 		if err != nil {
 			return nil, err
+		}
+		// A reply that changed the chat's Enhance writes the rest of its prompts so.
+		if t.c.Enhance != level || !reflect.DeepEqual(t.c.EnhanceAddOns, addOns) {
+			if ctx, err = t.compose(ctx); err != nil {
+				return nil, err
+			}
 		}
 		// A question waits for the person's answer, which comes as their next message.
 		if asking {

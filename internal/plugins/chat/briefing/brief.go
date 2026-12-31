@@ -1,17 +1,20 @@
 package briefing
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/assistant"
+	libraryguides "github.com/maxexcloo/studio/internal/library/guides"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/characters"
+	"github.com/maxexcloo/studio/internal/store/settings"
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
@@ -28,6 +31,28 @@ type Brief struct {
 	Outside map[string]plugin.Tool
 }
 
+// Guided has what is written with ctx follow prompting guides or not, as the chat says, or the account
+// where it doesn't.
+func (s *Service) Guided(ctx context.Context, account int64, c wire.Conversation) (context.Context, error) {
+	prefs, err := s.Store.Settings.Preferences(ctx, account)
+	return libraryguides.Following(ctx, prefs.FollowsGuides(c.EnhanceAddOns)), err
+}
+
+// enhances reports whether Studio rewrites the chat's prompts, which it doesn't by a style that has gone or
+// that the account may not use.
+func (s *Service) enhances(ctx context.Context, account int64, c wire.Conversation) (bool, error) {
+	addOns := *cmp.Or(c.EnhanceAddOns, new([]string{}))
+	if !settings.Rewrites(c.Enhance, addOns) {
+		return false, nil
+	}
+	a, err := s.Store.Accounts.EnabledAccount(ctx, account)
+	if err != nil {
+		return false, err
+	}
+	level, addOns, err := s.Styled(ctx, a, c.Enhance, addOns)
+	return settings.Rewrites(level, addOns), err
+}
+
 // Compose gathers all that steers a turn's reply: the person's own instructions and memory, the project the
 // chat is attached to, the characters it keeps, their taste, their services and where the chat's work stands.
 // It returns the ctx the turn's rounds run with.
@@ -40,6 +65,9 @@ func (s *Service) Compose(ctx context.Context, account int64, c wire.Conversatio
 	b.TasteOn = tasteOn
 	if steering != "" {
 		steering += "\nWhat the person asks for in this chat wins over their taste."
+	}
+	if ctx, err = s.Guided(ctx, account, c); err != nil {
+		return ctx, b, err
 	}
 	video := AboutVideo(c, records)
 	models, guides, err := s.GenerationModels(ctx, account, video)
@@ -74,8 +102,16 @@ func (s *Service) Compose(ctx context.Context, account int64, c wire.Conversatio
 		keeps = keptHolds
 	}
 	holds := ""
+	if !libraryguides.Followed(ctx) {
+		holds = guidesOff
+	}
+	if on, err := s.enhances(ctx, account, c); err != nil {
+		return ctx, b, err
+	} else if on {
+		holds += enhanceOn
+	}
 	if s.Enabled("taste") {
-		holds = tasteHolds
+		holds += tasteHolds
 		if !b.TasteOn {
 			holds += tasteOff
 		}
