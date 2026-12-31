@@ -15,8 +15,7 @@ export type EditorRequest = {
   step?: { title: string; next: () => Promise<void> };
 };
 
+/** What the editor was opened with, while it is open. */
 export const [request, setRequest] = createSignal<EditorRequest>();
 export const openEditor = (r?: EditorRequest) => setRequest(r);
-/** What the editor was opened with, while it is open. */
-export const opened = request;
 export const editing = () => !!request();

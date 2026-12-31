@@ -75,6 +75,16 @@ export function prepend(viewer: PhotoSwipe, items: StoreMedia[], more: StoreMedi
   viewer.dispatch("change");
 }
 
+/** Adds an item at `index`, just after the slide shown or moved to; the slides kept from there on take the next index. */
+export function insert(viewer: PhotoSwipe, items: StoreMedia[], index: number, m: StoreMedia) {
+  items.splice(index, 0, m);
+  (viewer.options.dataSource as SlideData[]).splice(index, 0, slide(m));
+  for (const h of viewer.mainScroll.itemHolders)
+    if (h.slide && h.slide.index >= index) h.slide.index++;
+  for (const c of viewer.contentLoader._cachedItems) if (c.index >= index) c.index++;
+  viewer.refreshSlideContent(index);
+}
+
 /**
  * Removes a slide the viewer has stepped off, so it can't be paged back to. The slides after it
  * take its index without moving, as in `prepend`.

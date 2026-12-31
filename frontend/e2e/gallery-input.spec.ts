@@ -319,3 +319,21 @@ test("A collection is ticked for what it holds, and a second press takes it out 
   await row.click();
   await expect(row).toHaveAttribute("aria-checked", "true");
 });
+
+test("A dropped file that can't be read says so @shared", async ({ page }) => {
+  await open(page, "/images");
+  const seen = page.locator(`a[data-id]${shown}`).first();
+  await expect(seen).toBeVisible();
+  await seen.evaluate((el) => {
+    // As a file moved since it was picked up answers.
+    const gone = {
+      isFile: true,
+      file: (_: unknown, refuse: (e: Error) => void) => refuse(new Error("The file has moved")),
+    };
+    DataTransferItem.prototype.webkitGetAsEntry = () => gone as unknown as FileSystemEntry;
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(new File(["x"], "gone.png", { type: "image/png" }));
+    el.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer }));
+  });
+  await expect(page.getByText("The file has moved", { exact: true })).toBeVisible();
+});

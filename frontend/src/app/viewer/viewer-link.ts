@@ -12,7 +12,7 @@ type Item = Pick<StoreMedia, "id" | "kind">;
  * A viewer opened away from its gallery page: that page's address, and the ids it pages through, or
  * none for all that page keeps in `listing`.
  */
-export type ViewerScope = { from: string; ids?: number[] };
+type ViewerScope = { from: string; ids?: number[] };
 
 /**
  * An item's viewer route, which opens over its gallery page; opened from elsewhere, it keeps that
