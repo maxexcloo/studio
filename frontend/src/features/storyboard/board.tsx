@@ -325,7 +325,6 @@ function Row(props: {
       <div class="min-w-0 flex-1">
         <RecordRow
           name={s().prompt}
-          longName
           flags={[desktop() && standing(s())]}
           meta={
             // A phone's flag shares the line under the name, and the detail wraps rather than cutting off.

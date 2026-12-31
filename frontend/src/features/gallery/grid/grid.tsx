@@ -559,6 +559,7 @@ export function Grid(props: GridProps) {
               <Tile
                 item={t().item}
                 box={t().box}
+                square={props.layout === "grid"}
                 show={show()}
                 // A run's tile is told by the run: its title, and its notes where it has them.
                 title={inRuns(t().item) ? t().item.setTitle : undefined}

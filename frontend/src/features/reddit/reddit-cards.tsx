@@ -265,7 +265,7 @@ export function PostTile(props: CardProps & { square: boolean; fill?: boolean })
         <Ring flat={flush()} />
       </Show>
       <Show when={props.selecting}>
-        <Tick on={props.selected} />
+        <Tick square={props.square} on={props.selected} />
       </Show>
     </article>
   );
