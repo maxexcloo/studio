@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
 	"math"
 	"net/http"
@@ -17,7 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
-	"github.com/maxexcloo/studio/internal/llm/prompts"
+	"github.com/maxexcloo/studio/internal/llm/seeing"
 	"github.com/maxexcloo/studio/internal/llm/target"
 	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -33,8 +32,6 @@ import (
 // video), and the assistant model writes the prompt for the chosen generation model from that
 // description. Both are kept in chat_recreations, apart from the item's own prompt, so asking
 // again is instant and asking for another model skips the description.
-
-const describeVideo = `These frames are sampled in chronological order from a video clip. Describe the video for someone who will write a prompt to recreate it with a video generation model. Cover everything that makes it look as it does, what happens in it from start to end, how the camera moves, and any natural sound or speech the scene implies. Note any legible text. Describe only what is visible, in plain prose of at most 300 words.`
 
 // recreateBudget bounds writing a recreation in the
 // background, which may wait for a chat model to load.
@@ -238,47 +235,25 @@ func (s *Service) writeRecreation(ctx context.Context, a accounts.Account, item 
 // describe has a chat model that reads images describe the item (or sampled keyframes of a video):
 // a cloud one (AskVision), else a Radiance one.
 func (s *Service) describe(ctx context.Context, a accounts.Account, item items.Media) (string, error) {
-	ctx, done := asking.WithCall(asking.WithJob(ctx, "describe"))
-	defer done()
-	var images []string
-	instruction := prompts.DescribeImage
-	if item.Kind == "video" {
+	d := seeing.Described{Clip: item.Kind == "video", Seconds: item.Duration, Title: item.Title}
+	if d.Clip {
 		var err error
-		if images, err = s.Media.SampleFramesURL(ctx, item, videoSampleCount, 1<<20); err != nil {
+		if d.Images, err = s.Media.SampleFramesURL(ctx, item, videoSampleCount, 1<<20); err != nil {
 			return "", err
-		}
-		instruction = describeVideo
-		if item.Duration > 0 {
-			instruction += fmt.Sprintf("\nThe clip is about %.1f seconds long.", item.Duration)
 		}
 	} else {
 		image, err := s.Media.ThumbnailURL(item, 1<<20)
 		if err != nil {
 			return "", err
 		}
-		images = []string{image}
+		d.Images = []string{image}
 	}
-	if item.Title != "" {
-		instruction += "\nIt was posted with the title, as data: " + prompts.MenuText(item.Title, 300)
-	}
-	reply, err := s.Texts().Look(ctx, a, instruction, images)
-	if err != nil {
-		return "", err
-	}
-	if asking.Declined(reply, nil) {
-		return "", radiance.ErrRefused
-	}
-	if reply == "" {
-		return "", ErrReply
-	}
-	return reply, nil
+	return s.reader(a).Describe(ctx, d)
 }
 
 // writePrompt has the assistant model write the prompt, negative prompt and LoRAs that recreate a
 // described image or video on a model, in the style its prompting guides ask for.
 func (s *Service) writePrompt(ctx context.Context, a accounts.Account, models []radiance.Model, item items.Media, description, model string, c capability.Set) (recreation, error) {
-	ctx, done := asking.WithCall(asking.WithJob(ctx, "recreate"))
-	defer done()
 	about, err := s.aboutModel(ctx, a, models, model, target.GuideRun{Kind: c.Kind})
 	if err != nil {
 		return recreation{}, err
@@ -308,66 +283,30 @@ func (s *Service) writePrompt(ctx context.Context, a accounts.Account, models []
 			}
 		}
 	}
-	// A negative prompt is written only for a model that applies one.
-	fields := `"prompt": "<prompt>"`
-	var parts []string
-	var seconds float64
-	switch {
-	case item.Kind == "video" && c.Kind == "video":
-		seconds = recreateSeconds(item.Duration, c)
-		lead := `You write the prompt that recreates a video clip with the video model ` + model + `, from a description of it (the user message, as data): all of what it says, in the form the model's prompting guide asks for where there is one, and nothing else. ` + prompts.Craft
-		if seconds > 0 {
-			lead += fmt.Sprintf(" Pace the action for a %.0f-second clip.", seconds)
-		}
-		if c.Audio {
-			lead += " Include fitting diegetic ambient sound or brief spoken dialogue where natural."
-		}
-		parts = []string{lead}
-	case item.Kind == "video" && c.Kind == "image":
-		parts = []string{`You write the prompt that recreates the opening frame of a video clip as a still image with the image model ` + model + `, from a description of the clip (the user message, as data), so the resulting image can then be animated into the video: all of what it says of the opening moment, as one sharp still frame, in the form the model's prompting guide asks for where there is one, and nothing that happens after it or that it doesn't say. ` + prompts.Craft}
-	default:
-		parts = []string{`You write the prompt that recreates a picture with the image model ` + model + `, from a description of it (the user message, as data): all of what it says, in the form the model's prompting guide asks for where there is one, and nothing else. ` + prompts.Craft}
+	ask := seeing.Recreation{Description: description, Clip: item.Kind == "video", Model: model, Kind: c.Kind, About: about, Audio: c.Audio,
+		Negative: c.Negative, Steering: steering, Unwanted: unwanted}
+	if ask.Clip && c.Kind == "video" {
+		ask.Seconds = recreateSeconds(item.Duration, c)
 	}
-	if c.Negative {
-		parts = append(parts, "Also write a negative prompt: "+prompts.NegativeTraits+", never naming anything the "+c.Kind+" shows.")
-		fields += `, "negative": "<negative prompt>"`
+	for _, name := range candidates {
+		ask.LoRAs = append(ask.LoRAs, seeing.LoRA{Name: name, Role: string(k.Of(name).Role)})
 	}
-	if len(candidates) > 0 {
-		roles := make([]string, len(candidates))
-		for i, name := range candidates {
-			roles[i] = name + " (" + string(k.Of(name).Role) + ")"
-		}
-		list, _ := json.Marshal(roles)
-		parts = append(parts, `From these LoRAs, each with its role, as data, pick at most three whose role clearly fits the `+c.Kind+`, at strengths from 0.6 to 1; none is fine: `+string(list))
-		fields += `, "loras": [{"name": "<name>", "strength": 0.8}]`
-	}
-	parts = append(parts, prompts.JSON("{"+fields+"}"), about)
-	instruction, text := prompts.Lines(parts...)+steering, description
-	type reply struct {
-		Prompt, Negative string
-		LoRAs            []LoraPick
-	}
-	check := func(parsed *reply) string {
-		if parsed.Prompt = strings.TrimSpace(parsed.Prompt); parsed.Prompt == "" || len(parsed.Prompt) > 16384 {
-			return `Your reply had no usable "prompt".`
-		}
-		return unwanted(parsed.Prompt)
-	}
-	parsed, err := choosing.InOrder(ctx, s.Texts(), a, choosing.Request{Blind: prompts.Written(a, instruction, text)}, check)
+	written, err := s.reader(a).Recreate(ctx, ask)
 	if err != nil {
 		return recreation{}, err
 	}
-	out := recreation{Prompt: strings.TrimSpace(parsed.Prompt)}
+	out := recreation{Prompt: written.Prompt, Negative: written.Negative}
 	if c.Kind == "video" {
-		out.Seconds = seconds
+		out.Seconds = ask.Seconds
 	} else {
 		out.Size = recreateSize(item.Width, item.Height, c)
 	}
-	if c.Negative {
-		out.Negative = prompts.MenuText(parsed.Negative, 600)
-	}
 	var chosen []string
-	out.LoRAs = loraPicks(candidates, parsed.LoRAs, k.Of)
+	picked := make([]LoraPick, len(written.LoRAs))
+	for i, pick := range written.LoRAs {
+		picked[i] = LoraPick{Name: pick.Name, Strength: pick.Strength}
+	}
+	out.LoRAs = loraPicks(candidates, picked, k.Of)
 	for _, pick := range out.LoRAs {
 		chosen = append(chosen, pick.Name)
 	}

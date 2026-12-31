@@ -14,15 +14,14 @@ import (
 	"log/slog"
 	"slices"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
+	"github.com/maxexcloo/studio/internal/llm/seeing"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -32,7 +31,6 @@ import (
 	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/settings"
-	"github.com/maxexcloo/studio/internal/store/statistics"
 	"github.com/maxexcloo/studio/internal/upkeep"
 	"github.com/maxexcloo/studio/internal/wording"
 )
@@ -79,20 +77,8 @@ type Service struct {
 // instructions keeps those already written.
 const captionVersion = 1
 
-// titleField is the one rule for a written title, whether from the picture or its prompt.
-const titleField = "title: a Title Case title of two to five words naming the concrete subject and a distinguishing action, setting or detail, without style, generation settings or batch labels."
-
-// DescriptionFields are the shared JSON field rules for vision-based gallery descriptions,
-// reused by Dream's combined quality/caption pass so both write the same captions.
-const DescriptionFields = "- " + titleField + `
-- caption: one or two plain sentences on what the image shows: subject, setting, composition, lighting and style.
-- tags: up to 15 short lowercase tags of one or two words each, for what is visible.`
-
-const instruction = "Describe this image for a searchable media library. Reply with JSON only, in this shape: {\"title\": \"...\", \"caption\": \"...\", \"tags\": [\"...\"]}.\n" +
-	DescriptionFields + "\nDescribe only what the image shows."
-
 const outlineInstruction = `You title and describe a finished picture or video for a searchable media library from the prompt it was made from (the user message). Reply with JSON only, in this shape: {"title": "...", "caption": "...", "tags": ["..."]}.
-` + titleField + `
+` + seeing.TitleField + `
 caption: one or two plain sentences on what it shows: subject, setting, composition, lighting and style.
 tags: up to 15 short lowercase tags of one or two words each, for what it shows.
 Leave out weights, model names and generation settings. Use American English spelling.`
@@ -372,11 +358,7 @@ func (s *Service) describe(ctx context.Context, item items.Media) error {
 	if err != nil {
 		return s.db.Items.RetryLater(ctx, item.ID, "describe")
 	}
-	prompt := instruction
-	if item.Prompt != "" {
-		prompt += "\nThe prompt it was made from, as context only: " + wording.Truncate(item.Prompt, 1000)
-	}
-	var reply string
+	var d items.Description
 	var claimed bool
 	release := func() {}
 	defer func() { release() }()
@@ -388,17 +370,16 @@ func (s *Service) describe(ctx context.Context, item items.Media) error {
 			return nil
 		}
 		release = done
-		ctx, cancel := context.WithTimeout(asking.WithJSONObject(asking.Because(ctx, vision, statistics.ReasonVision)), 2*time.Minute)
+		ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		defer cancel()
-		reply, err = asking.See(ctx, s.radiance, vision, prompt, []string{image})
+		d, err = seeing.Eye{Server: s.radiance, Model: vision}.Caption(ctx, item.Prompt, image)
 		return err
 	})
 	// A busy Radiance holds the item for Background's next turn.
 	if radiance.Busy(err) || ctx.Err() != nil || err == nil && !claimed {
 		return nil
 	}
-	d, ok := parse(reply)
-	if err != nil || !ok {
+	if err != nil {
 		return s.db.Items.RetryLater(ctx, item.ID, "describe")
 	}
 	saved, err := s.db.Items.Describe(ctx, item.ID, version, d)
@@ -468,8 +449,8 @@ func (s *Service) write(ctx context.Context, account int64, prompt string) (d it
 			reply, err = s.resident(ctx, account, messages)
 		}
 		return reply, err
-	}, func(raw *outlineReply) string {
-		if d, ok = raw.description(); !ok {
+	}, func(raw *seeing.Outline) string {
+		if d, ok = raw.Description(); !ok {
 			return `Your reply had no "caption".`
 		}
 		return ""
@@ -523,34 +504,6 @@ func (s *Service) resident(ctx context.Context, account int64, messages []radian
 		return err
 	})
 	return reply, err
-}
-
-// outlineReply is a writer's title, caption and tags for an item.
-type outlineReply struct {
-	Title   string
-	Caption string
-	Tags    []string
-}
-
-func parse(reply string) (items.Description, bool) {
-	var raw outlineReply
-	if asking.ReplyJSON(reply, &raw) != nil {
-		return items.Description{}, false
-	}
-	return raw.description()
-}
-
-func (raw outlineReply) description() (items.Description, bool) {
-	d := items.Description{Title: wording.Truncate(strings.TrimSpace(raw.Title), 80), Caption: wording.Truncate(strings.TrimSpace(raw.Caption), 600), Tags: []string{}}
-	seen := map[string]bool{}
-	for _, tag := range raw.Tags {
-		tag = strings.Join(strings.Fields(strings.ToLower(tag)), " ")
-		if tag != "" && utf8.RuneCountInString(tag) <= 40 && !seen[tag] && len(d.Tags) < 15 {
-			seen[tag] = true
-			d.Tags = append(d.Tags, tag)
-		}
-	}
-	return d, d.Caption != ""
 }
 
 // embed embeds items in one request, and one at a time when the model's server rejects the batch, so one
