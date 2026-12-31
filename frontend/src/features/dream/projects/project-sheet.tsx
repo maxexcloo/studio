@@ -4,6 +4,7 @@ import { For, Loading, Show } from "solid-js";
 
 import { coverUrl, thumbUrl } from "../../../api/media";
 import type { DreamProject } from "../../../api/types.gen";
+import { openCharacter } from "../../../app/openers/characters";
 import { SuggestionsButton } from "../../../app/openers/suggestions-button";
 import { Guard } from "../../../app/pages/guard";
 import { useOpenViewer } from "../../../app/viewer/viewer-link";
@@ -12,6 +13,7 @@ import { follow } from "../../../lib/history/link";
 import { desktop } from "../../../lib/screen/viewport";
 import { hasPlugin, useMe } from "../../../queries/account/settings";
 import { noop, ready } from "../../../queries/client/client";
+import { useCharacters } from "../../../queries/media/characters";
 import { useAttachChat, useProjectChats } from "../../../queries/plugins/projects";
 import { useProposals } from "../../../queries/plugins/suggestions";
 import { Button } from "../../../ui/buttons/button";
@@ -35,7 +37,7 @@ import {
   useRemoveSource,
   useRestoreProject,
 } from "../queries/projects";
-import { castNames, limitBadges, NO_MODEL } from "./limits";
+import { limitBadges, NO_MODEL } from "./limits";
 import { ProjectChanges } from "./project-changes";
 import { useAnimateChoices } from "./project-form";
 import { useLimitNames } from "./project-limits";
@@ -127,6 +129,7 @@ function Body(props: { project: DreamProject }) {
   const openViewer = useOpenViewer();
   const edit = useEditProject();
   const names = useLimitNames();
+  const characters = useCharacters();
   const animate = useAnimateChoices(() => props.project.animationTheme ?? "");
   const results = useProjectResults(() => props.project.id);
   const attached = useProjectChats(() => hasPlugin(me, "chat"));
@@ -141,7 +144,11 @@ function Body(props: { project: DreamProject }) {
       ["Preferred LoRAs", (p().brief.loras ?? []).map(names.lora).join(", ")],
       ["Animate Template", (p().animationTheme && animate.label()) || undefined],
     ].filter((s): s is [string, string] => !!s[1]);
-  const cast = () => castNames(p().cast, names);
+  const cast = () =>
+    (p().cast?.characters ?? []).flatMap((id) => {
+      const c = ready(characters)?.find((x) => x.id === id);
+      return c ? [c] : [];
+    });
   const limits = () => limitBadges(p().constraints, names);
   const items = () => results.data.flatMap(mediaOf);
   /** Dream's own score of each result, by media id. */
@@ -210,8 +217,14 @@ function Body(props: { project: DreamProject }) {
       </Group>
       <Show when={cast().length}>
         <Group title="Cast">
-          <div class="flex flex-wrap gap-1.5 py-3">
-            <For each={cast()}>{(name) => <Chip size="sm">{name}</Chip>}</For>
+          <div class="flex flex-wrap gap-1.5 py-3 pointer-coarse:gap-y-3">
+            <For each={cast()} keyed={(c) => c.id}>
+              {(c) => (
+                <Chip size="sm" onClick={() => openCharacter({ character: c() })}>
+                  <span class="truncate">{c().name}</span>
+                </Chip>
+              )}
+            </For>
           </div>
         </Group>
       </Show>
