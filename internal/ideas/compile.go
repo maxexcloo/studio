@@ -11,6 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // An Idea is a finished one: its prompt, a menu's words for it and the steps from
@@ -134,7 +135,7 @@ func (c Compiler) realise(ctx context.Context, b Brief, plan Plan, i int, guide 
 				return why
 			}
 			reply.usable = true
-			if !prompts.TakesUp(reply.Prompt, idea, b.Request+"\n"+b.Source) {
+			if !wording.TakesUp(reply.Prompt, idea, b.Request+"\n"+b.Source) {
 				reply.short = "Your prompt passes over the idea; write it so it plainly shows this: " + idea + "."
 			} else if b.Prefer != nil {
 				reply.short = b.Prefer(reply.Prompt)
@@ -152,7 +153,7 @@ func (c Compiler) realise(ctx context.Context, b Brief, plan Plan, i int, guide 
 		written = provenance.StepVaried
 	}
 	steps := provenance.PromptHistory{plan.Step(i)}.With(provenance.PromptStep{Step: written, Model: wrote.Last(), Detail: guide, Prompt: reply.Prompt})
-	return Idea{Title: radiance.Line(reply.Label, 40), Brief: radiance.Line(reply.Brief, 60), Idea: idea, Prompt: reply.Prompt, Steps: steps}, nil
+	return Idea{Title: wording.Line(reply.Label, 40), Brief: wording.Line(reply.Brief, 60), Idea: idea, Prompt: reply.Prompt, Steps: steps}, nil
 }
 
 // sameVariation is the overlap of what two variations of one prompt change past which they are one
@@ -180,7 +181,7 @@ func Checks(all ...func(string) string) func(string) string {
 func (c Compiler) Copies(ctx context.Context, b Brief, written []string) (out []int, lost string) {
 	if b.Source != "" {
 		for i, text := range written {
-			if strings.EqualFold(text, strings.TrimSpace(b.Source)) || slices.ContainsFunc(written[:i], func(other string) bool { return prompts.Overlap(text, other, b.Source) >= sameVariation }) {
+			if strings.EqualFold(text, strings.TrimSpace(b.Source)) || slices.ContainsFunc(written[:i], func(other string) bool { return wording.Overlap(text, other, b.Source) >= sameVariation }) {
 				out = append(out, i)
 			}
 		}
@@ -188,7 +189,7 @@ func (c Compiler) Copies(ctx context.Context, b Brief, written []string) (out []
 	}
 	texts := slices.Clone(written)
 	for _, text := range b.Recent[:min(shownRecent, len(b.Recent))] {
-		texts = append(texts, radiance.Line(text, 2*gist))
+		texts = append(texts, wording.Line(text, 2*gist))
 	}
 	near, compared, lost := c.comparing(ctx, texts, len(written), b.Request)
 	if compared == "" {
@@ -197,7 +198,7 @@ func (c Compiler) Copies(ctx context.Context, b Brief, written []string) (out []
 			if strings.EqualFold(texts[i], texts[j]) {
 				return 1
 			}
-			return prompts.Overlap(texts[i], texts[j], "")
+			return wording.Overlap(texts[i], texts[j], "")
 		}
 	}
 	for i := range written {

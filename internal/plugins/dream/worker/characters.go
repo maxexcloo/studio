@@ -31,6 +31,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 const (
@@ -451,13 +452,13 @@ func (s *Service) writeCharacter(ctx context.Context, a accounts.Account, words 
 		system = append(system, "Nobody describes them to you: make up someone new, whom the person would like to see again and again, inside what their taste and liked prompts say of people. Vary age, heritage, build, face, hair and dress, and never copy anyone from a prompt.")
 		user = append(user, "Taste profile:\n- "+strings.Join(m.lean.Steering.Sampled(rng, plugin.SampledTaste).Lines(), "\n- "), "Liked prompts:")
 		for _, l := range liked[:min(len(liked), characterLikes)] {
-			user = append(user, "- "+radiance.Line(l.Prompt, writer.LikeCharacters))
+			user = append(user, "- "+wording.Line(l.Prompt, writer.LikeCharacters))
 		}
 	}
 	if len(known) > 0 {
 		user = append(user, "People they already have or turned down; make this one clearly different, with another name:")
 		for _, line := range projects.Describe(known) {
-			user = append(user, "- "+radiance.Line(line, writer.IdeaCharacters))
+			user = append(user, "- "+wording.Line(line, writer.IdeaCharacters))
 		}
 	}
 	never := m.lean.Steering.Phrases()
@@ -469,7 +470,7 @@ func (s *Service) writeCharacter(ctx context.Context, a accounts.Account, words 
 		return s.localReply(ctx, a, m.Listed, messages)
 	}
 	return radiance.Write(radiance.WithJob(ctx, "dream"), messages, reply, func(c *writtenCharacter) string {
-		c.Name, c.Appearance = radiance.Line(c.Name, 80), radiance.Line(c.Appearance, 1000)
+		c.Name, c.Appearance = wording.Line(c.Name, 80), wording.Line(c.Appearance, 1000)
 		switch {
 		case c.Name == "" || c.Appearance == "":
 			return `Your reply needs a "name" and an "appearance".`
@@ -483,7 +484,7 @@ func (s *Service) writeCharacter(ctx context.Context, a accounts.Account, words 
 		}
 		// Someone from Taste's old cast is kept, whoever they are like.
 		if words == "" && slices.ContainsFunc(known, func(k characters.Character) bool {
-			return prompts.Overlap(k.Appearance, c.Appearance, "") >= characterAlike
+			return wording.Overlap(k.Appearance, c.Appearance, "") >= characterAlike
 		}) {
 			return "They are too like someone they already have or turned down; make up someone clearly different."
 		}

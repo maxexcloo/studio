@@ -18,6 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // drafts are the proposals the account's text model writes, checked against its projects (overlaps),
@@ -272,7 +273,7 @@ func (s *Service) writeDrafts(ctx context.Context, a accounts.Account) ([]wire.P
 		if pictures := examples(reply.Examples); err == nil && !reply.Skip && pictures != nil && draft.Valid() && !slices.Contains(names, strings.ToLower(draft.Name)) {
 			out = append(out, wire.Proposal{By: "dream", Kind: "project", Key: "chat:" + chat.id, Title: draft.Name,
 				Why: truncateWhy(reply.Why, fmt.Sprintf("From %d results you liked in the chat %s", len(chat.ids), chat.title)), Draft: draft, Evidence: chat.ids[:min(len(chat.ids), 6)],
-				Examples: pictures, Scope: radiance.Truncate(strings.TrimSpace(reply.Scope), 200)})
+				Examples: pictures, Scope: wording.Truncate(strings.TrimSpace(reply.Scope), 200)})
 		}
 	}
 	browsed, err := s.fromBrowsing(ctx, a, names, taken)
@@ -336,7 +337,7 @@ func (s *Service) writeDrafts(ctx context.Context, a accounts.Account) ([]wire.P
 		}
 		out = append(out, wire.Proposal{By: "dream", Kind: "project", Key: "project:" + strings.ToLower(draft.Name), Title: draft.Name,
 			Why: truncateWhy(idea.Why, fmt.Sprintf("A theme in %d images you liked", len(evidence))), Draft: draft, Evidence: evidence,
-			Examples: pictures, Scope: radiance.Truncate(strings.TrimSpace(idea.Scope), 200)})
+			Examples: pictures, Scope: wording.Truncate(strings.TrimSpace(idea.Scope), 200)})
 	}
 	return out, nil
 }
@@ -346,7 +347,7 @@ func truncateWhy(text, fallback string) string {
 	if text == "" {
 		return fallback
 	}
-	return radiance.Truncate(text, 160)
+	return wording.Truncate(text, 160)
 }
 
 // unlikeClause names declined or pending project suggestions to stay distinct from.

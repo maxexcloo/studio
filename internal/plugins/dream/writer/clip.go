@@ -17,11 +17,11 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	"github.com/maxexcloo/studio/internal/plugins/dream/requests"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // WriteClip fixes a video card's length and replaces its prompt with a motion prompt a chat model
@@ -170,7 +170,7 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 			if core.Normalised(got) == core.Normalised(prev) {
 				return written.Refuse(repeats)
 			}
-			if problem == "" && prompts.Overlap(got, prev, "") >= 0.45 {
+			if problem == "" && wording.Overlap(got, prev, "") >= 0.45 {
 				problem = repeats
 			}
 		}

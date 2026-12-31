@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat/answering"
 	"github.com/maxexcloo/studio/internal/plugins/chat/promptlist"
@@ -153,7 +154,7 @@ func (s *Service) preloadGenerateModel(ctx context.Context, a accounts.Account, 
 		return
 	}
 	model, err := tools.GenerateModel(ctx, s.Services, a, args)
-	if err != nil || model == "" || radiance.CloudModel(model) {
+	if err != nil || model == "" || modelnames.IsCloud(model) {
 		return
 	}
 	base := s.Context

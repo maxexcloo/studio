@@ -7,7 +7,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/ideas"
 	"github.com/maxexcloo/studio/internal/prompts"
-	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // Ideas is a brief for ideas of what the clip shows, one of which becomes its Concept: base, with what
@@ -44,7 +44,7 @@ func (b Brief) Ideas(base ideas.Brief) ideas.Brief {
 	// Recent clips are told by what happens in them, which their sections and framing hide.
 	recent := make([]string, 0, len(base.Recent))
 	for _, prompt := range base.Recent {
-		recent = append(recent, radiance.Line(ActionPreview(prompt), 240))
+		recent = append(recent, wording.Line(ActionPreview(prompt), 240))
 	}
 	base.Recent = recent
 	base.Explicit = b.Explicit

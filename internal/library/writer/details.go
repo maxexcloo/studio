@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // roleMeanings say what each role a LoRA may have is to the text model that suggests one.
@@ -88,7 +89,7 @@ func (s *Service) Suggest(ctx context.Context, l LoRA, waiting bool) (Details, e
 	facts := []string{"File: " + l.ID + ".safetensors", "Name: " + l.Name}
 	add := func(label string, value any) {
 		if text := strings.TrimSpace(fmt.Sprint(value)); text != "" && text != "[]" && text != "<nil>" {
-			facts = append(facts, label+": "+radiance.Line(text, 1500))
+			facts = append(facts, label+": "+wording.Line(text, 1500))
 		}
 	}
 	add("Description", l.Description)

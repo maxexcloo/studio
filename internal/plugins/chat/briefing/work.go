@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/modelnames"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
@@ -54,7 +54,7 @@ func (s *Service) work(ctx context.Context, account int64, c wire.Conversation) 
 		}
 		g := groups[key]
 		if g == nil {
-			g = &group{title: title, model: radiance.ModelName(j.Model), first: j.ID}
+			g = &group{title: title, model: modelnames.FromID(j.Model), first: j.ID}
 			groups[key] = g
 		}
 		switch j.Status {

@@ -25,6 +25,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/statistics"
+	"github.com/maxexcloo/studio/internal/wording"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -60,7 +61,7 @@ type Client struct {
 	// are asked for; nil without one.
 	Gateway *Client
 	// ResolveModel maps a Studio cloud model ID to the model ID expected by this gateway; when nil,
-	// GatewayModel is used.
+	// modelnames.GatewayID is used.
 	ResolveModel func(string) string
 	// ModelsTTL is how long GET /v1/models responses are cached before fetching again; when 0 and
 	// Fits is set, defaultModelsTTL applies. Fleet writes invalidate the cache immediately.
@@ -386,13 +387,13 @@ func (c *Client) send(ctx context.Context, method, path, contentType string, pay
 		if c.upstream != "" {
 			switch {
 			case IsBillingError(res.StatusCode, msg, body.Error.Code):
-				slog.Warn("Cloud gateway billing or account error", "status", res.StatusCode, "code", body.Error.Code, "detail", Truncate(msg, 500))
+				slog.Warn("Cloud gateway billing or account error", "status", res.StatusCode, "code", body.Error.Code, "detail", wording.Truncate(msg, 500))
 				msg = BillingErrorMessage
 			case res.StatusCode == http.StatusBadGateway && msg != "":
-				slog.Warn("Cloud gateway error", "status", res.StatusCode, "code", body.Error.Code, "detail", Truncate(msg, 500))
+				slog.Warn("Cloud gateway error", "status", res.StatusCode, "code", body.Error.Code, "detail", wording.Truncate(msg, 500))
 				msg = GatewayErrorMessage
 			case urlPattern.MatchString(msg):
-				slog.Warn("Cloud gateway error contained a URL", "status", res.StatusCode, "code", body.Error.Code, "detail", Truncate(msg, 500))
+				slog.Warn("Cloud gateway error contained a URL", "status", res.StatusCode, "code", body.Error.Code, "detail", wording.Truncate(msg, 500))
 				msg = strings.TrimSpace(urlPattern.ReplaceAllString(msg, ""))
 			}
 		}

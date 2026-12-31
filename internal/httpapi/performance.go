@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/benchmark"
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -62,7 +63,7 @@ func (a API) performance(ctx context.Context, account accounts.Account, in plugi
 	if err != nil {
 		return Performance{}, err
 	}
-	nameOf := radiance.ModelNamer(ctx, a.DB.Models)
+	nameOf := modelnames.Namer(ctx, a.DB.Models)
 	for i := range models {
 		models[i].ModelName = nameOf(models[i].Model)
 	}
@@ -186,7 +187,7 @@ func (a API) listBenchmarks(ctx context.Context, account accounts.Account, in pl
 		return Benchmarks{}, err
 	}
 	results, err := a.DB.Statistics.Benchmarks(ctx, statistics.Suite(in.Suite), in.Model)
-	nameOf := radiance.ModelNamer(ctx, a.DB.Models)
+	nameOf := modelnames.Namer(ctx, a.DB.Models)
 	for i := range results {
 		results[i].ModelName = nameOf(results[i].Model)
 	}
@@ -201,14 +202,14 @@ func (a API) benchmarkDetails(ctx context.Context, account accounts.Account, in 
 	if err != nil {
 		return statistics.BenchmarkDetails{}, adminError(err)
 	}
-	result.ModelName = radiance.ModelNamer(ctx, a.DB.Models)(result.Model)
+	result.ModelName = modelnames.Namer(ctx, a.DB.Models)(result.Model)
 	return result, nil
 }
 
 // benchmarkRuns is the runner's status with each run's model named.
 func (a API) benchmarkRuns(ctx context.Context) benchmark.Status {
 	status := a.Benchmarks.Status()
-	nameOf := radiance.ModelNamer(ctx, a.DB.Models)
+	nameOf := modelnames.Namer(ctx, a.DB.Models)
 	for i := range status.Runs {
 		status.Runs[i].ModelName = nameOf(status.Runs[i].Model)
 	}
@@ -265,7 +266,7 @@ func (a API) addBenchmark(w http.ResponseWriter, r *http.Request, account accoun
 		}
 		if b.Provider == "" {
 			b.Provider = provenance.ProviderRadiance
-			if radiance.CloudModel(b.Model) {
+			if modelnames.IsCloud(b.Model) {
 				b.Provider = provenance.ProviderCloud
 			}
 		}
@@ -329,7 +330,7 @@ func (a API) runBenchmark(ctx context.Context, account accounts.Account, form be
 	}
 	i := slices.IndexFunc(models, func(m radiance.Model) bool { return m.ID == form.Model })
 	suites = slices.DeleteFunc(suites, func(suite statistics.Suite) bool {
-		if i < 0 || radiance.CloudModel(form.Model) {
+		if i < 0 || modelnames.IsCloud(form.Model) {
 			return true
 		}
 		can := models[i].Capabilities

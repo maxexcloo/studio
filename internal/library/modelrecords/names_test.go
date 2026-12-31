@@ -3,6 +3,7 @@ package modelrecords
 import (
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
@@ -16,7 +17,7 @@ func TestModelNameIsTheRecordsThenTheCards(t *testing.T) {
 			t.Errorf("saved %q: %q, want %q", saved, got, want)
 		}
 	}
-	if got := Name(radiance.Model{ID: "harbour-i8"}, ""); got != radiance.ModelName("harbour-i8") {
+	if got := Name(radiance.Model{ID: "harbour-i8"}, ""); got != modelnames.FromID("harbour-i8") {
 		t.Errorf("unnamed model: %q", got)
 	}
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/library/guides"
 	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/library/templates"
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
@@ -290,7 +291,7 @@ func (s *Service) rewriters(ctx context.Context, a accounts.Account) int {
 		return 1
 	}
 	id := m.ID
-	if !radiance.CloudModel(id) && m.Closed() {
+	if !modelnames.IsCloud(id) && m.Closed() {
 		if m.Preset != nil && m.Preset.FallbackModel != "" {
 			id = s.modelID(ctx, a, m.Preset.FallbackModel)
 		} else {
@@ -298,7 +299,7 @@ func (s *Service) rewriters(ctx context.Context, a accounts.Account) int {
 			id = other.ID
 		}
 	}
-	if radiance.CloudModel(id) {
+	if modelnames.IsCloud(id) {
 		return cloudRewrites
 	}
 	return 1

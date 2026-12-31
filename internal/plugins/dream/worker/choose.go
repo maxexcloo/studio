@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/generate"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
@@ -135,7 +136,7 @@ func (s *Service) localWriter(ctx context.Context, a accounts.Account) string {
 		return ""
 	}
 	model, _ := s.Assistant.For(s.writer.Writing(ctx, a))
-	if radiance.CloudModel(model) {
+	if modelnames.IsCloud(model) {
 		return ""
 	}
 	return model
@@ -171,7 +172,7 @@ func (s *Service) writerName(ctx context.Context, a accounts.Account, model stri
 			return radiance.NameOfCard(ctx, s.Store.Models, model, models[i])
 		}
 	}
-	return radiance.NameOfModel(ctx, s.Store.Models, model)
+	return modelnames.Of(ctx, s.Store.Models, model)
 }
 
 // crowdedRest is how long Dream sets a model aside once it couldn't load beside what else the machine

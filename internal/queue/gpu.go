@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -482,7 +483,7 @@ func (q *Queue) invalidateFleet() {
 // and doing so will not evict or contend with active work: no model on its server is busy, and
 // either free VRAM fits it or no paced GPU job is active.
 func (q *Queue) Preload(ctx context.Context, model string) {
-	if q == nil || model == "" || radiance.CloudModel(model) {
+	if q == nil || model == "" || modelnames.IsCloud(model) {
 		return
 	}
 	var preloader PreloadProvider

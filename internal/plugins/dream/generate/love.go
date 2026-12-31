@@ -10,6 +10,7 @@ import (
 	"slices"
 
 	libraryguides "github.com/maxexcloo/studio/internal/library/guides"
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
@@ -182,7 +183,7 @@ func (s *Service) WriteLoveClip(ctx context.Context, a accounts.Account, c *wire
 		}
 	}
 	if in.Model != liked.Model {
-		c.Reason += ", on " + radiance.NameOfModel(ctx, s.Store.Models, in.Model)
+		c.Reason += ", on " + modelnames.Of(ctx, s.Store.Models, in.Model)
 	}
 	*c = wire.WithInputs(*c, in)
 	return s.writer.SavePending(ctx, a.ID, c)

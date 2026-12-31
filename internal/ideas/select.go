@@ -4,9 +4,8 @@ import (
 	"context"
 	"slices"
 
-	"github.com/maxexcloo/studio/internal/prompts"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // tasteWeight is taste's share of an idea's score against its distance from recent work and the ideas
@@ -37,9 +36,9 @@ func (c Compiler) comparing(ctx context.Context, texts []string, own int, reques
 	if vectors == nil {
 		return func(i, j int) float64 {
 			if i < own && j < own {
-				return prompts.Likeness(texts[i], texts[j], "")
+				return wording.Likeness(texts[i], texts[j], "")
 			}
-			return prompts.Likeness(texts[i], texts[j], request)
+			return wording.Likeness(texts[i], texts[j], request)
 		}, "", why + ", so ideas were compared by words"
 	}
 	return near, c.Embedder, ""
@@ -83,7 +82,7 @@ func (c Compiler) Select(ctx context.Context, b Brief, candidates []string, n in
 	add := func(list []string, most int) (from, to int) {
 		from = len(texts)
 		for _, text := range list[:min(len(list), most)] {
-			if text = radiance.Line(text, 2*gist); text != "" {
+			if text = wording.Line(text, 2*gist); text != "" {
 				texts = append(texts, text)
 			}
 		}

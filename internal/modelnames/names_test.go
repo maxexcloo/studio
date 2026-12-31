@@ -1,4 +1,4 @@
-package radiance
+package modelnames
 
 import "testing"
 
@@ -17,7 +17,7 @@ func TestModelNamesReadAsPeopleWrite(t *testing.T) {
 		"kandinsky-6-vsr-2":               "Kandinsky 6 VSR 2",
 		"realplksr-4x-ultrasharp-v2-lite": "RealPLKSR 4× UltraSharp V2 Lite",
 	} {
-		if got := ModelName(id); got != want {
+		if got := FromID(id); got != want {
 			t.Errorf("%s: %q, want %q", id, got, want)
 		}
 	}

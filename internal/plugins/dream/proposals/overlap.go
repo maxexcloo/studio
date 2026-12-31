@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // A new project's suggestion is compared by meaning with every project and with the suggestions
@@ -57,7 +58,7 @@ func examples(list []string) []string {
 	var out []string
 	seen := map[string]bool{}
 	for _, e := range list {
-		e = radiance.Truncate(strings.Join(strings.Fields(e), " "), maxExample)
+		e = wording.Truncate(strings.Join(strings.Fields(e), " "), maxExample)
 		if key := strings.ToLower(e); e != "" && !seen[key] && len(out) < maxExamples {
 			seen[key] = true
 			out = append(out, e)
@@ -147,7 +148,7 @@ func (s *Service) overlaps(ctx context.Context, a accounts.Account, drafted []wi
 		draft.Version = p.Version
 		if p.Archived {
 			out = append(out, wire.Proposal{By: "dream", Kind: "restore", Key: "restore:" + strconv.FormatInt(id, 10), Title: "Bring Back " + p.Name,
-				Why: radiance.Truncate("Close to a new idea: "+idea.Why, 160), ProjectID: &id, Draft: draft, Evidence: idea.Evidence, Examples: idea.Examples})
+				Why: wording.Truncate("Close to a new idea: "+idea.Why, 160), ProjectID: &id, Draft: draft, Evidence: idea.Evidence, Examples: idea.Examples})
 			continue
 		}
 		reply, err := askDraft(ctx, s, a, prompts.Lines("A new idea for Dream is close to an existing project. Widen the project's description so it holds the new idea too, keeping the person's intent and voice; if it already holds it, reply {\"skip\":true}.",

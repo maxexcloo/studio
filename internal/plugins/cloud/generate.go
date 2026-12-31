@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/failures"
@@ -30,6 +31,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 type request struct {
@@ -87,7 +89,7 @@ func (p provider) Run(ctx context.Context, j jobs.Job, r *queue.Reporter) error 
 	if len(card.Aspects) > 0 {
 		args.Aspect = shape(card.Aspects, args.Aspect, args.Size)
 	} else if p.kind == "video" && args.Aspect == "" {
-		args.Aspect = shape(radiance.CloudVideoShapes(), "", args.Size)
+		args.Aspect = shape(modelnames.CloudVideoShapes(), "", args.Size)
 	}
 	first := in.First
 	if len(in.Images) > 0 {
@@ -424,9 +426,9 @@ func pollError(status string, raw json.RawMessage) error {
 	}
 	detail := fmt.Errorf("cloud video ended with status %s", status)
 	if safe := radiance.SafeMessage(msg); safe != "" {
-		detail = fmt.Errorf("cloud video %s: %s", status, radiance.Truncate(safe, 240))
+		detail = fmt.Errorf("cloud video %s: %s", status, wording.Truncate(safe, 240))
 	} else if msg != "" {
-		slog.Warn("Cloud video failed with internal detail", "status", status, "detail", radiance.Truncate(msg, 500))
+		slog.Warn("Cloud video failed with internal detail", "status", status, "detail", wording.Truncate(msg, 500))
 	}
 	switch {
 	case radiance.IsBillingError(0, msg, string(raw)):

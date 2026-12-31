@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/statistics"
@@ -530,20 +531,29 @@ func FamilyOf(models []Model, id string) string {
 }
 
 // Kin are the keys a model's prompting guide may be filed under, the first that has one winning: its
-// family (FamilyOf), that of a model only the cloud serves (HostedFamily), or its own ID when it has neither, then for a
-// model Radiance doesn't list, as another cloud model is, the family its ID names (CloudFamilyOf).
+// family (FamilyOf), that of a model only the cloud serves (modelnames.HostedFamily), or its own ID when it has neither, then
+// for a model Radiance doesn't list, as another cloud model is, the family its ID names (modelnames.CloudFamilyOf).
 func Kin(models []Model, id string) []string {
-	if family := HostedFamily(id); family != "" {
+	if family := modelnames.HostedFamily(id); family != "" {
 		return []string{family}
 	}
 	if family := FamilyOf(models, id); family != "" {
 		return []string{family}
 	}
 	kin := []string{id}
-	if named := CloudFamilyOf(id); named != "" && named != id && !slices.ContainsFunc(models, func(m Model) bool { return m.ID == id }) {
+	if named := modelnames.CloudFamilyOf(id); named != "" && named != id && !slices.ContainsFunc(models, func(m Model) bool { return m.ID == id }) {
 		kin = append(kin, named)
 	}
 	return kin
+}
+
+// NameOfCard names a model whose card is in hand as modelnames.Of does, with the card's own name
+// for a Studio whose Library hasn't read the cards.
+func NameOfCard(ctx context.Context, db *models.Store, id string, card Model) string {
+	if name := db.LibraryName(ctx, "model", id); name != id {
+		return name
+	}
+	return cmp.Or(card.Metadata.Name, modelnames.FromID(id))
 }
 
 // fewer reports whether one capabilities object lists fewer fields than another.
@@ -565,6 +575,17 @@ func present(raw json.RawMessage) json.RawMessage {
 // Radiance refuses to list adapters for it.
 func (m Model) NoLoRAs() bool {
 	return m.Capabilities.LoRAs != nil && !*m.Capabilities.LoRAs
+}
+
+// MayTakeBase reports whether a model with these capabilities could run a LoRA made for base, as
+// far as what each makes says: one for images never runs on a model that makes only videos, nor
+// one for videos on a model that makes only images.
+func (c Capabilities) MayTakeBase(base string) bool {
+	if c.Image == c.Video {
+		return true
+	}
+	kind := modelnames.BaseKind(base)
+	return kind == "" || (kind == "image") == c.Image
 }
 
 // LoRAs lists the adapters a model takes: of Radiance's shared folder, those whose base_model
@@ -600,7 +621,7 @@ func (c *Client) LoRAs(ctx context.Context, model string) (json.RawMessage, erro
 		_ = json.Unmarshal(adapter, &a)
 		base := a.Metadata.BaseModel
 		return refused[model][a.ID] || !card.Capabilities.MayTakeBase(base) ||
-			!slices.ContainsFunc(bases, func(taken string) bool { return BaseSuits(base, taken) })
+			!slices.ContainsFunc(bases, func(taken string) bool { return modelnames.BaseSuits(base, taken) })
 	})
 	return json.Marshal(list)
 }

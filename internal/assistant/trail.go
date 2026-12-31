@@ -20,6 +20,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // trailStepBudget bounds writing an Iterate step, which may wait for a chat model to load.
@@ -149,7 +150,7 @@ func (s *Service) trailJob(ctx context.Context, a accounts.Account, input TrailS
 		}
 	}
 	job.Characters = append(job.Characters, shown...)
-	job.SetTitle = radiance.Truncate(cmp.Or(strings.TrimSpace(input.Title), input.Change, "Vary"), items.MaxTitle)
+	job.SetTitle = wording.Truncate(cmp.Or(strings.TrimSpace(input.Title), input.Change, "Vary"), items.MaxTitle)
 	var request map[string]json.RawMessage
 	if err := json.Unmarshal(job.Request, &request); err != nil {
 		return job, err
@@ -173,7 +174,7 @@ func (in TrailStepInput) steps(prompt, writer string, made provenance.PromptHist
 	if in.Vary || len(made) > 0 {
 		kind = provenance.StepVaried
 	}
-	return variedFrom(led.LedTo(in.BasePrompt, negative), made, provenance.PromptStep{Step: kind, Model: writer, Detail: radiance.Truncate(in.Change, maxChange), Prompt: prompt, Negative: negative})
+	return variedFrom(led.LedTo(in.BasePrompt, negative), made, provenance.PromptStep{Step: kind, Model: writer, Detail: wording.Truncate(in.Change, maxChange), Prompt: prompt, Negative: negative})
 }
 
 // variedFrom adds last to the steps that led to it, after the idea it was written from where made says

@@ -13,8 +13,8 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/madewith"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/site"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // lookMedia is a Civitai image or video inspected with vision.
@@ -155,7 +155,7 @@ func (s *Service) lookTool(ctx context.Context, a accounts.Account, raw json.Raw
 		each := items[i]
 		shown := lookMedia{ID: each.ID, Kind: each.Kind, Username: each.Username, BaseModel: each.BaseModel, Link: each.Source, MediaID: each.MediaID}
 		if each.Generation != nil {
-			shown.Prompt = radiance.Truncate(each.Generation.Prompt, 500)
+			shown.Prompt = wording.Truncate(each.Generation.Prompt, 500)
 			shown.Model = each.Generation.Model
 			if len(each.Generation.Resources) > 0 {
 				used, _ := s.named(ctx, a, each.Generation.Resources)

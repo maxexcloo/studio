@@ -21,6 +21,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/taste/preferences"
 	"github.com/maxexcloo/studio/internal/plugins/taste/writer"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // Themes are what the work an account likes, or dislikes, has in common, read from its captions with
@@ -165,7 +166,7 @@ func worksOf(samples []sample) []work {
 	var out []work
 	for _, item := range samples {
 		described := h3.Descriptive(item.prompt)
-		text := radiance.Line(cmp.Or(strings.TrimSpace(item.caption), described), themeRunes)
+		text := wording.Line(cmp.Or(strings.TrimSpace(item.caption), described), themeRunes)
 		if text == "" {
 			continue
 		}
@@ -388,7 +389,7 @@ func telling(members []int, texts []string) string {
 		words = append(words, word)
 	}
 	slices.SortFunc(words, func(a, b string) int { return cmp.Or(cmp.Compare(score(b), score(a)), cmp.Compare(a, b)) })
-	return radiance.Line(cmp.Or(strings.Join(words[:min(2, len(words))], " & "), "alike"), writer.MaxThemeName)
+	return wording.Line(cmp.Or(strings.Join(words[:min(2, len(words))], " & "), "alike"), writer.MaxThemeName)
 }
 
 // learned is what an account's samples teach: its themes in place of words and tags where it has any,

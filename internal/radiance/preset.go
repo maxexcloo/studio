@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/settings"
@@ -66,7 +67,7 @@ func FallsBack(ctx context.Context, model string) bool {
 // effort is the reasoning effort the preset asks of its model: its own, else low on a cloud model, as
 // in a chat, or "" for a local model's own.
 func (p *Preset) effort() string {
-	if p.Thinking == "" && CloudModel(p.Model) {
+	if p.Thinking == "" && modelnames.IsCloud(p.Model) {
 		return "low"
 	}
 	return strings.Replace(p.Thinking, "off", "none", 1)
@@ -203,7 +204,7 @@ func (a *Assistant) Fallback(ctx context.Context, p *Preset, messages []ChatMess
 	ctx = Because(WithPreset(unfitted(ctx), p.Backup()), model, statistics.ReasonFallback)
 	var err error
 	switch {
-	case CloudModel(model):
+	case modelnames.IsCloud(model):
 		if slices.ContainsFunc(messages, func(m ChatMessage) bool { return len(m.Images) > 0 }) && !a.cloudReads(ctx, model) {
 			return "", false
 		}

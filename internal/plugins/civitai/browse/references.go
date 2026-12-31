@@ -18,8 +18,8 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/madewith"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/site"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 func refID(model, version int64) string {
@@ -80,7 +80,7 @@ func LoraFile(modelName string, v ModelVersion) string {
 	if len(version) > len(name) || !strings.EqualFold(strings.Join(name[len(name)-len(version):], " "), strings.Join(version, " ")) {
 		name = append(name, version...)
 	}
-	stem := radiance.Truncate(strings.Join(name, " "), 200)
+	stem := wording.Truncate(strings.Join(name, " "), 200)
 	if stem == "" {
 		stem = "Civitai " + strconv.FormatInt(v.ID, 10)
 	}

@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/ideas"
 	libraryguides "github.com/maxexcloo/studio/internal/library/guides"
 	"github.com/maxexcloo/studio/internal/library/modelrecords"
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/taste/writer"
@@ -22,6 +23,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // Service answers requests for prompt ideas.
@@ -96,7 +98,7 @@ func (s *Service) Write(ctx context.Context, a accounts.Account, in promptsForm)
 		preset = &radiance.Preset{ID: in.Model, ChatPreset: p}
 		in.Model = p.Model
 	}
-	cloud := radiance.CloudModel(in.Model)
+	cloud := modelnames.IsCloud(in.Model)
 	reads := false
 	if cloud {
 		if s.Cloud == nil || s.Cloud.Chat == nil || !a.Access.Features["cloudModels"] {
@@ -161,7 +163,7 @@ func (s *Service) Write(ctx context.Context, a accounts.Account, in promptsForm)
 	}
 	out := promptIdeas{Ideas: []promptIdea{}}
 	for _, idea := range made {
-		out.Ideas = append(out.Ideas, promptIdea{Label: cmp.Or(idea.Title, radiance.Line(idea.Idea, 40)), Brief: idea.Brief, Prompt: idea.Prompt, Steps: idea.Steps})
+		out.Ideas = append(out.Ideas, promptIdea{Label: cmp.Or(idea.Title, wording.Line(idea.Idea, 40)), Brief: idea.Brief, Prompt: idea.Prompt, Steps: idea.Steps})
 	}
 	return out, nil
 }

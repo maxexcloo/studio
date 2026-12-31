@@ -31,6 +31,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/statistics"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // ErrGone says a saved item has nothing left to make a card from.
@@ -198,7 +199,7 @@ func savedSource(item plugin.Saved, seen string) string {
 		if text = strings.TrimSpace(text); text == "" {
 			return ""
 		}
-		return lead + radiance.Truncate(text, seenCharacters)
+		return lead + wording.Truncate(text, seenCharacters)
 	}
 	return prompts.Lines(line("Its prompt: ", item.Prompt), line("What it shows: ", cmp.Or(seen, item.Caption)), line("Its title: ", item.Title))
 }
@@ -275,7 +276,7 @@ func (s *Service) look(a accounts.Account, card int64, item plugin.Saved, import
 	if radiance.Declined(seen, nil) {
 		return "", radiance.ErrRefused
 	}
-	return radiance.Truncate(seen, seenCharacters), nil
+	return wording.Truncate(seen, seenCharacters), nil
 }
 
 // savedWaits is when a card was made and whether it still waits.

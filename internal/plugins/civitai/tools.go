@@ -10,8 +10,8 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/browse"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/saves"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // toolPage is the most models or media a tool lists at once.
@@ -86,7 +86,7 @@ type toolVersion struct {
 // shortModel is a model as a tool lists it, with at most `media` of each version's images and videos.
 func shortModel(m browse.Model, media int) toolModel {
 	out := toolModel{ID: m.ID, Name: m.Name, Type: m.Type, Tags: m.Tags, Licence: m.Licence,
-		Description: radiance.Truncate(m.Description, 1500), Link: browse.ModelURL(m.ID), Versions: []toolVersion{}}
+		Description: wording.Truncate(m.Description, 1500), Link: browse.ModelURL(m.ID), Versions: []toolVersion{}}
 	if m.Creator != nil {
 		out.Creator = m.Creator.Username
 	}
@@ -182,7 +182,7 @@ func (s *service) readTool(ctx context.Context, a accounts.Account, raw json.Raw
 		for _, each := range page.Items[:min(len(page.Items), toolPage)] {
 			shown := toolMedia{ID: each.ID, Kind: each.Kind, Username: each.Username, BaseModel: each.BaseModel, Link: each.Source, MediaID: each.MediaID}
 			if each.Generation != nil {
-				shown.Prompt, shown.Model = radiance.Truncate(each.Generation.Prompt, 500), each.Generation.Model
+				shown.Prompt, shown.Model = wording.Truncate(each.Generation.Prompt, 500), each.Generation.Model
 			}
 			if each.Stats != nil {
 				shown.Likes = each.Stats.Likes + each.Stats.Hearts
@@ -198,7 +198,7 @@ func (s *service) readTool(ctx context.Context, a accounts.Account, raw json.Raw
 			return nil, err
 		}
 		for i := range page.Items {
-			page.Items[i].Body = radiance.Truncate(page.Items[i].Body, 500)
+			page.Items[i].Body = wording.Truncate(page.Items[i].Body, 500)
 		}
 		return page, nil
 	case "base_models":

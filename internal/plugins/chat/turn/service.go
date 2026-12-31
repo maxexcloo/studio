@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/maxexcloo/studio/internal/assistant"
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugins/chat/answering"
 	"github.com/maxexcloo/studio/internal/plugins/chat/briefing"
 	"github.com/maxexcloo/studio/internal/plugins/chat/calls"
@@ -19,7 +20,6 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/chat/origin"
 	"github.com/maxexcloo/studio/internal/plugins/chat/runner"
 	"github.com/maxexcloo/studio/internal/plugins/chat/writer"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
@@ -77,7 +77,7 @@ func (s *Service) wait() {
 
 // mayUse checks that the account may still chat with a model.
 func (s *Service) mayUse(ctx context.Context, a accounts.Account, id string) error {
-	if !radiance.CloudModel(id) {
+	if !modelnames.IsCloud(id) {
 		return s.Store.Accounts.CheckModel(ctx, a, id)
 	}
 	models, err := s.CloudModels(ctx, a)

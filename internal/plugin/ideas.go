@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/jobs"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // What a brief for ideas shows of the person's taste, drawn afresh each time so writers rotate through
@@ -101,6 +102,28 @@ func (s Services) IdeasBrief(ctx context.Context, a accounts.Account, area, kind
 			drawn = append(drawn, text)
 		}
 	}
-	b.Likes = prompts.Unlike(drawn, sampledLikes)
+	b.Likes = unlike(drawn, sampledLikes)
 	return b, err
+}
+
+// unlike is up to n of texts, each after the first the least like those before it, in the order given
+// where several are.
+func unlike(texts []string, n int) []string {
+	var out []string
+	nearest := make([]float64, len(texts))
+	for len(out) < min(n, len(texts)) {
+		best := -1
+		for i := range texts {
+			if nearest[i] <= 1 && (best < 0 || nearest[i] < nearest[best]) {
+				best = i
+			}
+		}
+		out = append(out, texts[best])
+		for i := range texts {
+			nearest[i] = max(nearest[i], wording.Likeness(texts[i], texts[best], ""))
+		}
+		// Taken.
+		nearest[best] = 2
+	}
+	return out
 }

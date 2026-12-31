@@ -23,6 +23,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/statistics"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 var ErrNotInstalled = errors.New("this benchmark isn't installed where Studio runs")
@@ -233,7 +234,7 @@ func (r *Runner) work() {
 			entry.Status = "stopped"
 		case err != nil:
 			slog.Warn("benchmark run", "suite", run.Suite, "model", run.Model, "error", err)
-			entry.Status, entry.Error = "failed", radiance.Truncate(err.Error(), 500)
+			entry.Status, entry.Error = "failed", wording.Truncate(err.Error(), 500)
 		default:
 			entry.Status, entry.Measured = "done", measured
 		}

@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/tools"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // EditInput changes one gallery image or video with a change template or the user's words. Edit
@@ -113,7 +114,7 @@ func (s *Service) Edit(ctx context.Context, a accounts.Account, input EditInput)
 	if err != nil {
 		return editResult{}, err
 	}
-	change := radiance.Truncate(input.Change, maxChange)
+	change := wording.Truncate(input.Change, maxChange)
 	if input.Template != "" {
 		template, err := s.style(ctx, a, "change", input.Template)
 		if err != nil {

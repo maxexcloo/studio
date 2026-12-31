@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
@@ -51,7 +52,7 @@ func upstreamModel(all []radiance.Model, model string) string {
 			}
 		}
 	}
-	return radiance.GatewayModel(model)
+	return modelnames.GatewayID(model)
 }
 
 // cloud returns how Studio writes and chats through the gateway, plus its health check.
@@ -74,7 +75,7 @@ func (g chatGateway) cloud(samples *statistics.Store) (*plugin.Cloud, func(conte
 			return nil, err
 		}
 		hasPrefixed := slices.ContainsFunc(all, func(m radiance.Model) bool {
-			return radiance.CloudModel(m.ID)
+			return modelnames.IsCloud(m.ID)
 		})
 		chat := []radiance.Model{}
 		for _, m := range all {
@@ -83,14 +84,14 @@ func (g chatGateway) cloud(samples *statistics.Store) (*plugin.Cloud, func(conte
 			}
 			if hasPrefixed {
 				// The gateway also lists the providers behind its cloud/ aliases, and Radiance's own models.
-				if !radiance.CloudModel(m.ID) {
+				if !modelnames.IsCloud(m.ID) {
 					continue
 				}
 			} else {
 				if m.Capabilities.Embedding || mediaKind(m) != "" {
 					continue
 				}
-				m.ID = radiance.CloudID(m.ID)
+				m.ID = modelnames.CloudID(m.ID)
 			}
 			// The gateway passes tools and a reasoning effort on, whatever it lists for an alias.
 			m.Capabilities.Tools, m.Capabilities.Reasoning = true, true
@@ -105,17 +106,17 @@ func (g chatGateway) cloud(samples *statistics.Store) (*plugin.Cloud, func(conte
 			return nil, err
 		}
 		hasPrefixed := slices.ContainsFunc(all, func(m radiance.Model) bool {
-			return radiance.CloudModel(m.ID)
+			return modelnames.IsCloud(m.ID)
 		})
 		out := []radiance.Model{}
 		for _, m := range all {
 			if !m.Capabilities.Embedding || !m.Capabilities.ImageInput {
 				continue
 			}
-			if hasPrefixed && !radiance.CloudModel(m.ID) {
+			if hasPrefixed && !modelnames.IsCloud(m.ID) {
 				continue
 			}
-			m.ID = radiance.CloudID(m.ID)
+			m.ID = modelnames.CloudID(m.ID)
 			out = append(out, m)
 		}
 		return out, nil
@@ -251,7 +252,7 @@ func ask(client *remote.Client, listed *gatewayModels, samples *statistics.Store
 			}
 		}
 		ctx = radiance.Fit(ctx, fitted)
-		ctx, messages = radiance.Prepared(ctx, radiance.CloudID(model), messages)
+		ctx, messages = radiance.Prepared(ctx, modelnames.CloudID(model), messages)
 		// Studio asks the cloud only for short structured replies, which need no reasoning first unless
 		// a preset asks for it.
 		effort := cmp.Or(radiance.ReasoningEffort(ctx), "none")
@@ -294,7 +295,7 @@ func post(ctx context.Context, client *remote.Client, samples *statistics.Store,
 	}
 	start := time.Now()
 	err := client.JSON(ctx, "POST", "/v1/chat/completions", body, &reply)
-	radiance.Record(ctx, samples, statistics.ModelSample{Model: radiance.CloudID(model), Provider: provenance.ProviderCloud, Kind: radiance.Job(ctx), Duration: time.Since(start),
+	radiance.Record(ctx, samples, statistics.ModelSample{Model: modelnames.CloudID(model), Provider: provenance.ProviderCloud, Kind: radiance.Job(ctx), Duration: time.Since(start),
 		PromptTokens: reply.Usage.PromptTokens, OutputTokens: reply.Usage.CompletionTokens, CachedTokens: reply.Usage.Cached(), Succeeded: err == nil})
 	if err != nil {
 		return "", err

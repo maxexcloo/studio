@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // Seeded is a source of randomness for drawing a writer's choices.
@@ -38,7 +39,7 @@ func (s *Service) recentChanges(ctx context.Context, account int64, kind string,
 		out, err = database.Collect(rows, func(rows *sql.Rows) (string, error) {
 			var text string
 			err := rows.Scan(&text)
-			return radiance.Line(text, 220), err
+			return wording.Line(text, 220), err
 		})
 		return err
 	})

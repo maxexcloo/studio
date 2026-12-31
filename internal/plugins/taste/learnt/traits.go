@@ -11,7 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/taste/phrases"
 	"github.com/maxexcloo/studio/internal/plugins/taste/preferences"
-	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // How many of each kind of learnt trait show.
@@ -128,7 +128,7 @@ func traitsWithin(samples []sample, p preferences.Preferences, limits map[string
 			}
 		}
 		// Words come from what a prompt describes, not the format Studio writes around it.
-		for word := range phrases.WordsIn(radiance.Truncate(h3.Descriptive(item.prompt)+" "+item.title+" "+item.tags, 1600)) {
+		for word := range phrases.WordsIn(wording.Truncate(h3.Descriptive(item.prompt)+" "+item.title+" "+item.tags, 1600)) {
 			names[[2]string{word, "words"}] = true
 		}
 		for name := range names {

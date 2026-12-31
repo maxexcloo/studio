@@ -15,6 +15,9 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/maxexcloo/studio/internal/modelnames"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 type ChatFunction struct {
@@ -103,7 +106,7 @@ func (c *Client) asking(ctx context.Context, model string) (context.Context, fun
 // known is model as Studio names it: a gateway is asked by the model's own name there.
 func (c *Client) known(model string) string {
 	if c.upstream != "" {
-		return CloudID(model)
+		return modelnames.CloudID(model)
 	}
 	return model
 }
@@ -305,22 +308,6 @@ func extractJSONObject(text string, target any) error {
 	return errNoJSONObject
 }
 
-// Truncate is text cut to at most length runes.
-func Truncate(text string, length int) string {
-	for i := range text {
-		if length == 0 {
-			return text[:i]
-		}
-		length--
-	}
-	return text
-}
-
-// Line is text on one line, cut to at most length runes.
-func Line(text string, length int) string {
-	return Truncate(strings.Join(strings.Fields(text), " "), length)
-}
-
 // ErrEnded is a streamed reply that ended before it finished: the connection broke, Radiance went
 // silent or the stream closed without a finish reason.
 var ErrEnded = errors.New("Radiance ended the reply early")
@@ -461,7 +448,7 @@ func (c *Client) read(ctx context.Context, payload []byte, delta func(string), t
 		if chunk.Error.Message != "" {
 			msg := chunk.Error.Message
 			if c.upstream != "" && IsBillingError(0, msg, chunk.Error.Code) {
-				slog.Warn("Cloud gateway stream billing or account error", "code", chunk.Error.Code, "detail", Truncate(msg, 500))
+				slog.Warn("Cloud gateway stream billing or account error", "code", chunk.Error.Code, "detail", wording.Truncate(msg, 500))
 				msg = BillingErrorMessage
 			}
 			return reply, &StreamError{Message: msg, Code: chunk.Error.Code, Upstream: c.upstream}

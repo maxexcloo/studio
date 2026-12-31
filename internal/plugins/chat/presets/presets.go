@@ -12,10 +12,10 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/settings"
 	"github.com/maxexcloo/studio/internal/tools"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 var presetsChanged = events.Of[struct{}]("chat.presets.changed")
@@ -148,7 +148,7 @@ func (s *Service) call(ctx context.Context, a accounts.Account, raw json.RawMess
 				continue
 			}
 			for i := range *presets {
-				(*presets)[i].Instructions = radiance.Truncate((*presets)[i].Instructions, 200)
+				(*presets)[i].Instructions = wording.Truncate((*presets)[i].Instructions, 200)
 			}
 		}
 		return list.listed(), nil

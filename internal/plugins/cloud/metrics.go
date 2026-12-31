@@ -16,8 +16,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
 )
 
@@ -133,7 +133,7 @@ func traffic(r io.Reader) ([]plugin.Traffic, error) {
 				model = provider + "/" + model
 			}
 		}
-		model = radiance.CloudID(model)
+		model = modelnames.CloudID(model)
 		if models[model] == nil {
 			models[model] = sums{}
 		}

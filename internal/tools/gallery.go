@@ -16,15 +16,16 @@ import (
 	"github.com/maxexcloo/studio/internal/gallery"
 	"github.com/maxexcloo/studio/internal/library/modelrecords"
 	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/listing"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 const galleryIDs = `"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":50,"description":"Gallery item IDs."}`
@@ -368,7 +369,7 @@ func (s services) named(ctx context.Context, a accounts.Account, args searchArgs
 // model's context.
 func brief(m items.Media) map[string]any {
 	media := map[string]any{"id": m.ID, "kind": m.Kind, "width": m.Width, "height": m.Height, "title": m.Title, "verdict": rating[m.Verdict],
-		"prompt": radiance.Truncate(m.Prompt, 240), "model": m.Model}
+		"prompt": wording.Truncate(m.Prompt, 240), "model": m.Model}
 	if len(m.Settings.LoRAs) > 0 {
 		media["settings"] = map[string]any{"loras": m.Settings.LoRAs}
 	}
@@ -498,7 +499,7 @@ type promptStep struct {
 func (s services) promptHistory(ctx context.Context, h provenance.PromptHistory) []promptStep {
 	var out []promptStep
 	prompt, negative := "", ""
-	for _, step := range radiance.ShownHistory(ctx, s.Store.Models, h) {
+	for _, step := range modelnames.ShownHistory(ctx, s.Store.Models, h) {
 		p := promptStep{Step: step.Step, Model: step.ModelName, Detail: step.Detail}
 		if step.Prompt != prompt {
 			p.Prompt, prompt = step.Prompt, step.Prompt

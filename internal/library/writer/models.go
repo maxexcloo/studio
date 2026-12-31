@@ -3,7 +3,7 @@ package writer
 import (
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // strengthCharacters bounds what a model's record tells a writer.
@@ -18,5 +18,5 @@ func Strengths(description, tags, triggers, guidance string) string {
 			parts = append(parts, part[0]+text)
 		}
 	}
-	return radiance.Line(strings.Join(parts, "; "), strengthCharacters)
+	return wording.Line(strings.Join(parts, "; "), strengthCharacters)
 }

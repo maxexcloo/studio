@@ -11,8 +11,8 @@ import (
 	"unicode"
 
 	"github.com/maxexcloo/studio/internal/h3"
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/prompts"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/listing"
 )
 
@@ -347,13 +347,13 @@ type Facts struct {
 
 // Cloud reports whether a cloud generation model made what model made.
 func (f Facts) Cloud(model string) bool {
-	return radiance.HostedFamily(model) != "" || f.Listed != nil && f.Listed(model)
+	return modelnames.HostedFamily(model) != "" || f.Listed != nil && f.Listed(model)
 }
 
 // Family is a model's family: its card's, or the one its guide is filed under for a cloud model.
 func (f Facts) Family(model string) string {
 	if f.Cloud(model) {
-		return radiance.CloudFamilyOf(model)
+		return modelnames.CloudFamilyOf(model)
 	}
 	return f.Families[model]
 }

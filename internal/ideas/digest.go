@@ -10,6 +10,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // Recent work is summed up once there are leastRecent prompts, as fewer show no habit, and again after
@@ -150,7 +151,7 @@ func (c Compiler) Overused(ctx context.Context, b Brief) (phrases []string, lost
 	}
 	var shown []string
 	for _, prompt := range b.Recent[:min(shownRecent, len(b.Recent))] {
-		shown = append(shown, "- "+radiance.Line(prompt, gist))
+		shown = append(shown, "- "+wording.Line(prompt, gist))
 	}
 	reply, err := radiance.Write(radiance.WithJob(ctx, "ideas-digest"), []radiance.ChatMessage{{Role: "system", Content: digestInstruction}, {Role: "user", Content: strings.Join(shown, "\n")}},
 		c.Ask, func(reply *struct{ Overused []string }) string {
@@ -164,7 +165,7 @@ func (c Compiler) Overused(ctx context.Context, b Brief) (phrases []string, lost
 		return nil, missed
 	}
 	for _, phrase := range reply.Overused {
-		if phrase = radiance.Line(phrase, 80); phrase != "" && len(phrases) < mostOverused {
+		if phrase = wording.Line(phrase, 80); phrase != "" && len(phrases) < mostOverused {
 			phrases = append(phrases, phrase)
 		}
 	}

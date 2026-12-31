@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/modelnames"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -15,7 +16,7 @@ import (
 // ThinkingEffort is the reasoning effort a reply asks for: the person's choice, else low on a cloud
 // model, which would otherwise think longest, and a local model's own default.
 func ThinkingEffort(c wire.Conversation) string {
-	if c.Thinking == "" && radiance.CloudModel(c.Model) {
+	if c.Thinking == "" && modelnames.IsCloud(c.Model) {
 		return "low"
 	}
 	return strings.Replace(c.Thinking, "off", "none", 1)
@@ -59,7 +60,7 @@ func (b *Beginning) HasBegun() bool {
 // begins says it has begun: a cloud model after a while, a local one as localReply does.
 func (s *Service) Answer(ctx context.Context, account int64, c wire.Conversation, opening string, start time.Time,
 	messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string), begins *Beginning) (radiance.ChatMessage, error) {
-	if !radiance.CloudModel(c.Model) {
+	if !modelnames.IsCloud(c.Model) {
 		return s.localReply(ctx, account, c, opening, start, messages, tools, delta, begins)
 	}
 	// A cloud reply with nothing to show after a while says what it waits for.
@@ -71,7 +72,7 @@ func (s *Service) Answer(ctx context.Context, account int64, c wire.Conversation
 		select {
 		case <-done:
 		case <-timer.C:
-			begins.before(func() { s.shows.Wait(account, c.ID, "Waiting for "+radiance.CloudModelName(c.Model)) })
+			begins.before(func() { s.shows.Wait(account, c.ID, "Waiting for "+modelnames.FromCloudID(c.Model)) })
 		}
 	})
 	reply, err := s.Chat(ctx, c.Model, messages, tools, delta)

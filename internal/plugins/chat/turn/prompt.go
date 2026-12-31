@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat/answering"
 	"github.com/maxexcloo/studio/internal/plugins/chat/briefing"
@@ -50,7 +51,7 @@ func (t *turnState) assemble(ctx context.Context) (context.Context, error) {
 	if err != nil {
 		return ctx, err
 	}
-	if t.model.State != "resident" && !radiance.CloudModel(t.c.Model) {
+	if t.model.State != "resident" && !modelnames.IsCloud(t.c.Model) {
 		t.opening = answering.LoadingLine(s.ModelName(ctx, t.c.Model))
 	}
 	// A resumed turn may already have run tools since the last user message; don't nudge it to run them again.
@@ -120,17 +121,17 @@ func (t *turnState) prompt(step turnStep, start int) []radiance.ChatMessage {
 func (t *turnState) fitted(ctx context.Context, step turnStep, round int, held time.Time) ([]radiance.ChatMessage, error) {
 	s := t.s
 	start := 0
-	if round > 0 && t.countedStart == 0 && !radiance.CloudModel(t.c.Model) && t.limit > 0 {
+	if round > 0 && t.countedStart == 0 && !modelnames.IsCloud(t.c.Model) && t.limit > 0 {
 		if est, estErr := briefing.EstimateTokens(t.prompt(step, 0), step.Offered); estErr == nil && est*3/2 <= briefing.ContextRoom(t.limit) {
 			start = 0
 		} else {
 			t.countedStart = -1
 		}
 	}
-	if round == 0 || t.countedStart != 0 || radiance.CloudModel(t.c.Model) || t.limit <= 0 {
+	if round == 0 || t.countedStart != 0 || modelnames.IsCloud(t.c.Model) || t.limit <= 0 {
 		var err error
 		start, err = briefing.Fit(t.records, t.limit, func(start int) (int, error) {
-			if radiance.CloudModel(t.c.Model) {
+			if modelnames.IsCloud(t.c.Model) {
 				return briefing.EstimateTokens(t.prompt(step, start), step.Offered)
 			}
 			return s.answering.InputTokens(ctx, t.account, t.c, t.opening, held, t.prompt(step, start), step.Offered)

@@ -21,6 +21,7 @@ import (
 	"github.com/maxexcloo/studio/internal/library/core"
 	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/library/records"
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -310,7 +311,7 @@ func (s *Service) Join(ctx context.Context, name, file string) {
 	}
 	var saved records.Entry
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
-		saved, err = records.Save(ctx, tx, records.Entry{Kind: records.ModelKind, ID: id, Name: radiance.ModelName(id), Data: json.RawMessage("{}")}, 0)
+		saved, err = records.Save(ctx, tx, records.Entry{Kind: records.ModelKind, ID: id, Name: modelnames.FromID(id), Data: json.RawMessage("{}")}, 0)
 		return err
 	})
 	if err != nil {

@@ -20,10 +20,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // perIdea is how many ideas a plan asks for each one kept: enough that the first answers a model gives
@@ -125,7 +127,7 @@ func (p Plan) Detail() string {
 	case p.Listed:
 		parts = append(parts, "As the request listed them")
 	case p.Given > len(p.Ideas) && p.Compared != "":
-		parts = append(parts, fmt.Sprintf("Kept %d of %d ideas, compared by meaning with %s", len(p.Ideas), p.Given, radiance.ModelName(p.Compared)))
+		parts = append(parts, fmt.Sprintf("Kept %d of %d ideas, compared by meaning with %s", len(p.Ideas), p.Given, modelnames.FromID(p.Compared)))
 	case p.Given > len(p.Ideas):
 		parts = append(parts, fmt.Sprintf("Kept %d of %d ideas, compared by words", len(p.Ideas), p.Given))
 	}
@@ -167,7 +169,7 @@ func (c Compiler) Choose(ctx context.Context, b Brief, n int) (Plan, error) {
 	reply, err := radiance.Write(radiance.WithPrompts(ctx, asked), b.messages(asked, plan.Overused), c.Ask, func(reply *named) string {
 		why := ""
 		for _, idea := range reply.Ideas {
-			idea = radiance.Line(idea, ideaRunes)
+			idea = wording.Line(idea, ideaRunes)
 			if idea == "" || slices.ContainsFunc(usable, func(other string) bool { return strings.EqualFold(idea, other) }) {
 				continue
 			}
@@ -256,7 +258,7 @@ func (b Brief) messages(asked int, overused []string) []radiance.ChatMessage {
 			if i == 0 {
 				user = append(user, heading)
 			}
-			user = append(user, "- "+radiance.Line(text, 2*gist))
+			user = append(user, "- "+wording.Line(text, 2*gist))
 		}
 	}
 	if text := prompts.Taste(b.Taste); text != "" {

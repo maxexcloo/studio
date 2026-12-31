@@ -102,7 +102,7 @@ func (s *Store) Prompting(ctx context.Context, kin []string) (Prompting, error) 
 	return all.Of(kin), err
 }
 
-// CloudSettings is what a cloud model's Library record says the model takes (radiance.CloudTakes),
+// CloudSettings is what a cloud model's Library record says the model takes (modelnames.CloudTakes),
 // nil where it says nothing.
 func (s *Store) CloudSettings(ctx context.Context, model string) (json.RawMessage, error) {
 	var says sql.NullString

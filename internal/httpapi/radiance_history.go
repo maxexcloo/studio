@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 )
@@ -109,7 +110,7 @@ func (a API) radianceHistory(ctx context.Context, account accounts.Account, in h
 		out.Error = "Radiance is not configured."
 		return out, nil
 	}
-	nameOf := radiance.ModelNamer(ctx, a.DB.Models)
+	nameOf := modelnames.Namer(ctx, a.DB.Models)
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	raw, err := a.Radiance.History(ctx, float64(time.Now().Unix()-int64(window)))

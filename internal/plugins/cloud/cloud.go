@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/queue/capability"
@@ -54,10 +55,10 @@ const grokQuota = "grok"
 
 // mediaHosts are where a model's results are downloaded from. With grok-usage set, a gateway's own
 // names may stand for the models that draw on it, so theirs are always allowed.
-func (c *cloud) mediaHosts(card radiance.CloudCard) []string {
+func (c *cloud) mediaHosts(card modelnames.CloudCard) []string {
 	hosts := append(slices.Clone(c.hosts), card.MediaHosts...)
 	if c.grok != nil {
-		hosts = append(hosts, radiance.QuotaHosts(grokQuota)...)
+		hosts = append(hosts, modelnames.QuotaHosts(grokQuota)...)
 	}
 	return hosts
 }
@@ -203,7 +204,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 }
 
 func (c *cloud) knownKind(id string) (string, bool) {
-	if kind := radiance.HostedKind(id); kind != "" {
+	if kind := modelnames.HostedKind(id); kind != "" {
 		return kind, true
 	}
 	for _, m := range c.listed.cached() {
@@ -214,7 +215,7 @@ func (c *cloud) knownKind(id string) (string, bool) {
 			return "", false
 		}
 	}
-	if k := radiance.CloudKind(id); k != "" {
+	if k := modelnames.CloudKind(id); k != "" {
 		return k, true
 	}
 	return "", false
@@ -269,11 +270,11 @@ func (p provider) Admit(ctx context.Context, tx *sql.Tx, j jobs.Job) error {
 	}
 	card := p.card(ctx, p.kind, j.Model)
 	if !takes(capabilities(card), j.References) {
-		return failures.FieldError{Field: "request.references", Err: fmt.Errorf("%w: %s doesn't take these references", failures.ErrInvalidJob, radiance.CloudModelName(j.Model))}
+		return failures.FieldError{Field: "request.references", Err: fmt.Errorf("%w: %s doesn't take these references", failures.ErrInvalidJob, modelnames.FromCloudID(j.Model))}
 	}
 	allowed := resolutionsFor(card, j.References)
 	if r := request.Resolution; r != "" && allowed != nil && !slices.Contains(allowed, r) {
-		return failures.FieldError{Field: "request.resolution", Err: fmt.Errorf("%w: %s doesn't make %s here", failures.ErrInvalidJob, radiance.CloudModelName(j.Model), r)}
+		return failures.FieldError{Field: "request.resolution", Err: fmt.Errorf("%w: %s doesn't make %s here", failures.ErrInvalidJob, modelnames.FromCloudID(j.Model), r)}
 	}
 	return nil
 }
@@ -321,7 +322,7 @@ func (c *cloud) models(ctx context.Context, a accounts.Account, _ plugin.None) (
 	if err != nil {
 		return generationModels{}, plugin.Refuse(http.StatusInternalServerError, "Studio could not read the Library's guides")
 	}
-	nameOf := radiance.ModelNamer(ctx, c.db.Models)
+	nameOf := modelnames.Namer(ctx, c.db.Models)
 	items := []generationModel{}
 	for _, m := range listed {
 		id := m.ID
@@ -332,11 +333,11 @@ func (c *cloud) models(ctx context.Context, a accounts.Account, _ plugin.None) (
 		if kind == "" {
 			continue
 		}
-		family := radiance.CloudFamilyOf(id)
+		family := modelnames.CloudFamilyOf(id)
 		card := c.card(ctx, kind, id)
 		takes := capabilities(card)
 		takes.Cuts = promptings.Of(radiance.Kin(nil, id)).Cuts
-		items = append(items, generationModel{ID: id, Name: nameOf(id), Kind: kind, Family: family, FamilyName: radiance.ModelName(family),
+		items = append(items, generationModel{ID: id, Name: nameOf(id), Kind: kind, Family: family, FamilyName: modelnames.FromID(family),
 			Capabilities: takes, Aspects: card.Aspects, Qualities: card.Qualities, Resolutions: card.Resolutions, Unreviewed: unreviewed[id], Disabled: disabled[id]})
 	}
 	return generationModels{items}, nil
@@ -364,7 +365,7 @@ func (c *cloud) embeddingModels(ctx context.Context, a accounts.Account, _ plugi
 			return embeddingModels{}, plugin.Refuse(http.StatusBadGateway, "Could not load cloud models")
 		}
 		for _, m := range listed {
-			items = append(items, embeddingModel{m.ID, radiance.CloudModelName(m.ID)})
+			items = append(items, embeddingModel{m.ID, modelnames.FromCloudID(m.ID)})
 		}
 	}
 	return embeddingModels{items}, nil
@@ -391,7 +392,7 @@ type generationModel struct {
 }
 
 // resolutionsFor are the resolutions a job may ask of a model, nil where nothing says.
-func resolutionsFor(card radiance.CloudCard, refs []provenance.Reference) []string {
+func resolutionsFor(card modelnames.CloudCard, refs []provenance.Reference) []string {
 	if card.EndResolutions != nil && slices.ContainsFunc(refs, func(r provenance.Reference) bool { return r.Role == "end" }) {
 		return card.EndResolutions
 	}
@@ -400,8 +401,8 @@ func resolutionsFor(card radiance.CloudCard, refs []provenance.Reference) []stri
 
 // card is what a cloud model that makes kind takes: what Studio knows of it, under what its Library
 // record says.
-func (c *cloud) card(ctx context.Context, kind, id string) radiance.CloudCard {
-	card := radiance.CloudCardOf(kind, id)
+func (c *cloud) card(ctx context.Context, kind, id string) modelnames.CloudCard {
+	card := modelnames.CloudCardOf(kind, id)
 	if c.db == nil {
 		return card
 	}
@@ -416,7 +417,7 @@ func (c *cloud) card(ctx context.Context, kind, id string) radiance.CloudCard {
 }
 
 // capabilities are what a cloud generation model takes, as Studio's screens and tools read them.
-func capabilities(card radiance.CloudCard) capability.Set {
+func capabilities(card modelnames.CloudCard) capability.Set {
 	takes := capability.Set{Kind: card.Kind, Edit: card.Edit, References: card.References, StartFrame: card.StartFrame, EndFrame: card.EndFrame,
 		Audio: card.Audio}
 	if l := card.Length; l != nil {

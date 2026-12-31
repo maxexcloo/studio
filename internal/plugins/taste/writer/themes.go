@@ -6,8 +6,8 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/prompts"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 const (
@@ -23,7 +23,7 @@ func (s *Service) ThemeNames(ctx context.Context, a accounts.Account, groups [][
 	for n, texts := range groups {
 		fmt.Fprintf(&list, "Group %d:\n", n+1)
 		for _, text := range texts[:min(themeShown, len(texts))] {
-			fmt.Fprintf(&list, "- %s\n", radiance.Line(text, 300))
+			fmt.Fprintf(&list, "- %s\n", wording.Line(text, 300))
 		}
 	}
 	instruction := prompts.Lines(

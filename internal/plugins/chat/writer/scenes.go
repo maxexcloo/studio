@@ -26,6 +26,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/tools"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // promptWriters is how many of a call's prompts are written at once, each by its own writer call.
@@ -190,7 +191,7 @@ func (s *Service) EachScene(ctx context.Context, a accounts.Account, c wire.Conv
 	}
 	var again atomic.Int32
 	err := s.eachPrompt(ctx, a, model, messages, func(i int, prompt string) string {
-		if prompts.TakesUp(prompt, shown[i], brief.asked()) {
+		if wording.TakesUp(prompt, shown[i], brief.asked()) {
 			return ""
 		}
 		again.Add(1)

@@ -1,7 +1,12 @@
-package radiance
+// Package modelnames is what a model's name says: how people read its ID, whether it is the cloud's and what
+// its gateway calls it, its family, and which base models a LoRA made for another suits. For a cloud image or
+// video model, whose gateway lists little but its ID, that includes what its family takes (cloud_models.json).
+//
+// It asks no Radiance or gateway. What a card says of a model stays with radiance, a model's records with
+// Library, and which model does a job with what chooses it.
+package modelnames
 
 import (
-	"cmp"
 	"context"
 	"regexp"
 	"strings"
@@ -12,9 +17,9 @@ import (
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
-// ModelName reads an ID as words, "flux-3-image-klein-iq8r" as "Flux 3 Image Klein IQ8R", for a
+// FromID reads an ID as words, "flux-3-image-klein-iq8r" as "Flux 3 Image Klein IQ8R", for a
 // model or adapter the Library has no name for.
-func ModelName(id string) string {
+func FromID(id string) string {
 	words := strings.FieldsFunc(id, func(r rune) bool { return unicode.IsSpace(r) || strings.ContainsRune("-_/:", r) })
 	out := make([]string, 0, len(words))
 	for n, word := range words {
@@ -59,23 +64,23 @@ func isNumber(word string) bool {
 	return word != "" && !strings.ContainsFunc(word, func(r rune) bool { return !unicode.IsDigit(r) })
 }
 
-// NameOfModel names a model from its ID alone, everywhere Studio shows one: as its Library record
+// Of names a model from its ID alone, everywhere Studio shows one: as its Library record
 // does, else its card, else its ID or file name read as words, as one that is gone or the cloud's is.
-func NameOfModel(ctx context.Context, db *models.Store, id string) string {
+func Of(ctx context.Context, db *models.Store, id string) string {
 	if name := db.LibraryName(ctx, "model", id); name != id {
 		return name
 	}
-	return CloudModelName(strings.TrimSuffix(id, ".safetensors"))
+	return FromCloudID(strings.TrimSuffix(id, ".safetensors"))
 }
 
-// ModelNamer resolves model IDs to display names from one bulk read of library_names.
-func ModelNamer(ctx context.Context, db *models.Store) func(string) string {
+// Namer resolves model IDs to display names from one bulk read of library_names.
+func Namer(ctx context.Context, db *models.Store) func(string) string {
 	names := db.LibraryNames(ctx, "model")
 	return func(id string) string {
 		if name, ok := names[id]; ok && name != "" {
 			return name
 		}
-		return CloudModelName(strings.TrimSuffix(id, ".safetensors"))
+		return FromCloudID(strings.TrimSuffix(id, ".safetensors"))
 	}
 }
 
@@ -84,37 +89,32 @@ func ShownHistory(ctx context.Context, db *models.Store, h provenance.PromptHist
 	if len(h) == 0 {
 		return nil
 	}
-	return h.Shown(ModelNamer(ctx, db))
+	return h.Shown(Namer(ctx, db))
 }
 
-// NameOfCard names a model whose card is in hand as NameOfModel does, with the card's own name
-// for a Studio whose Library hasn't read the cards.
-func NameOfCard(ctx context.Context, db *models.Store, id string, card Model) string {
-	if name := db.LibraryName(ctx, "model", id); name != id {
-		return name
-	}
-	return cmp.Or(card.Metadata.Name, ModelName(id))
-}
-
-// CloudModelName is a cloud chat model as people read it: "cloud/glm-flash" reads "GLM Flash".
+// FromCloudID is a cloud chat model as people read it: "cloud/glm-flash" reads "GLM Flash".
 // Pickers list it under Cloud, so its name doesn't repeat that.
-func CloudModelName(id string) string {
-	return ModelName(strings.TrimPrefix(id, "cloud/"))
+func FromCloudID(id string) string {
+	return FromID(strings.TrimPrefix(id, "cloud/"))
 }
 
-// GatewayModel is the ID the cloud gateway knows a cloud chat model by: a cloud/ alias as written,
+// GatewayID is the ID the cloud gateway knows a cloud chat model by: a cloud/ alias as written,
 // and a provider's model, which Studio names "cloud/<provider>/<model>", without Studio's prefix.
-func GatewayModel(id string) string {
+func GatewayID(id string) string {
 	if rest := strings.TrimPrefix(id, "cloud/"); strings.Contains(rest, "/") {
 		return rest
 	}
 	return id
 }
 
-// CloudID is Studio's ID for a chat model the gateway knows as id, undoing GatewayModel.
+// CloudID is Studio's ID for a chat model the gateway knows as id, undoing GatewayID.
 func CloudID(id string) string {
-	if CloudModel(id) {
+	if IsCloud(id) {
 		return id
 	}
 	return "cloud/" + id
 }
+
+// IsCloud reports whether a chat model ID names a cloud model ("cloud/…") rather than a
+// Radiance one.
+func IsCloud(id string) bool { return strings.HasPrefix(id, "cloud/") }

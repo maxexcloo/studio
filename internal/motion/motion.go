@@ -19,6 +19,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // Natural keeps a clip's movement believable and running from its first frame to its last, for every
@@ -551,7 +552,7 @@ func ActionPreview(prompt string) string {
 			}
 		}
 	}
-	return radiance.Line(text, 220)
+	return wording.Line(text, 220)
 }
 
 // Check readies a written prompt for the video model (Finish), keeping an H3 prompt from its first

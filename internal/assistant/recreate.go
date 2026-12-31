@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/library/loras"
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue/capability"
@@ -110,7 +111,7 @@ func (s *Service) ServeRecreate(w http.ResponseWriter, r *http.Request, a accoun
 	}
 	ctx = radiance.WithAccount(ctx, a)
 	_, local := s.Assistant.LocalVision(ctx, models, true)
-	if _, usual := s.Assistant.Default(ctx); description == "" && item.Caption == "" && !local && !radiance.CloudModel(usual) {
+	if _, usual := s.Assistant.Default(ctx); description == "" && item.Caption == "" && !local && !modelnames.IsCloud(usual) {
 		respond(w, ErrNoVision)
 		return
 	}

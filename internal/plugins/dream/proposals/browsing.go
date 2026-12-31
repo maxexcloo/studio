@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // browsedLeast things saved in Civitai and Reddit let Dream suggest a project from them; it reads
@@ -79,5 +80,5 @@ func (s *Service) fromBrowsing(ctx context.Context, a accounts.Account, names, t
 	return []wire.Proposal{{By: "dream", Kind: "project", Key: "browse:" + strings.ToLower(draft.Name), Title: draft.Name,
 		Why:      truncateWhy(reply.Why, fmt.Sprintf("From %d things you saved in %s", len(browsed), strings.Join(sites, " and "))),
 		Draft:    draft,
-		Examples: pictures, Scope: radiance.Truncate(strings.TrimSpace(reply.Scope), 200)}}, nil
+		Examples: pictures, Scope: wording.Truncate(strings.TrimSpace(reply.Scope), 200)}}, nil
 }

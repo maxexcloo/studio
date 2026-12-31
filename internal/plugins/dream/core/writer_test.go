@@ -3,7 +3,7 @@ package core
 import (
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/prompts"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 func TestParseAspectAndOverlap(t *testing.T) {
@@ -19,7 +19,7 @@ func TestParseAspectAndOverlap(t *testing.T) {
 	}
 	a := Normalised("A sunlit stone courtyard with ivy climbing old arches and warm afternoon shadows")
 	b := Normalised("A sunlit stone courtyard with ivy climbing weathered arches and warm afternoon shadows")
-	if got := prompts.Overlap(a, b, ""); got < 0.55 {
+	if got := wording.Overlap(a, b, ""); got < 0.55 {
 		t.Fatalf("near-duplicate overlap = %v, want >= 0.55", got)
 	}
 }

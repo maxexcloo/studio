@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/library/core"
 	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/library/modelrecords"
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -156,7 +157,7 @@ func (o *offered) now(ctx context.Context, r settings.Recipe) (Recipe, error) {
 	}
 	var gone []string
 	if !o.lists(r.Kind, r.Model) {
-		gone, target = append(gone, radiance.NameOfModel(ctx, o.Store.Models, r.Model)), o.nearest(ctx, r)
+		gone, target = append(gone, modelnames.Of(ctx, o.Store.Models, r.Model)), o.nearest(ctx, r)
 	} else if gone = o.missing(ctx, r.Kind, r.Model, r.Settings.LoRAs); len(gone) == 0 {
 		return out, nil
 	}
@@ -181,7 +182,7 @@ func (o *offered) now(ctx context.Context, r settings.Recipe) (Recipe, error) {
 	closest := r
 	var uses, leaves []string
 	if target != r.Model {
-		uses = append(uses, radiance.NameOfModel(ctx, o.Store.Models, target))
+		uses = append(uses, modelnames.Of(ctx, o.Store.Models, target))
 		closest.Model, closest.Settings = target, o.onModel(r, o.cards[target], target)
 	}
 	absent := o.missing(ctx, r.Kind, target, r.Settings.LoRAs)

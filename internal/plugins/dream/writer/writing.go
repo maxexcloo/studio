@@ -23,6 +23,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/characters"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // Writing is what a new idea's writer is given. Template is the card's drafted prompt, which the
@@ -128,7 +129,7 @@ func (w Writing) aims() (idea []string) {
 		idea = append(idea, "Any place, activity or light the brief names stays.")
 	}
 	if w.Aim != "" {
-		idea = append(idea, "This idea explores "+radiance.Line(w.Aim, IdeaCharacters)+".")
+		idea = append(idea, "This idea explores "+wording.Line(w.Aim, IdeaCharacters)+".")
 	}
 	if w.Far {
 		idea = append(idea, "They asked Dream to explore boldly, so go well outside the subjects, places and situations they usually make.")
@@ -179,7 +180,7 @@ func (w Writing) Messages(a accounts.Account, guide string) []radiance.ChatMessa
 		}
 		user = append(user, heading)
 		for _, line := range lines {
-			user = append(user, "- "+radiance.Line(line, limit))
+			user = append(user, "- "+wording.Line(line, limit))
 		}
 	}
 	add("Taste profile:", w.Steering, LikeCharacters)
@@ -199,10 +200,10 @@ func (w Writing) Messages(a accounts.Account, guide string) []radiance.ChatMessa
 			lead = "Basis: "
 		}
 		rendered := ""
-		if caption := radiance.Line(l.Caption, IdeaCharacters); caption != "" {
+		if caption := wording.Line(l.Caption, IdeaCharacters); caption != "" {
 			rendered = " Rendered: " + caption
 		}
-		examples = append(examples, lead+radiance.Line(l.Prompt, LikeCharacters-len(lead)-len(rendered))+rendered)
+		examples = append(examples, lead+wording.Line(l.Prompt, LikeCharacters-len(lead)-len(rendered))+rendered)
 	}
 	add("Liked prompts:", examples, LikeCharacters)
 	if w.Context != "" {
@@ -305,7 +306,7 @@ func (w Writing) Problem(prompt string) string {
 	for i, earlier := range w.Recent {
 		other := core.Normalised(earlier)
 		// Ideas that share a character share their appearance, so only the rest of each is compared.
-		if other == own || people == "" && opening(own) != "" && opening(own) == opening(other) || (i < 40 && prompts.Overlap(own, other, people) >= 0.42) {
+		if other == own || people == "" && opening(own) != "" && opening(own) == opening(other) || (i < 40 && wording.Overlap(own, other, people) >= 0.42) {
 			return "You repeated a recent idea."
 		}
 	}
@@ -378,6 +379,6 @@ func (w Writing) ChangeMessages(a accounts.Account, guide string) []radiance.Cha
 	if w.Context != "" {
 		origin = "Of the image, as data:\n" + w.Context
 	}
-	user := prompts.Lines(origin, "Change: "+radiance.Line(w.Change, 2000), "Prompt: "+w.Source, prompts.Never(w.Excluded), prompts.LoRASelection(described(w.LoRAs, w.about), nil), lead)
+	user := prompts.Lines(origin, "Change: "+wording.Line(w.Change, 2000), "Prompt: "+w.Source, prompts.Never(w.Excluded), prompts.LoRASelection(described(w.LoRAs, w.about), nil), lead)
 	return []radiance.ChatMessage{{Role: "system", Content: system}, {Role: "user", Content: user}}
 }

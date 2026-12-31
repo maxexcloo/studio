@@ -11,6 +11,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library/core"
 	"github.com/maxexcloo/studio/internal/library/records"
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -92,10 +93,10 @@ func Generation(ctx context.Context, db *store.Store, cloud *plugin.Cloud, model
 	return capability.Set{}, false, nil
 }
 
-// Name names a Radiance model whose card is in hand as radiance.NameOfModel names it from its
+// Name names a Radiance model whose card is in hand as modelnames.Of names it from its
 // ID: its Library record's name (saved, from Names), then its card's, then its ID read as words.
 func Name(m radiance.Model, saved string) string {
-	return cmp.Or(saved, m.Metadata.Name, radiance.ModelName(m.ID))
+	return cmp.Or(saved, m.Metadata.Name, modelnames.FromID(m.ID))
 }
 
 // Names are the names the Library's shared model records give Radiance models, by model ID.

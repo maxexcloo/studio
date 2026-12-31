@@ -22,6 +22,7 @@ import (
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -30,6 +31,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/settings"
 	"github.com/maxexcloo/studio/internal/store/statistics"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 type Radiance interface {
@@ -337,7 +339,7 @@ func (s *Service) caption(ctx context.Context) (bool, error) {
 // embedNext embeds the newest items without a vector, reporting whether there were any.
 func (s *Service) embedNext(ctx context.Context) (bool, error) {
 	limit := 8
-	if radiance.CloudModel(s.embedding) {
+	if modelnames.IsCloud(s.embedding) {
 		// Gemini Embedding 2 takes at most six images a request.
 		limit = 6
 	}
@@ -370,7 +372,7 @@ func (s *Service) describe(ctx context.Context, item items.Media) error {
 	}
 	prompt := instruction
 	if item.Prompt != "" {
-		prompt += "\nThe prompt it was made from, as context only: " + radiance.Truncate(item.Prompt, 1000)
+		prompt += "\nThe prompt it was made from, as context only: " + wording.Truncate(item.Prompt, 1000)
 	}
 	var reply string
 	var claimed bool
@@ -454,7 +456,7 @@ func (s *Service) outline(ctx context.Context, job jobs.Job) error {
 // caption and tags from prompt, or a chat model already open on Radiance while a cloud one is out;
 // ok is false when none was ready, Radiance was busy or the reply was unusable twice.
 func (s *Service) write(ctx context.Context, account int64, prompt string) (d items.Description, ok bool, err error) {
-	messages := []radiance.ChatMessage{{Role: "system", Content: outlineInstruction}, {Role: "user", Content: radiance.Truncate(prompt, 1000)}}
+	messages := []radiance.ChatMessage{{Role: "system", Content: outlineInstruction}, {Role: "user", Content: wording.Truncate(prompt, 1000)}}
 	ctx = radiance.WithBackground(ctx)
 	ctx = s.prefer(ctx, account)
 	_, err = radiance.Write(ctx, messages, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
@@ -537,7 +539,7 @@ func parse(reply string) (items.Description, bool) {
 }
 
 func (raw outlineReply) description() (items.Description, bool) {
-	d := items.Description{Title: radiance.Truncate(strings.TrimSpace(raw.Title), 80), Caption: radiance.Truncate(strings.TrimSpace(raw.Caption), 600), Tags: []string{}}
+	d := items.Description{Title: wording.Truncate(strings.TrimSpace(raw.Title), 80), Caption: wording.Truncate(strings.TrimSpace(raw.Caption), 600), Tags: []string{}}
 	seen := map[string]bool{}
 	for _, tag := range raw.Tags {
 		tag = strings.Join(strings.Fields(strings.ToLower(tag)), " ")
@@ -611,7 +613,7 @@ func (s *Service) embed(ctx context.Context, listed []items.Media) error {
 
 // thumbnail is an item's thumbnail as the embedding model reads it.
 func (s *Service) thumbnail(ctx context.Context, item items.Media) (string, error) {
-	if radiance.CloudModel(s.embedding) {
+	if modelnames.IsCloud(s.embedding) {
 		return s.files.ThumbnailJPEG(ctx, item)
 	}
 	return s.files.ThumbnailURL(item, 1<<20)

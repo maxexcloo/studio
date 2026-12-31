@@ -9,7 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/maxexcloo/studio/internal/plugin/taste"
-	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // Cast is who a project's people are: saved characters, by ID. A deleted character's ID stays, naming no
@@ -305,7 +305,7 @@ func (p *Project) Within() string {
 	if p == nil {
 		return ""
 	}
-	return " Stay within its project's brief, keeping any place or activity it names instead: " + radiance.Line(strings.Join(p.Brief.Lines(), " "), 1000)
+	return " Stay within its project's brief, keeping any place or activity it names instead: " + wording.Line(strings.Join(p.Brief.Lines(), " "), 1000)
 }
 
 // AttachedChat is a chat attached to a project: Chat keeps its replies to the project's brief,

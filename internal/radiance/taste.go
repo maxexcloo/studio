@@ -7,6 +7,8 @@ import (
 	"errors"
 	"net/http"
 	"time"
+
+	"github.com/maxexcloo/studio/internal/modelnames"
 )
 
 // Embed embeds each text with a Radiance model, or a cloud one through Gateway.
@@ -19,7 +21,7 @@ func (c *Client) Embed(ctx context.Context, model string, input []string) ([][]f
 func (c *Client) EmbedImages(ctx context.Context, model string, images []string) ([][]float64, error) {
 	input := make([][]map[string]any, len(images))
 	for i, image := range images {
-		if CloudModel(model) {
+		if modelnames.IsCloud(model) {
 			input[i] = []map[string]any{{"type": "image", "image": map[string]string{"data": image}}}
 		} else {
 			input[i] = []map[string]any{{"type": "image_url", "image_url": map[string]string{"url": image}}}
@@ -29,11 +31,11 @@ func (c *Client) EmbedImages(ctx context.Context, model string, images []string)
 }
 
 func (c *Client) embed(ctx context.Context, model string, input any, count int) ([][]float64, error) {
-	if CloudModel(model) && c.upstream == "" {
+	if modelnames.IsCloud(model) && c.upstream == "" {
 		if c.Gateway == nil {
 			return nil, errNoGateway
 		}
-		target := GatewayModel(model)
+		target := modelnames.GatewayID(model)
 		if c.Gateway.ResolveModel != nil {
 			target = c.Gateway.ResolveModel(model)
 		}
@@ -129,7 +131,7 @@ func (c *Client) visionReply(ctx context.Context, model, instruction string, ima
 	}
 	format := ReplyFormat(ctx)
 	if format == nil && wantJSONObject(ctx) {
-		if CloudModel(model) {
+		if modelnames.IsCloud(model) {
 			format = map[string]string{"type": "json_object"}
 		} else if card, err := c.card(ctx, model); err == nil && card.Capabilities.Grammar {
 			format = map[string]string{"type": "json_object"}

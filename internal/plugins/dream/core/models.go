@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/library/modelrecords"
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/queue/capability"
@@ -147,7 +148,7 @@ func (s *Service) ModelsFor(ctx context.Context, kind string, provider provenanc
 // ofKind reports whether a record's model makes the kind on the provider. A local record that names
 // no kind may make either.
 func (s *Service) ofKind(m models.DreamModel, kind string, provider provenance.Provider) bool {
-	made := radiance.HostedKind(m.ID)
+	made := modelnames.HostedKind(m.ID)
 	if made == "" && s.Cloud != nil && s.Cloud.Kind != nil {
 		made = s.Cloud.Kind(m.ID)
 	}
