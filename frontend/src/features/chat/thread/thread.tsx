@@ -7,6 +7,7 @@ import { leftAt, onLeave } from "../../../lib/history/left";
 import { onAccountReset } from "../../../lib/saved/account-reset";
 import { fadeIn, motionScale, reducedMotion } from "../../../lib/screen/motion";
 import { desktop } from "../../../lib/screen/viewport";
+import { watchPress } from "../../../lib/scroll/pressing";
 import { onScrollFrame } from "../../../lib/scroll/scroll-frame";
 import { queryClient, ready, reportError } from "../../../queries/client/client";
 import { unavailableModels, useChatModels } from "../../../queries/models/assistant";
@@ -72,11 +73,10 @@ export function Thread(props: { id: string }) {
   let lastTop = 0,
     lastHeight = 0,
     lastLeft = 0,
-    used = -Infinity,
-    pressed = false;
+    used = -Infinity;
+  let press: ReturnType<typeof watchPress> | undefined;
   const pin = () => {
-    // Moved mid-press, what is pressed would slip from under the pointer and the tap would be lost.
-    if (!live() || pressed) return;
+    if (!live() || press?.pressed()) return;
     // Read together, then written once: a scroll that lands where this put it reads nothing more.
     const { clientHeight, scrollHeight } = pane;
     pane.scrollTop = scrollHeight;
@@ -348,29 +348,12 @@ export function Thread(props: { id: string }) {
       used = performance.now();
       returning = false;
     };
-    // The end waits for a press on the thread to finish and its click, which follows, to land.
-    let liftFrame = 0;
-    const press = (e: PointerEvent) => {
-      cancelAnimationFrame(liftFrame);
-      pressed = e.button === 0;
-    };
-    const lift = () => {
-      if (!pressed) return;
-      liftFrame = requestAnimationFrame(() => {
-        pressed = false;
-        if (atEnd) toEnd();
-      });
-    };
-    const lifts = ["pointerup", "pointercancel", "contextmenu"];
-    content.addEventListener("pointerdown", press);
-    for (const type of lifts) addEventListener(type, lift, { capture: true });
+    press = watchPress(content, () => atEnd && toEnd());
     const takes = ["touchstart", "wheel", "keydown", "pointerdown"];
     for (const type of takes) addEventListener(type, taken, { capture: true, passive: true });
     return () => {
-      content.removeEventListener("pointerdown", press);
-      for (const type of lifts) removeEventListener(type, lift, { capture: true });
+      press?.stop();
       for (const type of takes) removeEventListener(type, taken, { capture: true });
-      cancelAnimationFrame(liftFrame);
       cancelAnimationFrame(unreadFrame);
       cancelAnimationFrame(endFrame);
       unscroll();

@@ -16,6 +16,7 @@ import {
   programmaticScroll,
   scrollWithWindow,
 } from "../../lib/scroll/document-scroll";
+import { watchPress } from "../../lib/scroll/pressing";
 import { onScrollFrame } from "../../lib/scroll/scroll-frame";
 import { cachedMedia } from "../../queries/media/media";
 import { Button } from "../../ui/buttons/button";
@@ -151,9 +152,11 @@ export default function Iterate() {
       ]),
     );
   };
+  let press: ReturnType<typeof watchPress> | undefined;
   const settle = () => {
     // At its end before it shows too, as when a swipe draws it beside another page.
     if (!atEnd && !live()) return;
+    if (atEnd && press?.pressed()) return;
     if (atEnd) {
       scroller.scrollTo({
         top: scroller.scrollHeight,
@@ -202,7 +205,9 @@ export default function Iterate() {
     });
     sizes.observe(content);
     sizes.observe(scroller);
+    press = watchPress(content, () => atEnd && settle());
     return () => {
+      press?.stop();
       removeEventListener("scroll", keep);
       stop();
       sizes.disconnect();
