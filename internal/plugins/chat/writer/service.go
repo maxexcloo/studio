@@ -1,5 +1,5 @@
-// Package writer is all that Chat's text models write but a reply: the prompts of open scenes, prompts that
-// repeat or refer back written again, a run's name, a chat's title, its next messages and the summary of its
+// Package writer is all that Chat's text models write but a reply: prompts that repeat or refer back
+// written again, a run's name, a chat's title, its next messages and the summary of its
 // earlier part. It holds their instructions, picks their model and calls it; storing what comes of it is others'.
 package writer
 

@@ -77,7 +77,7 @@ func Model(ctx context.Context, s plugin.Services, a accounts.Account, kind, mod
 }
 
 // GenerateModel is the ID of the model a generate call with these arguments runs on, the first
-// where it names several, for what Chat readies before the call: its scenes' guide and its model.
+// where it names several, which Chat has loaded before the call.
 func GenerateModel(ctx context.Context, s plugin.Services, a accounts.Account, raw json.RawMessage) (string, error) {
 	var args generation.Request
 	if err := plugin.Arguments(raw, &args); err != nil {

@@ -49,7 +49,6 @@ var outside = map[string]string{
 	"plugins/chat/writer/next.go":        "what a person may say next, for suggesting",
 	"plugins/chat/writer/repeats.go":     "a run's prompts told apart, for ideas",
 	"plugins/chat/writer/runname.go":     "a run's name, for naming",
-	"plugins/chat/writer/scenes.go":      "a run's prompts, for ideas",
 	"plugins/chat/writer/summary.go":     "what a chat's older messages said, for conversing",
 	"plugins/chat/writer/title.go":       "a chat's title, for naming",
 	"plugins/dream/generate/saved.go":    "what a saved picture shows, for seeing",

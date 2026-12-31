@@ -40,30 +40,27 @@ type Call struct {
 }
 
 // Run runs a call a reply made, returning what the model hears of it and the ID of the thread's result
-// where that is saved already. A generate call's scenes are written, and its prompts checked, first. It fails
+// where that is saved already. A generate call's prompts are checked first. It fails
 // only when a stop ends the turn.
 func (s *Service) Run(ctx context.Context, a accounts.Account, c wire.Conversation, call Call) (result any, saved int64, err error) {
 	args := call.Args
 	// Chat's own arguments, which Tidied drops.
 	var own struct {
 		Repeat     bool
-		Scenes     int
 		DryRun     bool `json:"dry_run"`
 		SamePerson bool `json:"same_person"`
 	}
-	var unwritten error
 	var each *Batch
 	if call.Name == "generate" && json.Unmarshal([]byte(call.Given), &own) == nil {
 		if !own.DryRun {
 			s.preloadGenerateModel(ctx, a, args)
 		}
 		before, said := promptlist.AskedBefore(call.Records[:call.Prior], call.Earlier)
-		args = promptlist.Sharing(args, own.Scenes, promptlist.Latest(said))
 		cut := queuedBeforeCut(call.Records)
 		check := promptlist.Check{Before: before, Said: said, Repeat: own.Repeat}
 		person := onePerson(own.SamePerson, args) && len(promptlist.Of(string(args))) > 1
 		var how *writer.Enhancing
-		if !own.DryRun && own.Scenes == 0 {
+		if !own.DryRun {
 			if how, err = s.writer.Enhancing(ctx, a, c, args); err != nil {
 				return nil, 0, err
 			}
@@ -71,33 +68,24 @@ func (s *Service) Run(ctx context.Context, a accounts.Account, c wire.Conversati
 		if how != nil {
 			each = s.newBatch(ctx, a, c, batchCall{id: call.ID, tool: call.Tool, args: args, asked: call.Asked, said: said,
 				before: before, cut: cut, repeat: own.Repeat, person: person, how: how})
-		} else if !own.DryRun && (own.Scenes > 0 || person || len(cut) > 0 || len(promptlist.Of(string(args))) > 1 && check.Flawed(c, string(args))) {
-			// Each prompt queues as it is ready, whether written or reworded; what a call cut short
+		} else if !own.DryRun && (person || len(cut) > 0 || len(promptlist.Of(string(args))) > 1 && check.Flawed(c, string(args))) {
+			// Each prompt queues as it is ready, reworded or not; what a call cut short
 			// queued never does again.
 			each = s.newBatch(ctx, a, c, batchCall{id: call.ID, tool: call.Tool, args: args, asked: call.Asked, said: said,
 				before: before, cut: cut, repeat: own.Repeat, person: person})
 		} else {
-			args, unwritten = s.writer.Drafted(ctx, a, c, args, own.Scenes, check)
+			args = s.writer.Drafted(ctx, a, c, args, check)
 		}
 		if ctx.Err() != nil && each == nil {
 			return nil, 0, ctx.Err()
 		}
-		if unwritten != nil {
-			slog.Warn("Chat could not write a batch's scenes", "conversation", c.ID, "error", unwritten)
-		}
 	}
 	// The reply is saved with its calls.
 	if each != nil {
-		if result, err = each.run(own.Scenes); err != nil {
+		if result, err = each.run(); err != nil {
 			return nil, 0, err
 		}
 		return result, each.Saved(), nil
-	}
-	if errors.Is(unwritten, writer.ErrScenes) {
-		return map[string]string{"error": writer.ErrScenes.Error()}, 0, nil
-	}
-	if unwritten != nil {
-		return map[string]string{"error": unwritten.Error()}, 0, nil
 	}
 	if call.Name == "reuse" {
 		if args, err = s.writer.Enhance(ctx, a, c, args); err != nil {
@@ -116,35 +104,32 @@ func (s *Service) Again(ctx context.Context, a accounts.Account, c wire.Conversa
 	if call.Name == "generate" && !safety.Refused(call.Asked, string(args)) {
 		// The person asked for this run, so a prompt they ran before stays as it is.
 		var own struct {
-			Scenes     int
 			DryRun     bool `json:"dry_run"`
 			SamePerson bool `json:"same_person"`
 		}
 		_ = json.Unmarshal([]byte(call.Given), &own)
-		args = promptlist.Sharing(args, own.Scenes, call.Asked)
 		var earlier []radiance.ChatCall
 		for _, m := range call.Records {
 			earlier = append(earlier, m.Calls...)
 		}
 		person := onePerson(own.SamePerson, args) && len(promptlist.Of(string(args))) > 1
 		var how *writer.Enhancing
-		if own.Scenes == 0 && !own.DryRun {
+		if !own.DryRun {
 			if how, err = s.writer.Enhancing(ctx, a, c, args); err != nil {
 				return nil, 0, err
 			}
 		}
-		if (own.Scenes > 0 || person || how != nil) && !own.DryRun {
+		if (person || how != nil) && !own.DryRun {
 			if how != nil {
 				ctx = generation.WithTyped(ctx)
 			}
 			_, said := promptlist.AskedBefore(call.Records[:call.Prior], nil)
 			b := s.newBatch(jobrequest.WithRequest(ctx), a, c, batchCall{id: call.ID, tool: call.Tool, args: args, asked: call.Asked, said: said,
 				before: promptlist.Earlier(earlier), repeat: true, rerun: true, person: person, tell: tell, how: how})
-			result, err = b.run(own.Scenes)
+			result, err = b.run()
 			saved = b.Saved()
-		} else if args, err = s.writer.Drafted(ctx, a, c, args, own.Scenes, promptlist.Check{Before: promptlist.Earlier(earlier), Repeat: true}); err != nil && ctx.Err() == nil {
-			slog.Warn("Chat could not write a rerun's scenes", "conversation", c.ID, "error", err)
-			result, err = map[string]string{"error": err.Error()}, nil
+		} else {
+			args = s.writer.Drafted(ctx, a, c, args, promptlist.Check{Before: promptlist.Earlier(earlier), Repeat: true})
 		}
 	}
 	if err == nil && result == nil && call.Name == "reuse" {
@@ -180,7 +165,7 @@ func (s *Service) callTool(ctx context.Context, a accounts.Account, c wire.Conve
 }
 
 // preloadGenerateModel asks Radiance (non-evicting, async) to start loading the local media model a
-// generate call runs on while Chat finishes writing scenes, checking prompts and naming the run.
+// generate call runs on while Chat checks its prompts and names the run.
 func (s *Service) preloadGenerateModel(ctx context.Context, a accounts.Account, args json.RawMessage) {
 	if s.Queue == nil {
 		return

@@ -10,6 +10,7 @@ import (
 	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
+	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/plugins/chat/promptlist"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -76,6 +77,14 @@ func (s *Service) rewriteRepeats(ctx context.Context, a accounts.Account, model 
 		}
 		return ""
 	})
+}
+
+// completed is a prompt a writer of Chat's wrote with what Taste always includes added where it still lacks
+// it, as generation refuses it otherwise, which its Prompt History shows.
+func completed(ctx context.Context, always taste.Steering, prompt string) string {
+	whole := always.Complete(prompt)
+	Wrote(ctx, prompt, whole, provenance.PromptStep{Step: provenance.StepTaste})
+	return whole
 }
 
 // rewrites is a rewriter's reply, usable once it holds each prompt and nothing Taste rules out.
