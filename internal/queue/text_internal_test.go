@@ -8,14 +8,15 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
 // A text request that would load its model waits while a person's run goes on, so the run keeps
 // its model; one for a resident model, or one the run itself waits on, goes at once.
 func TestTextWaitsForAPersonsRun(t *testing.T) {
-	textPoll = 10 * time.Millisecond
-	t.Cleanup(func() { textPoll = 2 * time.Second })
+	asking.TurnPoll = 10 * time.Millisecond
+	t.Cleanup(func() { asking.TurnPoll = 2 * time.Second })
 	f := newAffinityFixture(t)
 	f.admit("warm", "")
 	f.next()
@@ -23,7 +24,7 @@ func TestTextWaitsForAPersonsRun(t *testing.T) {
 	ask := func(ctx context.Context, model string) (string, error) {
 		ctx, cancel := context.WithTimeout(ctx, 200*time.Millisecond)
 		defer cancel()
-		asked, done, err := f.q.TextTurn(ctx, model)
+		asked, done, err := asking.Turns(f.q)(ctx, model)
 		done()
 		return asked, err
 	}
@@ -33,7 +34,7 @@ func TestTextWaitsForAPersonsRun(t *testing.T) {
 	if got, err := ask(t.Context(), "warm"); err != nil || got != "warm" {
 		t.Fatalf("a resident model's request = %q, %v", got, err)
 	}
-	if got, err := ask(forWork(t.Context()), "cold"); err != nil || got != "cold" {
+	if got, err := ask(asking.ForWork(t.Context()), "cold"); err != nil || got != "cold" {
 		t.Fatalf("the run's own request = %q, %v", got, err)
 	}
 	f.provider.finish <- struct{}{}
@@ -41,7 +42,7 @@ func TestTextWaitsForAPersonsRun(t *testing.T) {
 	f.provider.finish <- struct{}{}
 	done := make(chan error, 1)
 	go func() {
-		_, finished, err := f.q.TextTurn(t.Context(), "cold")
+		_, finished, err := asking.Turns(f.q)(t.Context(), "cold")
 		finished()
 		done <- err
 	}()
@@ -62,7 +63,7 @@ func TestPersonsTextStopsDream(t *testing.T) {
 	f.next()
 	// Only a run sent to Radiance gives way, and the fixture reports the start just before the send.
 	<-f.q.activeRun(dream.ID).submitted
-	got, done, err := f.q.TextTurn(t.Context(), "cold")
+	got, done, err := asking.Turns(f.q)(t.Context(), "cold")
 	if err != nil || got != "cold" {
 		t.Fatalf("the person's request = %q, %v", got, err)
 	}
@@ -135,8 +136,8 @@ func TestAStoppedJobHoldsBackNoOther(t *testing.T) {
 // Background text waits out Dream's run rather than load over it, and Dream's next run waits until
 // the text is done, so text runs between Dream's runs.
 func TestBackgroundTextGoesBetweenDreamsRuns(t *testing.T) {
-	textPoll = 10 * time.Millisecond
-	t.Cleanup(func() { textPoll = 2 * time.Second })
+	asking.TurnPoll = 10 * time.Millisecond
+	t.Cleanup(func() { asking.TurnPoll = 2 * time.Second })
 	f := newAffinityFixture(t)
 	f.admit("warm", "dream")
 	f.next()
@@ -147,7 +148,7 @@ func TestBackgroundTextGoesBetweenDreamsRuns(t *testing.T) {
 	}
 	went := make(chan turn, 1)
 	go func() {
-		asked, done, err := f.q.TextTurn(radiance.WithBackground(t.Context()), "cold")
+		asked, done, err := asking.Turns(f.q)(radiance.WithBackground(t.Context()), "cold")
 		if err != nil {
 			t.Error(err)
 		}
@@ -225,8 +226,8 @@ func TestWaitSaysHowLongTheRunHasLeft(t *testing.T) {
 // runs again last, so each model loads once. That hour loaded the person's model three times and
 // kept them waiting 3 min 20 s for Dream's clip first.
 func TestReplayAPersonsRunDuringADreamRun(t *testing.T) {
-	textPoll = 10 * time.Millisecond
-	t.Cleanup(func() { textPoll = 2 * time.Second })
+	asking.TurnPoll = 10 * time.Millisecond
+	t.Cleanup(func() { asking.TurnPoll = 2 * time.Second })
 	l := &loads{resident: "warm"}
 	f := newLoadingFixture(t, l)
 	dream := f.admit("warm", "dream")
@@ -238,7 +239,7 @@ func TestReplayAPersonsRunDuringADreamRun(t *testing.T) {
 	other := f.admit("cool", "")
 	wrote := make(chan func(), 1)
 	go func() {
-		_, done, err := f.q.TextTurn(radiance.WithBackground(t.Context()), "chill")
+		_, done, err := asking.Turns(f.q)(radiance.WithBackground(t.Context()), "chill")
 		if err != nil {
 			t.Error(err)
 		}

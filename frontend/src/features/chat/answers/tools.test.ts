@@ -211,6 +211,60 @@ describe("toolInfo", () => {
     ).toEqual([{ title: "Gull Steals Cap", detail: "A gull lands." }]);
   });
 
+  it("shows each version of a prompt whole", () => {
+    const shown = info(
+      "rewrite_prompt",
+      { prompt: "a pier", variations: 2, vary: "the season" },
+      { variations: ["A pier under snow", "A pier in spring rain"], writer: "flux-2" },
+    );
+    expect(shown.badge).toBe("2 Versions");
+    expect(shown.context).toBe("the season");
+    expect(shown.lines).toEqual([
+      ["Version 1", "A pier under snow"],
+      ["Version 2", "A pier in spring rain"],
+    ]);
+  });
+
+  it("shows a recreation with what goes with its prompt", () => {
+    const shown = info(
+      "recreate_prompt",
+      { id: 4, generation_model: "ltx-2" },
+      {
+        mediaId: 4,
+        model: "ltx-2",
+        prompt: "Fog rolls in",
+        size: "768x512",
+        seconds: 5,
+        loras: [
+          { name: "ink_v2", strength: 0.8, reason: "Wash" },
+          { name: "x", title: "Grain", strength: 1, reason: "" },
+        ],
+      },
+    );
+    expect(shown.context).toBe("LTX 2");
+    expect(shown.badge).toBe("Ready");
+    expect(shown.lines).toEqual([
+      ["Prompt", "Fog rolls in"],
+      ["Size", "768 × 512"],
+      ["Length", "5 s"],
+      ["LoRAs", "Ink Wash (0.8), Grain (1)"],
+    ]);
+  });
+
+  it("says a written character isn't saved", () => {
+    const shown = info(
+      "write_character",
+      { words: "a sailor" },
+      { name: "Ada", appearance: "Tall, with grey eyes" },
+    );
+    expect(shown.context).toBe("Ada");
+    expect(shown.badge).toBe("Not Saved");
+    expect(shown.lines).toEqual([
+      ["Name", "Ada"],
+      ["Appearance", "Tall, with grey eyes"],
+    ]);
+  });
+
   it("counts what the account made and lists chat presets", () => {
     const mine = info(
       "preferences",

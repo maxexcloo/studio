@@ -4620,7 +4620,7 @@ export type TastePromptIdea = { "brief"?: string; "label": string; "prompt": str
 
 export type TastePromptIdeas = { "ideas": Array<TastePromptIdea> | null; };
 
-export type TastePromptsFormInput = { "generationModel"?: string; "model": string; "offered"?: Array<string> | null; "prompt"?: string; "referenceIds"?: Array<number> | null; };
+export type TastePromptsFormInput = { "generationModel"?: string; "loras"?: Array<string> | null; "model": string; "offered"?: Array<string> | null; "prompt"?: string; "referenceIds"?: Array<number> | null; };
 
 export type TasteRef = { "always"?: boolean; "id": string; "kind": string; "never"?: boolean; };
 

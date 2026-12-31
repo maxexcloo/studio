@@ -416,9 +416,9 @@ func (q *Queue) Annotate(ctx context.Context, listed []jobs.Job) {
 	}
 }
 
-// textMember is the member a text request for model names while Studio runs text and images side
+// TextMember is the member a text request for model names while Studio runs text and images side
 // by side, so text keeps to its own card; else model, leaving the choice to Radiance.
-func (q *Queue) textMember(ctx context.Context, model string) string {
+func (q *Queue) TextMember(ctx context.Context, model string) string {
 	q.ensureFleet(ctx)
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -445,6 +445,14 @@ func (q *Queue) SetGroupSpeed(ctx context.Context, account, group int64, speed s
 		jobs.JobProgress.Publish(q.hub.Publish, account, job)
 	}
 	return listed, nil
+}
+
+// warmAhead preloads a waiting job's model while its request is rewritten, but for Dream's.
+func (q *Queue) warmAhead(job jobs.Job) {
+	if !job.Background() && paced(job) {
+		placed, _ := q.place(job)
+		q.Preload(q.ctx, cmp.Or(placed.Member, placed.Model))
+	}
 }
 
 const preloadCooldown = 15 * time.Second

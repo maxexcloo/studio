@@ -402,40 +402,6 @@ func (s *Service) loraGuides(ctx context.Context, a accounts.Account, names []st
 	return guided, texts, nil
 }
 
-// aboutLoRAs is what the Library says of each LoRA a change or clip runs with, for the writer that
-// builds on them: what it is for, its trigger words and how to prompt it.
-func (s *Service) aboutLoRAs(ctx context.Context, a accounts.Account, names []string) ([]string, error) {
-	if len(names) == 0 {
-		return nil, nil
-	}
-	known, err := loras.Load(ctx, s.Store)
-	if err != nil {
-		return nil, err
-	}
-	var out []string
-	for _, name := range names[:min(8, len(names))] {
-		l := known.Of(name)
-		about := []string{string(l.Role)}
-		if !guides.Followed(ctx) {
-			l.Guidance = ""
-		}
-		for _, text := range []string{l.Description, l.Guidance} {
-			if text != "" {
-				about = append(about, prompts.MenuText(text, 600))
-			}
-		}
-		if triggers := l.Triggers(); len(triggers) > 0 {
-			about = append(about, "trigger words: "+strings.Join(triggers[:min(8, len(triggers))], ", "))
-		}
-		guides, err := guides.Texts(ctx, s.Store, a, []string{name})
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, prompts.MenuText(name, 80)+" ("+strings.Join(append(about, guides...), "; ")+")")
-	}
-	return out, nil
-}
-
 // references are the reference images a model takes of the draft's.
 func (in Input) references() []int64 {
 	return in.ReferenceIDs[:min(capability.MaxReferences, len(in.ReferenceIDs))]
