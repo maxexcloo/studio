@@ -80,6 +80,9 @@ type Brief struct {
 	// Fresh is a new clip, not one rewritten or continued as it is, so it may cut where its model
 	// holds people and places across a cut (Cuts).
 	Fresh bool
+	// OneTake is a clip Studio itself keeps to one take, whatever its prompt asks, as each of a storyboard's
+	// shots is one.
+	OneTake bool
 	// Explicit lets the clip be as sensual or explicit as the theme or request for an account with
 	// Uncensored Models.
 	Explicit bool
@@ -140,12 +143,12 @@ var (
 )
 
 // shots is how many shots the clip holds where the request says nothing of cuts, and the most it may hold
-// where that asks for them. One that ends on a picture is always one take. Otherwise a clip that opens on
+// where that asks for them. One that ends on a picture, or that Studio keeps to one take, is always one. Otherwise a clip that opens on
 // a picture stays one take, so nobody's look drifts across a cut nobody asked for, unless it is new and
 // its model holds people across one: then it may cut once, and a long one as its scene needs. A new clip
 // from words alone may cut once from cutSeconds on.
 func (b Brief) shots() (usual, most int) {
-	if b.Closing != nil {
+	if b.Closing != nil || b.OneTake {
 		return 1, 1
 	}
 	seconds := b.clipSeconds()
@@ -211,7 +214,12 @@ func (b Brief) Instruction() string {
 	}
 	// What a request means is for its writer to read, so what lifts a rule is said here once and not decided
 	// for it.
-	wins := "What the theme, a modifier or the request asks for wins over the rest of this, on cuts, the camera, who speaks and to whom, if anyone, and what could never happen"
+	shots, most := b.shots()
+	cuts := ""
+	if most > 1 {
+		cuts = "cuts, "
+	}
+	wins := "What the theme, a modifier or the request asks for wins over the rest of this, on " + cuts + "the camera, who speaks and to whom, if anyone, and what could never happen"
 	switch {
 	case b.Closing != nil:
 		wins += ", but the clip still opens and ends on its images as they are"
@@ -237,7 +245,6 @@ func (b Brief) Instruction() string {
 	if b.chatLed() {
 		add("Where the request doesn't say what happens, the conversation in the context below leads this clip: what happens is its next moment, from " + opening + " on, or what the person said should happen next. Leave out what they said about another picture.")
 	}
-	shots, most := b.shots()
 	if seconds >= LongSeconds {
 		least, beats := Beats(seconds)
 		add(fmt.Sprintf("This is a long clip, a whole scene: give it %d to %d beats that build on one another, each a new visible event. It is made in stretches, so say each person's look, the place and the light again in the same words after each cut, and keep each spoken line inside one shot.", least, beats))

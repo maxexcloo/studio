@@ -299,6 +299,50 @@ func TestInstructionTellsWhatLeadsTheClip(t *testing.T) {
 	}
 }
 
+// Studio keeps a storyboard's shot to one take, whatever its prompt asks: its writer hears of no cuts, and
+// one it writes all the same is refused.
+func TestAStoryboardsShotIsOneTake(t *testing.T) {
+	t.Parallel()
+	prompt := func(description string) *Written {
+		return &Written{Prompt: h3.Description + " " + description + "\n\n" + h3.Soundscape + " Gulls.\n\n" + h3.Labels[2] + " N/A"}
+	}
+	b := Brief{Model: "h3", Prompting: models.Prompting{Format: h3.Sections, Cuts: true}, Seconds: 12, Opening: opens("image"), Theme: "He turns, cut to his face", Directed: true, OneTake: true}
+	got := b.Instruction()
+	for _, never := range []string{"cuts are asked for", "over the rest of this, on cuts", "[Shot 2]"} {
+		if strings.Contains(got, never) {
+			t.Errorf("the writer is told %q: %s", never, got)
+		}
+	}
+	if !strings.Contains(got, "12 seconds: one continuous take.") {
+		t.Errorf("the writer isn't told of one take: %s", got)
+	}
+	cut := "[Shot 1] The keeper shown in <Picture 1> turns. [Shot 2] At 00:03.000, the camera cuts to his face."
+	if why := b.Check(prompt(cut)); !strings.Contains(why, "write no later [Shot 2]") {
+		t.Errorf("a cut was answered %q", why)
+	}
+	if why := b.Check(prompt("[Shot 1] The keeper shown in <Picture 1> turns.")); why != "" {
+		t.Errorf("one take was answered %q", why)
+	}
+	b.OneTake = false
+	if why := b.Check(prompt(cut)); why != "" {
+		t.Errorf("a clip that may cut was answered %q", why)
+	}
+}
+
+// A prompt written for another model keeps its cuts in this one's form, though the clip opens on a picture.
+func TestAnAdaptedPromptKeepsItsCuts(t *testing.T) {
+	t.Parallel()
+	b := Brief{Model: "h3", Prompting: models.Prompting{Format: h3.Sections}, Seconds: 8, Opening: opens("image")}
+	got := b.Adapt("The keeper turns. Cut to his face, close.")[0].Content
+	if !strings.Contains(got, "the cuts, the mood") || strings.Contains(got, "continuous take") {
+		t.Errorf("asked for with %s", got)
+	}
+	reply := &Written{Prompt: h3.Description + " [Shot 1] The keeper shown in <Picture 1> turns. [Shot 2] At 00:03.000, the camera cuts to his face.\n\n" + h3.Soundscape + " Gulls.\n\n" + h3.Labels[2] + " N/A"}
+	if why := b.CheckAdapted(reply); why != "" || !strings.Contains(reply.Prompt, "[Shot 2]") {
+		t.Errorf("its cut was answered %q, leaving %q", why, reply.Prompt)
+	}
+}
+
 // A new clip may cut where its model holds people across one, and any that doesn't end on a picture may
 // where its request asks for it, which its writer reads for itself.
 func TestShotsFollowTheModelAndTheLength(t *testing.T) {

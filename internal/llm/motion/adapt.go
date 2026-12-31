@@ -50,7 +50,7 @@ func Plain(prompt string, opening, closing bool) string {
 // one's own form with the same events. The reply is checked with CheckAdapted.
 func (b *Brief) Adapt(prompt string) []radiance.ChatMessage {
 	b.Theme = prompt
-	goal := "Rewrite this video prompt in the form the video model " + b.Model + " responds to best. The people, the events and their order, the mood, the camera move, the spoken words and the sounds stay exactly as they are; only length, detail and format change."
+	goal := "Rewrite this video prompt in the form the video model " + b.Model + " responds to best. The people, the events and their order, the cuts, the mood, the camera move, the spoken words and the sounds stay exactly as they are; only length, detail and format change."
 	if Structured(b.Prompting) {
 		opening := "starting with [Shot 1]"
 		if b.Opening != nil {
