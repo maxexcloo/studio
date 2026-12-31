@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -147,7 +148,10 @@ func Append(prompt, change string) string {
 
 // Aligned leads a prompt with the line MiniMax's guide gives for the pictures a clip starts and ends
 // on. Radiance numbers a clip's reference pictures first, then its start and end ones, so references
-// is how many come before them. The motion writer already leads a first-frame prompt with its line.
+// is how many come before them. The motion writer already leads a first-frame prompt with its line,
+// which says it calls the start picture 1 and the end one 2, whatever references the clip was given
+// since: those of its description are renumbered with it (renumbered). Any other prompt keeps the
+// numbers its writer gave.
 func Aligned(prompt string, start, end bool, references int, seconds float64) string {
 	first := references + 1
 	var line string
@@ -161,5 +165,43 @@ func Aligned(prompt string, start, end bool, references int, seconds float64) st
 	default:
 		return prompt
 	}
-	return line + "\n\n" + strings.TrimSpace(strings.TrimPrefix(prompt, FirstFrame))
+	// A LoRA's trigger words go ahead of a prompt, which put them before the writer's line.
+	words, rest, framed := strings.Cut(prompt, FirstFrame)
+	if !framed {
+		return line + "\n\n" + strings.TrimSpace(prompt)
+	}
+	if words = strings.Trim(words, " ,\n"); words != "" {
+		if led, ok := Lead(rest, words); ok {
+			rest = led
+		} else {
+			rest = words + ", " + strings.TrimSpace(rest)
+		}
+	}
+	if start {
+		frames := 1
+		if end {
+			frames = 2
+		}
+		rest = renumbered(rest, frames, references)
+	}
+	return line + "\n\n" + strings.TrimSpace(rest)
+}
+
+var numbered = regexp.MustCompile(`<Picture (\d+)>`)
+
+// renumbered is a prompt that numbers a clip's frames first, then its references, as Radiance does: the
+// other way round.
+func renumbered(prompt string, frames, references int) string {
+	return numbered.ReplaceAllStringFunc(prompt, func(name string) string {
+		n, err := strconv.Atoi(numbered.FindStringSubmatch(name)[1])
+		switch {
+		case err != nil || n < 1 || n > frames+references:
+			return name
+		case n <= frames:
+			n += references
+		default:
+			n -= frames
+		}
+		return fmt.Sprintf("<Picture %d>", n)
+	})
 }

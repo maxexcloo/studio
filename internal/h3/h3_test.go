@@ -53,3 +53,19 @@ func TestDescriptiveDropsTheFormat(t *testing.T) {
 		t.Errorf("Descriptive = %q, want %q", got, want)
 	}
 }
+
+// Trigger words a LoRA put ahead of the writer's line go into the description, so one line, not two,
+// says which picture the clip opens on.
+func TestAlignedLeavesOneLineBehindTriggerWords(t *testing.T) {
+	led := strings.Replace(clip, "[Shot 1] ", "[Shot 1] ohwx, glow. ", 1)
+	for prompt, want := range map[string]string{
+		FirstFrame + "\n\n" + clip:                    clip,
+		"ohwx, glow, " + FirstFrame + "\n\n" + clip:   led,
+		"ohwx, glow, " + FirstFrame + "\n\nshe walks": "ohwx, glow, she walks",
+		"ohwx, glow, she walks":                       "ohwx, glow, she walks",
+	} {
+		if got := Aligned(prompt, true, false, 0, 0); got != FirstFrame+"\n\n"+want {
+			t.Errorf("Aligned(%q) = %q, want it to end %q", prompt, got, want)
+		}
+	}
+}
