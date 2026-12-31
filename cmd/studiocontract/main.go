@@ -23,6 +23,7 @@ import (
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/httpapi"
+	"github.com/maxexcloo/studio/internal/httpapi/appsettings"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -168,7 +169,7 @@ func tools(parts map[string]plugin.Contribution) map[string][]string {
 // routes lists what those parts serve.
 func routes(parts map[string]plugin.Contribution) []route {
 	var list []route
-	for _, r := range (httpapi.API{Settings: &httpapi.Settings{}, Radiance: radiance.New("http://localhost", ""), Plugins: parts}).Routes() {
+	for _, r := range (httpapi.API{Settings: &appsettings.Settings{}, Radiance: radiance.New("http://localhost", ""), Plugins: parts}).Routes() {
 		method, path, _ := strings.Cut(r.Pattern, " ")
 		if path != "" {
 			list = append(list, route{method, path, r.Handler})

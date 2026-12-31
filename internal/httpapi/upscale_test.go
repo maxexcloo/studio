@@ -56,7 +56,7 @@ func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
 	defer upstream.Close()
 	f := apitest.Studio(t, t.TempDir(), upstream.URL)
 	events := apitest.Stream(t, f, "")
-	source := madeImage(t, f, events)
+	source := apitest.MadeImage(t, f, events)
 
 	options := apitest.ReadJSON[jobrequest.UpscaleOptions](t, apitest.Request(t, f, "GET", "/api/upscale", "", nil, 200))
 	if fmt.Sprint(options.Engines) != "[{fixture-imagesr Fixture ImageSR [1 2 4] [2048 4096] false 0 0 false} {fixture-seedvr2 Fixture SeedVR2 [1 2 4] [2048 4096] true 64 4 true}]" {
@@ -98,7 +98,7 @@ func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
 	upscale := func() items.Media {
 		t.Helper()
 		apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{}}`, model, source), nil, 202).Body.Close()
-		result, err := f.DB.Items.Media(t.Context(), 1, doneResult(t, events))
+		result, err := f.DB.Items.Media(t.Context(), 1, apitest.DoneResult(t, events))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -106,7 +106,7 @@ func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
 	}
 	// A plain upscale doubles; 4x is the one other scale.
 	apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{"scale":4}}`, model, source), nil, 202).Body.Close()
-	fourfold, err := f.DB.Items.Media(t.Context(), 1, doneResult(t, events))
+	fourfold, err := f.DB.Items.Media(t.Context(), 1, apitest.DoneResult(t, events))
 	if err != nil || fourfold.Width != 256 || fourfold.Height != 192 {
 		t.Fatalf("4x copy: %+v %v", fourfold, err)
 	}
@@ -193,7 +193,7 @@ func TestUpscaleDoublesAVideoOnAModelThatUpscalesVideos(t *testing.T) {
 	f := apitest.Studio(t, t.TempDir(), upstream.URL)
 	events := apitest.Stream(t, f, "")
 	apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"video","model":"`+radiancefake.VideoModel+`","request":{"prompt":"a gum tree"}}`, nil, 202).Body.Close()
-	clip := doneResult(t, events)
+	clip := apitest.DoneResult(t, events)
 
 	for _, invalid := range []struct{ body, field string }{
 		{fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{}}`, radiancefake.RestorationModel, clip), "model"},
@@ -221,7 +221,7 @@ func TestUpscaleDoublesAVideoOnAModelThatUpscalesVideos(t *testing.T) {
 	apitest.Exec(t, f, "UPDATE media SET width = 32, height = 18, duration = 1 WHERE id = ?", clip)
 	apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{}}`, radiancefake.VideoRestorationModel, clip), nil, 202).Body.Close()
 	apitest.Progress(t, events, "25")
-	copy, err := f.DB.Items.Media(t.Context(), 1, doneResult(t, events))
+	copy, err := f.DB.Items.Media(t.Context(), 1, apitest.DoneResult(t, events))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -267,15 +267,15 @@ func TestDreamUpscalesRunInTheBackground(t *testing.T) {
 	defer upstream.Close()
 	f := apitest.Studio(t, t.TempDir(), upstream.URL)
 	events := apitest.Stream(t, f, "")
-	source := madeImage(t, f, events)
+	source := apitest.MadeImage(t, f, events)
 	body := fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{}}`, radiancefake.RestorationModel, source)
 	apitest.Request(t, f, "POST", "/api/jobs", body, nil, 202).Body.Close()
-	doneResult(t, events)
+	apitest.DoneResult(t, events)
 	apitest.Request(t, f, "PUT", "/api/queue", `{"paused":true}`, nil, 200).Body.Close()
 	apitest.Request(t, f, "POST", "/api/jobs", body, nil, 202).Body.Close()
 	apitest.Exec(t, f, "UPDATE jobs SET origin = 'dream' WHERE kind = 'upscale' AND status = 'queued'")
 	apitest.Request(t, f, "PUT", "/api/queue", `{"paused":false}`, nil, 200).Body.Close()
-	doneResult(t, events)
+	apitest.DoneResult(t, events)
 	mu.Lock()
 	defer mu.Unlock()
 	if fmt.Sprint(priorities) != "[ -1]" {
@@ -290,13 +290,13 @@ func TestUpscaleTakesAWaitingDreamResult(t *testing.T) {
 	defer upstream.Close()
 	f := apitest.Studio(t, t.TempDir(), upstream.URL)
 	events := apitest.Stream(t, f, "")
-	source := madeImage(t, f, events)
+	source := apitest.MadeImage(t, f, events)
 	body := fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{}}`, radiancefake.RestorationModel, source)
 	apitest.Exec(t, f, "UPDATE media SET hidden = 1 WHERE id = ?", source)
 	apitest.Request(t, f, "POST", "/api/jobs", body, nil, 400).Body.Close()
 	apitest.Exec(t, f, "UPDATE media SET origin = 'dream' WHERE id = ?", source)
 	apitest.Request(t, f, "POST", "/api/jobs", body, nil, 202).Body.Close()
-	doneResult(t, events)
+	apitest.DoneResult(t, events)
 	apitest.Exec(t, f, "UPDATE media SET action = 'upscale' WHERE id = ?", source)
 	apitest.Request(t, f, "POST", "/api/jobs", body, nil, 400).Body.Close()
 }
@@ -321,14 +321,14 @@ func TestUpscaleSendsItsStrength(t *testing.T) {
 	defer upstream.Close()
 	f := apitest.Studio(t, t.TempDir(), upstream.URL)
 	events := apitest.Stream(t, f, "")
-	source := madeImage(t, f, events)
+	source := apitest.MadeImage(t, f, events)
 	apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"video","model":"`+radiancefake.VideoModel+`","request":{"prompt":"a gum tree"}}`, nil, 202).Body.Close()
-	clip := doneResult(t, events)
+	clip := apitest.DoneResult(t, events)
 	model := radiancefake.VideoRestorationModel
 	run := func(parent int64, request string) {
 		t.Helper()
 		apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":%s}`, model, parent, request), nil, 202).Body.Close()
-		doneResult(t, events)
+		apitest.DoneResult(t, events)
 	}
 	apitest.Request(t, f, "PATCH", "/api/preferences", `{"upscaleStrength":2}`, nil, 400).Body.Close()
 	apitest.Request(t, f, "PATCH", "/api/preferences", `{"upscaleStrength":0.8}`, nil, 200).Body.Close()
@@ -345,8 +345,8 @@ func TestUpscaleSendsItsStrength(t *testing.T) {
 	after := func(extra string) {
 		t.Helper()
 		apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a gum tree","upscaleAfter":true`+extra+`}}`, nil, 202).Body.Close()
-		doneResult(t, events)
-		doneResult(t, events)
+		apitest.DoneResult(t, events)
+		apitest.DoneResult(t, events)
 	}
 	after(`,"upscaleModel":"` + model + `","upscaleStrength":0.5`)
 	after(`,"upscaleModel":"` + model + `"`)

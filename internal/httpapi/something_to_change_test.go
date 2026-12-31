@@ -24,6 +24,7 @@ import (
 	"github.com/maxexcloo/studio/internal/gallery"
 	"github.com/maxexcloo/studio/internal/httpapi"
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
+	"github.com/maxexcloo/studio/internal/httpapi/appsettings"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
@@ -188,7 +189,7 @@ func newSomethingToChange(t *testing.T) *somethingToChange {
 	if err != nil {
 		t.Fatal(err)
 	}
-	settings := &httpapi.Settings{File: file, List: config.Settings(nil), Restart: func() { s.restarts.Add(1) }}
+	settings := &appsettings.Settings{File: file, List: config.Settings(nil), Restart: func() { s.restarts.Add(1) }}
 	settings.Running = file.Values(settings.List, nil)
 	local, err := auth.New(ctx, f.DB, config.Auth{Mode: "local"}, "http://localhost")
 	if err != nil {

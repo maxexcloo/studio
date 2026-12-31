@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/httpapi/signin"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
@@ -16,7 +17,7 @@ type streamStart struct {
 	Last  string `json:"-" header:"Last-Event-ID"`
 	Since string `json:"-" query:"since"`
 	Age   string `json:"-" query:"age"`
-	// Account is the page's, which meantForAnother reads.
+	// Account is the page's, which signin's check reads.
 	Account string `json:"-" query:"studio-account"`
 }
 
@@ -27,7 +28,7 @@ func (a API) stream(w http.ResponseWriter, r *http.Request, account accounts.Acc
 		return
 	}
 	ctx := r.Context()
-	session := sessionOf(ctx)
+	session := signin.SessionOf(ctx)
 	controller := http.NewResponseController(w)
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-store, no-transform")

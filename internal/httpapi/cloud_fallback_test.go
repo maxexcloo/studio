@@ -123,7 +123,7 @@ func TestCloudEditFallsBackOnlyToAnEditModel(t *testing.T) {
 		})
 		localFallback(t, f, "grok-imagine-image-2.0", tc.model)
 		ev := apitest.Stream(t, f, "")
-		picture := madeImage(t, f, ev)
+		picture := apitest.MadeImage(t, f, ev)
 		token := apitest.ReadJSON[struct{ Token string }](t, apitest.Request(t, f, "POST", "/api/plugins/mcp/tokens", `{"label":"Agent"}`, nil, 201))
 		headers := map[string]string{"Authorization": "Bearer " + token.Token, "Content-Type": "application/json",
 			"Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-11-25"}
@@ -164,7 +164,7 @@ func TestCloudRefusalRunsLocallyForEveryOrigin(t *testing.T) {
 		t.Fatal(err)
 	}
 	ev := apitest.Stream(t, f, "")
-	picture := madeImage(t, f, ev)
+	picture := apitest.MadeImage(t, f, ev)
 	refused := func(origin string, references []provenance.Reference) jobs.Job {
 		t.Helper()
 		job, err := f.Queue.Admit(t.Context(), account, jobs.Job{Kind: "image", Provider: provenance.ProviderCloud, Model: "grok-imagine-image-2.0",

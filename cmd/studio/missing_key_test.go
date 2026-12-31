@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/config"
-	"github.com/maxexcloo/studio/internal/httpapi"
+	"github.com/maxexcloo/studio/internal/httpapi/appsettings"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins"
 	"github.com/maxexcloo/studio/internal/store"
@@ -53,7 +53,7 @@ plugins:
 	if err != nil {
 		t.Fatal(err)
 	}
-	settings := &httpapi.Settings{File: file, List: config.Settings(plugin.SettingTypes(plugins.All))}
+	settings := &appsettings.Settings{File: file, List: config.Settings(plugin.SettingTypes(plugins.All))}
 	cfg, err := file.Resolve(settings.List, nil)
 	if err != nil {
 		t.Fatal(err)
