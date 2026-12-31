@@ -34,13 +34,22 @@ export function resultSize(m: Dimensions, s: { scale: number } | { target: numbe
     : { width: Math.max(1, Math.round((s.target * w) / h)), height: s.target };
 }
 
+/** What a size makes of each image, so two sizes that make the same of all of them read alike. */
+const madeOf = (images: Dimensions[], s: { scale: number } | { target: number }) =>
+  images
+    .map((m) => resultSize(m, s))
+    .map((d) => `${d.width}x${d.height}`)
+    .join();
+
 /**
  * The sizes an upscaler makes of an image, smallest first: 2× and 4×, then the long sides it
- * reaches above the image's own. Radiance restores at the smallest of 1×, 2× and 4× that covers the
- * result, so the upscaler must offer that scale.
+ * reaches above the image's own, keeping only the first where two make the same. Of several
+ * upscaled together, `images`, the same is the same of each. Radiance restores at the smallest of
+ * 1×, 2× and 4× that covers the result, so the upscaler must offer that scale.
  */
-export const imageSizes = (m: Dimensions, e: JobrequestUpscaleEngine) =>
-  [
+export const imageSizes = (m: Dimensions, e: JobrequestUpscaleEngine, images = [m]) => {
+  const seen = new Set<string>();
+  return [
     ...[2, 4].map((scale) => ({ scale })),
     ...(e.targets ?? [])
       .filter((target) => target > Math.max(m.width, m.height))
@@ -50,8 +59,28 @@ export const imageSizes = (m: Dimensions, e: JobrequestUpscaleEngine) =>
     const restored = [1, 2, 4].find(
       (k) => k * m.width >= made.width && k * m.height >= made.height,
     );
-    return !!restored && !!e.scales?.includes(restored);
+    if (!restored || !e.scales?.includes(restored)) return false;
+    const all = madeOf(images, s);
+    if (seen.has(all)) return false;
+    seen.add(all);
+    return true;
   });
+};
+
+/**
+ * The size offered for `images` that matches `wanted`: by key first, else one that makes the same of
+ * each (a remembered 2K is 2× on a 1024×1024 image), else the first offered.
+ */
+export function matchedImageSize(
+  images: Dimensions[],
+  sizes: ({ scale: number } | { target: number })[],
+  wanted: Size,
+): ({ scale: number } | { target: number }) | undefined {
+  const exact = sizes.find((s) => sizeKey(s) === sizeKey(wanted));
+  if (exact || "largest" in wanted) return exact ?? sizes[0];
+  const want = madeOf(images, wanted);
+  return sizes.find((s) => madeOf(images, s) === want) ?? sizes[0];
+}
 
 /**
  * The scales an upscaler makes of a clip, smallest first: Radiance upscales clips by a whole scale
