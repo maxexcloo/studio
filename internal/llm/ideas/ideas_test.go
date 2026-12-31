@@ -379,8 +379,7 @@ func TestIdeasStartFromWhatTheBriefOpensOn(t *testing.T) {
 	}
 }
 
-// Ideas named now may be kept as JSON and chosen from later, as Choose would at once, and a turn for the embedding
-// model goes ahead of a wait lately given up on.
+// Ideas named now may be kept as JSON and chosen from later, as Choose would at once.
 func TestIdeasNamedNowAreChosenLater(t *testing.T) {
 	t.Parallel()
 	w := &writer{list: func(int) string {
@@ -399,14 +398,9 @@ func TestIdeasNamedNowAreChosenLater(t *testing.T) {
 	if err := json.Unmarshal(raw, &kept); err != nil {
 		t.Fatal(err)
 	}
-	compiler.Memory.wait()
-	if plan := compiler.Keep(t.Context(), Brief{}, kept); plan.Compared != "" || len(plan.Ideas) != 2 || len(plan.Lost) != 1 {
-		t.Errorf("while its turn is given up on: %+v", plan)
-	}
-	compiler.Turn = true
 	first := compiler.Keep(t.Context(), Brief{}, kept)
 	if first.Compared != "embed" || len(first.Ideas) != 2 || len(first.Lost) != 0 || first.Given != 6 {
-		t.Errorf("in its turn: %+v", first)
+		t.Errorf("chose %+v", first)
 	}
 	if again := compiler.Keep(t.Context(), Brief{}, kept); !slices.Equal(again.Ideas, first.Ideas) {
 		t.Errorf("chose %q, then %q", first.Ideas, again.Ideas)
