@@ -34,6 +34,7 @@ jobs:
       packages: write
     steps:
       # The newest passed run at or after this commit: a newer push can replace this commit's waiting run.
+      # Its workflow files must be main's newest, as this token can't publish a release at a commit whose differ.
       - name: Find Tested Commit
         id: tested
         run: |
@@ -41,13 +42,17 @@ jobs:
             runs="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow studio.yaml --branch main --event push --limit 100 \
               --json conclusion,databaseId,headSha,status,url |
               jq -c --arg sha "$GITHUB_SHA" '(map(.headSha) | index($sha)) as $i | if $i == null then [] else .[:$i + 1] end')"
-            run="$(jq -r 'map(select(.conclusion == "success"))[0].databaseId // empty' <<< "$runs")"
+            run="$(jq -r 'map(select(.conclusion == "success"))[0] // empty | "\(.databaseId) \(.headSha)"' <<< "$runs")"
             if [[ -n "$run" ]]; then
-              echo "run=$run" >> "$GITHUB_OUTPUT"
-              exit 0
+              tested="$(gh api "repos/$GITHUB_REPOSITORY/git/trees/${run#* }:.github/workflows" --jq .sha)"
+              newest="$(gh api "repos/$GITHUB_REPOSITORY/git/trees/main:.github/workflows" --jq .sha)"
+              if [[ "$tested" == "$newest" ]]; then
+                echo "run=${run% *}" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
             fi
-            # No run yet means GitHub hasn't started the push's.
-            if jq -e 'length > 0 and all(.status == "completed")' <<< "$runs" > /dev/null; then
+            # No run yet, or only an older commit's pass, means GitHub hasn't started the newest push's.
+            if jq -e 'length > 0 and all(.status == "completed") and .[0].conclusion != "success"' <<< "$runs" > /dev/null; then
               echo "::error::Main hasn't passed; rerun the failed jobs of $(jq -r '.[0].url' <<< "$runs"), then release again."
               exit 1
             fi
