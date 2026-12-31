@@ -82,23 +82,18 @@ type Learnt struct {
 	Mix *Mix
 }
 
-// ComparisonAxes lists what a comparison from this base can vary, within its project's limits:
-// the model, a LoRA (with or without it, in place of one doing its job, or added to another), a
+// ComparisonAxes lists what a comparison of a new idea can vary, the base being what the idea runs on, which
+// loads no LoRA: the model, a LoRA (with or without it, against one doing its job, or added to another), a
 // LoRA's strength and guidance. Each side's LoRAs make sense together, and sides differ in
 // one way only. A settled subject is left out, and the rest weigh by how often their comparisons showed a
 // preference.
-func ComparisonAxes(b Base, models []string, catalogue map[string][]string, p *wire.Project, k Learnt, rng *rand.Rand) []Axis {
+func ComparisonAxes(b Base, models []string, catalogue map[string][]string, k Learnt, rng *rand.Rand) []Axis {
 	params, title := Carried(b.Params), k.LoRAs.Name
 	same := func(label string, model string, change map[string]any) wire.Side {
 		out := map[string]any{}
 		maps.Copy(out, params)
 		maps.Copy(out, change)
 		return wire.Side{Label: label, Model: model, Params: out}
-	}
-	var c wire.Constraints
-	if p != nil {
-		c = p.Constraints
-		models = slices.DeleteFunc(slices.Clone(models), func(m string) bool { return len(c.Models) > 0 && !slices.Contains(c.Models, m) })
 	}
 	if !slices.Contains(models, b.Model) {
 		return nil
@@ -108,31 +103,8 @@ func ComparisonAxes(b Base, models []string, catalogue map[string][]string, p *w
 		stack := Names(StackOf(s.Params["loras"]))
 		return k.Fits == nil || len(stack) == 0 || k.Fits(s.Model, stack)
 	}
-	// The base's LoRAs are kept only as far as they make sense together on its model.
-	stack := b.loras()
-	stack = slices.DeleteFunc(stack, func(l wire.LoRA) bool { return !c.Allows(l.Name) })
-	if fitting := k.LoRAs.Combine(Names(stack), b.Prompt, nil); len(fitting) < len(stack) {
-		stack = slices.DeleteFunc(stack, func(l wire.LoRA) bool { return !slices.Contains(fitting, l.Name) })
-		params["loras"] = stack
-	}
-	// Every side carries them, so where one rests nothing is compared.
-	if k.Mix != nil && slices.ContainsFunc(stack, func(l wire.LoRA) bool { return k.Mix.Rests(l.Name) }) {
-		return nil
-	}
 	var out []Axis
-	// Another model takes the same LoRAs, so it is compared only where it offers them all.
-	others := slices.DeleteFunc(slices.Clone(models), func(m string) bool {
-		if m == b.Model || !open(modelSubject(b.Model, m)) {
-			return true
-		}
-		for _, l := range stack {
-			if !slices.Contains(catalogue[m], l.Name) || k.LoRAs.Conflict(nil, l.Name, b.Prompt) != "" {
-				slog.Info("Dream skipped a model comparison", "model", m, "lora", l.Name, "reason", "the model can't take the base's LoRAs")
-				return true
-			}
-		}
-		return false
-	})
+	others := slices.DeleteFunc(slices.Clone(models), func(m string) bool { return m == b.Model || !open(modelSubject(b.Model, m)) })
 	// The models compared with the base are drawn by how often comparing them showed a preference
 	// and, as unanimous model comparisons widen the spread, by how far they are from the base: of
 	// another family, or distilled against full.
@@ -168,12 +140,10 @@ func ComparisonAxes(b Base, models []string, catalogue map[string][]string, p *w
 		}
 		out = append(out, x)
 	}
-	in := func(name string) bool {
-		return slices.ContainsFunc(stack, func(l wire.LoRA) bool { return l.Name == name })
-	}
-	trials := slices.Clone(stack)
+	var trials []wire.LoRA
 	for _, name := range catalogue[b.Model] {
-		if c.Allows(name) && !in(name) {
+		// One must suit the model.
+		if k.LoRAs.Conflict(nil, name, "") == "" {
 			trials = append(trials, k.Recorded(name))
 		}
 	}
@@ -189,46 +159,29 @@ func ComparisonAxes(b Base, models []string, catalogue map[string][]string, p *w
 		trials = slices.DeleteFunc(trials, func(l wire.LoRA) bool { return k.Mix.Rests(l.Name) })
 		slices.SortStableFunc(trials, func(x, y wire.LoRA) int { return k.Mix.inTurn(x.Name, y.Name) })
 	}
-	// A LoRA tried on the base must suit its model and prompt; one doing the job of a LoRA in the
-	// stack takes that LoRA's place.
-	trials = slices.DeleteFunc(trials, func(l wire.LoRA) bool {
-		return !in(l.Name) && k.LoRAs.Conflict(nil, l.Name, b.Prompt) != ""
-	})
-	// mix is the stack without some LoRAs and with others added or restrengthened, each in place of
-	// one doing its job.
-	mix := func(remove []string, add ...wire.LoRA) []wire.LoRA {
-		out := slices.DeleteFunc(slices.Clone(stack), func(l wire.LoRA) bool { return slices.Contains(remove, l.Name) })
-		for _, l := range add {
-			rival := k.LoRAs.Rival(Names(out), l.Name)
-			out = slices.DeleteFunc(out, func(e wire.LoRA) bool { return e.Name == l.Name || e.Name == rival })
-			out = append(out, l)
-		}
-		return out
+	loading := func(label string, loras ...wire.LoRA) wire.Side {
+		return same(label, b.Model, map[string]any{"loras": append([]wire.LoRA{}, loras...)})
 	}
 	toggled := slices.DeleteFunc(slices.Clone(trials), func(l wire.LoRA) bool { return !open("lora:" + l.Name) })
 	if len(toggled) > 0 {
 		first := toggled[0]
 		x := Axis{Name: "lora", Question: "Which LoRA?", Subject: "lora:" + first.Name, sides: []wire.Side{
-			same("With "+title(first.Name), b.Model, map[string]any{"loras": mix(nil, first)}),
-			same("Without "+title(first.Name), b.Model, map[string]any{"loras": mix([]string{first.Name})}),
+			loading("With "+title(first.Name), first),
+			loading("Without " + title(first.Name)),
 		}}
-		// One in place of a LoRA doing its job is compared with that LoRA.
-		if rival := k.LoRAs.Rival(Names(stack), first.Name); rival != "" {
-			x.sides[1] = same("With "+title(rival), b.Model, nil)
-		}
 		// An on/off LoRA is only ever compared with and without it. Two LoRAs doing one job never
 		// stack, so they are compared one against the other.
 		if len(toggled) > 1 && !k.LoRAs.Of(first.Name).OnOff && !k.LoRAs.Of(toggled[1].Name).OnOff && rng.IntN(3) != 2 {
 			second := toggled[1]
 			if k.LoRAs.Rival([]string{first.Name}, second.Name) != "" {
-				x.sides = []wire.Side{x.sides[0], same("With "+title(second.Name), b.Model, map[string]any{"loras": mix(nil, second)})}
+				x.sides = []wire.Side{x.sides[0], loading("With "+title(second.Name), second)}
 			} else {
-				third := same("With "+title(second.Name), b.Model, map[string]any{"loras": mix([]string{first.Name}, second)})
-				both := same(title(first.Name)+" + "+title(second.Name), b.Model, map[string]any{"loras": mix(nil, first, second)})
+				third := loading("With "+title(second.Name), second)
+				both := loading(title(first.Name)+" + "+title(second.Name), first, second)
 				// A mix Radiance hasn't confirmed stays a comparison with and without the first.
 				if confirmed(both) {
 					x = Axis{Name: "lora", Question: "Which LoRA mix?", Subject: x.Subject, wide: true, third: &third, sides: []wire.Side{
-						same("With "+title(first.Name), b.Model, map[string]any{"loras": mix([]string{second.Name}, first)}), both,
+						loading("With "+title(first.Name), first), both,
 					}}
 				}
 			}
@@ -248,7 +201,7 @@ func ComparisonAxes(b Base, models []string, catalogue map[string][]string, p *w
 		slices.SortStableFunc(changed, func(x, y float64) int { return cmp.Compare(math.Abs(y-target.Weight), math.Abs(x-target.Weight)) })
 		label := func(w float64) string { return title(target.Name) + " " + strconv.FormatFloat(w, 'f', -1, 64) }
 		at := func(w float64) wire.Side {
-			return same(label(w), b.Model, map[string]any{"loras": mix(nil, wire.LoRA{Name: target.Name, Weight: w})})
+			return loading(label(w), wire.LoRA{Name: target.Name, Weight: w})
 		}
 		third := at(changed[1])
 		// A strength already compared weighs less, keeping at least a quarter.
@@ -269,7 +222,6 @@ func ComparisonAxes(b Base, models []string, catalogue map[string][]string, p *w
 		next, other := round(cfg*(1+step)), round(cfg/(1+2*step))
 		x := Axis{Name: "cfg", Question: "Which guidance?", Subject: "cfg:" + b.Model}
 		for _, g := range []float64{cfg, next, other} {
-			g = clampRange(g, c.Ranges["cfg"])
 			if g > 1 && !slices.ContainsFunc(x.sides, func(s wire.Side) bool { return s.Params["guidance_scale"] == g }) {
 				x.sides = append(x.sides, same(fmt.Sprintf("Guidance %g", g), b.Model, map[string]any{"guidance_scale": g}))
 			}
@@ -381,16 +333,6 @@ func splitThird(x Axis) Axis {
 		x.sides, x.third = x.sides[:2], &third
 	}
 	return x
-}
-
-func clampRange(value float64, r wire.Span) float64 {
-	if r.Min != nil {
-		value = max(value, *r.Min)
-	}
-	if r.Max != nil {
-		value = min(value, *r.Max)
-	}
-	return value
 }
 
 // DrawAxis picks a comparison by weight and decides its sides, in random order.

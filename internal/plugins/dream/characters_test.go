@@ -90,6 +90,8 @@ func characterDream(t *testing.T, prepare func(apitest.Fixture), look func(role 
 			}
 			r.Body = io.NopCloser(bytes.NewReader(body))
 			dreamWriter(w, r)
+		case "/admin/fleet":
+			dreamFleet(w)
 		case "/v1/embeddings":
 			dreamEmbeddings(w, r)
 		default:

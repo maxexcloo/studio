@@ -209,10 +209,10 @@ func (b builder) source(basis string) (learn.Base, error) {
 // newConcept is what an idea explores when it tries neither another model nor a LoRA.
 const newConcept = "a new concept"
 
-// basis is the liked prompt a taste idea builds on: one none of Dream's standing cards built on, half
-// the time of the likedPool most liked of those and else of them all, or once each was, of those
-// built on least the one left longest, so ideas go round everything they like.
-func (b builder) basis() (string, error) {
+// basis is the like a taste idea builds on: of those none of Dream's standing cards built on, the one
+// least like what it lately made (leastFollowed), or once each was, of those built on least the one left
+// longest, so ideas go round everything they like.
+func (b builder) basis() (taste.Liked, error) {
 	type use struct {
 		prompt      string
 		times, last int64
@@ -221,11 +221,11 @@ func (b builder) basis() (string, error) {
 	rows, err := b.tx.QueryContext(b.ctx, `SELECT coalesce(c.inputs->>'$.likes[0]',m.prompt) AS basis,count(*),max(c.id) FROM dream_cards c LEFT JOIN media m ON m.id=c.source_id
 		WHERE c.account_id=? AND c.source NOT IN ('explore','project','character','love','saved') AND c.status NOT IN ('withdrawn','failed') AND basis IS NOT NULL GROUP BY basis`, b.account.ID)
 	if err != nil {
-		return "", err
+		return taste.Liked{}, err
 	}
 	all, err := database.Collect(rows, func(rows *sql.Rows) (u use, err error) { return u, rows.Scan(&u.prompt, &u.times, &u.last) })
 	if err != nil {
-		return "", err
+		return taste.Liked{}, err
 	}
 	used := map[string]use{}
 	for _, u := range all {
@@ -240,9 +240,13 @@ func (b builder) basis() (string, error) {
 	})
 	unused := slices.DeleteFunc(slices.Clone(b.prompts), func(l taste.Liked) bool { return used[strings.TrimSpace(l.Prompt)].times > 0 })
 	if len(unused) == 0 {
-		return least.Prompt, nil
+		return least, nil
 	}
-	return unused[b.reach(len(unused))].Prompt, nil
+	next, err := b.leastFollowed(unused, 1)
+	if err != nil {
+		return taste.Liked{}, err
+	}
+	return next[0], nil
 }
 
 // reach draws one of n liked prompts, best liked first: half the time from the likedPool best, else
@@ -256,6 +260,27 @@ func (b builder) reach(n int) int {
 
 // offeredLoRAs is how many LoRAs a writer is offered.
 const offeredLoRAs = 3
+
+// fitting are those of a model's LoRAs a card may load with its prompt so far, within its project's limits.
+func (b builder) fitting(p *wire.Project, names []string, prompt string) []string {
+	return slices.DeleteFunc(slices.Clone(names), func(name string) bool {
+		return p != nil && !p.Constraints.Allows(name) || b.learnt.LoRAs.Conflict(nil, name, prompt) != ""
+	})
+}
+
+// preferred is the one of a project's preferred LoRAs its card loads: of those that fit, the one that has waited
+// longest. They were chosen for the project, so one is on its every card and none rests; nil where none fits.
+func (b builder) preferred(p *wire.Project, model, prompt string) []wire.LoRA {
+	if p == nil {
+		return nil
+	}
+	names := b.fitting(p, p.Brief.LoRAs, prompt)
+	names = slices.DeleteFunc(names, func(name string) bool { return !slices.Contains(b.listed[model], name) })
+	if len(names) == 0 {
+		return nil
+	}
+	return []wire.LoRA{b.learnt.Favoured(b.mix.LongestWaiting(names))}
+}
 
 // offer is the LoRAs of those that fit a card whose turn it is (learn.Mix.NextLoRAs), each at the strength
 // comparisons favour, for its writer to load where one suits the idea; none where the card isn't a LoRA's.
@@ -368,13 +393,9 @@ func (b builder) resolution(model string, ratio float64) int {
 
 // Liked are the liked prompts a new idea's writer sees, with their rendered captions, drawn
 // afresh from all the account's liked, its best liked more often (reach), so no idea works through
-// them all: likedPrompts of them, exploreLikedPrompts for a new concept. A taste idea's basis always comes first.
-func (b builder) liked(explore bool, basis string) []taste.Liked {
-	least, most := likedPrompts[0], likedPrompts[1]
-	if explore {
-		least, most = exploreLikedPrompts[0], exploreLikedPrompts[1]
-	}
-	n := min(len(b.prompts), least+b.rng.IntN(most-least+1))
+// them all: likedPrompts of them. A taste idea's basis always comes first.
+func (b builder) liked(basis string) []taste.Liked {
+	n := min(len(b.prompts), likedPrompts[0]+b.rng.IntN(likedPrompts[1]-likedPrompts[0]+1))
 	var out []taste.Liked
 	picked := map[int]bool{}
 	if i := slices.IndexFunc(b.prompts, func(l taste.Liked) bool { return l.Prompt == basis }); i >= 0 {

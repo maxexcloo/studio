@@ -170,7 +170,10 @@ func TestDreamMakesImagesWhileNoVideoModelIsOffered(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/models":
-			io.WriteString(w, `{"data":[{"id":"fixture-image-a","capabilities":{"image_generation":true}},{"id":"fixture-image-b","capabilities":{"image_generation":true}}]}`)
+			io.WriteString(w, `{"data":[{"id":"fixture-image-a","capabilities":{"image_generation":true}},{"id":"fixture-image-b","capabilities":{"image_generation":true}},
+				{"id":"fixture-writer","state":"resident","capabilities":{"chat":true}}]}`)
+		case "/admin/fleet":
+			dreamFleet(w)
 		case "/v1/images/generations":
 			dreamImage(w)
 		case "/v1/chat/completions":

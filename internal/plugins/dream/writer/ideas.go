@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/ideas"
 	libraryguides "github.com/maxexcloo/studio/internal/library/guides"
 	"github.com/maxexcloo/studio/internal/library/modelrecords"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
@@ -22,6 +23,15 @@ import (
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/wording"
 )
+
+// noting is an idea's detail with why its finished prompt was checked for copies by words, unless it says so already,
+// or that the ideas were compared by meaning: how they were compared is what it tells.
+func noting(detail, lost string) string {
+	if lost == "" || strings.Contains(detail, lost) || strings.Contains(detail, ideas.ByMeaning) {
+		return detail
+	}
+	return strings.TrimPrefix(detail+" · "+lost, " · ")
+}
 
 // WriteIdea replaces a new idea's template with one a chat model writes, off the GPU path
 // (WriterReply), of the idea Studio chooses first (brief). An unusable reply is
@@ -100,9 +110,7 @@ func (s *Service) WriteIdea(ctx context.Context, a accounts.Account, c *wire.Car
 	for _, l := range w.Liked {
 		in.Likes = append(in.Likes, l.Prompt)
 	}
-	if lost != "" && !strings.Contains(steps[0].Detail, lost) {
-		steps[0].Detail = strings.TrimPrefix(steps[0].Detail+" · "+lost, " · ")
-	}
+	steps[0].Detail = noting(steps[0].Detail, lost)
 	in.Ideas, in.Guides = steps, []string{named}
 	for _, x := range w.Characters {
 		if slices.ContainsFunc(written.Characters, func(name string) bool { return strings.EqualFold(strings.TrimSpace(name), x.Name) }) {

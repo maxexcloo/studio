@@ -2,6 +2,7 @@ package generate
 
 import (
 	"cmp"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"math/rand/v2"
@@ -387,6 +388,44 @@ func TestProjectIdeasRunOnTheirRecipe(t *testing.T) {
 		if stack := learn.StackOf(in.Params["loras"]); in.Model != "theirs" || in.Params["size"] != "832x1248" || in.Params["num_inference_steps"] != 8.0 ||
 			!slices.Equal(stack, []wire.LoRA{{Name: "grain", Weight: 0.6}}) || !draft.Sized {
 			t.Fatalf("the idea should run on the recipe: %+v", in)
+		}
+	}
+}
+
+// A project's preferred LoRAs take turns on its every card, those that fit it: one just used comes back only once the
+// others had their turn. With none preferred, any it allows is offered as on other cards.
+func TestAProjectsLoRAsTakeTurns(t *testing.T) {
+	t.Parallel()
+	g := dreamtest.NewShelf(t)
+	prefers := func(names ...string) wire.Project { return wire.Project{Brief: wire.Brief{LoRAs: names}} }
+	for name, c := range map[string]struct {
+		project         wire.Project
+		turns           learn.Turns
+		loaded, offered []string
+	}{
+		"the first at first": {prefers("ink", "haze"), learn.Turns{}, []string{"ink"}, nil},
+		"then the next":      {prefers("ink", "haze"), learn.Turns{Offered: map[string]int{"ink": 0}, Loaded: map[string]int{"ink": 0}}, []string{"haze"}, nil},
+		"and round again":    {prefers("ink", "haze"), learn.Turns{Offered: map[string]int{"ink": 1, "haze": 0}, Loaded: map[string]int{"ink": 1, "haze": 0}}, []string{"ink"}, nil},
+		"a single one":       {prefers("ink"), learn.Turns{Offered: map[string]int{"ink": 0}, Loaded: map[string]int{"ink": 0}}, []string{"ink"}, nil},
+		"not on this model":  {prefers("gone", "haze"), learn.Turns{}, []string{"haze"}, nil},
+		"none preferred":     {wire.Project{Constraints: wire.Constraints{LoRAs: []string{"grain"}}}, learn.Turns{Plain: 5}, nil, []string{"grain"}},
+		"none allowed":       {wire.Project{Brief: wire.Brief{LoRAs: []string{"ink"}}, Constraints: wire.Constraints{NoLoRAs: true}}, learn.Turns{Plain: 5}, nil, nil},
+	} {
+		var draft writer.Writing
+		var card wire.Card
+		g.Read(func(ctx context.Context, tx *sql.Tx) (err error) {
+			listed := map[string][]string{"a": {"ink", "haze", "grain"}}
+			b := builder{tx: tx, ctx: ctx, account: g.A, kind: "image", models: []string{"a"}, listed: listed, catalogue: listed,
+				mix: learn.Mix{Turns: c.turns}, draft: &draft, rng: dreamtest.Seeded()}
+			card, err = b.projectIdea(c.project)
+			return err
+		})
+		var in wire.Inputs
+		if err := json.Unmarshal(card.Inputs, &in); err != nil {
+			t.Fatal(err)
+		}
+		if loaded := learn.Names(learn.StackOf(in.Params["loras"])); !slices.Equal(loaded, c.loaded) || !slices.Equal(draft.LoRAs, c.loaded) || !slices.Equal(in.Offered, c.offered) {
+			t.Errorf("%s: loaded %v and offered %v, want %v and %v", name, loaded, in.Offered, c.loaded, c.offered)
 		}
 	}
 }

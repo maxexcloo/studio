@@ -206,7 +206,7 @@ func TestDreamComparisonsHaveTheirOwnUnseenLimit(t *testing.T) {
 func TestDreamRatesEachMemberAndKeepsDiscards(t *testing.T) {
 	t.Parallel()
 	f := depthFixture(t, dreamUpstream(t, ""), 2, "")
-	liked := likedImage(t, f)
+	likedImage(t, f)
 	apitest.Request(t, f, "PUT", dreamAPI+"/allocation", `{"imageLimit":null,"videoLimit":0}`, nil, 200).Body.Close()
 	apitest.Request(t, f, "PUT", dreamAPI+"/settings", `{"mixComparisons":100}`, nil, 200).Body.Close()
 	events := apitest.Stream(t, f, "")
@@ -214,7 +214,7 @@ func TestDreamRatesEachMemberAndKeepsDiscards(t *testing.T) {
 	waitDream(t, events, "dream.state", "quota_reached")
 	cards := depthCards(t, f, "/cards")
 	if len(cards) != 1 || cards[0].Members != 2 || cards[0].Source != "comparison" || cards[0].Question == "" ||
-		cards[0].Axis != "model" || cards[0].SourceID == nil || *cards[0].SourceID != liked {
+		cards[0].Axis != "model" || cards[0].SourceID != nil {
 		t.Fatalf("expected a two-way model comparison with its Why: %+v", cards)
 	}
 	c := cards[0]
@@ -567,33 +567,45 @@ func TestDreamFailsAnUnmakeableCardAlone(t *testing.T) {
 
 func TestDreamFollowsTasteExclusionsAndSwitch(t *testing.T) {
 	t.Parallel()
-	f := depthFixture(t, dreamUpstream(t, ""), 4, "")
-	liked := likedImage(t, f)
-	apitest.Request(t, f, "PATCH", "/api/plugins/taste/profile", `{"dislikes":{"text":"","refs":[{"kind":"words","id":"lantern","never":true}]}}`, nil, 200).Body.Close()
-	apitest.Request(t, f, "PUT", dreamAPI+"/allocation", `{"imageLimit":null,"videoLimit":0}`, nil, 200).Body.Close()
+	f := depthFixture(t, dreamUpstream(t, ""), 6, "")
+	likedImage(t, f)
 	apitest.Request(t, f, "PUT", dreamAPI+"/settings", `{"mixComparisons":100}`, nil, 200).Body.Close()
-	apitest.Request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
-	waitState(t, f, "waiting", "Nothing to Make")
-	if cards := depthCards(t, f, "/cards"); len(cards) != 0 {
-		t.Fatalf("Dream compared an excluded subject: %+v", cards)
+	// compared is a pair made up to a daily limit, which must be of a new idea, and whether it followed the like.
+	compared := func(limit int, taste string) (depthCard, bool) {
+		events := apitest.Stream(t, f, "")
+		apitest.Request(t, f, "PATCH", "/api/plugins/taste/profile", taste, nil, 200).Body.Close()
+		apitest.Request(t, f, "PUT", dreamAPI+"/allocation", fmt.Sprintf(`{"imageLimit":%d,"videoLimit":0}`, limit), nil, 200).Body.Close()
+		if limit == 2 {
+			apitest.Request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
+		}
+		var newest depthCard
+		apitest.Until(t, events, func(apitest.Event) bool {
+			cards := depthCards(t, f, "/cards")
+			for _, c := range cards {
+				if c.ID > newest.ID {
+					newest = c
+				}
+			}
+			return len(cards) == limit/2
+		})
+		if newest.Source != "comparison" || newest.SourceID != nil {
+			t.Fatalf("a comparison should be of a new idea: %+v", newest)
+		}
+		return newest, strings.Contains(fmt.Sprint(newest.Inputs), "lantern")
 	}
-	apitest.Request(t, f, "PATCH", "/api/plugins/taste/profile", `{"dislikes":{"text":"","refs":[]},"areas":["suggestions"]}`, nil, 200).Body.Close()
-	apitest.Request(t, f, "PUT", dreamAPI+"/settings", `{"targetLength":30}`, nil, 200).Body.Close()
-	waitState(t, f, "waiting", "Nothing to Make")
-	if cards := depthCards(t, f, "/cards"); len(cards) != 0 {
-		t.Fatalf("with Dream's taste off, a gallery like should not start Dream work: %+v", cards)
+	if c, followed := compared(2, `{"dislikes":{"text":"","refs":[{"kind":"words","id":"lantern","never":true}]}}`); followed {
+		t.Fatalf("Dream followed an excluded subject: %v", c.Inputs)
 	}
-	apitest.Request(t, f, "PATCH", "/api/plugins/taste/profile", `{"areas":["dream","suggestions"]}`, nil, 200).Body.Close()
-	events := apitest.Stream(t, f, "")
-	apitest.Request(t, f, "PUT", dreamAPI+"/settings", `{"targetLength":20}`, nil, 200).Body.Close()
-	waitDream(t, events, "dream.card", "ready")
-	cards := depthCards(t, f, "/cards")
-	if len(cards) != 1 || cards[0].Source != "comparison" || cards[0].SourceID == nil || *cards[0].SourceID != liked {
-		t.Fatalf("Dream should compare the liked image again: %+v", cards)
+	if c, followed := compared(4, `{"dislikes":{"text":"","refs":[]},"areas":["suggestions"]}`); followed {
+		t.Fatalf("with Dream's taste off, a gallery like should not start Dream work: %v", c.Inputs)
+	}
+	c, followed := compared(6, `{"areas":["dream","suggestions"]}`)
+	if !followed {
+		t.Fatalf("Dream should follow the like again: %v", c.Inputs)
 	}
 	apitest.Request(t, f, "PATCH", "/api/plugins/taste/profile", `{"areas":["suggestions"]}`, nil, 200).Body.Close()
-	apitest.Request(t, f, "PUT", fmt.Sprintf("%s/cards/%d/verdict", dreamAPI, cards[0].ID), `{"action":"like"}`, nil, 204).Body.Close()
-	if mediaVerdict(t, f, cards[0].Jobs[0].Media[0].ID) != "star" {
+	apitest.Request(t, f, "PUT", fmt.Sprintf("%s/cards/%d/verdict", dreamAPI, c.ID), `{"action":"like"}`, nil, 204).Body.Close()
+	if mediaVerdict(t, f, c.Jobs[0].Media[0].ID) != "star" {
 		t.Fatal("with Dream's taste off, a Like should still like the item in the gallery")
 	}
 }

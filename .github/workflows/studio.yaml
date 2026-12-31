@@ -453,11 +453,10 @@ jobs:
         run: echo "created=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
       - name: Push Image
         id: studio
-        uses: docker/build-push-action@v7
+        uses: ./.github/actions/push-image
         with:
           build-args: STUDIO_BINARY_STAGE=prebuilt
-          cache-from: type=gha,scope=studio
-          context: .
+          image: ${{ env.IMAGE_NAME }}
           labels: |
             org.opencontainers.image.created=${{ steps.meta.outputs.created }}
             org.opencontainers.image.description=Make and refine images, videos and audio with Radiance
@@ -468,17 +467,13 @@ jobs:
             org.opencontainers.image.title=Studio
             org.opencontainers.image.url=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.version=${{ needs.image.outputs.version }}
-          outputs: type=image,name=${{ env.IMAGE_NAME }},push=true,push-by-digest=true
-          platforms: linux/amd64
-          provenance: mode=max
-          sbom: true
+          scope: studio
       # The label records the agent's inputs for the next release to compare.
       - name: Push Agent Image
         id: agent
-        uses: docker/build-push-action@v7
+        uses: ./.github/actions/push-image
         with:
-          cache-from: type=gha,scope=agent
-          context: .
+          image: ${{ env.AGENT_IMAGE }}
           labels: |
             org.opencontainers.image.created=${{ steps.meta.outputs.created }}
             org.opencontainers.image.description=Companion agent for managing Radiance models, LoRAs and fleet configuration from Studio
@@ -490,10 +485,7 @@ jobs:
             org.opencontainers.image.url=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.version=${{ needs.image.outputs.version }}
             studio.agent.inputs=${{ needs.image.outputs.agent }}
-          outputs: type=image,name=${{ env.AGENT_IMAGE }},push=true,push-by-digest=true
-          platforms: linux/amd64
-          provenance: mode=max
-          sbom: true
+          scope: agent
           target: agent
       - name: Record Candidate
         env:

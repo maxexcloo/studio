@@ -62,7 +62,7 @@ func TestSpreadWidensEachAxis(t *testing.T) {
 	t.Parallel()
 	source := Base{Model: "a", Params: map[string]any{"guidance_scale": 3.0}}
 	guidance := func(spread int) string {
-		for _, x := range ComparisonAxes(source, []string{"a"}, nil, nil, Learnt{Spread: map[string]int{"cfg": spread}}, dreamtest.Seeded()) {
+		for _, x := range ComparisonAxes(source, []string{"a"}, nil, Learnt{Spread: map[string]int{"cfg": spread}}, dreamtest.Seeded()) {
 			if x.Name == "cfg" {
 				var out []string
 				for _, side := range append(x.sides, derefSide(x.third)...) {
@@ -90,7 +90,7 @@ func TestSpreadWidensEachAxis(t *testing.T) {
 		k := Learnt{Families: map[string]string{"a": "flux", "near": "flux", "far": "sdxl"}, Spread: map[string]int{"model": spread}}
 		rng, far := dreamtest.Seeded(), 0
 		for range 400 {
-			for _, x := range ComparisonAxes(Base{Model: "a", Params: map[string]any{}}, []string{"a", "near", "far"}, nil, nil, k, rng) {
+			for _, x := range ComparisonAxes(Base{Model: "a", Params: map[string]any{}}, []string{"a", "near", "far"}, nil, k, rng) {
 				if x.Name == "model" && x.sides[1].Model == "far" {
 					far++
 				}
@@ -102,7 +102,7 @@ func TestSpreadWidensEachAxis(t *testing.T) {
 		t.Errorf("a model spread should favour another family: %d of 400 evenly, %d widened", even, wide)
 	}
 	weight := func(spread int, name string) float64 {
-		for _, x := range ComparisonAxes(Base{Model: "a", Params: map[string]any{}}, []string{"a"}, map[string][]string{"a": {"ink"}}, nil,
+		for _, x := range ComparisonAxes(Base{Model: "a", Params: map[string]any{}}, []string{"a"}, map[string][]string{"a": {"ink"}},
 			Learnt{Spread: map[string]int{"lora": spread}}, dreamtest.Seeded()) {
 			if x.Name == name {
 				return x.weight
