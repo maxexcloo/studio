@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 func (s *Service) Undo(ctx context.Context, a accounts.Account, in wire.Named) (plugin.None, error) {
@@ -88,13 +89,15 @@ func (s *Service) Undo(ctx context.Context, a accounts.Account, in wire.Named) (
 				return err
 			}
 		}
-		hidden, err := tx.QueryContext(ctx, `UPDATE media SET hidden=1 WHERE account_id=? AND hidden=0 AND id IN (
-			SELECT m.id FROM dream_jobs d JOIN jobs j ON j.id=d.job_id JOIN media m ON m.job_id=j.id
-			WHERE d.card_id=? AND d.active=1) RETURNING id`, a.ID, in.ID)
+		made, err := tx.QueryContext(ctx, `SELECT m.id FROM dream_jobs d JOIN media m ON m.job_id=d.job_id WHERE d.card_id=? AND d.active=1`, in.ID)
 		if err != nil {
 			return err
 		}
-		if galleryRemoved, err = database.Collect(hidden, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) }); err != nil {
+		results, err := database.Collect(made, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
+		if err != nil {
+			return err
+		}
+		if galleryRemoved, err = items.SetHidden(ctx, tx, a.ID, true, results...); err != nil {
 			return err
 		}
 		// A withdrawn remake or continuation gives up its clip, so one liked again is made again.
@@ -183,10 +186,7 @@ func (s *Service) restoreVerdicts(ctx context.Context, tx *sql.Tx, account, card
 		return err
 	}
 	for _, v := range standing {
-		if _, err := tx.ExecContext(ctx, "DELETE FROM media_verdicts WHERE id=?", v.verdict); err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, "UPDATE media SET verdict=? WHERE id=?", v.previous, v.media); err != nil {
+		if err := items.Unjudge(ctx, tx, v.media, v.verdict, v.previous); err != nil {
 			return err
 		}
 	}

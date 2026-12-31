@@ -365,8 +365,7 @@ func claim(ctx context.Context, tx *sql.Tx, comparison, job int64) error {
 		}
 		set = &created
 	}
-	_, err := tx.ExecContext(ctx, "UPDATE jobs SET origin='compare', origin_ref=?, set_id=? WHERE id=?", strconv.FormatInt(comparison, 10), *set, job)
-	return err
+	return jobs.Join(ctx, tx, job, "compare", strconv.FormatInt(comparison, 10), *set)
 }
 
 type variantPosition struct {
@@ -410,11 +409,11 @@ func (s *service) retryVariant(ctx context.Context, a accounts.Account, in varia
 		job.Draft = failed.Draft
 	}
 	out := submission{ID: in.ID, JobIDs: []int64{}}
-	err = s.Queue.AdmitBatch(ctx, a, []jobs.Job{job}, func(ctx context.Context, tx *sql.Tx, jobs []jobs.Job) error {
+	err = s.Queue.AdmitBatch(ctx, a, []jobs.Job{job}, func(ctx context.Context, tx *sql.Tx, admitted []jobs.Job) error {
 		result, err := tx.ExecContext(ctx, `UPDATE comparison_variants SET job_id=?
 			WHERE comparison_id=? AND position=? AND job_id IS ?
 			AND EXISTS (SELECT 1 FROM comparisons WHERE id=? AND account_id=? AND archived_at IS NULL)`,
-			jobs[0].ID, in.ID, position, old, in.ID, a.ID)
+			admitted[0].ID, in.ID, position, old, in.ID, a.ID)
 		if err != nil {
 			return err
 		}
@@ -422,11 +421,13 @@ func (s *service) retryVariant(ctx context.Context, a accounts.Account, in varia
 			return cmp.Or(err, errConflict)
 		}
 		// The failed attempt leaves the queue's failed list, as a queue retry's does.
-		if _, err := tx.ExecContext(ctx, "UPDATE jobs SET archived_at=? WHERE id=? AND archived_at IS NULL", time.Now().UnixMilli(), old); err != nil {
-			return err
+		if old != nil {
+			if err := jobs.SetAside(ctx, tx, *old); err != nil {
+				return err
+			}
 		}
-		out.JobIDs = append(out.JobIDs, jobs[0].ID)
-		return claim(ctx, tx, in.ID, jobs[0].ID)
+		out.JobIDs = append(out.JobIDs, admitted[0].ID)
+		return claim(ctx, tx, in.ID, admitted[0].ID)
 	})
 	if err == nil {
 		s.changed(a.ID, in.ID, "variants")

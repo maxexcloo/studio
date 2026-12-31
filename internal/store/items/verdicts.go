@@ -111,3 +111,27 @@ func SetVerdict(ctx context.Context, tx *sql.Tx, account, id int64, verdict *str
 	_, err = tx.ExecContext(ctx, "UPDATE media SET verdict=?, review=? WHERE id=?", next, item.Review, id)
 	return item, err
 }
+
+// Judge records the verdict a decision elsewhere gave an item, answering the one it replaced, or nil where
+// it had that verdict. teaches is whether Taste learns from it. The item stays in the archive where it is
+// there, as nobody rated it in the gallery.
+func Judge(ctx context.Context, tx *sql.Tx, account, id int64, verdict string, teaches bool) (previous *string, err error) {
+	var current string
+	if err := tx.QueryRowContext(ctx, "SELECT verdict FROM media WHERE id=? AND account_id=?", id, account).Scan(&current); err != nil || current == verdict {
+		return nil, err
+	}
+	if _, err := tx.ExecContext(ctx, "INSERT INTO media_verdicts(media_id,previous,created_at,teaches) VALUES (?,?,?,?)", id, current, time.Now().UnixMilli(), teaches); err != nil {
+		return nil, err
+	}
+	_, err = tx.ExecContext(ctx, "UPDATE media SET verdict=? WHERE id=?", verdict, id)
+	return &current, err
+}
+
+// Unjudge takes back one record of an item's verdict, whichever it is, and gives the item previous again.
+func Unjudge(ctx context.Context, tx *sql.Tx, id, record int64, previous string) error {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM media_verdicts WHERE id=?", record); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, "UPDATE media SET verdict=? WHERE id=?", previous, id)
+	return err
+}
