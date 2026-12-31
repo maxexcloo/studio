@@ -16,6 +16,7 @@ import {
   programmaticScroll,
   scrollWithWindow,
 } from "../../lib/scroll/document-scroll";
+import { watchPress } from "../../lib/scroll/pressing";
 import { onScrollFrame } from "../../lib/scroll/scroll-frame";
 import { cachedMedia } from "../../queries/media/media";
 import { Button } from "../../ui/buttons/button";
@@ -151,9 +152,11 @@ export default function Iterate() {
       ]),
     );
   };
+  let press: ReturnType<typeof watchPress> | undefined;
   const settle = () => {
     // At its end before it shows too, as when a swipe draws it beside another page.
     if (!atEnd && !live()) return;
+    if (atEnd && press?.pressed()) return;
     if (atEnd) {
       scroller.scrollTo({
         top: scroller.scrollHeight,
@@ -202,7 +205,21 @@ export default function Iterate() {
     });
     sizes.observe(content);
     sizes.observe(scroller);
+    // A short trail rests at the foot of its pane, so a press holds the room above its steps too.
+    press = watchPress(
+      content,
+      (held) => {
+        top.style.height = "";
+        if (held && atEnd) settle();
+      },
+      () => {
+        const steps = top.nextElementSibling;
+        if (steps)
+          top.style.height = `${steps.getBoundingClientRect().top - top.getBoundingClientRect().top}px`;
+      },
+    );
     return () => {
+      press?.stop();
       removeEventListener("scroll", keep);
       stop();
       sizes.disconnect();
@@ -381,7 +398,7 @@ export default function Iterate() {
           style={{ "padding-bottom": `${room()}px`, "scroll-padding-bottom": `${room()}px` }}
         >
           <div ref={content} class="flex flex-1 flex-col">
-            <div ref={top} />
+            <div ref={top} class="shrink-0" />
             <Show
               when={steps().length}
               fallback={

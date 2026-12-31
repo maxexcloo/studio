@@ -7,6 +7,7 @@ import { leftAt, onLeave } from "../../../lib/history/left";
 import { onAccountReset } from "../../../lib/saved/account-reset";
 import { fadeIn, motionScale, reducedMotion } from "../../../lib/screen/motion";
 import { desktop } from "../../../lib/screen/viewport";
+import { watchPress } from "../../../lib/scroll/pressing";
 import { onScrollFrame } from "../../../lib/scroll/scroll-frame";
 import { queryClient, ready, reportError } from "../../../queries/client/client";
 import { unavailableModels, useChatModels } from "../../../queries/models/assistant";
@@ -73,8 +74,9 @@ export function Thread(props: { id: string }) {
     lastHeight = 0,
     lastLeft = 0,
     used = -Infinity;
+  let press: ReturnType<typeof watchPress> | undefined;
   const pin = () => {
-    if (!live()) return;
+    if (!live() || press?.pressed()) return;
     // Read together, then written once: a scroll that lands where this put it reads nothing more.
     const { clientHeight, scrollHeight } = pane;
     pane.scrollTop = scrollHeight;
@@ -346,9 +348,11 @@ export function Thread(props: { id: string }) {
       used = performance.now();
       returning = false;
     };
+    press = watchPress(content, (held) => held && atEnd && toEnd());
     const takes = ["touchstart", "wheel", "keydown", "pointerdown"];
     for (const type of takes) addEventListener(type, taken, { capture: true, passive: true });
     return () => {
+      press?.stop();
       for (const type of takes) removeEventListener(type, taken, { capture: true });
       cancelAnimationFrame(unreadFrame);
       cancelAnimationFrame(endFrame);
