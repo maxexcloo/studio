@@ -44,7 +44,7 @@ func TestChatEndsAStreamedBatchWithItsTurn(t *testing.T) {
 	var calling *runner.Service
 	var worked <-chan struct{}
 	s, a = chattest.New(t, func(ctx context.Context, model string, messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string)) (radiance.ChatMessage, error) {
-		reply, err := gateway.Chat(ctx, model, messages, tools, delta)
+		reply, err := radiance.Ask(ctx, gateway, model, messages, tools, delta)
 		worked, _ = calling.UnderWay("c")
 		if err == nil {
 			err = s.Store.Write(ctx, func(tx *sql.Tx) error {

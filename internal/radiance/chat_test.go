@@ -21,7 +21,7 @@ func TestChatWaitsWhileRadianceLoadsTheModel(t *testing.T) {
 	client.Silence = 50 * time.Millisecond
 	var loading []string
 	ctx := WithLoading(context.Background(), func(model string) { loading = append(loading, model) })
-	reply, err := client.Chat(ctx, radiancefake.ChatModel, []ChatMessage{{Role: "user", Content: "fixture:reply Ready."}}, nil, nil)
+	reply, err := Ask(ctx, client, radiancefake.ChatModel, []ChatMessage{{Role: "user", Content: "fixture:reply Ready."}}, nil, nil)
 	if err != nil || reply.Content != "Ready." {
 		t.Fatalf("chat through a cold load: %q %v", reply.Content, err)
 	}
@@ -33,7 +33,7 @@ func TestChatWaitsWhileRadianceLoadsTheModel(t *testing.T) {
 	defer silent.Close()
 	client = New(silent.URL, "fixture-key")
 	client.Silence = 50 * time.Millisecond
-	if _, err := client.VisionReply(context.Background(), radiancefake.ChatModel, "Describe this.", []string{"data:image/png;base64,AA=="}); err != errSilent {
+	if _, err := See(context.Background(), client, radiancefake.ChatModel, "Describe this.", []string{"data:image/png;base64,AA=="}); err != errSilent {
 		t.Fatalf("a silent load: %v", err)
 	}
 }
@@ -76,7 +76,7 @@ func TestChatPassesReasoningToThinking(t *testing.T) {
 		thought = append(thought, text)
 	}))
 	time.AfterFunc(200*time.Millisecond, cancel)
-	reply, _ := New(upstream.URL, "fixture-key").Chat(ctx, radiancefake.ChatModel,
+	reply, _ := Ask(ctx, New(upstream.URL, "fixture-key"), radiancefake.ChatModel,
 		[]ChatMessage{{Role: "user", Content: "fixture:think Weighing the light."}}, nil, nil)
 	if len(thought) != 1 || thought[0] != "Weighing the light." || reply.Content != "" {
 		t.Fatalf("thinking %q, reply %q", thought, reply.Content)
@@ -97,7 +97,7 @@ func TestChatCapsTheReplyUnlessUncapped(t *testing.T) {
 	defer upstream.Close()
 	client := New(upstream.URL, "fixture-key")
 	for _, ctx := range []context.Context{context.Background(), WithJob(context.Background(), "run-name"), WithoutCap(context.Background())} {
-		if _, err := client.Chat(ctx, "m", []ChatMessage{{Role: "user", Content: "Hello"}}, nil, nil); err != nil {
+		if _, err := Ask(ctx, client, "m", []ChatMessage{{Role: "user", Content: "Hello"}}, nil, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -111,7 +111,7 @@ func TestChatCollectsParallelToolCalls(t *testing.T) {
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
 	tools := []ChatTool{{Type: "function", Function: ToolDefinition{Name: "search", Parameters: json.RawMessage(`{}`)}}}
-	reply, err := New(upstream.URL, "fixture-key").Chat(context.Background(), radiancefake.ChatModel,
+	reply, err := Ask(context.Background(), New(upstream.URL, "fixture-key"), radiancefake.ChatModel,
 		[]ChatMessage{{Role: "user", Content: `fixture:tools 10 search {"query":"fox"}`}}, tools, nil)
 	if err != nil || len(reply.Calls) != 10 {
 		t.Fatalf("%d calls, %v", len(reply.Calls), err)
@@ -123,7 +123,7 @@ func TestChatCollectsParallelToolCalls(t *testing.T) {
 	}
 }
 
-func TestVisionReplyPlacesImageFirstAndRequestsJSONWhenSupported(t *testing.T) {
+func TestSeePlacesImageFirstAndRequestsJSONWhenSupported(t *testing.T) {
 	var body map[string]any
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/v1/models" {
@@ -137,7 +137,7 @@ func TestVisionReplyPlacesImageFirstAndRequestsJSONWhenSupported(t *testing.T) {
 	}))
 	defer upstream.Close()
 	client := New(upstream.URL, "")
-	if _, err := client.VisionReply(WithJSONObject(t.Context()), "vis", "Check image", []string{"data:image/png;base64,AA=="}); err != nil {
+	if _, err := See(WithJSONObject(t.Context()), client, "vis", "Check image", []string{"data:image/png;base64,AA=="}); err != nil {
 		t.Fatal(err)
 	}
 	msgs := body["messages"].([]any)
@@ -193,10 +193,10 @@ func TestChatAsksAgainOnceAfterItsModelMadeWay(t *testing.T) {
 			}
 			ask := map[string]func() (string, error){
 				"Chat": func() (string, error) {
-					reply, err := New(server.URL, "").Chat(ctx, "m", []ChatMessage{{Role: "user", Content: "Hi"}}, nil, nil)
+					reply, err := Ask(ctx, New(server.URL, ""), "m", []ChatMessage{{Role: "user", Content: "Hi"}}, nil, nil)
 					return reply.Content, err
 				},
-				"Vision": func() (string, error) { return New(server.URL, "").VisionReply(ctx, "m", "Describe this.", nil) },
+				"Vision": func() (string, error) { return See(ctx, New(server.URL, ""), "m", "Describe this.", nil) },
 			}
 			for kind, ask := range ask {
 				calls = 0

@@ -139,7 +139,7 @@ func (s *Service) readLocal(ctx context.Context, models []radiance.Model, instru
 		return "", ErrNoVision
 	}
 	return s.Assistant.AsPreset(ctx, model, []radiance.ChatMessage{{Role: "user", Content: instruction, Images: images}}, func(ctx context.Context) (string, error) {
-		return s.Radiance.VisionReply(ctx, model, instruction, images)
+		return radiance.See(ctx, s.Radiance, model, instruction, images)
 	})
 }
 

@@ -267,7 +267,7 @@ func (s *Service) look(a accounts.Account, card int64, item plugin.Saved, import
 		}
 		ctx, cancel := context.WithTimeout(ctx, writer.WriterWait)
 		defer cancel()
-		reply, err := s.Radiance.VisionReply(ctx, vision, prompts.DescribeImage, []string{image})
+		reply, err := radiance.See(ctx, s.Radiance, vision, prompts.DescribeImage, []string{image})
 		seen = strings.TrimSpace(radiance.WithoutThinking(reply))
 		return err
 	}); err != nil {

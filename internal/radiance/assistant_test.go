@@ -184,12 +184,12 @@ func TestPreferredModelGoesFirst(t *testing.T) {
 		}
 	}
 	ask(t.Context(), "cloud/text", true)
-	cloud := WithPreferred(t.Context(), open)
+	cloud := WithPreferred(t.Context(), Choice{Model: open})
 	ask(cloud, open.ID, true)
 	if got, _, _ := a.AskVision(cloud, nil); got != "cloud/text" {
 		t.Errorf("a model that can't read images was shown one: %q", got)
 	}
-	radiance := WithBackground(WithPreferred(t.Context(), local))
+	radiance := WithBackground(WithPreferred(t.Context(), Choice{Model: local}))
 	ask(radiance, "", false)
 	if got, ok := a.Local(radiance, []Model{local}, "", false); !ok || got != "local" {
 		t.Errorf("nobody is here, yet %q %v writes", got, ok)

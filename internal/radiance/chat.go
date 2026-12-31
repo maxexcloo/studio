@@ -84,52 +84,47 @@ func Wire(messages []ChatMessage) []any {
 	return wire
 }
 
-// Chat answers messages with model, streaming the reply's text to delta. A reply nobody reads as it
-// comes (a nil delta) is asked for again once when its model made way for another, or it was cut short (Whole).
-func (c *Client) Chat(ctx context.Context, model string, messages []ChatMessage, tools []ChatTool, delta func(string)) (ChatMessage, error) {
-	ctx, done := c.asking(ctx, model)
-	defer done()
-	ask := func(ctx context.Context) (ChatMessage, error) {
-		return stepped(ctx, c, model, func(ctx context.Context) (ChatMessage, error) {
-			return c.chat(ctx, model, messages, tools, delta)
-		})
-	}
-	if delta != nil {
-		return ask(ctx)
-	}
-	unwatched := func(ctx context.Context) (ChatMessage, error) {
-		reply, err := ask(ctx)
-		if resends(ctx, model, err) {
-			reply, err = ask(ctx)
+// ChatSettings are what a chat or vision request asks for beside its messages, exactly as they are sent.
+type ChatSettings struct {
+	// MaxTokens caps the reply, reasoning included; 0 leaves its length to the model and its server.
+	MaxTokens int
+	// Temperature and TopP are how freely the model writes, each its own where nil.
+	Temperature, TopP *float64
+	// Effort is the reasoning_effort, as OpenAI names it, none among them, or "" for the model's own.
+	Effort string
+	Format ReplyShape
+	// Priority is the request's place in Radiance's queue: 0 for what people wait for, less for what goes after it.
+	Priority int
+}
+
+// ReplyShape is what a reply must come as.
+type ReplyShape int
+
+const (
+	// AnyShape leaves a reply to the model.
+	AnyShape ReplyShape = iota
+	// JSONObject has it be a JSON object, and JSONObjectIfOffered only where the model's card says it can, or
+	// the model is the cloud's.
+	JSONObject
+	JSONObjectIfOffered
+)
+
+// format is the response_format model is asked for shape with, or nil to send none.
+func (c *Client) format(ctx context.Context, model string, shape ReplyShape) any {
+	if shape == JSONObjectIfOffered && c.upstream == "" && !modelnames.IsCloud(model) {
+		if card, err := c.Card(ctx, model); err != nil || !card.Capabilities.Grammar {
+			return nil
 		}
-		return reply, cutShort(reply, err)
 	}
-	// Whoever asks a gateway sees first whether its model only thought, and asks for the whole reply itself.
-	if c.upstream != "" {
-		return unwatched(ctx)
+	if shape == AnyShape {
+		return nil
 	}
-	return Whole(ctx, model, unwatched)
+	return map[string]string{"type": "json_object"}
 }
 
-// asking starts or joins ctx's call. The gateway is asked by a model's own name there, so whoever
-// asks it says why (Asking).
-func (c *Client) asking(ctx context.Context, model string) (context.Context, func()) {
-	if c.upstream != "" {
-		return WithCall(ctx)
-	}
-	return Asking(ctx, model)
-}
-
-// known is model as Studio names it: a gateway is asked by the model's own name there.
-func (c *Client) known(model string) string {
-	if c.upstream != "" {
-		return modelnames.CloudID(model)
-	}
-	return model
-}
-
-func (c *Client) chat(ctx context.Context, model string, messages []ChatMessage, tools []ChatTool, delta func(string)) (ChatMessage, error) {
-	noteWriterModel(ctx, model)
+// Chat has model answer messages as set says, streaming the reply's text to delta, which may be nil. A reply that
+// ended before it was finished says so (CutShort).
+func (c *Client) Chat(ctx context.Context, model string, messages []ChatMessage, tools []ChatTool, set ChatSettings, delta func(string)) (ChatMessage, error) {
 	asked, done := model, func() {}
 	if c.text == nil {
 		var err error
@@ -138,11 +133,6 @@ func (c *Client) chat(ctx context.Context, model string, messages []ChatMessage,
 		}
 	}
 	defer done()
-	ctx, messages = Prepared(ctx, c.known(model), messages)
-	limit := Room(ctx, cmp.Or(MaxTokens(ctx), usualRoom+thinkingRoom[ReasoningEffort(ctx)]))
-	if limit == uncapped {
-		limit = 0
-	}
 	payload, err := json.Marshal(struct {
 		Model       string          `json:"model"`
 		Messages    []any           `json:"messages"`
@@ -155,7 +145,7 @@ func (c *Client) chat(ctx context.Context, model string, messages []ChatMessage,
 		Effort      string          `json:"reasoning_effort,omitempty"`
 		Format      any             `json:"response_format,omitempty"`
 		Priority    int             `json:"priority,omitempty"`
-	}{asked, Wire(messages), tools, true, map[string]bool{"include_usage": true}, limit, Temperature(ctx), TopP(ctx), ReasoningEffort(ctx), ReplyFormat(ctx), priority(ctx)})
+	}{asked, Wire(messages), tools, true, map[string]bool{"include_usage": true}, set.MaxTokens, set.Temperature, set.TopP, set.Effort, c.format(ctx, model, set.Format), set.Priority})
 	if err != nil {
 		return ChatMessage{}, err
 	}
@@ -190,14 +180,6 @@ func WithBackground(ctx context.Context) context.Context {
 
 // InBackground reports whether ctx is background work (WithBackground) that nobody waits on.
 func InBackground(ctx context.Context) bool { return ctx.Value(backgroundKey{}) != nil }
-
-// priority is a chat call's place in Radiance's queue: background work below what people wait for.
-func priority(ctx context.Context) int {
-	if ctx.Value(backgroundKey{}) != nil {
-		return -1
-	}
-	return 0
-}
 
 // InputTokens counts the tokens a chat request's prompt takes on model, rendered as Radiance
 // renders it for a reply. Radiance answers only once the model is open, loading it first, so the
@@ -361,16 +343,6 @@ func MadeWay(err error) bool {
 	return ok && e.Upstream == "" && strings.HasPrefix(e.Message, leaving)
 }
 
-// resends reports whether to ask for a whole reply again at once because its model made way for
-// another. Background work waits its turn again instead (Busy).
-func resends(ctx context.Context, model string, err error) bool {
-	if !MadeWay(err) || InBackground(ctx) || ctx.Err() != nil {
-		return false
-	}
-	slog.Info("A text model made way for another; its reply is asked for again", "job", Job(ctx), "trace", Trace(ctx), "model", model)
-	return true
-}
-
 var errSilent = fmt.Errorf("%w: Radiance stopped answering", ErrEnded)
 
 // stream runs a streamed chat completion and records how it ran.
@@ -380,7 +352,7 @@ func (c *Client) stream(ctx context.Context, model string, payload []byte, delta
 		asked(ctx, model)
 	}
 	reply, err := c.read(ctx, payload, delta, &t)
-	c.sample(ctx, model, Job(ctx), t, err)
+	c.sample(ctx, model, "chat", t, err)
 	return reply, err
 }
 

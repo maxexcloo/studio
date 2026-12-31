@@ -25,7 +25,7 @@ func TestChatRecordsRadianceTimingsAndGatewayModels(t *testing.T) {
 	}
 	defer db.Close()
 	local, gateway := New(server.URL, ""), NewGateway(server.URL, "")
-	local.Samples, gateway.Samples = db.Statistics, db.Statistics
+	local.Samples, gateway.Samples = Recording(db.Statistics), Recording(db.Statistics)
 	for _, c := range []struct {
 		client *Client
 		model  string
@@ -35,7 +35,7 @@ func TestChatRecordsRadianceTimingsAndGatewayModels(t *testing.T) {
 		if c.job != "" {
 			ctx = WithJob(ctx, c.job)
 		}
-		if _, err := c.client.Chat(ctx, c.model, []ChatMessage{{Role: "user", Content: "Hello"}}, nil, nil); err != nil {
+		if _, err := Ask(ctx, c.client, c.model, []ChatMessage{{Role: "user", Content: "Hello"}}, nil, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -74,8 +74,8 @@ func TestChatRecordsFirstAnswerAfterReasoning(t *testing.T) {
 	}
 	defer db.Close()
 	client := New(server.URL, "")
-	client.Samples = db.Statistics
-	if _, err := client.Chat(t.Context(), "thinker", []ChatMessage{{Role: "user", Content: "Hi"}}, nil, nil); err != nil {
+	client.Samples = Recording(db.Statistics)
+	if _, err := Ask(t.Context(), client, "thinker", []ChatMessage{{Role: "user", Content: "Hi"}}, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	ctx, stop := context.WithCancel(t.Context())
@@ -102,8 +102,8 @@ func TestChatRecordsInlineThinkFirstAnswerAndKeepsTTFTWhenLoadedWithoutPromptMs(
 	}
 	defer db.Close()
 	client := New(server.URL, "")
-	client.Samples = db.Statistics
-	if _, err := client.Chat(t.Context(), "thinker", []ChatMessage{{Role: "user", Content: "Hi"}}, nil, nil); err != nil {
+	client.Samples = Recording(db.Statistics)
+	if _, err := Ask(t.Context(), client, "thinker", []ChatMessage{{Role: "user", Content: "Hi"}}, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	ctx, stop := context.WithCancel(t.Context())
@@ -112,5 +112,13 @@ func TestChatRecordsInlineThinkFirstAnswerAndKeepsTTFTWhenLoadedWithoutPromptMs(
 	got, err := db.Statistics.Performance(t.Context(), 30)
 	if err != nil || len(got) != 1 || got[0].TTFTMs == nil || *got[0].TTFTMs <= 0 || got[0].FirstAnswerMs == nil {
 		t.Fatalf("inline think sample: %+v %v", got, err)
+	}
+}
+
+// A client without a store to record in is told nothing, rather than handed a recording of none.
+func TestNoStoreRecordsNothing(t *testing.T) {
+	t.Parallel()
+	if kept := Recording(nil); kept != nil {
+		t.Errorf("no store gives %#v, want nothing to tell", kept)
 	}
 }

@@ -28,7 +28,7 @@ func LookAtCharacter(ctx context.Context, client *radiance.Client, vision, role,
 		return Seen{}, fmt.Errorf("no character picture is a %q", role)
 	}
 	ctx = radiance.WithJSONObject(radiance.Because(radiance.WithJob(ctx, "character-check"), vision, statistics.ReasonVision))
-	text, err := client.VisionReply(ctx, vision, prompts.CheckCharacter(card, appearance), []string{image})
+	text, err := radiance.See(ctx, client, vision, prompts.CheckCharacter(card, appearance), []string{image})
 	if err != nil {
 		return Seen{}, err
 	}

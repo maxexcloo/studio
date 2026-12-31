@@ -131,7 +131,7 @@ func (g chatGateway) cloud(samples *statistics.Store) (*plugin.Cloud, func(conte
 	}
 	// The gateway streams chat completions as Radiance does.
 	gateway := radiance.NewGateway(g.URL, key)
-	gateway.Samples = samples
+	gateway.Samples = radiance.Recording(samples)
 	gateway.ResolveModel = func(model string) string {
 		if all := listed.cached(); len(all) > 0 {
 			return upstreamModel(all, model)
@@ -158,10 +158,10 @@ func (g chatGateway) cloud(samples *statistics.Store) (*plugin.Cloud, func(conte
 		defer done()
 		send := func(ctx context.Context, target string) (radiance.ChatMessage, error) {
 			if delta != nil {
-				return gateway.Chat(ctx, resolve(ctx, target), messages, tools, delta)
+				return radiance.Ask(ctx, gateway, resolve(ctx, target), messages, tools, delta)
 			}
 			return retryTransient(ctx, func() (radiance.ChatMessage, error) {
-				reply, err := gateway.Chat(ctx, resolve(ctx, target), messages, tools, nil)
+				reply, err := radiance.Ask(ctx, gateway, resolve(ctx, target), messages, tools, nil)
 				return reply, thought(ctx, reply.Reasoned || reply.Content == "", err)
 			})
 		}
