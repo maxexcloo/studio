@@ -61,15 +61,15 @@ func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
 	if strings.Contains(system, "studio") {
 		t.Errorf("the instruction should set no scene of its own:\n%s", system)
 	}
-	for _, want := range []string{"What they like: boats", "This idea explores a new concept.", "Project brief (Harbours):", "- Avoid: cars", "Liked prompts:",
+	for _, want := range []string{"What they like: boats", "This idea explores a new concept.", "Project brief (Harbours):", "- Avoid: cars",
 		"its brief comes first", "go well outside", "Loaded LoRAs, each to be used by its own guide:\n- ink", "What each loaded LoRA changes stays clearly visible."} {
 		if !strings.Contains(user, want) {
 			t.Errorf("the writer should be given %q:\n%s", want, user)
 		}
 	}
-	for _, recent := range []string{"Clowns"} {
+	for _, recent := range []string{"Clowns", "a quiet harbour"} {
 		if strings.Contains(user, recent) {
-			t.Errorf("the writer shouldn't be shown %q, as it copies recent work:\n%s", recent, user)
+			t.Errorf("the writer shouldn't be shown %q, as it copies what it is shown:\n%s", recent, user)
 		}
 	}
 	// Whoever names the idea is asked for the same, and it is chosen apart from what they passed on.
@@ -107,8 +107,8 @@ func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
 		!strings.Contains(video, "only for what it can show and move") {
 		t.Errorf("a video idea's opening scene should follow their taste, without the model's format:\n%s", video)
 	}
-	if n := strings.Count(user, "- a quiet harbour"); n != 1 {
-		t.Errorf("the writer should see the liked prompt and no recent idea, not %d prompts", n)
+	if n := strings.Count(built[1].Content, "\n- Basis: ") + strings.Count(built[1].Content, "\n- a quiet harbour"); n != 1 {
+		t.Errorf("the writer should see the like it builds on and no other, not %d", n)
 	}
 	for line := range strings.SplitSeq(user, "\n") {
 		if len([]rune(line)) > LikeCharacters+2 {

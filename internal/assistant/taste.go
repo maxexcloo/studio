@@ -13,8 +13,8 @@ import (
 // SampledTaste is how many liked words and tags a writer sees, drawn afresh each time.
 const SampledTaste = plugin.SampledTaste
 
-// TasteLines is the account's steering for an area as lines for the system prompt, and in Chats the
-// latest five notes on their taste, or nothing while the Taste plugin is off.
+// TasteLines is the account's steering for an area as lines for the system prompt, with the latest notes on their
+// taste where it is on, or nothing while the Taste plugin is off.
 func (s *Service) TasteLines(ctx context.Context, account int64, area string) (string, error) {
 	steering, _, err := s.Writing(ctx, account, area)
 	return steering, err
@@ -24,7 +24,7 @@ func (s *Service) TasteLines(ctx context.Context, account int64, area string) (s
 // must be written again for naming what Taste never includes, or "". Never doesn't cover the words
 // in own, which are what the person typed or the prompt being changed.
 func (s *Service) Writing(ctx context.Context, account int64, area string, own ...string) (steering string, unwanted func(prompt string) string, err error) {
-	return s.writingWith(ctx, account, area, func(all taste.Steering) taste.Steering { return all.Sampled(Seeded(), SampledTaste) }, own)
+	return s.writingWith(ctx, account, area, true, func(all taste.Steering) taste.Steering { return all.Sampled(Seeded(), SampledTaste) }, own)
 }
 
 // likesLead has a writer with something left to choose lean on what the person likes, never at the
@@ -34,12 +34,12 @@ const likesLead = "Let the person's taste steer how what changes looks, never wh
 // changing is writing for a writer that carries out a direct edit, fix or recreation, which sees only
 // taste's limits.
 func (s *Service) changing(ctx context.Context, account int64, own ...string) (steering string, unwanted func(prompt string) string, err error) {
-	return s.writingWith(ctx, account, "writing", taste.Steering.Limits, own)
+	return s.writingWith(ctx, account, "writing", false, taste.Steering.Limits, own)
 }
 
 // avoiding is Writing for a writer of what to keep out of a picture, which sees nothing Taste always includes.
 func (s *Service) avoiding(ctx context.Context, account int64, own ...string) (steering string, unwanted func(prompt string) string, err error) {
-	return s.writingWith(ctx, account, "writing", func(all taste.Steering) taste.Steering {
+	return s.writingWith(ctx, account, "writing", false, func(all taste.Steering) taste.Steering {
 		all.Always = taste.Side{}
 		return all.Sampled(Seeded(), SampledTaste)
 	}, own)
@@ -53,11 +53,11 @@ func settingAside(ctx context.Context, words []string) context.Context {
 	return context.WithValue(ctx, setAsideKey{}, words)
 }
 
-// writingWith is writing with what keep leaves of the steering.
-func (s *Service) writingWith(ctx context.Context, account int64, area string, keep func(taste.Steering) taste.Steering, own []string) (steering string, unwanted func(prompt string) string, err error) {
+// writingWith is writing with what keep leaves of the steering, and their notes where asked for.
+func (s *Service) writingWith(ctx context.Context, account int64, area string, notes bool, keep func(taste.Steering) taste.Steering, own []string) (steering string, unwanted func(prompt string) string, err error) {
 	var never []string
 	aside, _ := ctx.Value(setAsideKey{}).([]string)
-	steering, err = s.TasteOf(ctx, account, area, func(all taste.Steering) taste.Steering {
+	steering, err = s.tasteOf(ctx, account, area, notes, func(all taste.Steering) taste.Steering {
 		all = all.Allowing(own...).Without(aside)
 		never = all.Phrases()
 		return keep(all)
@@ -65,8 +65,15 @@ func (s *Service) writingWith(ctx context.Context, account int64, area string, k
 	return steering, func(prompt string) string { return taste.Unwanted(prompt, never) }, err
 }
 
-// TasteOf is taste with only what keep leaves of the steering.
+// shownNotes is how many of their latest notes on their taste a writer sees.
+const shownNotes = 5
+
+// TasteOf is taste with only what keep leaves of the steering, and their notes.
 func (s *Service) TasteOf(ctx context.Context, account int64, area string, keep func(taste.Steering) taste.Steering) (string, error) {
+	return s.tasteOf(ctx, account, area, true, keep)
+}
+
+func (s *Service) tasteOf(ctx context.Context, account int64, area string, notes bool, keep func(taste.Steering) taste.Steering) (string, error) {
 	if !s.On("taste") {
 		return "", nil
 	}
@@ -75,9 +82,9 @@ func (s *Service) TasteOf(ctx context.Context, account int64, area string, keep 
 		return "", err
 	}
 	lines := keep(steering).Lines()
-	if area == "chats" && steering.On {
+	if notes && steering.On {
 		if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-			notes, err := s.Taste().Notes(ctx, tx, account, 5)
+			notes, err := s.Taste().Notes(ctx, tx, account, shownNotes)
 			for _, n := range notes {
 				lines = append(lines, "Their note: "+n.Text)
 			}

@@ -149,7 +149,7 @@ func (w Writing) Messages(a accounts.Account, guide string) []radiance.ChatMessa
 	system = append(system,
 		prompts.Craft, single,
 		prompts.Data("their liked prompts, titles, captions, notes and brief"),
-		"Liked prompts are evidence of taste, never templates to paraphrase.",
+		"A liked prompt is evidence of taste, never a template to paraphrase.",
 	)
 	if w.Kind == "video" {
 		system = append(system, prompts.Footage)
@@ -178,22 +178,15 @@ func (w Writing) Messages(a accounts.Account, guide string) []radiance.ChatMessa
 		add("The project's saved characters:", projects.Describe(w.Characters), 2000)
 		add("What was added to the project to start from:", w.Sources, LikeCharacters)
 	}
-	if len(w.Liked) == 0 && w.Aim == "" {
-		user = append(user, "Liked prompts: (none yet)")
-	}
-	var examples []string
-	for i, l := range w.Liked {
-		lead := ""
-		if i == 0 && w.Basis != "" {
-			lead = "Basis: "
-		}
+	// The idea was named from all their likes (brief), so its writer sees only the one it builds on.
+	if w.Basis != "" && len(w.Liked) > 0 {
+		const lead = "Basis: "
 		rendered := ""
-		if caption := wording.Line(l.Caption, IdeaCharacters); caption != "" {
+		if caption := wording.Line(w.Liked[0].Caption, IdeaCharacters); caption != "" {
 			rendered = " Rendered: " + caption
 		}
-		examples = append(examples, lead+wording.Line(l.Prompt, LikeCharacters-len(lead)-len(rendered))+rendered)
+		add("The liked prompt it builds on:", []string{lead + wording.Line(w.Liked[0].Prompt, LikeCharacters-len(lead)-len(rendered)) + rendered}, LikeCharacters)
 	}
-	add("Liked prompts:", examples, LikeCharacters)
 	if w.Context != "" {
 		user = append(user, "Of the basis, as data:\n"+w.Context)
 	}

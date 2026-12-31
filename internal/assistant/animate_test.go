@@ -3,6 +3,7 @@ package assistant
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -16,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -93,5 +95,30 @@ func TestAnimateEnforcesNeverAndCarriesWritingTasteNotes(t *testing.T) {
 		!strings.Contains(calls[2][len(calls[2])-1].Content, `"hats"`) || res.Prompts[0].Error != "" ||
 		res.Prompts[0].Prompt != "A sailor walks down a sunlit pier as waves roll in." {
 		t.Fatalf("Animate writer should pass notes and rewrite on Never: asked=%d res=%+v", len(calls), res)
+	}
+
+	// Any writer with something left to choose is told of their notes, and one that carries out a direct edit isn't.
+	const note = "Their note: Prefer steady handheld motion"
+	if told, _, err := s.Writing(ctx, a.ID, "writing"); err != nil || !strings.Contains(told, note) {
+		t.Errorf("a prompt's writer was told %q, %v", told, err)
+	}
+	if told, _, err := s.changing(ctx, a.ID); err != nil || strings.Contains(told, note) {
+		t.Errorf("a direct edit's writer was told %q, %v", told, err)
+	}
+
+	// A long clip's part that names a Never word is written again.
+	replies := []string{"The sailor lifts wide hats from a crate", "The sailor lifts a coil of rope from a crate"}
+	s.Cloud.Converse = func(context.Context, string, []radiance.ChatMessage, []radiance.ChatTool, func(string)) (radiance.ChatMessage, error) {
+		reply := replies[0]
+		replies = replies[1:]
+		return radiance.ChatMessage{Role: "assistant", Content: `{"prompt":"` + reply + `"}`}, nil
+	}
+	params := map[string]json.RawMessage{"prompt": json.RawMessage(`"a sailor unpacks a crate"`)}
+	jobrequest.SetClipParts(params, []jobrequest.ClipPart{{Seconds: 8}})
+	if err := s.expand(ctx, a, &jobs.Job{Kind: "video", Model: radiancefake.VideoModel}, params); err != nil {
+		t.Fatal(err)
+	}
+	if parts := jobrequest.ClipParts(params); len(parts) != 1 || parts[0].Prompt != "The sailor lifts a coil of rope from a crate" {
+		t.Errorf("the part was written as %+v", parts)
 	}
 }

@@ -32,10 +32,13 @@ import (
 )
 
 // perIdea is how many ideas a plan asks for each one kept: enough that the first answers a model gives
-// everyone can go, few enough to name in one reply. mostAsked bounds a large batch's reply.
+// everyone can go, few enough to name in one reply. leastAsked is the fewest asked for: on live, the best of six
+// ideas was about 16% further from recent work than the best of three, and nine only a little further still.
+// mostAsked bounds a large batch's reply.
 const (
-	perIdea   = 3
-	mostAsked = 120
+	perIdea    = 3
+	leastAsked = 6
+	mostAsked  = 120
 )
 
 // What a brief shows of the person's work: enough to see what recurs, each cut to its gist.
@@ -237,6 +240,8 @@ func (c Compiler) Name(ctx context.Context, b Brief, n int) (Candidates, error) 
 	if len(usable) <= n {
 		if plan.Ideas = usable; len(usable) < n {
 			plan.Lost = append(plan.Lost, fmt.Sprintf("Only %d of %d ideas could be used", len(usable), n))
+		} else if asked > n {
+			plan.Lost = append(plan.Lost, "No more ideas than needed could be used, so nothing was chosen")
 		}
 		return Candidates{Plan: plan}, nil
 	}
@@ -264,7 +269,7 @@ func (c Compiler) Keep(ctx context.Context, b Brief, named Candidates) Plan {
 }
 
 // several is how many ideas are asked for to keep n.
-func several(n int) int { return max(n, min(mostAsked, n*perIdea)) }
+func several(n int) int { return max(n, leastAsked, min(mostAsked, n*perIdea)) }
 
 func (b Brief) unwanted(text string) string {
 	if b.Unwanted == nil {

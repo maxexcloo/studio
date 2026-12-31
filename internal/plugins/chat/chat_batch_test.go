@@ -564,7 +564,7 @@ func TestChatNamesAnIdeaForEachScene(t *testing.T) {
 				t.Fatalf("planned %d times, want %d", len(s.planned), test.plans)
 			}
 			for _, system := range s.planned {
-				if strings.Contains(strings.ToLower(system), "glassblower") || !strings.Contains(system, fmt.Sprintf("Name %d ideas", 3*test.scenes)) || !strings.Contains(system, "Anyone shown is an adult unless") {
+				if strings.Contains(strings.ToLower(system), "glassblower") || !strings.Contains(system, fmt.Sprintf("Name %d ideas", max(6, 3*test.scenes))) || !strings.Contains(system, "Anyone shown is an adult unless") {
 					t.Errorf("the plan was asked with %s", system)
 				}
 			}

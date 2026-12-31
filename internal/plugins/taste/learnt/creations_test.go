@@ -140,6 +140,22 @@ func TestCreationsTeachWithoutOutweighingRatings(t *testing.T) {
 		t.Errorf("every month's likes should be read beside a busy one's: %v %v", older, err)
 	}
 
+	// What was mostly turned down long ago isn't remembered by its few likes alone.
+	add("starred bog", "rated", "composer", "star", now-90*day, nil)
+	for range 4 {
+		add("a starred bog", "rated", "composer", "hide", now-90*day, nil)
+	}
+	samples, _, err = s.samples(ctx, a.ID)
+	bog := 0.
+	for _, item := range samples {
+		if strings.Contains(item.prompt, "bog") {
+			bog += item.weight
+		}
+	}
+	if err != nil || bog >= 0 {
+		t.Errorf("a subject turned down four times of five weighs %v: %v", bog, err)
+	}
+
 	// Deleting the account deletes its fresh results without recording them.
 	add("last one", "made", "composer", "neutral", time.Now().UnixMilli(), nil)
 	tastetest.Write(t, s.Store, func(tx *sql.Tx) error { return deleteAccount(ctx, tx, a.ID) })

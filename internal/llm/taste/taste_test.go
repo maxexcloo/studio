@@ -1,8 +1,11 @@
 package taste_test
 
 import (
+	"fmt"
 	"math/rand/v2"
+	"regexp"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/llm/taste"
@@ -84,5 +87,40 @@ func TestTheirOwnWordsAreDrawnByPart(t *testing.T) {
 	always := taste.Steering{Always: taste.Side{Refs: []taste.Ref{{Kind: "words", ID: "fog", Always: true}, {Kind: "words", ID: "linen", Always: true}}}}
 	if got := always.Without([]string{"Fog"}).Always.Phrases(); !slices.Equal(got, []string{"linen"}) || len(always.Always.Refs) != 2 {
 		t.Errorf("without fog they always want %q", got)
+	}
+}
+
+// No theme or request Studio learnt reaches most writers, each has its turn, and a direct edit hears of none.
+func TestWhatStudioLearntIsDrawnByHalf(t *testing.T) {
+	t.Parallel()
+	steering := taste.Steering{On: true, Dislikes: taste.Side{Refs: []taste.Ref{{Kind: "words", ID: "hats"}}}}
+	for i := range 10 {
+		steering.Themes = append(steering.Themes, taste.Theme{Name: fmt.Sprint("liked", i)})
+		steering.Asks = append(steering.Asks, fmt.Sprint("asked", i))
+	}
+	for i := range 4 {
+		steering.Away = append(steering.Away, taste.Theme{Name: fmt.Sprint("away", i)})
+	}
+	const draws = 400
+	rng, seen := rand.New(rand.NewPCG(1, 2)), map[string]int{}
+	for range draws {
+		text := strings.Join(steering.Sampled(rng, 12).Lines(), "\n")
+		if !strings.Contains(text, "Less of: hats") {
+			t.Fatalf("what they said they dislike was left out: %s", text)
+		}
+		for _, name := range regexp.MustCompile(`(?:liked|asked|away)\d`).FindAllString(text, -1) {
+			seen[name]++
+		}
+	}
+	if len(seen) != 24 {
+		t.Errorf("%d of 24 had a turn", len(seen))
+	}
+	for name, times := range seen {
+		if times > draws*6/10 {
+			t.Errorf("%s reached %d of %d writers", name, times, draws)
+		}
+	}
+	if lines := steering.Limits().Lines(); !slices.Equal(lines, []string{"Less of: hats"}) {
+		t.Errorf("a direct edit is told %q", lines)
 	}
 }

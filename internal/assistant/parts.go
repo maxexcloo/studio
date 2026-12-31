@@ -227,6 +227,11 @@ func (s *Service) writeParts(ctx context.Context, a accounts.Account, job jobs.J
 	if brief.Guides, err = s.Guides(ctx, a, models, job.Model); err != nil {
 		return err
 	}
+	steering, err := s.Always(ctx, a.ID, "")
+	if err != nil {
+		return err
+	}
+	brief.Never = steering.Allowing(whole).Phrases()
 	opening, closing, err := s.partFrames(ctx, a.ID, job)
 	if err != nil {
 		return err

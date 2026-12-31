@@ -209,7 +209,7 @@ func TestATrailStepIsWrittenInTheBackground(t *testing.T) {
 	if prompts := queued(outfits, outfits.Change); !outfits.Varied || !slices.Equal(prompts, []string{"a blue apple in red", "a blue apple in moss"}) {
 		t.Fatalf("a change that asks to vary: %+v queued %q", outfits, prompts)
 	}
-	if got := led(outfits); len(got) != 3 || got[1] != "idea|Writer" || !strings.HasPrefix(got[2], "varied|Writer|") {
+	if got := led(outfits); len(got) != 3 || got[1] != "idea|Writer|No more ideas than needed could be used, so nothing was chosen" || !strings.HasPrefix(got[2], "varied|Writer|") {
 		t.Fatalf("a variation took %q", got)
 	}
 

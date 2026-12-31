@@ -45,7 +45,8 @@ const (
 	inferredWeight = .5
 	// maxAsks is how many patterns of each kind Taste uses and shows, strongest first.
 	maxAsks = 20
-	// askedWithin is how long an unfinished pattern waits for its next request.
+	// askedWithin is how long a pattern waits for its next request, learnt or not: what they stopped asking for
+	// is no longer what they keep asking for.
 	askedWithin = 90 * 24 * time.Hour
 	// readJobs is how many jobs one pass reads requests from.
 	readJobs = 200
@@ -63,11 +64,11 @@ func Asks(ctx context.Context, tx *sql.Tx, account int64) ([]Ask, error) {
 				count(*) AS count,sum(a.weight) AS weight,
 				sum(a.source NOT LIKE 'dream:%' AND a.source NOT LIKE 'browse:%') AS asked
 			FROM taste_asks a LEFT JOIN taste_ask_aliases al ON al.account_id=a.account_id AND al.kind=a.kind AND al.key=a.key
-			WHERE a.account_id=?1 GROUP BY a.kind,coalesce(al.into_key,a.key) HAVING sum(a.weight)>=?2
+			WHERE a.account_id=?1 GROUP BY a.kind,coalesce(al.into_key,a.key) HAVING sum(a.weight)>=?2 AND max(a.created_at)>=?3
 		) l WHERE NOT EXISTS (SELECT 1 FROM taste_dismissed d WHERE d.account_id=?1 AND d.kind=l.kind AND d.key=l.key)
 		AND (asked>0 OR kind='want' OR NOT EXISTS (SELECT 1 FROM media_tags t JOIN media m ON m.id=t.media_id
 			WHERE t.account_id=?1 AND t.tag=l.phrase AND m.hidden=0 AND m.verdict<>'hide'))
-		ORDER BY weight DESC,id DESC`, account, learntAfter)
+		ORDER BY weight DESC,id DESC`, account, learntAfter, time.Now().Add(-askedWithin).UnixMilli())
 	if err != nil {
 		return nil, err
 	}

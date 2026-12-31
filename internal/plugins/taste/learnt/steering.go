@@ -95,12 +95,11 @@ func (s *Service) Steering(ctx context.Context, account int64, area string) (tas
 	for _, t := range disliked {
 		switch {
 		case owned(p, t):
-		case t.Kind == "themes":
+		case t.Kind == "themes", t.Kind == "words":
 			out.Away = append(out.Away, taste.Theme{Name: t.Name, Example: t.example})
-		case t.Kind == "words":
-			learnt["away"] = append(learnt["away"], t.Name)
 		}
 	}
-	out.Learnt, out.LearntWords = writer.Learnt(preferences.PhrasesOf(asks, preferences.Want), learnt["away"], learnt["models"], learnt["loras"]), learnt["words"]
+	out.Asks, out.LearntWords = preferences.PhrasesOf(asks, preferences.Want), learnt["words"]
+	out.Learnt = writer.Learnt(learnt["models"], learnt["loras"])
 	return out, nil
 }
