@@ -5,7 +5,7 @@ import { createEffect, For, Show } from "solid-js";
 
 import type { LibraryTitledDownload } from "../../api/types.gen";
 import { transferring } from "../../data/library/library-keys";
-import { about, bytes } from "../../lib/values/format";
+import { about, bytes, fileTitle } from "../../lib/values/format";
 import { clearUpload, uploads, type Upload } from "../../queries/jobs/uploads";
 import { useDownload, useMoveFile } from "../../queries/library/library";
 import { Button } from "../../ui/buttons/button";
@@ -17,8 +17,6 @@ import { useDownloads, useStopDownload } from "./queries";
 
 export const FOLDERS: Record<string, string> = { loras: "LoRAs", models: "Models" };
 
-/** A file as people read it: its name without the extension. */
-export const fileTitle = (file: string) => file.replace(/\.[^.]+$/, "");
 /** A download by its Library record's or source's name, else its file's. */
 const titleOf = (d: LibraryTitledDownload) => d.title || fileTitle(d.name);
 
