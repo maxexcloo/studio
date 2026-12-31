@@ -103,9 +103,9 @@ function Expanded(props: PanelProps) {
     const b = gen.blocks()[0];
     return gen.current() && b && !b.empty ? b : undefined;
   };
-  // Generate names only its verb, as the chips and the output switch already say what it makes;
-  // its tooltip gives what blocks it, or the key that sends, after the estimate where Iterate's
-  // writer leaves its line no room.
+  // Generate names only its verb, as the chips and the output switch already say what it makes,
+  // but says Check Prompt where it would only write the prompt; its tooltip gives what blocks it,
+  // or the key that sends, after the estimate where Iterate's writer leaves its line no room.
   const enter = useEnterSends();
   const hint = (estimate: string) =>
     [iterating() && estimate, !touchOnly && keyName(generateKeys(enter()).split(" or ")[0]!)]
@@ -114,7 +114,7 @@ function Expanded(props: PanelProps) {
   const send = (estimate: () => string) => (
     <Button
       data-send
-      aria-label={label(draft(), gen.current(), false, count())}
+      aria-label={label(draft(), gen.current(), false, count(), gen.checks())}
       aria-disabled={gen.reasons().length || gen.pending() || sent() ? "true" : undefined}
       title={desktop() ? gen.reasons()[0] || hint(estimate()) : undefined}
       onClick={generate}
@@ -124,7 +124,7 @@ function Expanded(props: PanelProps) {
         { "px-3!": !desktop() },
       ]}
     >
-      {label(draft(), gen.current(), true, count())}
+      {label(draft(), gen.current(), true, count(), gen.checks())}
       <Icon of={ArrowUp} />
     </Button>
   );

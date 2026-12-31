@@ -129,9 +129,16 @@ function compareBlocker(d: Draft, p: MediaModel, all: MediaModel[]): Blocker | u
   return why ? { why } : undefined;
 }
 
-/** The submit label: Generate 4 Images, Edit Image, Generate Video, or Compare · N. */
-export function label(d: Draft, p: MediaModel | undefined, short: boolean, count: number) {
+/** The submit label: Generate 4 Images, Edit Image, Generate Video, Compare · N, or Check Prompt where it only writes the prompt. */
+export function label(
+  d: Draft,
+  p: MediaModel | undefined,
+  short: boolean,
+  count: number,
+  checks: boolean,
+) {
   if (d.compare) return `Compare · ${variantCount(d.compare)}`;
+  if (checks) return "Check Prompt";
   if (short) return editing(d, p) ? "Edit" : "Generate";
   if (p?.caps.kind === "video") return "Generate Video";
   if (p?.caps.kind === "audio")
@@ -178,7 +185,7 @@ export function useGenerate() {
   const reasons = () => blocks().map((b) => b.why);
   const review = useReviewFirst(),
     enhance = useEnhance(),
-    enhanceFirst = useEnhanceReview(
+    enhanced = useEnhanceReview(
       () =>
         current() && {
           id: current()!.id,
@@ -188,6 +195,9 @@ export function useGenerate() {
     );
   // An Enhance preview, or a step's prompt edited or varied in Iterate, is sent as written.
   const asWritten = () => previewed() || (iterating() && (editingPrompt() || !!varyingPrompt()));
+  /** Whether Generate would show the enhanced prompt to check, sending nothing yet. */
+  const checks = (written = asWritten()) =>
+    review.first() && !written && !draft().compare && enhanced.due();
   const upscale = useUpscaleAfter();
   // LoRAs the model can't use stay in the draft, unsent, for a model that can. The upscale sends
   // the account's choices it showed, so a rerun repeats it.
@@ -344,7 +354,7 @@ export function useGenerate() {
     inFlight = true;
     setSending(true);
     try {
-      if (review.first() && !written && !draft().compare && (await enhanceFirst())) return false;
+      if (checks(written) && (await enhanced.write())) return false;
       if (moved()) return;
       settleProposal();
       if (!(await submitDraft())) return false;
@@ -356,5 +366,5 @@ export function useGenerate() {
     setTimeout(() => setSent(false), SENT_FOR);
     return true;
   };
-  return { current, blocks, reasons, job, run, pending: sending };
+  return { current, blocks, checks, reasons, job, run, pending: sending };
 }
