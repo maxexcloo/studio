@@ -5,6 +5,7 @@ import { onCleanup, Show } from "solid-js";
 
 import { fadeOutCopy } from "../../lib/screen/motion";
 import { Button } from "../buttons/button";
+import { Spinner } from "../marks/empty";
 import { Icon } from "../marks/icon";
 export { Ring, Tick } from "../marks/selection-marks";
 
@@ -20,6 +21,8 @@ export function SelectionBar(props: {
   onExit?: () => void;
   /** Selects everything listed; `total` greys it once all of them are. */
   onAll?: () => void;
+  /** Everything listed is still being read; a tight bar, without All, says so before its count. */
+  all?: boolean;
   total?: number;
   inline?: boolean;
   /** One row across a phone: the count alone and no All, so the actions fit beside them. */
@@ -47,9 +50,12 @@ export function SelectionBar(props: {
       </Show>
       <span
         role="status"
-        aria-busy={props.busy ? "true" : undefined}
+        aria-busy={props.busy || props.all ? "true" : undefined}
         class="shrink-0 px-1 text-sm font-medium tabular-nums"
       >
+        <Show when={props.tight && props.all}>
+          <Spinner class="mr-1 inline-block" />
+        </Show>
         {props.count}
         <span class={props.tight ? "sr-only" : undefined}> Selected</span>
       </span>
@@ -59,6 +65,7 @@ export function SelectionBar(props: {
             variant="ghost"
             size="sm"
             class="shrink-0"
+            pending={props.all}
             disabled={props.total !== undefined && props.count >= props.total}
             onClick={() => all()()}
           >

@@ -45,7 +45,7 @@ import {
 import { BOARD, galleryToAdd, useAddToProject } from "../../items/send/add-to-project";
 import { downloadAll, shareItem } from "../../items/send/share";
 import { useBulkRun } from "./bulk-run";
-import { selectAll } from "./keys";
+import { selectAll, selectingAll } from "./keys";
 
 const icon = (of: IconNode) => <Icon of={of} />;
 
@@ -219,6 +219,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
   const selectEvery = (): MenuItem => ({
     label: "Select All",
     icon: icon(SquareCheckBig),
+    disabled: selectingAll(props.kind),
     onSelect: () => void selectAll(props.kind),
   });
   const tight = () => !desktop() && selection(props.kind).size > 0;
@@ -241,6 +242,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
       busy={busy()}
       onExit={() => setSelecting(props.kind, false)}
       onAll={() => void selectAll(props.kind)}
+      all={selectingAll(props.kind)}
       tight={tight()}
     >
       {/* As tall as the bar's actions, so choosing the first item never changes its height. */}
