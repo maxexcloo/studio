@@ -97,3 +97,14 @@ test("A model shows its disk and moves to another, and a download picks one @sha
   await dialog.getByRole("button", { name: "Install", exact: true }).click();
   await expect.poll(() => asked).toEqual({ link, kind: "model", modelDir: "/models-fast" });
 });
+
+test("A file that can't be checked says why once @shared", async ({ page }) => {
+  await openFiles(page);
+  await page.route("**/api/library/checksums", (route) =>
+    route.fulfill({ status: 400, json: { error: "The file has gone" } }),
+  );
+  await page.getByRole("button", { name: "More for harbour-00.rad", exact: true }).click();
+  await pick(page, "Verify");
+  // The page fixture fails the test for an error nothing took, which this left behind the notice.
+  await expect(page.getByText("The file has gone", { exact: true })).toBeVisible();
+});

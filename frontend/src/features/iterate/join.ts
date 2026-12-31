@@ -3,7 +3,7 @@ import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import type { Pending } from "../composer/prompt/trail";
 
 /** A result still to come: the job making it, once sent, and which of that job's results it is. */
-export type Slot = { job?: StoreJob; index: number };
+type Slot = { job?: StoreJob; index: number };
 
 /** One Generate on the trail: its prompt, the change that wrote it, its results and the jobs making them. */
 export type Step = {

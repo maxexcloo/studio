@@ -31,7 +31,7 @@ export function shareDrafts(
       // Saved as soon as a change shows. A save left waiting would land in the middle of what is typed
       // in another tab since, or over it; and one on a timer would miss changes held by a request.
       createEffect(
-        () => OUTPUTS.map((kind) => all[kind]()),
+        () => [composer.kind, ...OUTPUTS.map((kind) => all[kind]())],
         () => save(),
       );
       return all;
