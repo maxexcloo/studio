@@ -1,8 +1,7 @@
-import { persisted } from "../../lib/saved/persisted";
+import { accountKey } from "../../lib/saved/account";
+import { parse, persisted } from "../../lib/saved/persisted";
 
-/** The chat models picked lately, newest first, and each conversation's unsent draft (`unsent.ts`). */
-export const [chatPrefs, saveChatPrefs, savedChatPrefs] = persisted("chat", {
-  recent: [] as string[],
-  drafts: {} as Record<string, string>,
-  unsaved: {} as Record<string, true>,
+/** The chat models picked lately, newest first, which were first kept with Chat's unsent text. */
+export const [chatPrefs, saveChatPrefs] = persisted("chat-models", {
+  recent: (parse(localStorage.getItem(accountKey("chat"))).recent ?? []) as string[],
 });

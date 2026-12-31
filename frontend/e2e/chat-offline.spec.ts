@@ -143,3 +143,24 @@ test("A chat that couldn't load comes back once online or by Try Again, and give
   await page.getByRole("button", { name: "Try Again", exact: true }).click();
   await expect(back).toBeVisible();
 });
+
+test("A chat that couldn't load leaves a phone its way back to the list @shared", async ({
+  page,
+  request,
+}) => {
+  const chat = await chatWithReply(request, "Lost Here", "Never read.");
+  await page.route(`**/api/plugins/chat/conversations/${chat.id}?before=0`, (route) =>
+    route.fulfill({ status: 400, json: { error: "Not now" } }),
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const [id, says] of [
+    [chat.id, "Couldn't load this chat."],
+    ["00000000-0000-0000-0000-000000000000", "Chat Not Found"],
+  ]) {
+    await open(page, `/chat/${id}`);
+    await expect(page.getByText(says!, { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Chats", exact: true }).click();
+    await expect(page).toHaveURL(/\/chat$/);
+    await expect(page.getByRole("link", { name: new RegExp(`^${chat.title} `) })).toBeVisible();
+  }
+});

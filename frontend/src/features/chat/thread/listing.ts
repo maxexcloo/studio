@@ -59,15 +59,15 @@ export function useChatListing(
   );
   const outcomes = createMemo(() => (open() ? results().map(toolOutcome) : []));
   const jobs = useJobs(() => outcomes().flatMap((outcome) => outcome.jobs));
-  const own = createMemo(
-    () => shownItems(ready(made)?.ids ?? [], jobs.list(), outcomes(), messages()),
-    { equals: same },
-  );
-  // The thread keeps those started in every chat it has shown, and each chat lists its own.
+  const own = createMemo(() => shownItems(ready(made)?.ids ?? [], jobs.list(), outcomes(), []), {
+    equals: same,
+  });
+  // The thread keeps those started in every chat it has shown, and each chat lists its own: from its
+  // results, as its cards do, not from a picture sent in it that another chat made.
   const since = useJobs(() =>
     open() ? followUpsOf(own(), followUps(), (job) => cachedJob(queryClient, job.id) ?? job) : [],
   );
-  const ids = createMemo(() => shownItems(own(), since.list(), [], []), { equals: same });
+  const ids = createMemo(() => shownItems(own(), since.list(), [], messages()), { equals: same });
   // Whole from the start, as an item found late would join the end of a viewer already open; one
   // open keeps the list it has while more is read.
   const whole = createMemo<{ at: string; ids?: number[] }>((was) => {

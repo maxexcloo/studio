@@ -5,17 +5,23 @@ import type { StorePreferences } from "../../../api/types.gen";
 import { keys } from "../../../data/cache/queries";
 import { accountKey } from "../../../lib/saved/account";
 import { onAccountReset } from "../../../lib/saved/account-reset";
+import { persisted } from "../../../lib/saved/persisted";
 import { patchCached } from "../../../queries/account/settings";
 import { queryClient } from "../../../queries/client/client";
-import { savedChatPrefs, saveChatPrefs } from "../../models/chat-prefs";
 import { chatKeys, type Thread } from "../conversation/cache";
 import { sent } from "../conversation/sending";
 
 // Each chat's unsent message, "new" being the chat not yet started, is kept in this browser and on
 // the account. Text typed in this browser stays until it is sent or the account has it:
-// `chatPrefs.unsaved` marks the chats whose text the account has yet to take, which it prefers to
+// `unsaved` marks the chats whose text the account has yet to take, which it prefers to
 // the account's copy. All of it is read from plain copies, never the store: a mutation under way
 // can hold the store's writes, and text read from it then was the older text, saved over the newer.
+
+// Before the listener for other tabs below, which reads what this one's has just taken in.
+const [, keep, kept] = persisted("chat", {
+  drafts: {} as Record<string, string>,
+  unsaved: {} as Record<string, true>,
+});
 
 /**
  * What was typed in this tab and the account has yet to take, from the first key on, so a message
@@ -51,15 +57,15 @@ onAccountReset(() => {
 // saved it, so the text stored here is no longer unsent. Keys not yet stored are newer than either.
 window.addEventListener("storage", (e) => {
   if (e.key !== accountKey("chat")) return;
-  const { drafts, unsaved } = savedChatPrefs();
+  const { drafts, unsaved } = kept();
   for (const [id, { stored }] of typed)
     if (stored && (!unsaved[id] || !drafts[id])) typed.delete(id);
 });
 
 /** A chat's unsent message as this browser has it. */
-export const unsentText = (id: string) => typed.get(id)?.text ?? savedChatPrefs().drafts[id] ?? "";
+export const unsentText = (id: string) => typed.get(id)?.text ?? kept().drafts[id] ?? "";
 /** Whether this browser has text of a chat's that the account has yet to take. */
-export const isUnsaved = (id: string) => typed.has(id) || !!savedChatPrefs().unsaved[id];
+export const isUnsaved = (id: string) => typed.has(id) || !!kept().unsaved[id];
 /**
  * What a chat's message box shows now the account's copy is `text`: that, unless this browser has
  * text it has yet to take. This browser's own copy follows, as one sent from another device would
@@ -68,8 +74,8 @@ export const isUnsaved = (id: string) => typed.has(id) || !!savedChatPrefs().uns
 export function fromAccount(id: string, text: string) {
   accountHad.set(id, text);
   if (isUnsaved(id)) return unsentText(id);
-  const { drafts } = savedChatPrefs();
-  if ((drafts[id] ?? "") !== text) saveChatPrefs({ drafts: { ...drafts, [id]: text } });
+  const { drafts } = kept();
+  if ((drafts[id] ?? "") !== text) keep({ drafts: { ...drafts, [id]: text } });
   return text;
 }
 /** Notes a chat's text at each key; `keepUnsent` stores it once typing rests. */
@@ -90,8 +96,8 @@ function patchUnsent(id: string, text: string) {
 /** Keeps a chat's unsent message in this browser, marked until the account has it. */
 export function keepUnsent(id: string, text: string) {
   typed.set(id, { text, stored: true });
-  const { drafts, unsaved } = savedChatPrefs();
-  saveChatPrefs({ drafts: { ...drafts, [id]: text }, unsaved: { ...unsaved, [id]: true } });
+  const { drafts, unsaved } = kept();
+  keep({ drafts: { ...drafts, [id]: text }, unsaved: { ...unsaved, [id]: true } });
   patchUnsent(id, text);
 }
 
@@ -106,21 +112,22 @@ function markSaved(id: string, text: string) {
     return void query.fetch().then(again, again);
   }
   typed.delete(id);
-  const { drafts, unsaved } = savedChatPrefs();
+  const { drafts, unsaved } = kept();
   // Another tab's text, stored since and yet to be saved, keeps its place and its mark.
   if (unsaved[id] && drafts[id] !== text) return;
   const { [id]: _, ...rest } = unsaved;
-  saveChatPrefs({ drafts: { ...drafts, [id]: text }, unsaved: rest });
-  // A chat's text is told of only as it is cleared; the account's events keep New Chat's, another device's newer one too.
+  keep({ drafts: { ...drafts, [id]: text }, unsaved: rest });
+  // A chat's text is told of only as it is cleared; the account's events keep New Chat's, another
+  // device's newer one too.
   if (id !== "new") patchUnsent(id, text);
 }
 
 /** Forgets a chat's unsent message, as of one Studio refused to make. */
 export function forgetUnsent(id: string) {
   typed.delete(id);
-  const { [id]: _, ...drafts } = savedChatPrefs().drafts;
-  const { [id]: __, ...unsaved } = savedChatPrefs().unsaved;
-  saveChatPrefs({ drafts, unsaved });
+  const { [id]: _, ...drafts } = kept().drafts;
+  const { [id]: __, ...unsaved } = kept().unsaved;
+  keep({ drafts, unsaved });
 }
 
 const save = async (id: string, text: string): Promise<unknown> => {
@@ -156,6 +163,5 @@ export function saveUnsent(id: string) {
 
 /** Sends again what the account has yet to take, as on a load or once the connection returns. */
 export const saveAllUnsent = () => {
-  for (const id of new Set([...typed.keys(), ...Object.keys(savedChatPrefs().unsaved)]))
-    void saveUnsent(id);
+  for (const id of new Set([...typed.keys(), ...Object.keys(kept().unsaved)])) void saveUnsent(id);
 };
