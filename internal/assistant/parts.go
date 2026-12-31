@@ -12,7 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/library/guides"
 	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/h3"
-	"github.com/maxexcloo/studio/internal/motion"
+	"github.com/maxexcloo/studio/internal/llm/motion"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/radiance"

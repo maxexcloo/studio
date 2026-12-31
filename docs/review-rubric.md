@@ -18,7 +18,7 @@ Answer each question for every change to prompts, Dream, Taste, models or settin
 
 ## Models
 
-9. **Knowledge as data.** Does code outside the format adapter (`internal/llm/h3`, `internal/motion`) compare a family or model ID, or does the frontend parse a prompt's format? **Fail.** Use Radiance's card or a Library record: a guide says its prompt format and cuts, a template what it needs and rules out, and a cloud model what it takes. Go serves prompts as plain text beside the original.
+9. **Knowledge as data.** Does code outside the format adapter (`internal/llm/h3`, `internal/llm/motion`) compare a family or model ID, or does the frontend parse a prompt's format? **Fail.** Use Radiance's card or a Library record: a guide says its prompt format and cuts, a template what it needs and rules out, and a cloud model what it takes. Go serves prompts as plain text beside the original.
 10. **Guides.** Does every path that writes a prompt receive the target model's guide unchanged, and what the Library says of the model and its LoRAs? **Fail** if one is missing, or if shared text overrides it.
 11. **One resolver.** Does it add a second model picker, or its own fallback between models? **Fail.** Each choice has one home, and `internal/generation` resolves it.
 

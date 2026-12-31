@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
+	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/projects"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
@@ -351,7 +352,7 @@ func askDraft[T any](ctx context.Context, s *Service, a accounts.Account, instru
 	if err != nil {
 		return *new(T), err
 	}
-	if never := prompts.Never(steering.Phrases()); never != "" {
+	if never := taste.Never(steering.Phrases()); never != "" {
 		instruction = never + "\n" + instruction
 	}
 	ctx = asking.WithJob(ctx, "dream-proposal")

@@ -10,7 +10,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/domains/domainstest"
-	"github.com/maxexcloo/studio/internal/plugin/taste"
+	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"

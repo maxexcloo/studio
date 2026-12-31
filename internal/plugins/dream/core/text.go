@@ -9,7 +9,7 @@ import (
 	"unicode"
 
 	"github.com/maxexcloo/studio/internal/llm/h3"
-	"github.com/maxexcloo/studio/internal/plugin/taste"
+	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/store/database"
 )
 

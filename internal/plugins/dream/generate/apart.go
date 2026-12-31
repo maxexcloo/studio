@@ -6,7 +6,7 @@ import (
 	"slices"
 
 	"github.com/maxexcloo/studio/internal/llm/prompts"
-	"github.com/maxexcloo/studio/internal/plugin/taste"
+	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/items"
 )

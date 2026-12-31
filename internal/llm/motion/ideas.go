@@ -7,6 +7,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/llm/ideas"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
+	"github.com/maxexcloo/studio/internal/llm/target"
 )
 
 // Ideas is a brief for ideas of what the clip shows, one of which becomes its Concept: base, with what
@@ -65,7 +66,7 @@ func (b Brief) Ideas(base ideas.Brief) ideas.Brief {
 	base.Request = prompts.Lines(append([]string{b.Theme}, b.Modifiers...)...)
 	base.Context, base.Opens = b.Context, opens+strings.TrimPrefix(b.Source(), sourceLead)
 	base.Likes, base.Towards, base.Away = nil, nil, nil
-	base.About = prompts.Lines(prompts.LoRASelection(b.LoRAs, b.OfferedLoRAs), prompts.LeadLoRAs(b.LeadLoRAs), prompts.Strengths(b.Model, b.Strengths))
+	base.About = prompts.Lines(target.LoRASelection(b.LoRAs, b.OfferedLoRAs), target.LeadLoRAs(b.LeadLoRAs), target.Strengths(b.Model, b.Strengths))
 	base.Guide = b.guide()
 	base.Beside = append(base.Beside, b.Recent...)
 	// Only their latest clips count, not their pictures, and those are told by what happens in them, which

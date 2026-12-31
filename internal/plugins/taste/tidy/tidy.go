@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/taste/learnt"
 	"github.com/maxexcloo/studio/internal/plugins/taste/preferences"
 	"github.com/maxexcloo/studio/internal/plugins/taste/writer"

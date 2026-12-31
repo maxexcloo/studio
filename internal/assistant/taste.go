@@ -6,9 +6,8 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/llm/prompts"
+	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/plugin/taste"
 )
 
 // SampledTaste is how many liked words and tags a writer sees, drawn afresh each time.
@@ -91,9 +90,9 @@ func (s *Service) TasteOf(ctx context.Context, account int64, area string, keep 
 		return "", nil
 	}
 	if !steering.On {
-		return "\n" + prompts.Rules(lines), nil
+		return "\n" + taste.Rules(lines), nil
 	}
-	return "\n" + prompts.Taste(lines), nil
+	return "\n" + taste.Taste(lines), nil
 }
 
 // Always is the account's steering for an area, for bringing a prompt Studio wrote to what its Taste

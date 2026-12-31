@@ -6,8 +6,8 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/llm/prompts"
+	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/characters"
@@ -66,7 +66,7 @@ func (s *Service) writeCharacter(ctx context.Context, a accounts.Account, input 
 			return Draft{}, err
 		}
 		never = steering.Allowing(text...).Phrases()
-		instruction = prompts.Lines(instruction, prompts.Never(never))
+		instruction = prompts.Lines(instruction, taste.Never(never))
 	}
 	messages := Written(a, instruction, strings.Join(text, "\n"))
 	messages[1].Images = images

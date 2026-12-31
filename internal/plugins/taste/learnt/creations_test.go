@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/plugin/taste"
+	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/plugins/taste/tastetest"
 	"github.com/maxexcloo/studio/internal/plugins/taste/writer"
 	"github.com/maxexcloo/studio/internal/store/accounts"

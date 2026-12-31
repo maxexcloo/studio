@@ -15,9 +15,9 @@ import (
 	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/ideas"
-	"github.com/maxexcloo/studio/internal/llm/prompts"
+	"github.com/maxexcloo/studio/internal/llm/motion"
+	"github.com/maxexcloo/studio/internal/llm/target"
 	"github.com/maxexcloo/studio/internal/modelnames"
-	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/taste/writer"
 	"github.com/maxexcloo/studio/internal/queue/capability"
@@ -189,7 +189,7 @@ func (s *Service) ideasGuide(ctx context.Context, a accounts.Account, b *ideas.B
 	if err != nil {
 		return "", err
 	}
-	b.Model, b.About, b.Guide = model, prompts.Strengths(model, strengths), prompts.GuideIn(model, guides, prompts.GuideRun{Kind: b.Kind})
+	b.Model, b.About, b.Guide = model, target.Strengths(model, strengths), target.GuideIn(model, guides, target.GuideRun{Kind: b.Kind})
 	prompting, err := s.Store.Models.Prompting(ctx, kin)
 	if err != nil {
 		return "", err

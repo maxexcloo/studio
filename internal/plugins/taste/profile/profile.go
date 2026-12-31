@@ -7,8 +7,8 @@ import (
 	"database/sql"
 	"slices"
 
+	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/taste/learnt"
 	"github.com/maxexcloo/studio/internal/plugins/taste/phrases"
 	"github.com/maxexcloo/studio/internal/plugins/taste/preferences"

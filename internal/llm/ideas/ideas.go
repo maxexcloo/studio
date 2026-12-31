@@ -23,6 +23,7 @@ import (
 	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
+	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/items"
@@ -310,7 +311,7 @@ func (b Brief) messages(asked int, overused []string) []radiance.ChatMessage {
 			user = append(user, "- "+wording.Line(text, 2*gist))
 		}
 	}
-	if text := prompts.Taste(b.Taste); text != "" {
+	if text := taste.Taste(b.Taste); text != "" {
 		user = append(user, text)
 	}
 	add("Work they liked, for their taste and never to repeat:", b.Likes, shownLikes)

@@ -14,7 +14,8 @@ import (
 
 	"github.com/maxexcloo/studio/internal/llm/h3"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
-	"github.com/maxexcloo/studio/internal/plugin/taste"
+	"github.com/maxexcloo/studio/internal/llm/target"
+	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/models"
@@ -195,7 +196,7 @@ func (b Brief) mayCut() bool {
 
 // guide is the model's guide for this clip, as the Library has it.
 func (b Brief) guide() string {
-	return prompts.GuideIn(b.Model, b.Guides, prompts.GuideRun{Kind: "video", Opens: b.Opening != nil, Ends: b.Closing != nil})
+	return target.GuideIn(b.Model, b.Guides, target.GuideRun{Kind: "video", Opens: b.Opening != nil, Ends: b.Closing != nil})
 }
 
 // chatLed reports whether the context's conversation decides what happens: nothing asked for the clip
@@ -356,11 +357,11 @@ non_diegetic_music: N/A, or, where music is asked for, one to three sentences of
 		add(fmt.Sprintf("Write about %d words.", Words(seconds, sectioned)))
 	}
 	add(prompts.AmericanEnglish)
-	if loras := prompts.LoRASelection(b.LoRAs, b.OfferedLoRAs); loras != "" {
+	if loras := target.LoRASelection(b.LoRAs, b.OfferedLoRAs); loras != "" {
 		add(loras)
 	}
-	add(prompts.LeadLoRAs(b.LeadLoRAs))
-	add(prompts.Strengths(b.Model, b.Strengths))
+	add(target.LeadLoRAs(b.LeadLoRAs))
+	add(target.Strengths(b.Model, b.Strengths))
 	add(b.Approach)
 	shape := `{"prompt": "<the prompt>", "summary": "<6 to 12 words naming the action and camera move>"`
 	if len(b.OfferedLoRAs) > 0 {
@@ -389,9 +390,9 @@ non_diegetic_music: N/A, or, where music is asked for, one to three sentences of
 	}
 	add(prompts.Content(b.Explicit))
 	// Never has a line of its own.
-	tastes := slices.DeleteFunc(slices.Clone(b.Taste), func(line string) bool { return strings.HasPrefix(line, prompts.NeverLead) })
-	add(prompts.Taste(tastes))
-	add(prompts.Never(b.Never))
+	tastes := slices.DeleteFunc(slices.Clone(b.Taste), func(line string) bool { return strings.HasPrefix(line, taste.NeverLead) })
+	add(taste.Taste(tastes))
+	add(taste.Never(b.Never))
 	add(b.guide())
 	return prompts.Lines(parts...)
 }

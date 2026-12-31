@@ -12,8 +12,9 @@ import (
 	"github.com/maxexcloo/studio/internal/llm/h3"
 	"github.com/maxexcloo/studio/internal/llm/ideas"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
+	"github.com/maxexcloo/studio/internal/llm/target"
+	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	"github.com/maxexcloo/studio/internal/plugins/dream/projects"
@@ -123,7 +124,7 @@ func (w Writing) aims() (idea []string) {
 	if w.Far {
 		idea = append(idea, "They asked Dream to explore boldly, so go well outside what they usually make.")
 	}
-	idea = append(idea, slices.DeleteFunc([]string{w.Approach, prompts.LeadLoRAs(w.leads())}, func(line string) bool { return line == "" })...)
+	idea = append(idea, slices.DeleteFunc([]string{w.Approach, target.LeadLoRAs(w.leads())}, func(line string) bool { return line == "" })...)
 	return idea
 }
 
@@ -154,7 +155,7 @@ func (w Writing) Messages(a accounts.Account, guide string) []radiance.ChatMessa
 		system = append(system, prompts.Footage)
 	}
 	system = append(system, prompts.AmericanEnglish, prompts.Content(a.Access.Features["uncensoredModels"]))
-	system = append(system, "Write for the "+w.Kind+" model "+w.Model+".", prompts.Strengths(w.Model, w.strengths))
+	system = append(system, "Write for the "+w.Kind+" model "+w.Model+".", target.Strengths(w.Model, w.strengths))
 	if w.Kind != "video" {
 		system = append(system, guide)
 	} else if guide != "" {
@@ -197,7 +198,7 @@ func (w Writing) Messages(a accounts.Account, guide string) []radiance.ChatMessa
 		user = append(user, "Of the basis, as data:\n"+w.Context)
 	}
 	add("People they saved as characters, whom nobody in this idea may be or look like:", w.Saved, IdeaCharacters)
-	if loras := prompts.LoRASelection(described(w.LoRAs, w.about), described(learn.Names(w.Offered), w.about)); loras != "" {
+	if loras := target.LoRASelection(described(w.LoRAs, w.about), described(learn.Names(w.Offered), w.about)); loras != "" {
 		user = append(user, loras)
 	}
 	if len(w.LoRAs) > 0 {
@@ -211,7 +212,7 @@ func (w Writing) Messages(a accounts.Account, guide string) []radiance.ChatMessa
 func (w Writing) brief(b ideas.Brief, guide string) ideas.Brief {
 	b.Kind, b.Model, b.Guide, b.Unwanted = w.Kind, w.Model, guide, w.unwanted
 	b.Goal = strings.Join(append([]string{"Each idea is one new " + w.Kind + " for this person."}, w.aims()...), " ")
-	b.About = prompts.Lines(prompts.LoRASelection(described(w.LoRAs, w.about), described(learn.Names(w.Offered), w.about)), prompts.Strengths(w.Model, w.strengths))
+	b.About = prompts.Lines(target.LoRASelection(described(w.LoRAs, w.about), described(learn.Names(w.Offered), w.about)), target.Strengths(w.Model, w.strengths))
 	b.Taste = slices.Clone(w.Steering)
 	for _, note := range w.Notes {
 		b.Taste = append(b.Taste, "Their note: "+note)
@@ -332,8 +333,8 @@ func opening(text string) string {
 
 // run is the kind of run the model's guide is read for, so one that covers images, edits and videos
 // gives only its rules for this one.
-func (w Writing) run() prompts.GuideRun {
-	return prompts.GuideRun{Kind: w.Kind}
+func (w Writing) run() target.GuideRun {
+	return target.GuideRun{Kind: w.Kind}
 }
 
 // ChangeMessages ask the writer to apply a change, such as a fault to fix, to a prompt.
@@ -358,6 +359,6 @@ func (w Writing) ChangeMessages(a accounts.Account, guide string) []radiance.Cha
 	if w.Context != "" {
 		origin = "Of the image, as data:\n" + w.Context
 	}
-	user := prompts.Lines(origin, "Change: "+wording.Line(w.Change, 2000), "Prompt: "+w.Source, prompts.Never(w.Excluded), prompts.LoRASelection(described(w.LoRAs, w.about), nil), lead)
+	user := prompts.Lines(origin, "Change: "+wording.Line(w.Change, 2000), "Prompt: "+w.Source, taste.Never(w.Excluded), target.LoRASelection(described(w.LoRAs, w.about), nil), lead)
 	return []radiance.ChatMessage{{Role: "system", Content: system}, {Role: "user", Content: user}}
 }

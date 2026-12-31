@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/llm/asking"
-	"github.com/maxexcloo/studio/internal/llm/prompts"
+	"github.com/maxexcloo/studio/internal/llm/target"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
@@ -82,15 +82,15 @@ func (s *Service) More(ctx context.Context, a accounts.Account, input MoreInput)
 		_, problem := freshVariations(item.Prompt, earlier, []string{prompt}, 1)
 		return problem
 	}
-	target := cmp.Or(input.GenerationModel, item.Model)
+	model := cmp.Or(input.GenerationModel, item.Model)
 	// Another model runs without the item's own LoRAs.
 	var loras []string
-	if target == item.Model {
+	if model == item.Model {
 		for _, l := range item.Settings.LoRAs {
 			loras = append(loras, l.Name)
 		}
 	}
-	guide, err := s.ideasFor(ctx, a, &brief, s.known(ctx, a), target, loras, prompts.GuideRun{Kind: item.Kind, Opens: item.Kind == "video" && item.ParentID != nil})
+	guide, err := s.ideasFor(ctx, a, &brief, s.known(ctx, a), model, loras, target.GuideRun{Kind: item.Kind, Opens: item.Kind == "video" && item.ParentID != nil})
 	if err != nil {
 		return nil, err
 	}

@@ -5,6 +5,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/llm/h3"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
+	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/models"
 )
@@ -65,7 +66,7 @@ func (b *Brief) Adapt(prompt string) []radiance.ChatMessage {
 	system := prompts.Lines(goal, Natural, prompts.Data("the prompt"), prompts.Content(b.Explicit), prompts.AmericanEnglish,
 		prompts.JSON(`{"prompt": "<the prompt>"}`), b.guide())
 	return []radiance.ChatMessage{{Role: "system", Content: system},
-		{Role: "user", Content: prompts.Lines("Prompt: "+prompt, prompts.Never(b.Never))}}
+		{Role: "user", Content: prompts.Lines("Prompt: "+prompt, taste.Never(b.Never))}}
 }
 
 // CheckAdapted is Check for Adapt's reply, which also leaves the other model's format behind: Studio

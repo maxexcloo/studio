@@ -487,7 +487,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: LlmAssistantStatus;
+    response: ChoosingAssistantStatus;
     transport: "json";
   };
   "GET /api/admin/benchmarks": {
@@ -3680,6 +3680,8 @@ export type ChatUnsentMessageInput = { "unsent": string; "was"?: string | null; 
 
 export type ChatVersions = { "count": number; "ids": Array<number> | null; "index": number; };
 
+export type ChoosingAssistantStatus = { "away": boolean; "done": number; "model": string; "name"?: string; };
+
 export type CivitaiBaseModels = { "baseModels": Array<string> | null; };
 
 export type CivitaiBookmark = { "id": number; "kind": string; "lists": Array<number> | null; "note"?: string; "savedAt": number; };
@@ -4225,8 +4227,6 @@ export type LibraryTemplateGroup = "Action & Story" | "Camera" | "Fix" | "Outfit
 export type LibraryTemplateList = { "items": Array<LibraryTemplate> | null; };
 
 export type LibraryTitledDownload = { "directory": string; "error"?: string; "finished"?: number; "from"?: string; "id": string; "modelDir"?: string; "name": string; "page"?: string; "path": string; "rate"?: number; "received": number; "reconnecting"?: boolean; "sha256"?: string; "started": number; "state": string; "title"?: string; "total"?: number; "url": string; "verified": boolean; };
-
-export type LlmAssistantStatus = { "away": boolean; "done": number; "model": string; "name"?: string; };
 
 export type McpChanged = { "id": string; };
 

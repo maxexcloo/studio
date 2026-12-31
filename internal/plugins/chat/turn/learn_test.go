@@ -9,7 +9,7 @@ import (
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/library"
-	"github.com/maxexcloo/studio/internal/llm/prompts"
+	writertaste "github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -76,7 +76,7 @@ func TestChatLearnsRepeatedCorrections(t *testing.T) {
 	}
 	ask("Remove the hat")
 	if got := ask("Another sailor"); !strings.Contains(got, "Never include these or anything equivalent, not even negated: hat") ||
-		!strings.Contains(got, prompts.Dislikes) {
+		!strings.Contains(got, writertaste.Dislikes) {
 		t.Fatalf("the chat wasn't given what it learnt: %s", got)
 	}
 	if len(changes) != 1 || <-changes != "taste.changed" {

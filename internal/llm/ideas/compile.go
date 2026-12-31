@@ -10,6 +10,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
+	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/wording"
@@ -111,7 +112,7 @@ func (c Compiler) realise(ctx context.Context, b Brief, plan Plan, i int, guide 
 	system := prompts.Lines(realiseInstruction, b.Rules, b.About, prompts.Content(b.Explicit), prompts.AmericanEnglish, prompts.Data("the request and its context"),
 		prompts.JSON(`{"label": "<title>", "brief": "<short brief>", "prompt": "<the prompt>"}`), b.Guide)
 	var user []string
-	if taste := prompts.Taste(b.Taste); taste != "" {
+	if taste := taste.Taste(b.Taste); taste != "" {
 		user = append(user, taste)
 	}
 	user = append(user, b.given()...)

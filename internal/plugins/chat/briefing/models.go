@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/generation"
-	"github.com/maxexcloo/studio/internal/llm/prompts"
+	"github.com/maxexcloo/studio/internal/llm/target"
 	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -72,7 +72,7 @@ func (s *Service) GenerationModels(ctx context.Context, account int64, video boo
 		case picked.kind == "video" && !video:
 			out.WriteString(" Studio adapts its prompts to its prompting guide as they run.")
 		default:
-			out.WriteString("\n" + prompts.Guide(picked.id, guides))
+			out.WriteString("\n" + target.Guide(picked.id, guides))
 			given = append(given, guides)
 		}
 	}

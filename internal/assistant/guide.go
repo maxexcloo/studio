@@ -10,6 +10,7 @@ import (
 	"github.com/maxexcloo/studio/internal/library/modelrecords"
 	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
+	"github.com/maxexcloo/studio/internal/llm/target"
 	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -76,7 +77,7 @@ func (s *Service) Guides(ctx context.Context, a accounts.Account, models []radia
 
 // aboutModel is what a prompt writer is told of the model it writes for, as the Library has it: what
 // it does best and the parts of its prompting guide that apply to run.
-func (s *Service) aboutModel(ctx context.Context, a accounts.Account, models []radiance.Model, model string, run prompts.GuideRun) (string, error) {
+func (s *Service) aboutModel(ctx context.Context, a accounts.Account, models []radiance.Model, model string, run target.GuideRun) (string, error) {
 	if model == "" {
 		return "", nil
 	}
@@ -85,7 +86,7 @@ func (s *Service) aboutModel(ctx context.Context, a accounts.Account, models []r
 		return "", err
 	}
 	strengths, err := modelrecords.Strengths(ctx, s.Store, a, model)
-	return prompts.Lines(prompts.Strengths(model, strengths), prompts.GuideIn(model, guides, run)), err
+	return prompts.Lines(target.Strengths(model, strengths), target.GuideIn(model, guides, run)), err
 }
 
 // known is the catalogue for looking up guides, or nil where Radiance doesn't answer: a guide found

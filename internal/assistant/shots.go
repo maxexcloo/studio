@@ -9,8 +9,9 @@ import (
 	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/generation"
 	"github.com/maxexcloo/studio/internal/llm/asking"
+	"github.com/maxexcloo/studio/internal/llm/motion"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
-	"github.com/maxexcloo/studio/internal/motion"
+	"github.com/maxexcloo/studio/internal/llm/target"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/settings"
@@ -102,11 +103,11 @@ func (s *Service) shotModels(ctx context.Context, a accounts.Account, brief doma
 		return r.Model
 	}
 	image, video := named("image", brief.ImageModel), named("video", brief.VideoModel)
-	still, err := s.aboutModel(ctx, a, models, image, prompts.GuideRun{Kind: "image"})
+	still, err := s.aboutModel(ctx, a, models, image, target.GuideRun{Kind: "image"})
 	if err != nil {
 		return "", err
 	}
-	clip, err := s.aboutModel(ctx, a, models, video, prompts.GuideRun{Kind: "video", Opens: true})
+	clip, err := s.aboutModel(ctx, a, models, video, target.GuideRun{Kind: "video", Opens: true})
 	if err != nil || still == "" && clip == "" {
 		return "", err
 	}
