@@ -89,13 +89,18 @@ func Wire(messages []ChatMessage) []any {
 func (c *Client) Chat(ctx context.Context, model string, messages []ChatMessage, tools []ChatTool, delta func(string)) (ChatMessage, error) {
 	ctx, done := c.asking(ctx, model)
 	defer done()
+	ask := func(ctx context.Context) (ChatMessage, error) {
+		return stepped(ctx, c, model, func(ctx context.Context) (ChatMessage, error) {
+			return c.chat(ctx, model, messages, tools, delta)
+		})
+	}
 	if delta != nil {
-		return c.chat(ctx, model, messages, tools, delta)
+		return ask(ctx)
 	}
 	unwatched := func(ctx context.Context) (ChatMessage, error) {
-		reply, err := c.chat(ctx, model, messages, tools, nil)
+		reply, err := ask(ctx)
 		if resends(ctx, model, err) {
-			reply, err = c.chat(ctx, model, messages, tools, nil)
+			reply, err = ask(ctx)
 		}
 		return reply, cutShort(reply, err)
 	}
@@ -248,7 +253,7 @@ func WithCalling(ctx context.Context, calling func(ChatCall)) context.Context {
 type callingKey struct{}
 
 // WithReasoningEffort sets the reasoning_effort of chat calls made with ctx, as OpenAI names it:
-// none, low, medium or high.
+// none, minimal, low, medium, high, xhigh or max.
 func WithReasoningEffort(ctx context.Context, effort string) context.Context {
 	return context.WithValue(ctx, effortKey{}, effort)
 }

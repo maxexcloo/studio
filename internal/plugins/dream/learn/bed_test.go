@@ -15,8 +15,8 @@ func TestComparisonsSayWhatTheyVary(t *testing.T) {
 	k := loras.LoRAs{"soft_glow": {Description: "Soft light"}}
 	source := Base{Prompt: "a pier", Model: "a", Params: map[string]any{"guidance_scale": 3.0}}
 	want := map[string]string{"model": "Comparing models on a clip you liked", "lora": "Seeing what Soft Glow adds to a clip you liked",
-		"strength": "Finding the best strength of Soft Glow on a clip you liked", "cfg": "Comparing guidance on a clip you liked", "wording": "Comparing two wordings of a clip you liked"}
-	for _, x := range ComparisonAxes(source, []string{"a", "b"}, map[string][]string{"a": {"soft_glow"}}, nil, Learnt{LoRAs: k, Reword: true}, dreamtest.Seeded()) {
+		"strength": "Finding the best strength of Soft Glow on a clip you liked", "cfg": "Comparing guidance on a clip you liked"}
+	for _, x := range ComparisonAxes(source, []string{"a", "b"}, map[string][]string{"a": {"soft_glow"}}, nil, Learnt{LoRAs: k}, dreamtest.Seeded()) {
 		if got := x.Why("a clip you liked", k); got != want[x.Name] || x.Question == "" {
 			t.Errorf("%s: %q, want %q", x.Name, got, want[x.Name])
 		}

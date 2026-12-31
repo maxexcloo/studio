@@ -18,6 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/settings"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -268,5 +269,48 @@ func TestSwitchingAHeldRunKeepsTheJobsNoOtherModelCanMake(t *testing.T) {
 	// Nothing more can move, and asking again changes nothing.
 	if _, err := f.q.RetryHeld(ctx, f.account, group, true); !failures.Refusal(err) {
 		t.Errorf("switched what no other model can make: %v", err)
+	}
+}
+
+// A picture's finished prompt was written to its model's guide, so a move to another family adapts it,
+// whatever queued it. A person's own words, and a move within the family, keep the prompt as it is.
+func TestAFinishedPromptIsAdaptedToTheModelItMovesTo(t *testing.T) {
+	t.Parallel()
+	f := newSwitchFixture(t, 0)
+	const prompt = "a gum tree"
+	moved := func(origin string, wrote provenance.PromptStepKind, enhance string, addOns []string, to string) string {
+		t.Helper()
+		job, ok := f.q.Closest(t.Context(), f.account, jobs.Job{Kind: "image", Model: "first", Origin: origin, Enhance: enhance, EnhanceAddOns: addOns,
+			History: provenance.PromptHistory{{Step: wrote, Prompt: prompt}}, Request: []byte(`{"prompt":"` + prompt + `"}`)}, []string{to})
+		if !ok || job.Model != to {
+			t.Fatalf("a %q job moved to %q, want %q", origin, job.Model, to)
+		}
+		return job.Enhance
+	}
+	f.account.Access.Features = nil
+	if got := moved("chat", provenance.StepChat, "", nil, "another"); got != "off" {
+		t.Errorf("an account without the prompt assistant moved at %q", got)
+	}
+	f.account.Access.Features = map[string]bool{"promptAssistant": true}
+	for _, c := range []struct {
+		origin   string
+		wrote    provenance.PromptStepKind
+		enhance  string
+		addOns   []string
+		to, want string
+	}{
+		{"chat", provenance.StepChat, "", nil, "another", settings.EnhanceGuides},
+		{"dream", provenance.StepDream, "", nil, "another", settings.EnhanceGuides},
+		{"", provenance.StepWritten, "", nil, "another", settings.EnhanceGuides},
+		{"chat", provenance.StepChat, "", nil, "sibling", "off"},
+		{"chat", provenance.StepChat, "", []string{settings.AddOnNegative}, "another", "off"},
+		{"chat", provenance.StepChat, "improve:tidy", nil, "another", "improve:tidy"},
+		{"", provenance.StepTyped, "", nil, "another", "off"},
+		{"compare", provenance.StepTyped, "", nil, "another", "off"},
+		{"dream", provenance.StepEdited, "", nil, "another", "off"},
+	} {
+		if got := moved(c.origin, c.wrote, c.enhance, c.addOns, c.to); got != c.want {
+			t.Errorf("a %q prompt queued from %q at %q moved to %q at %q, want %q", c.wrote, c.origin, c.enhance, c.to, got, c.want)
+		}
 	}
 }

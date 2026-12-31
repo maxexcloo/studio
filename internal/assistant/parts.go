@@ -1,6 +1,7 @@
 package assistant
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -33,15 +34,15 @@ func (s *Service) prepare(ctx context.Context, a accounts.Account, job *jobs.Job
 // expand enhances a job's prompt, then writes the prompts of a long clip's parts from it. A part
 // left unwritten fails the job, as its clip would play the same events again.
 func (s *Service) expand(ctx context.Context, a accounts.Account, job *jobs.Job, params map[string]json.RawMessage) error {
+	if err := s.unsectioned(ctx, a, job, params); err != nil {
+		return err
+	}
 	adapted, err := s.Enhance(ctx, a, job, params)
 	if err != nil {
 		return err
 	}
-	// A prompt just adapted to its model's guide already has its form.
-	if !adapted {
-		if err := s.adaptMotion(ctx, a, job, params); err != nil {
-			return err
-		}
+	if err := s.adaptMotion(ctx, a, job, params, adapted); err != nil {
+		return err
 	}
 	parts := jobrequest.ClipParts(params)
 	if len(parts) == 0 || parts[0].Prompt != "" {
@@ -60,18 +61,51 @@ func (s *Service) expand(ctx context.Context, a accounts.Account, job *jobs.Job,
 	return nil
 }
 
-// adaptMotion writes a clip's motion prompt again for the model a retry or fallback moved it to,
-// when that is of another family than the one it was written for: each family reads its own form. The
-// job keeps the prompt it was written with, so a later move adapts that one. A failed rewrite sends
-// the prompt without the other family's labels.
-func (s *Service) adaptMotion(ctx context.Context, a accounts.Account, job *jobs.Job, params map[string]json.RawMessage) error {
+// unsectioned gives a picture or a voice made from a clip's prompt what the clip shows, without its
+// sections, whose labels would be drawn or read aloud.
+func (s *Service) unsectioned(ctx context.Context, a accounts.Account, job *jobs.Job, params map[string]json.RawMessage) error {
 	var prompt string
-	if job.Kind != "video" || job.Fallback == "" || job.Action != "animate" && job.Action != "extend" && job.Origin != "dream" || json.Unmarshal(params["prompt"], &prompt) != nil || strings.TrimSpace(prompt) == "" {
+	if job.Kind != "image" && job.Kind != "audio" || json.Unmarshal(params["prompt"], &prompt) != nil || !sectioned(prompt) {
+		return nil
+	}
+	prompting, err := s.Store.Models.Prompting(ctx, radiance.Kin(s.known(ctx, a), job.Model))
+	if err != nil || motion.Structured(prompting) {
+		return err
+	}
+	plain := h3.Still(prompt)
+	if job.Kind == "audio" {
+		plain = cmp.Or(h3.Shown(prompt), prompt)
+	}
+	params["prompt"], _ = json.Marshal(plain)
+	prompthistory.Note(job, params, provenance.StepAdapted, "", "")
+	return nil
+}
+
+// sectioned reports whether a prompt is written in sections, which only some video models read.
+func sectioned(prompt string) bool { return !motion.Adapted(prompt, models.Prompting{}) }
+
+// adaptMotion writes a clip's motion prompt again for its model: one in sections for a model that takes
+// prose, however it came there, and one a retry or fallback moved to another family than it was written
+// for, unless Enhance has just adapted it. The job keeps the prompt it was written with, so a later move
+// adapts that one. A failed rewrite sends the prompt without its sections' labels.
+func (s *Service) adaptMotion(ctx context.Context, a accounts.Account, job *jobs.Job, params map[string]json.RawMessage, adapted bool) error {
+	var prompt string
+	if job.Kind != "video" || json.Unmarshal(params["prompt"], &prompt) != nil || strings.TrimSpace(prompt) == "" {
+		return nil
+	}
+	moved := !adapted && job.Fallback != "" && (job.Action == "animate" || job.Action == "extend" || job.Origin == "dream")
+	if !moved && !sectioned(prompt) {
 		return nil
 	}
 	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
-	if err != nil {
+	if err != nil && (moved || ctx.Err() != nil) {
 		return err
+	}
+	// A cloud model's family is in its name, but only Radiance's list says how one of its own takes a prompt,
+	// and most clips in sections are for one that reads them.
+	if job.Provider != provenance.ProviderCloud && !slices.ContainsFunc(models, func(m radiance.Model) bool { return m.ID == job.Model }) {
+		slog.Warn("a clip's model isn't listed, so its prompt runs as written", "job", job.ID, "model", job.Model, "error", err)
+		return nil
 	}
 	family := func(id string) string { return radiance.Kin(models, id)[0] }
 	target := family(job.Model)
@@ -85,24 +119,28 @@ func (s *Service) adaptMotion(ctx context.Context, a accounts.Account, job *jobs
 	if err != nil {
 		return err
 	}
-	if motion.Adapted(prompt, prompting) && !slices.ContainsFunc(from, func(f string) bool { return f != target }) {
+	if motion.Adapted(prompt, prompting) && (!moved || !slices.ContainsFunc(from, func(f string) bool { return f != target })) {
 		return nil
 	}
 	send := func(text, model string) {
 		params["prompt"], _ = json.Marshal(text)
 		prompthistory.Note(job, params, provenance.StepAdapted, model, "")
 	}
-	ctx, writers := radiance.WithWriters(ctx)
 	written, err := s.adapted(ctx, a, models, *job, prompting, params, prompt)
 	switch {
 	case err == nil:
-		send(written, writers.Last())
+		send(written.prompt, written.model)
 	case ctx.Err() != nil:
 		return err
 	default:
-		slog.Warn("write a moved clip's prompt for its new model", "job", job.ID, "model", job.Model, "error", err)
+		slog.Warn("write a clip's prompt for its model", "job", job.ID, "model", job.Model, "error", err)
 		if !motion.Structured(prompting) && !motion.Adapted(prompt, prompting) {
-			send(strings.Join(strings.Fields(h3.Descriptive(prompt)), " "), "")
+			with := func(role string) bool {
+				return slices.ContainsFunc(job.References, func(ref provenance.Reference) bool { return ref.Role == role })
+			}
+			// The writer's first-frame line says its numbers start from the opening picture; else references come first.
+			opens := with("start") && (strings.Contains(prompt, h3.FirstFrame) || !with("reference"))
+			send(motion.Plain(prompt, opens, with("end")), "")
 		}
 	}
 	return nil
@@ -123,14 +161,16 @@ func (s *Service) movedFrom(ctx context.Context, models []radiance.Model, job jo
 	return name
 }
 
-func (s *Service) adapted(ctx context.Context, a accounts.Account, models []radiance.Model, job jobs.Job, prompting models.Prompting, params map[string]json.RawMessage, prompt string) (string, error) {
+// adapted is a clip's prompt written again for its model, once for the clips of a run that share all it is
+// written to.
+func (s *Service) adapted(ctx context.Context, a accounts.Account, models []radiance.Model, job jobs.Job, prompting models.Prompting, params map[string]json.RawMessage, prompt string) (enhancement, error) {
 	writer, err := s.Writer(ctx, a, "")
 	if err != nil {
-		return "", err
+		return enhancement{}, err
 	}
 	video, err := s.Generation(ctx, models, job.Model)
 	if err != nil {
-		return "", err
+		return enhancement{}, err
 	}
 	b := motion.Brief{Model: job.Model, Prompting: prompting, Audio: video.Audio, Explicit: a.Access.Features["uncensoredModels"]}
 	var seconds json.Number
@@ -138,14 +178,25 @@ func (s *Service) adapted(ctx context.Context, a accounts.Account, models []radi
 		b.Seconds, _ = seconds.Float64()
 	}
 	if b.Guides, err = s.Guides(ctx, a, models, job.Model); err != nil {
-		return "", err
+		return enhancement{}, err
 	}
 	if b.Opening, b.Closing, err = s.partFrames(ctx, a.ID, job); err != nil {
-		return "", err
+		return enhancement{}, err
 	}
-	ctx = radiance.WithUncensored(radiance.WithJob(ctx, "motion"), a.Access.Features["uncensoredModels"])
-	written, err := WriteAs(ctx, s, a, writer, b.Adapt(prompt), b.CheckAdapted)
-	return written.Prompt, err
+	key := enhanceKey{account: a.ID, run: job.RewriteRun(), model: strings.Join(b.Guides, "\x00"), prompt: prompt,
+		clip: clipKey{prompting, b.Audio, b.Seconds, mediaID(b.Opening), mediaID(b.Closing)}}
+	return s.enhanced.once(ctx, key, func() (enhancement, error) {
+		ctx, writers := radiance.WithWriters(radiance.WithUncensored(radiance.WithJob(ctx, "motion"), a.Access.Features["uncensoredModels"]))
+		written, err := WriteAs(ctx, s, a, writer, b.Adapt(prompt), b.CheckAdapted)
+		return enhancement{prompt: written.Prompt, model: writers.Last()}, err
+	})
+}
+
+func mediaID(item *items.Media) int64 {
+	if item == nil {
+		return 0
+	}
+	return item.ID
 }
 
 // writeParts shares a long clip's prompt out between its parts, in turn, so each carries on from

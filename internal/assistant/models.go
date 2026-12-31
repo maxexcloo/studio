@@ -261,7 +261,7 @@ func (s *Service) ServeModels(ctx context.Context, a accounts.Account, _ plugin.
 			named = pool
 		}
 		card["name"] = modelrecords.Name(named, names[named.ID])
-		card["member"] = m.Member
+		card["member"], card["thinking"] = m.Member, m.ThinkingLevels()
 		// Pickers leave out a model turned off or no administrator has reviewed unless it is the one chosen.
 		card["unreviewed"], card["disabled"] = unreviewed[m.ID], disabled[m.ID]
 		list = append(list, card)
@@ -270,7 +270,7 @@ func (s *Service) ServeModels(ctx context.Context, a accounts.Account, _ plugin.
 		return cmp.Compare(a.(map[string]any)["name"].(string), b.(map[string]any)["name"].(string))
 	})
 	for _, m := range clouds {
-		list = append(list, map[string]any{"id": m.ID, "name": modelnames.FromCloudID(m.ID), "cloud": true, "unreviewed": unreviewed[m.ID], "disabled": disabled[m.ID],
+		list = append(list, map[string]any{"id": m.ID, "name": modelnames.FromCloudID(m.ID), "cloud": true, "thinking": m.ThinkingLevels(), "unreviewed": unreviewed[m.ID], "disabled": disabled[m.ID],
 			"max_model_len": m.MaxModelLen, "capabilities": map[string]bool{"documents": m.Capabilities.Documents, "image": m.Capabilities.ImageInput,
 				"reasoning": m.Capabilities.Reasoning}})
 	}

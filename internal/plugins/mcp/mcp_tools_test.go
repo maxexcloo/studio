@@ -398,6 +398,10 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	if reply := call("generate", `{"prompt":"a quiet street, film grain","dry_run":true}`); reply.IsError {
 		t.Fatalf("generate refused a prompt with the word: %+v", reply)
 	}
+	// A request that goes against one says so, which spares no word they never want.
+	if reply := call("generate", `{"prompt":"a quiet street","set_aside":["Film Grain"],"dry_run":true}`); reply.IsError {
+		t.Fatalf("generate refused a prompt whose request goes against the word: %+v", reply)
+	}
 	ok("edit_taste", `{"likes":{"text":"Soft coastal light","refs":[]}}`, &edited)
 	var discards struct{ Items []any }
 	ok("dream", `{"action":"discards"}`, &discards)

@@ -3,20 +3,16 @@ package generate
 import (
 	"database/sql"
 	"encoding/json"
-	"fmt"
-	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/library"
-	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
-	"github.com/maxexcloo/studio/internal/plugins/dream/requests"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/plugins/dream/writer"
 	"github.com/maxexcloo/studio/internal/queue/capability"
@@ -101,117 +97,7 @@ func TestWriterBriefTakesTheLatestChatNotes(t *testing.T) {
 	}
 }
 
-func TestLoveCardsPersistTheirIdeasAndPrompts(t *testing.T) {
-	t.Parallel()
-	ctx := t.Context()
-	services, a, sent := dreamtest.FakeChat(t, "resident",
-		`{"prompt":"A golden lantern on a quiet jetty at dusk."}`,
-		`{"prompt":"A lantern swaying beside wet timber pilings."}`,
-		dreamtest.H3Reply)
-	s := New(&core.Service{Services: services})
-	if err := library.Migrate(ctx, s.Store); err != nil {
-		t.Fatal(err)
-	}
-	var imgCardID, clipCardID, clipMediaID int64
-	if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		if err := tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,members,kind,status,prompt,reason,created_at,source,inputs)
-			VALUES (?,'pair',2,'image','pending','a lantern','love',0,'love','{}') RETURNING id`, a.ID).Scan(&imgCardID); err != nil {
-			return err
-		}
-		if err := tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,verdict,settings,title)
-			VALUES (?,'video','y',768,1152,5,'video/mp4','the lantern sways','h3',0,'star','{"size":"768x1152"}','Swaying Lantern') RETURNING id`, a.ID).Scan(&clipMediaID); err != nil {
-			return err
-		}
-		return tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,members,kind,status,prompt,reason,created_at,source,source_id,inputs)
-			VALUES (?,'pair',2,'video','pending','the lantern sways','love',0,'love',?,json_object('sourceMedia',?)) RETURNING id`, a.ID, clipMediaID, clipMediaID).Scan(&clipCardID)
-	}); err != nil {
-		t.Fatal(err)
-	}
-	readInputs := func(id int64) json.RawMessage {
-		t.Helper()
-		var raw string
-		if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-			return tx.QueryRowContext(ctx, "SELECT inputs FROM dream_cards WHERE id=?", id).Scan(&raw)
-		}); err != nil {
-			t.Fatal(err)
-		}
-		return json.RawMessage(raw)
-	}
-
-	imgCard := wire.Card{ID: imgCardID, Kind: "image", Members: 2, Source: "love", Prompt: "a lantern", Inputs: json.RawMessage(`{}`)}
-	if err := s.WriteLovePrompts(ctx, a, &imgCard, []string{"m1", "m2"}, taste.Steering{}); err != nil {
-		t.Fatal(err)
-	}
-	if got := requests.Labels(imgCard); !slices.Equal(got, []string{"", ""}) {
-		t.Fatalf("a side was labelled with its model's ID: %q", got)
-	}
-	callsAfterFirst := len(*sent)
-	if callsAfterFirst != 2 {
-		t.Fatalf("writeLovePrompts sent %d calls, want 2", callsAfterFirst)
-	}
-	// Reloading from SQLite and retrying must not re-run the LLM.
-	imgReloaded := wire.Card{ID: imgCardID, Kind: "image", Members: 2, Source: "love", Prompt: "a lantern", Inputs: readInputs(imgCardID)}
-	if err := s.WriteLovePrompts(ctx, a, &imgReloaded, []string{"m1", "m2"}, taste.Steering{}); err != nil {
-		t.Fatal(err)
-	}
-	if len(*sent) != callsAfterFirst {
-		t.Fatalf("retry re-ran LLM for love image card: %d -> %d", callsAfterFirst, len(*sent))
-	}
-
-	clipCard := wire.Card{ID: clipCardID, Kind: "video", Members: 2, Source: "love", SourceID: &clipMediaID, Prompt: "the lantern sways", Inputs: readInputs(clipCardID)}
-	cards := map[string]capability.Set{"h3": {Kind: "video"}}
-	if err := s.WriteLoveClip(ctx, a, &clipCard, []string{"h3"}, cards, 5, "never", learn.Leaning{}); err != nil {
-		t.Fatal(err)
-	}
-	callsAfterClip := len(*sent)
-	if callsAfterClip != callsAfterFirst+1 {
-		t.Fatalf("writeLoveClip sent %d calls, want 1", callsAfterClip-callsAfterFirst)
-	}
-	clipReloaded := wire.Card{ID: clipCardID, Kind: "video", Members: 2, Source: "love", SourceID: &clipMediaID, Prompt: "the lantern sways", Inputs: readInputs(clipCardID)}
-	if err := s.WriteLoveClip(ctx, a, &clipReloaded, []string{"h3"}, cards, 5, "never", learn.Leaning{}); err != nil {
-		t.Fatal(err)
-	}
-	if len(*sent) != callsAfterClip {
-		t.Fatalf("retry re-ran LLM for love clip card: %d -> %d", callsAfterClip, len(*sent))
-	}
-	for id, want := range map[int64]int{imgCardID: 2, clipCardID: 2} {
-		var in wire.Inputs
-		if _ = json.Unmarshal(readInputs(id), &in); len(in.Ideas) != want || in.Ideas[1].Prompt == "" {
-			t.Errorf("card %d should keep its ideas: %+v", id, in.Ideas)
-		}
-	}
-}
-
-// A love card's takes keep to the models its project allows, until the project is archived.
-func TestLoveTakesKeepToTheirProjectsModels(t *testing.T) {
-	t.Parallel()
-	ctx := t.Context()
-	services, a, _ := dreamtest.FakeChat(t, "resident", `{"prompt":"A lantern swaying beside wet timber pilings."}`)
-	s := New(&core.Service{Services: services})
-	if err := library.Migrate(ctx, s.Store); err != nil {
-		t.Fatal(err)
-	}
-	for _, archived := range []bool{false, true} {
-		c := wire.Card{Kind: "image", Members: 2, Source: "love", Prompt: "a lantern", ProjectID: new(int64)}
-		if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-			return tx.QueryRowContext(ctx, `INSERT INTO dream_projects(account_id,name,description,styles,avoid,options,enabled,archived)
-				VALUES (?,?,'a reef','','','{"constraints":{"models":["theirs"]}}',1,?) RETURNING id`, a.ID, fmt.Sprint("Reef ", archived), archived).Scan(c.ProjectID)
-		}); err != nil {
-			t.Fatal(err)
-		}
-		if err := s.WriteLovePrompts(ctx, a, &c, []string{"m1", "theirs"}, taste.Steering{}); err != nil {
-			t.Fatal(err)
-		}
-		var in wire.Inputs
-		_ = json.Unmarshal(c.Inputs, &in)
-		others := slices.ContainsFunc(in.Sides, func(x wire.Side) bool { return x.Model != "theirs" })
-		if len(in.Sides) != 2 || others != archived {
-			t.Errorf("archived %v: the takes run on %+v", archived, in.Sides)
-		}
-	}
-}
-
-func TestWriteClipResetsLongSecondsOnFallbackAndIsolatesLoveTake2(t *testing.T) {
+func TestWriteClipResetsLongSecondsOnFallback(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	// Fallback when WriteClip fails must reset long rolling-window seconds to single-window default.
@@ -229,53 +115,6 @@ func TestWriteClipResetsLongSecondsOnFallbackAndIsolatesLoveTake2(t *testing.T) 
 	_ = json.Unmarshal(c.Inputs, &in)
 	if in.Params["seconds"] != "8" {
 		t.Fatalf("failed writeClip must reset long seconds to single-window default, got %v", in.Params["seconds"])
-	}
-
-	// WriteLoveClip must keep take 2's long seconds in Sides[1].Params without leaking into shared Params or take 1.
-	longReply := dreamtest.Written(dreamtest.H3Prompt)
-	services, a, _ = dreamtest.FakeChat(t, "resident", longReply)
-	s = New(&core.Service{Services: services})
-	if err := library.Migrate(ctx, s.Store); err != nil {
-		t.Fatal(err)
-	}
-	var clipID, cardID int64
-	if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		if err := tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,verdict,settings,title)
-			VALUES (?,'video','y',768,1152,5,'video/mp4','the lantern sways','h3',0,'star','{"size":"768x1152","seconds":5}','Swaying Lantern') RETURNING id`, a.ID).Scan(&clipID); err != nil {
-			return err
-		}
-		return tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,members,kind,status,prompt,reason,created_at,source,source_id,inputs)
-			VALUES (?,'pair',2,'video','pending','the lantern sways','love',0,'love',?,json_object('sourceMedia',?)) RETURNING id`, a.ID, clipID, clipID).Scan(&cardID)
-	}); err != nil {
-		t.Fatal(err)
-	}
-	// Run until take 2 rolls a long clip (35% chance on "often") on a single-window long model and
-	// verify take 1 stays at 5s.
-	singleWindowLong := map[string]capability.Set{"h3": {Kind: "video", Audio: true, Length: &capability.VideoLength{MinFrames: 49, MaxFrames: 1200, MaxLongFrames: 1200, FrameStep: 8, FPS: 24}}}
-	sawLong := false
-	for range 40 {
-		loveCard := wire.Card{ID: cardID, Kind: "video", Members: 2, Source: "love", SourceID: &clipID, Prompt: "the lantern sways", Inputs: json.RawMessage(`{}`)}
-		if err := s.WriteLoveClip(ctx, a, &loveCard, []string{"h3"}, singleWindowLong, 8, "often", learn.Leaning{}); err != nil {
-			t.Fatal(err)
-		}
-		var loveIn wire.Inputs
-		_ = json.Unmarshal(loveCard.Inputs, &loveIn)
-		if _, leaked := loveIn.Params["seconds"]; leaked {
-			t.Fatalf("writeLoveClip must never overwrite shared in.Params[seconds]: %+v", loveIn.Params)
-		}
-		if len(loveIn.Sides) != 2 {
-			t.Fatalf("expected two sides with isolated seconds: %+v", loveIn.Sides)
-		}
-		if loveIn.Sides[0].Params["seconds"] != "5" {
-			t.Fatalf("take 1 must preserve original clip length 5s, got %+v", loveIn.Sides[0].Params)
-		}
-		if sec, ok := core.Number(loveIn.Sides[1].Params["seconds"]); ok && sec >= motion.LongSeconds {
-			sawLong = true
-			break
-		}
-	}
-	if !sawLong {
-		t.Fatal("expected take 2 to roll a long clip within 40 tries on often")
 	}
 }
 

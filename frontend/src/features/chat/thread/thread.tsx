@@ -10,7 +10,7 @@ import { leftAt, onLeave } from "../../../lib/history/left";
 import { fadeIn, motionScale, reducedMotion } from "../../../lib/screen/motion";
 import { desktop } from "../../../lib/screen/viewport";
 import { onScrollFrame } from "../../../lib/scroll/scroll-frame";
-import { queryClient, reportError } from "../../../queries/client/client";
+import { queryClient, ready, reportError } from "../../../queries/client/client";
 import { unavailableModels, useChatModels } from "../../../queries/models/assistant";
 import { Button } from "../../../ui/buttons/button";
 import { Empty, LoadingState } from "../../../ui/marks/empty";
@@ -232,6 +232,9 @@ export function Thread(props: { id: string }) {
   );
   // A search result opens at the message it matched, which flashes once in view.
   const found = () => (jump()?.chat === props.id ? jump()!.message : undefined);
+  /** Lets go of a message sought, but not one sought since, in this chat or another. */
+  const letGo = (chat: string, message: number) =>
+    void setJump((now) => (now?.chat === chat && now.message === message ? undefined : now));
   const shows = (id: number) =>
     chat.isSuccess && !!chat.data.messages?.some((m) => m.id === id && !m.queue);
   // One before what the thread has read, or the message a reload comes back to, is read back to first.
@@ -244,15 +247,18 @@ export function Thread(props: { id: string }) {
       return at && unreadPage(at) ? at : undefined;
     },
     (at) => {
-      if (at)
-        loadBackTo(queryClient, props.id, at).catch((error) => {
-          if (found()) reportError(error);
-          setJump(undefined);
-          if (!returning) return;
-          returning = false;
-          atEnd = true;
-          toEnd();
-        });
+      if (!at) return;
+      const { id } = props;
+      loadBackTo(queryClient, id, at).catch((error) => {
+        // Another chat may show by now.
+        if (props.id !== id) return void letGo(id, at);
+        if (found() === at) reportError(error);
+        letGo(id, at);
+        if (!returning) return;
+        returning = false;
+        atEnd = true;
+        toEnd();
+      });
     },
   );
   // One in a version the thread isn't showing has the thread switch to it first.
@@ -263,8 +269,8 @@ export function Thread(props: { id: string }) {
       return id && !shows(id) && !unreadPage(id) ? id : undefined;
     },
     (messageId) => {
-      if (messageId)
-        void showVersion.mutate({ id: props.id, messageId }).catch(() => setJump(undefined));
+      const { id } = props;
+      if (messageId) void showVersion.mutate({ id, messageId }).catch(() => letGo(id, messageId));
     },
   );
   createEffect(
@@ -276,6 +282,7 @@ export function Thread(props: { id: string }) {
     (id) => {
       if (!id) return;
       atEnd = false;
+      const chat = props.id;
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {
           const el = pane.querySelector<HTMLElement>(`[data-message="${id}"]`);
@@ -285,7 +292,7 @@ export function Thread(props: { id: string }) {
               [{ backgroundColor: "var(--accent-soft)" }, { backgroundColor: "transparent" }],
               { duration: 2000 * motionScale(), easing: "ease-out" },
             );
-          setJump(undefined);
+          letGo(chat, id);
         }),
       );
     },
@@ -357,7 +364,7 @@ export function Thread(props: { id: string }) {
             <Menu
               label="Chat Actions"
               trigger={(t) => <MoreButton {...t} class="lg:-mr-2" />}
-              items={chatMenu(c(), navigate, projectMenu, false, results.data)}
+              items={chatMenu(c(), navigate, projectMenu, false, ready(results))}
             />
           )}
         </Show>

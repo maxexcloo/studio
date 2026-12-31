@@ -4,7 +4,7 @@ import { createSignal, snapshot } from "solid-js";
 import type { AssistantDraft } from "../../../api/types.gen";
 import { undoable } from "../../../ui/notices/undo";
 import { aspectOf } from "../../models/profile";
-import { changeDraft, type Draft, draft } from "../draft/draft";
+import { changeDraft, composer, type Draft, draft, type Kind } from "../draft/draft";
 import { type PromptSteps, stepped, type StepMade } from "../draft/prompt-steps";
 
 let nextProposal = 0;
@@ -66,6 +66,8 @@ function summarise(before: string, after: string) {
 }
 
 type ProposeOptions = {
+  /** The output whose draft it changes, where another may have opened since it was asked for. */
+  kind?: Kind;
   summary?: string;
   enhanced?: boolean;
   negative?: string;
@@ -85,7 +87,8 @@ type ProposeOptions = {
  */
 export function propose(after: string, options: ProposeOptions | string = {}) {
   const opts = typeof options === "string" ? { summary: options } : options;
-  const from = snapshot(draft());
+  const { kind = composer.kind } = opts,
+    from = snapshot(composer[kind]);
   let history = opts.history ?? (opts.made && stepped(from, opts.made, { prompt: after }));
   if (opts.made && opts.negative)
     history = stepped(
@@ -98,12 +101,15 @@ export function propose(after: string, options: ProposeOptions | string = {}) {
     after,
     summary: opts.summary ?? summarise(from.prompt, after),
     review: opts.review ?? true,
-    undo: changeDraft({
-      ...opts.settings,
-      prompt: after,
-      history,
-      ...(opts.negative && { negative: opts.negative }),
-    }),
+    undo: changeDraft(
+      {
+        ...opts.settings,
+        prompt: after,
+        history,
+        ...(opts.negative && { negative: opts.negative }),
+      },
+      kind,
+    ),
   });
   setPreview(opts.enhanced ? after.trim() : "");
 }
@@ -113,7 +119,7 @@ export function propose(after: string, options: ProposeOptions | string = {}) {
  */
 export function applyPatch(
   { patch = {}, size = "", aspect }: Pick<AssistantDraft, "aspect" | "patch" | "size">,
-  options?: Pick<ProposeOptions, "enhanced" | "made" | "review" | "summary">,
+  options?: Pick<ProposeOptions, "enhanced" | "kind" | "made" | "review" | "summary">,
 ) {
   const set: Partial<Draft> = {};
   const [w = 0, h = 0] = size.split("x").map(Number);
@@ -127,7 +133,7 @@ export function applyPatch(
     // One written with the prompt is a step of its Prompt History.
     const { negative, ...settings } = set;
     propose(patch.prompt, { ...options, negative, settings: negative ? settings : set });
-  } else if (Object.keys(set).length) undoable("Settings changed", changeDraft(set));
+  } else if (Object.keys(set).length) undoable("Settings changed", changeDraft(set, options?.kind));
 }
 export function undoProposal() {
   const p = proposal();

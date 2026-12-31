@@ -1,4 +1,4 @@
-import { expect, generate, open, ownAppearance, test, unique } from "./fixtures";
+import { expect, generate, isPhone, open, ownAppearance, test, unique } from "./fixtures";
 import { viewerAction, viewerReady } from "./helpers";
 
 test("A sort choice closes its menu @shared", async ({ page }) => {
@@ -38,6 +38,37 @@ test("A colour scheme or theme previews with the account menu still open @shared
   await choice("Bloom").click();
   await expect(choice("Bloom")).toBeChecked();
   await expect(page.locator("html")).toHaveAttribute("data-preset", "bloom");
+});
+
+test("A phone submenu's heading and Back stay in view while its rows scroll", async ({
+  page,
+  request,
+}) => {
+  test.skip(!isPhone(page), "Phones drill into submenus");
+  const list = Array.from({ length: 20 }, (_, i) => ({
+    id: `col-${i}`,
+    name: `Collection ${String(i + 1).padStart(2, "0")}`,
+    count: i,
+  }));
+  await page.route("**/api/gallery/collections", (route) => route.fulfill({ json: list }));
+  const [id] = (await generate(request, { prompt: unique("A tall menu cove") })).results;
+  await open(page, `/images/${id}`);
+  await viewerReady(page);
+  await viewerAction(page, "More");
+  await page.getByRole("menuitem", { name: "Add to Collection", exact: true }).tap();
+  const up = page.getByRole("menu").getByRole("button", { name: "Back", exact: true });
+  await expect(up).toBeVisible();
+  await expect(page.getByRole("menuitemcheckbox", { name: /^Collection 01/ })).toBeVisible();
+  const menu = up.locator("xpath=ancestor::*[@role='menu'][1]");
+  const before = (await up.boundingBox())!.y;
+  const scrolled = await menu.evaluate((el) => {
+    const scroller = Array.from(el.children).find((c) => c.scrollHeight > c.clientHeight);
+    if (!scroller) return 0;
+    scroller.scrollTop = scroller.scrollHeight;
+    return scroller.scrollTop;
+  });
+  expect(scrolled).toBeGreaterThan(0);
+  expect(Math.abs((await up.boundingBox())!.y - before)).toBeLessThan(1);
 });
 
 test("A list a click opens rings no row, and one a key opens rings its row @shared", async ({

@@ -15,8 +15,6 @@ type Numeric = {
   [K in keyof DreamPersonal]: DreamPersonal[K] extends number ? K : never;
 }[keyof DreamPersonal];
 
-const MIX: Numeric[] = ["mixComparisons", "mixExisting", "mixNew"];
-
 /** Each daily limit, its label and its hint; 0 makes none of that kind. */
 const LIMITS = [
   ["imageLimit", "Daily Limit: Images", "Caps the images Dream makes each day."],
@@ -90,38 +88,14 @@ export default function Dream() {
         }
       : undefined;
   const me = useMe();
-  const mixKeys = (): Numeric[] => (hasPlugin(me, "compare") ? MIX : ["mixExisting", "mixNew"]);
   const reset = <K extends keyof DreamPersonal>(key: K) =>
     value(key) !== state.data.defaults[key]
-      ? () =>
-          // The mix's shares go back together, as they total 100.
-          save.mutate(
-            MIX.includes(key as Numeric)
-              ? Object.fromEntries(MIX.map((k) => [k, state.data.defaults[k]]))
-              : { [key]: state.data.defaults[key] },
-          )
+      ? () => save.mutate({ [key]: state.data.defaults[key] })
       : undefined;
   let timer = 0;
   // Sliders save once they settle; switches save at once.
   const slide = (key: Numeric, v: number) => {
-    // The mix's shares always total 100: moving one shares what is left between the others as
-    // they stood, or evenly when both are at 0.
-    const activeMix = mixKeys();
-    if (activeMix.includes(key)) {
-      const others = activeMix.filter((k) => k !== key);
-      if (others.length === 1) {
-        const [other] = others;
-        setLocal((l) => ({ ...l, mixComparisons: 0, [key]: v, [other]: 100 - v }));
-      } else {
-        const [a, b] = others;
-        const left = 100 - v;
-        const both = value(a) + value(b);
-        const first = Math.round(both ? (left * value(a)) / both : left / 2);
-        setLocal((l) => ({ ...l, [key]: v, [a]: first, [b]: left - first }));
-      }
-    } else {
-      setLocal((l) => ({ ...l, [key]: v }));
-    }
+    setLocal((l) => ({ ...l, [key]: v }));
     clearTimeout(timer);
     timer = window.setTimeout(() => {
       save.mutate(local());
@@ -157,21 +131,6 @@ export default function Dream() {
       />
     );
   };
-  /** One share of the mix. */
-  const Range = (p: { name: Numeric; label: string; hint: string }) => (
-    <Slider
-      class="py-2.5"
-      label={p.label}
-      hint={p.hint}
-      value={value(p.name)}
-      min={0}
-      max={100}
-      step={5}
-      format={(v) => `${v}%`}
-      onChange={(v) => slide(p.name, v)}
-      onDefault={reset(p.name)}
-    />
-  );
   const Choice = (p: {
     name: "exploration" | "longClips" | "targetLength" | "upscaleKept";
     label: string;
@@ -251,14 +210,19 @@ export default function Dream() {
           />
         </Show>
         <Show when={hasPlugin(me, "compare")}>
-          <Range
-            name="mixComparisons"
+          <Slider
+            class="py-2.5"
             label="Comparisons"
-            hint="Shows results side by side to choose between."
+            hint="Shows this share of images two ways to choose between. The rest are new ideas."
+            value={value("mixComparisons")}
+            min={0}
+            max={100}
+            step={5}
+            format={(v) => `${v}%`}
+            onChange={(v) => slide("mixComparisons", v)}
+            onDefault={reset("mixComparisons")}
           />
         </Show>
-        <Range name="mixExisting" label="From Your Gallery" hint="Revisits what you like." />
-        <Range name="mixNew" label="New Ideas" hint="Writes something you haven't seen yet." />
         <Show when={limit("videoLimit") > 0}>
           <SwitchRow
             label="Draft Videos First"

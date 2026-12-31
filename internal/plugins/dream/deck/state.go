@@ -99,8 +99,8 @@ func MadeToday(ctx context.Context, tx *sql.Tx, account int64, now time.Time) (m
 			s.New += n
 		case "comparison":
 			s.Comparison += n
-		case "existing":
-			s.Existing += n
+		case "asked":
+			s.Asked += n
 		}
 		out[kind] = s
 		return none, nil

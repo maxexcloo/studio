@@ -39,6 +39,7 @@ import { ShowMenu, Toolbar } from "../../../ui/bars/toolbar";
 import { Button } from "../../../ui/buttons/button";
 import { Chip } from "../../../ui/buttons/chips";
 import { Confirm } from "../../../ui/dialogs/confirm";
+import { EachOpening } from "../../../ui/layers/opening";
 import { Empty, LoadingState } from "../../../ui/marks/empty";
 import { Icon } from "../../../ui/marks/icon";
 import { Menu, type MenuItem, MoreButton } from "../../../ui/menus/menu";
@@ -127,9 +128,8 @@ export function Models(props: { roles: JSX.Element }) {
   const records = useLibraryItems(() => "models");
   const [edit, setEdit] = createSignal<FleetEdit>();
   const [removing, setRemoving] = createSignal<string>();
-  // Each dialog keeps what it showed while it closes.
+  // Kept while its dialog closes.
   const shownCard = createMemo((prev?: Card) => card() ?? prev);
-  const edited = createMemo((prev?: FleetEdit) => edit() ?? prev);
   const removeEntry = useRemoveFleetModel();
   const fleetMap = createMemo(() => new Map((fleet()?.models ?? []).map((e) => [e.name, e])));
   const entryOf = (id: string) => fleetMap().get(id);
@@ -497,9 +497,9 @@ export function Models(props: { roles: JSX.Element }) {
           />
         )}
       </Show>
-      <Show when={edited()} keyed>
-        {(e) => <FleetDialog open={!!edit()} edit={e} onClose={() => setEdit(undefined)} />}
-      </Show>
+      <EachOpening of={edit()} onClose={() => setEdit(undefined)}>
+        {(entry, opening) => <FleetDialog {...opening} edit={entry} />}
+      </EachOpening>
       <Confirm
         open={removing()}
         onOpenChange={(open) => !open && setRemoving(undefined)}

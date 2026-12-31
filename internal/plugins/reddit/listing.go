@@ -356,14 +356,14 @@ func cloneListing(p listingPage) listingPage {
 
 // read lists one of Redlib's pages, or says why not as a status and a message.
 func (s *service) read(ctx context.Context, raw, after string) (listingPage, int, string) {
-	search, slice, cursor := raw, 0, after
+	search, slice, cursor, found := raw, 0, after, true
 	if match := searchMore.FindStringSubmatch(after); match != nil {
 		slice, _ = strconv.Atoi(match[1])
-		raw, _ = searchSlice(search, slice)
+		raw, found = searchSlice(search, slice)
 		slice, cursor = slice+1, ""
 	}
 	route, query, ok := listingPath(raw, cursor)
-	if !ok {
+	if !ok || !found {
 		return listingPage{}, 400, "Choose a subreddit, user, search or the front page"
 	}
 	if match := subRoute.FindStringSubmatch(route); match != nil {

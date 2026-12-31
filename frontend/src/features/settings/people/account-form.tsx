@@ -44,7 +44,7 @@ export function AccountForm(props: {
   groups: string[];
   groupId: (name: string) => string;
   defaultGroup: string;
-  onDone: () => void;
+  onClose: () => void;
 }) {
   const change = useAdminChange();
   const form = createUniqueId();
@@ -85,18 +85,18 @@ export function AccountForm(props: {
       return; // The failure shows as a notice; the dialog stays for another try.
     }
     if (generated) setPassword(generated);
-    else props.onDone();
+    else props.onClose();
   };
   return (
     <Modal
       open={props.open}
-      onOpenChange={(open) => !open && props.onDone()}
+      onOpenChange={(open) => !open && props.onClose()}
       title={TITLES[kind()]}
       size="md"
       footer={
         <DialogFooter>
-          <Show when={!password()} fallback={<Button onClick={() => props.onDone()}>Done</Button>}>
-            <Button variant="tertiary" onClick={() => props.onDone()}>
+          <Show when={!password()} fallback={<Button onClick={() => props.onClose()}>Done</Button>}>
+            <Button variant="tertiary" onClick={() => props.onClose()}>
               Cancel
             </Button>
             <Button

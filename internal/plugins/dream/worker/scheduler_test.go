@@ -531,9 +531,9 @@ func TestSeveralCardsGenerateAtOnceBesideOwnWork(t *testing.T) {
 	}
 }
 
-// Pending love cards neither hide the other kinds' cards nor run back to back, and a clip of a
+// Pending saved cards neither hide the other kinds' cards nor run back to back, and a clip of a
 // picture they like goes before one written without a picture.
-func TestPendingLoveCardsLeaveRoomForTheMix(t *testing.T) {
+func TestPendingSavedCardsLeaveRoomForNewIdeas(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamtest.DreamStore(t)
@@ -557,7 +557,7 @@ func TestPendingLoveCardsLeaveRoomForTheMix(t *testing.T) {
 		return id
 	}
 	for range 25 {
-		add("image", "love", "pending")
+		add("image", "saved", "pending")
 	}
 	revisit, plain := add("image", "revisit", "pending"), add("video", "taste", "pending")
 	animate := add("video", "animate", "pending")
@@ -573,22 +573,22 @@ func TestPendingLoveCardsLeaveRoomForTheMix(t *testing.T) {
 	v := read()
 	var others []int64
 	for _, c := range v.pending {
-		if c.Source != "love" {
+		if c.Source != "saved" {
 			others = append(others, c.ID)
 		}
 	}
-	if !slices.Equal(others, []int64{revisit, animate, plain}) || v.loved["image"] {
-		t.Fatalf("read %v beside the love cards, want %v; loved %v", others, []int64{revisit, animate, plain}, v.loved)
+	if !slices.Equal(others, []int64{revisit, animate, plain}) || v.savedLately["image"] {
+		t.Fatalf("read %v beside the saved cards, want %v; saved lately %v", others, []int64{revisit, animate, plain}, v.savedLately)
 	}
-	add("image", "love", "ready")
-	for range loveEvery - 1 {
-		if !read().loved["image"] {
-			t.Fatal("a love card should let the next cards of the mix go ahead")
+	add("image", "saved", "ready")
+	for range savedEvery - 1 {
+		if !read().savedLately["image"] {
+			t.Fatal("a saved card should let the next others go ahead")
 		}
 		add("image", "taste", "ready")
 	}
-	if v := read(); v.loved["image"] || v.loved["video"] {
-		t.Fatalf("a love card's turn should come again: %v", v.loved)
+	if v := read(); v.savedLately["image"] || v.savedLately["video"] {
+		t.Fatalf("a saved card's turn should come again: %v", v.savedLately)
 	}
 }
 
@@ -691,16 +691,16 @@ func TestAdmissionRefusalWithdrawsWhileTransientErrorsRetry(t *testing.T) {
 	}
 }
 
-// Loved takes the writer can't write are never made from the liked prompt instead: their card fails,
-// saying so, or waits while no text model can write.
-func TestLovedTakesSayWhenTheyAreNotWritten(t *testing.T) {
+// What the writer can't write isn't made, nor anything in its place, though a liked picture is there to
+// compare: Dream says why and tries again.
+func TestNothingIsMadeInPlaceOfAnUnwrittenIdea(t *testing.T) {
 	t.Parallel()
 	for name, test := range map[string]struct {
-		assistant       *radiance.Assistant
-		status, message string
+		assistant *radiance.Assistant
+		message   string
 	}{
-		"unusable": {&radiance.Assistant{}, "failed", "The text model couldn't write usable new takes of this idea"},
-		"no model": {&radiance.Assistant{Unattended: func(context.Context) bool { return false }}, "pending", "Waiting for a Text Model"},
+		"unusable": {&radiance.Assistant{}, "The Text Model's Idea Wasn't Usable · Trying Another"},
+		"no model": {&radiance.Assistant{Unattended: func(context.Context) bool { return false }}, "Waiting for a Text Model"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -711,11 +711,11 @@ func TestLovedTakesSayWhenTheyAreNotWritten(t *testing.T) {
 			}
 			if err := db.Write(ctx, func(tx *sql.Tx) error {
 				if _, err := tx.ExecContext(ctx, `INSERT INTO dream_accounts(account_id,paused,status,error,settings)
-					VALUES (?,0,'learning','','{"mixNew":0,"mixComparisons":0,"mixExisting":0,"makeVideos":false}')`, a.ID); err != nil {
+					VALUES (?,0,'learning','','{"mixComparisons":30}')`, a.ID); err != nil {
 					return err
 				}
-				_, err := tx.ExecContext(ctx, `INSERT INTO dream_cards(account_id,format,members,kind,status,prompt,reason,created_at,source,inputs)
-					VALUES (?,'pair',2,'image','pending','a lantern','love',?,'love','{}')`, a.ID, time.Now().UnixMilli())
+				_, err := tx.ExecContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,verdict)
+					VALUES (?,'image','x',1,1,0,'image/png','a lantern',?,0,'star')`, a.ID, radiancefake.ImageModel)
 				return err
 			}); err != nil {
 				t.Fatal(err)
@@ -734,22 +734,20 @@ func TestLovedTakesSayWhenTheyAreNotWritten(t *testing.T) {
 			s := New(&core.Service{Store: db, Core: dreamtest.Tasted(db, client), Radiance: client, Assistant: test.assistant, Publish: func(int64, string, any) error { return nil },
 				Queue: queue.New(ctx, db, nil, nil, nil), Enabled: func(string) bool { return false }, ImageLimit: 10, UnseenLimit: 1000,
 				ReadModels: dreaming(radiancefake.ImageModel), Scheduler: core.NewScheduler()})
-			// The first step without a model lets others go ahead; with none to make, the second waits.
 			for range 2 {
 				if err := s.step(ctx, a.ID); err != nil {
 					t.Fatal(err)
 				}
 			}
-			var status, cardError, message string
-			var jobs int
+			var message string
+			var cards, jobs int
 			if err := db.Read(ctx, func(tx *sql.Tx) error {
-				return tx.QueryRowContext(ctx, `SELECT c.status,coalesce(c.error,''),d.error,(SELECT count(*) FROM jobs) FROM dream_cards c
-					JOIN dream_accounts d ON d.account_id=c.account_id`).Scan(&status, &cardError, &message, &jobs)
+				return tx.QueryRowContext(ctx, `SELECT error,(SELECT count(*) FROM dream_cards),(SELECT count(*) FROM jobs) FROM dream_accounts`).Scan(&message, &cards, &jobs)
 			}); err != nil {
 				t.Fatal(err)
 			}
-			if status != test.status || cardError != test.message && message != test.message || jobs != 0 {
-				t.Fatalf("card %q (%q), Dream says %q, %d jobs", status, cardError, message, jobs)
+			if message != test.message || cards != 0 || jobs != 0 {
+				t.Fatalf("Dream says %q with %d cards and %d jobs", message, cards, jobs)
 			}
 		})
 	}

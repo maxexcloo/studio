@@ -1,12 +1,13 @@
 import { useNavigate } from "@solidjs/router";
 import { useMutation } from "@tanstack/solid-query";
 import { ScanSearch, WandSparkles } from "lucide";
-import { createEffect, createSignal, Match, Show, Switch } from "solid-js";
+import { createSignal, Match, onSettled, Show, Switch } from "solid-js";
 
 import { api } from "../../../api/client";
 import type { AssistantMoodboard, StoreMedia } from "../../../api/types.gen";
 import { openNewProject } from "../../../app/openers/new-project";
 import { ThumbStrip } from "../../../app/viewer/strip-row";
+import { afterPaint } from "../../../lib/screen/after-paint";
 import { strengthFirst } from "../../../lib/values/format";
 import { hasPlugin, useMe } from "../../../queries/account/settings";
 import { noop } from "../../../queries/client/client";
@@ -24,7 +25,6 @@ import { composeDraft } from "../../composer/draft/draft";
 import { aspectOf } from "../../models/profile";
 import { galleryToAdd, useAddSources } from "../send/add-to-project";
 import { useFindSimilar } from "../send/show-results";
-import { board, boarding, setBoarding } from "./dialogs";
 
 /** A board's draft for the composer: its new prompt with the model, shape and LoRAs behind the look. */
 function compose(found: AssistantMoodboard, prompt: string) {
@@ -38,7 +38,7 @@ function compose(found: AssistantMoodboard, prompt: string) {
 }
 
 /** Moodboard: the look a few selected images share, and what to do with it. */
-export function Moodboard() {
+export function Moodboard(props: { open: boolean; items: StoreMedia[]; onClose: () => void }) {
   const navigate = useNavigate();
   const me = useMe();
   const modelName = useModelName();
@@ -46,15 +46,15 @@ export function Moodboard() {
   const addSources = useAddSources();
   const findSimilar = useFindSimilar();
   const read = useMutation(() => ({
-    mutationFn: (items: StoreMedia[]) =>
+    mutationFn: () =>
       api.request("POST /api/assistant/moodboard", {
-        body: { ids: items.map((m) => m.id) },
+        body: { ids: props.items.map((m) => m.id) },
       }),
     meta: { inlineError: true },
   }));
   const [prompt, setPrompt] = createSignal(() => read.data?.prompt ?? "");
-  createEffect(board, (items) => void (items.length && read.mutate(items).catch(noop)));
-  const close = () => setBoarding(false);
+  // Once it shows: a mutation under way holds back what was written with it, the opening included.
+  onSettled(() => afterPaint(() => void read.mutate().catch(noop)));
   const recipe = (found: AssistantMoodboard) =>
     [
       modelName(found.model),
@@ -65,8 +65,8 @@ export function Moodboard() {
   return (
     <>
       <Sheet
-        open={boarding()}
-        onOpenChange={setBoarding}
+        open={props.open}
+        onOpenChange={(open) => !open && props.onClose()}
         title={read.data?.name || "Moodboard"}
         placement="right"
         footer={
@@ -74,7 +74,12 @@ export function Moodboard() {
             <Button
               variant="tertiary"
               onClick={() =>
-                findSimilar("image", board(), read.data?.name || "This Moodboard", close)
+                findSimilar(
+                  "image",
+                  props.items,
+                  read.data?.name || "This Moodboard",
+                  props.onClose,
+                )
               }
             >
               <Icon of={ScanSearch} />
@@ -86,8 +91,8 @@ export function Moodboard() {
                 disabled={!read.data}
                 onClick={() => {
                   const found = read.data!;
-                  close();
-                  const items = board();
+                  const { items } = props;
+                  props.onClose();
                   openNewProject({
                     draft: {
                       name: found.name,
@@ -111,7 +116,7 @@ export function Moodboard() {
               disabled={!read.data || !prompt().trim()}
               onClick={() => {
                 compose(read.data!, prompt().trim());
-                close();
+                props.onClose();
                 navigate("/create");
               }}
             >
@@ -121,7 +126,7 @@ export function Moodboard() {
         }
       >
         <div class="space-y-4">
-          <ThumbStrip ids={board().map((m) => m.id)} />
+          <ThumbStrip ids={props.items.map((m) => m.id)} />
           <Switch>
             <Match when={read.isPending}>
               <LoadingState label="Finding the Look" />

@@ -65,6 +65,7 @@ type Request struct {
 	Title           string              `json:"title,omitempty"`
 	Notes           string              `json:"notes,omitempty"`
 	Titles          []string            `json:"titles,omitempty"`
+	SetAside        []string            `json:"set_aside,omitempty"`
 	Enhance         string              `json:"enhance,omitempty"`
 	EnhanceAddOns   *[]string           `json:"enhance_add_ons,omitempty"`
 	Upscale         int                 `json:"upscale,omitempty"`
@@ -137,6 +138,7 @@ type call struct {
 // it would. The same request in the same run, told by the raw arguments it came as, answers with
 // what the first queued.
 func (s Service) Generate(ctx context.Context, a accounts.Account, req Request, raw []byte) (Outcome, error) {
+	ctx = settingAside(ctx, req.SetAside)
 	c := &call{Service: s, a: a, req: req}
 	c.batch, _ = ctx.Value(batchKey{}).(batchCall)
 	for _, step := range []func(context.Context) error{c.read, c.screen, c.settled, c.choose, c.prepare, c.build} {

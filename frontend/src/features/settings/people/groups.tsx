@@ -1,14 +1,5 @@
 import { Check, Pencil, Plus, Trash2 } from "lucide";
-import {
-  createMemo,
-  createSignal,
-  createStore,
-  createUniqueId,
-  For,
-  Show,
-  snapshot,
-  untrack,
-} from "solid-js";
+import { createSignal, createStore, createUniqueId, For, snapshot, untrack } from "solid-js";
 
 import { MAX_GROUP_NAME, type StoreFeature, type StoreGroup } from "../../../api/types.gen";
 import { matches } from "../../../lib/lists/search";
@@ -23,6 +14,7 @@ import { Confirm } from "../../../ui/dialogs/confirm";
 import { SwitchRow } from "../../../ui/fields/switch";
 import { TextField } from "../../../ui/fields/text-field";
 import { DialogFooter, Modal } from "../../../ui/layers/modal";
+import { EachOpening } from "../../../ui/layers/opening";
 import { Empty } from "../../../ui/marks/empty";
 import { Icon } from "../../../ui/marks/icon";
 import { ManyPicker } from "../../../ui/pickers/many-picker";
@@ -49,8 +41,6 @@ export default function Groups() {
   const [q, setQ] = createSignal("");
   const groups = () =>
     sortedBy(admin.data?.groups, (g) => g.name).filter((g) => matches(g.name, q()));
-  // Kept while its dialog closes.
-  const edited = createMemo((prev?: StoreGroup | "new") => editing() ?? prev);
   const people = (id: string) => admin.data?.accounts?.filter((a) => a.groupId === id).length ?? 0;
   return (
     <>
@@ -116,15 +106,9 @@ export default function Groups() {
       >
         {deleting()?.name} is deleted. This can't be undone.
       </Confirm>
-      <Show when={edited()} keyed>
-        {(g) => (
-          <GroupEditor
-            open={!!editing()}
-            group={g === "new" ? undefined : g}
-            onDone={() => setEditing(undefined)}
-          />
-        )}
-      </Show>
+      <EachOpening of={editing()} onClose={() => setEditing(undefined)}>
+        {(g, opening) => <GroupEditor {...opening} group={g === "new" ? undefined : g} />}
+      </EachOpening>
     </>
   );
 }
@@ -137,7 +121,7 @@ const blank = (features?: StoreFeature[] | null): StoreGroup => ({
   models: [],
 });
 
-function GroupEditor(props: { open: boolean; group?: StoreGroup; onDone: () => void }) {
+function GroupEditor(props: { open: boolean; group?: StoreGroup; onClose: () => void }) {
   const admin = useAdmin();
   const offered = useOffered();
   const change = useAdminChange();
@@ -165,17 +149,17 @@ function GroupEditor(props: { open: boolean; group?: StoreGroup; onDone: () => v
     } catch {
       return; // The failure shows as a notice; the dialog stays for another try.
     }
-    props.onDone();
+    props.onClose();
   };
   return (
     <Modal
       open={props.open}
-      onOpenChange={(open) => !open && props.onDone()}
+      onOpenChange={(open) => !open && props.onClose()}
       title={props.group ? "Edit Group" : "New Group"}
       size="lg"
       footer={
         <DialogFooter>
-          <Button variant="tertiary" onClick={() => props.onDone()}>
+          <Button variant="tertiary" onClick={() => props.onClose()}>
             Cancel
           </Button>
           <Button type="submit" form={form} disabled={!group.name.trim() || change.isPending}>

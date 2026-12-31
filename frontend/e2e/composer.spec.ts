@@ -392,16 +392,18 @@ test("On a phone, a tap outside the composer returns to the page beneath, from a
 });
 
 test("A prompt written in one tab outlives closing an older one @shared", async ({ page }) => {
-  const written = unique("A long harbour");
+  const older = unique("An older harbour"),
+    written = unique("A long harbour");
   const field = (on: Page) => on.getByRole("textbox", { name: "Prompt", exact: true });
   await open(page, "/create");
-  await field(page).fill(unique("An older harbour"));
+  await field(page).fill(older);
   const newer = await page.context().newPage();
   await open(newer, "/create");
   await field(newer).fill(written);
   // Leaving the page saves as closing its tab does.
   await newer.goto("about:blank");
-  await expect(field(page)).toHaveValue(written);
+  // Typed in, the older keeps its own words, and doesn't save them over the newer's as it closes.
+  await expect(field(page)).toHaveValue(older);
   await page.goto("about:blank");
   await open(newer, "/create");
   await expect(field(newer)).toHaveValue(written);
@@ -410,14 +412,21 @@ test("A prompt written in one tab outlives closing an older one @shared", async 
 test("A prompt written straight after another tab's stands once its tab closes @shared", async ({
   page,
 }) => {
-  const written = unique("A long harbour");
+  const older = unique("An older harbour"),
+    written = unique("A long harbour");
   const field = (on: Page) => on.getByRole("textbox", { name: "Prompt", exact: true });
   await open(page, "/create");
   const newer = await page.context().newPage();
   await open(newer, "/create");
-  await field(page).fill(unique("An older harbour"));
+  const idle = await page.context().newPage();
+  await open(idle, "/create");
+  await field(page).fill(older);
   await field(newer).fill(written);
   await newer.goto("about:blank");
+  // A tab nobody typed in follows it, and the one typed in keeps its own until it is loaded again.
+  await expect(field(idle)).toHaveValue(written);
+  await expect(field(page)).toHaveValue(older);
+  await page.reload();
   await expect(field(page)).toHaveValue(written);
 });
 

@@ -2,9 +2,9 @@ package generate
 
 import (
 	"database/sql"
+	"math"
 	"math/rand/v2"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/library"
@@ -17,24 +17,21 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-func TestDeckMixAndTurns(t *testing.T) {
+func TestComparisonsKeepTheirShareAndTurns(t *testing.T) {
 	t.Parallel()
-	p := wire.Personal{MixNew: 40, MixComparisons: 30, MixExisting: 30}
-	if order := deckOrder(map[string]int{}, "image", p); strings.Join(order, ",") != "new,comparison,existing" {
-		t.Fatalf("an empty deck starts with the largest share: %v", order)
-	}
-	if order := deckOrder(map[string]int{"new": 8, "comparison": 1, "existing": 1}, "image", p); order[0] == "new" {
-		t.Fatalf("the share furthest behind goes first: %v", order)
-	}
-	// Videos scale comparisons down so 1 comparison in 10 cards already satisfies their share.
-	if order := deckOrder(map[string]int{"new": 4, "comparison": 1, "existing": 4}, "video", p); order[0] == "comparison" {
-		t.Fatalf("video comparisons should not lead once at ~10%% share: %v", order)
-	}
-	if order := deckOrder(map[string]int{}, "image", wire.Personal{MixExisting: 100}); strings.Join(order, ",") != "existing" {
-		t.Fatalf("sources at zero are off: %v", order)
-	}
-	if order := deckOrder(map[string]int{}, "video", wire.Personal{MixComparisons: 100}); strings.Join(order, ",") != "comparison" {
-		t.Fatalf("100%% comparison stays enabled for video: %v", order)
+	// Comparisons keeps to its share of pictures, two at a time, whatever that share is.
+	for _, share := range []int{0, 5, 30, 50, 100} {
+		compared, all := 0, 0
+		for all < 2000 {
+			if comparisonDue(compared, all, share) {
+				compared, all = compared+2, all+2
+			} else {
+				all++
+			}
+		}
+		if got := 100 * float64(compared) / float64(all); math.Abs(got-float64(share)) > 1 {
+			t.Errorf("Comparisons at %d%% made %.1f%% of pictures", share, got)
+		}
 	}
 	turns := 0
 	for n := range 100 {

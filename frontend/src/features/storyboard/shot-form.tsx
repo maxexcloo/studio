@@ -1,13 +1,13 @@
 import { createSignal, Show } from "solid-js";
 
 import type { StoryboardShot, StoryboardStoryboard } from "../../api/types.gen";
-import { noop } from "../../queries/client/client";
 import { Button } from "../../ui/buttons/button";
 import { Stepper } from "../../ui/fields/stepper";
 import { TextArea, TextField } from "../../ui/fields/text-field";
 import { DialogFooter } from "../../ui/layers/modal";
 import { Sheet } from "../../ui/layers/sheet";
 import { ErrorMessage } from "../../ui/marks/error-message";
+import { toast } from "../../ui/notices/toast";
 import { CastField } from "./form";
 import { useDropShot } from "./menu";
 import { useSaveShot } from "./queries";
@@ -22,15 +22,16 @@ const formOf = (shot?: StoryboardShot) => ({
 /** New Shot and Edit Shot; the prompt is text for generation models, so American English. */
 export function ShotForm(props: {
   storyboard: StoryboardStoryboard;
-  /** Opens the form on a shot as it was when picked, or on a new one; undefined closes it. */
-  editing?: { shot?: StoryboardShot };
+  open: boolean;
+  /** The shot as it was when picked; a new one has none. */
+  shot?: StoryboardShot;
   onClose: () => void;
 }) {
   const save = useSaveShot();
   const drop = useDropShot();
-  const [form, setForm] = createSignal(() => formOf(props.editing?.shot));
+  const [form, setForm] = createSignal(() => formOf(props.shot));
   const set = (patch: Partial<ReturnType<typeof formOf>>) => setForm((f) => ({ ...f, ...patch }));
-  const shot = () => props.editing?.shot;
+  const shot = () => props.shot;
   /** What the length chosen comes out at, where that is another. */
   const made = () => {
     const { seconds } = form();
@@ -38,18 +39,15 @@ export function ShotForm(props: {
       shot()?.seconds === seconds ? shot()!.length : props.storyboard.lengths?.[seconds - 1];
     return length && Math.abs(length - seconds) >= 0.1 ? length.toFixed(1) : undefined;
   };
-  const close = () => {
-    save.reset();
-    props.onClose();
-  };
   const submit = () =>
-    void save
-      .mutate({ id: props.storyboard.id, shot: shot()?.id, input: form() })
-      .then(close, noop);
+    void save.mutate({ id: props.storyboard.id, shot: shot()?.id, input: form() }).then(
+      () => props.onClose(),
+      (e: Error) => props.open || toast.error(`The shot wasn't saved. ${e.message}`),
+    );
   return (
     <Sheet
-      open={!!props.editing}
-      onOpenChange={(open) => !open && close()}
+      open={props.open}
+      onOpenChange={(open) => !open && props.onClose()}
       title={shot() ? "Edit Shot" : "New Shot"}
       placement="right"
       footer={
@@ -60,7 +58,7 @@ export function ShotForm(props: {
                 <Button
                   variant="tertiary"
                   tone="danger"
-                  onClick={() => drop(props.storyboard.id, s().id, close)}
+                  onClick={() => drop(props.storyboard.id, s().id, props.onClose)}
                 >
                   Delete
                 </Button>
@@ -68,7 +66,7 @@ export function ShotForm(props: {
             </Show>
           }
         >
-          <Button variant="tertiary" onClick={close}>
+          <Button variant="tertiary" onClick={() => props.onClose()}>
             Cancel
           </Button>
           <Button disabled={!form().prompt.trim()} pending={save.isPending} onClick={submit}>

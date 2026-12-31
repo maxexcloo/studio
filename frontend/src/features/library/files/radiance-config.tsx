@@ -38,7 +38,10 @@ export function RadianceConfigDialog(props: { open: boolean; onClose: () => void
         toast.success("Radiance reloaded.");
         props.onClose();
       },
-      (err: Error) => setError(err.message),
+      (err: Error) =>
+        props.open
+          ? setError(err.message)
+          : toast.error(`radiance.yaml wasn't saved. ${err.message}`),
     );
   };
 

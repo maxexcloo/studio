@@ -18,7 +18,6 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/requests"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/plugins/dream/writer"
-	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
@@ -169,55 +168,6 @@ func TestWritersDesignAroundLibraryNotes(t *testing.T) {
 	_ = json.Unmarshal(clip.Inputs, &in)
 	if len(in.Ideas) != 1 || !strings.Contains((*sent)[len(*sent)-1], in.Ideas[0].Prompt) {
 		t.Errorf("the clip should be written from its idea: %+v", in.Ideas)
-	}
-}
-
-// Each take of a love pair of clips says what sets it apart and the card why there are two; one whose
-// model can't run is written for another its project allows, with the project's brief.
-func TestLoveClipsSayWhatDiffers(t *testing.T) {
-	t.Parallel()
-	ctx := t.Context()
-	for name, c := range map[string]struct {
-		selected []string
-		seconds  int
-		labels   []string
-		reason   string
-	}{
-		"same length": {[]string{"h3"}, 5, []string{"Another Seed", "New Take"}, "Growing a clip you liked: another seed and a new take"},
-		"longer":      {[]string{"h3"}, 8, []string{"Another Seed", "Longer Take · 8s"}, "Growing a clip you liked: another seed and a longer take"},
-		"another":     {[]string{"moss", "fern"}, 5, []string{"Another Seed", "New Take"}, "Growing a clip you liked: another seed and a new take, on Fern"},
-	} {
-		services, a, sent := dreamtest.FakeChat(t, "resident", dreamtest.H3Reply)
-		s := New(&core.Service{Services: services})
-		if err := library.Migrate(ctx, s.Store); err != nil {
-			t.Fatal(err)
-		}
-		g := dreamtest.Shelf{T: t, DB: s.Store, A: a}
-		clip := g.Image("the lantern sways", map[string]any{"kind": "video", "mime": "video/mp4", "model": "h3", "settings": `{"seconds":5}`})
-		project := g.Add("dream_projects", map[string]any{"name": "Lanterns", "description": "paper lanterns", "styles": "", "avoid": "", "options": `{"constraints":{"models":["h3","fern"]}}`, "enabled": 1})
-		c0 := wire.Card{Kind: "video", Members: 2, Source: "love", SourceID: &clip, ProjectID: &project, Prompt: "the lantern sways", Inputs: json.RawMessage(`{}`)}
-		c0.ID = g.Card("video", "love", "pending", map[string]any{"source_id": clip})
-		if err := s.WriteLoveClip(ctx, a, &c0, c.selected, nil, c.seconds, "off", learn.Leaning{}); err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		if got := requests.Labels(c0); !slices.Equal(got, c.labels) || c0.Reason != c.reason {
-			t.Errorf("%s: takes %q as %q, want %q as %q", name, got, c0.Reason, c.labels, c.reason)
-		}
-		if last := (*sent)[len(*sent)-1]; !strings.Contains(last, "Dream project (Lanterns):") {
-			t.Errorf("%s: the new take should follow the project's brief:\n%s", name, last)
-		}
-		g.Read(func(ctx context.Context, tx *sql.Tx) error {
-			var reason string
-			err := tx.QueryRowContext(ctx, "SELECT reason FROM dream_cards WHERE id=?", c0.ID).Scan(&reason)
-			if reason != c.reason {
-				t.Errorf("%s: the card keeps %q", name, reason)
-			}
-			return err
-		})
-		jobs, err := (New(&core.Service{Store: s.Store, Core: s.Core, Radiance: s.Radiance, Queue: queue.New(ctx, s.Store, nil, nil, map[string]queue.Provider{"video": idle{}})})).MakeJobs(ctx, a, c0, c.selected, nil, nil, c.seconds, learn.Leaning{})
-		if err != nil || len(jobs) != 2 || jobs[0].Model != jobs[1].Model || seedOf(jobs[0]) == seedOf(jobs[1]) {
-			t.Errorf("%s: the takes should run on one model, each on its own seed: %v %+v", name, err, jobs)
-		}
 	}
 }
 

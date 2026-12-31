@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"math/rand/v2"
 
@@ -41,7 +42,7 @@ func (s Services) Compiler(ask ideas.Ask, background bool) ideas.Compiler {
 			return err
 		}
 		if background && s.Background != nil {
-			if err = s.Background.Do(ctx, radiance.Embedding, c.Embedder, embed); err != nil && ctx.Err() != nil {
+			if err = s.Background.Do(ctx, radiance.Embedding, c.Embedder, embed); err != nil && (ctx.Err() != nil || errors.Is(err, radiance.ErrNoGap)) {
 				err = fmt.Errorf("%w: %w", ideas.ErrDeferred, err)
 			}
 			return vectors, err
@@ -58,7 +59,10 @@ func (s Services) Compiler(ask ideas.Ask, background bool) ideas.Compiler {
 func (s Services) IdeasBrief(ctx context.Context, a accounts.Account, area, kind string, own ...string) (ideas.Brief, error) {
 	b := ideas.Brief{Account: a.ID, Kind: kind, Explicit: a.Access.Features["uncensoredModels"]}
 	if err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
-		b.Recent, err = jobs.LatestPrompts(ctx, tx, a.ID)
+		if b.Recent, err = jobs.LatestPrompts(ctx, tx, a.ID, ""); err != nil || kind != "video" {
+			return err
+		}
+		b.Clips, err = jobs.LatestPrompts(ctx, tx, a.ID, kind)
 		return err
 	}); err != nil || !s.On("taste") {
 		return b, err

@@ -19,6 +19,7 @@ import { TextLink } from "../../../ui/buttons/text-link";
 import { Select, type Choice } from "../../../ui/fields/select";
 import { Stepper } from "../../../ui/fields/stepper";
 import { SwitchRow } from "../../../ui/fields/switch";
+import { EachOpening } from "../../../ui/layers/opening";
 import { EnvCallout, extractEnvVar } from "../../../ui/notices/env-callout";
 import { Group } from "../../../ui/rows/group";
 import { Locked, Row, RowValue } from "../../../ui/rows/row";
@@ -297,8 +298,6 @@ function Setting(props: {
 }) {
   const save = useSaveSetting();
   const [editing, setEditing] = createSignal(false);
-  // Each opening starts from the stored value; the dialog stays mounted while closing.
-  const [opened, setOpened] = createSignal(0);
   const s = () => props.setting;
   const label = () => names(s().key).label;
   const locked = () => !!lockReason(s());
@@ -424,10 +423,7 @@ function Setting(props: {
                         size="sm"
                         variant="secondary"
                         disabled={locked()}
-                        onClick={() => {
-                          setOpened((n) => n + 1);
-                          setEditing(true);
-                        }}
+                        onClick={() => setEditing(true)}
                       >
                         Edit
                       </Button>
@@ -519,16 +515,9 @@ function Setting(props: {
           onDefault={diverged() ? putBack : undefined}
         />
       </Show>
-      <Show when={opened()} keyed>
-        {(_run) => (
-          <EditSetting
-            open={editing()}
-            setting={s()}
-            label={label()}
-            onClose={() => setEditing(false)}
-          />
-        )}
-      </Show>
+      <EachOpening of={editing()} onClose={() => setEditing(false)}>
+        {(_, opening) => <EditSetting {...opening} setting={s()} label={label()} />}
+      </EachOpening>
     </Locked>
   );
 }

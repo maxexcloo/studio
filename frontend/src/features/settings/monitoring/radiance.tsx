@@ -11,6 +11,7 @@ import { noop } from "../../../queries/client/client";
 import { useModelNameOrId } from "../../../queries/models/models";
 import { ShowMenu, Toolbar } from "../../../ui/bars/toolbar";
 import { Button } from "../../../ui/buttons/button";
+import { EachOpening } from "../../../ui/layers/opening";
 import { Empty, LoadingState } from "../../../ui/marks/empty";
 import { Icon } from "../../../ui/marks/icon";
 import { Meter } from "../../../ui/marks/progress";
@@ -83,7 +84,6 @@ export default function Radiance() {
   const fleet = useFleet();
   const reloadRadiance = useReloadRadiance();
   const [editingConfig, setEditingConfig] = createSignal(false);
-  const [configRun, setConfigRun] = createSignal(0);
 
   const live = () => history.data?.live;
   const cards = () => live()?.cards ?? [];
@@ -183,10 +183,7 @@ export default function Radiance() {
                 {
                   label: "Edit radiance.yaml…",
                   icon: <Icon of={FileCode} />,
-                  onSelect: () => {
-                    setConfigRun((n) => n + 1);
-                    setEditingConfig(true);
-                  },
+                  onSelect: () => setEditingConfig(true),
                 },
                 {
                   label: "Reload Radiance",
@@ -270,11 +267,9 @@ export default function Radiance() {
           </Show>
         </Show>
       </Show>
-      <Show when={configRun()} keyed>
-        {(_run) => (
-          <RadianceConfigDialog open={editingConfig()} onClose={() => setEditingConfig(false)} />
-        )}
-      </Show>
+      <EachOpening of={editingConfig()} onClose={() => setEditingConfig(false)}>
+        {(_, opening) => <RadianceConfigDialog {...opening} />}
+      </EachOpening>
     </>
   );
 }

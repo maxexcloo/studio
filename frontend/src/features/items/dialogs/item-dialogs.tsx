@@ -1,14 +1,24 @@
 // The views of the item dialogs: mounted once, so they outlive the menu that opened them.
-import { createEffect, createSignal, createUniqueId, Show } from "solid-js";
+import { createSignal, createUniqueId, Show } from "solid-js";
 
 import type { StoreMedia } from "../../../api/types.gen";
-import { noop } from "../../../queries/client/client";
 import { useRenameRun } from "../../../queries/jobs/runs";
 import { Button } from "../../../ui/buttons/button";
 import { TextArea, TextField } from "../../../ui/fields/text-field";
 import { DialogFooter, Modal } from "../../../ui/layers/modal";
+import { EachOpening } from "../../../ui/layers/opening";
 import { ErrorMessage } from "../../../ui/marks/error-message";
-import { board, fixing, joining, rename, renaming, setRenaming } from "./dialogs";
+import { toast } from "../../../ui/notices/toast";
+import {
+  boarding,
+  fixing,
+  joining,
+  renaming,
+  setBoarding,
+  setFixing,
+  setJoining,
+  setRenaming,
+} from "./dialogs";
 import { FixThis } from "./fix-this";
 import { JoinClips } from "./join-clips";
 import { Moodboard } from "./moodboard";
@@ -19,23 +29,18 @@ export function ItemDialogs() {
   return (
     <>
       <ReviewPrompt />
-      <Show when={board().length}>
-        <Moodboard />
-      </Show>
-      <Show when={fixing()}>
-        {(of) => <FixThis item={of().item} run={(fix) => of().run(fix)} />}
-      </Show>
-      <Show when={joining()}>{(of) => <JoinClips clips={of().clips} done={of().done} />}</Show>
-      <Show when={rename()}>
-        {(of) => (
-          <RenameDialog
-            item={of().item}
-            run={of().run}
-            open={renaming()}
-            onClose={() => setRenaming(false)}
-          />
-        )}
-      </Show>
+      <EachOpening of={boarding()} onClose={() => setBoarding(undefined)}>
+        {(items, opening) => <Moodboard {...opening} items={items} />}
+      </EachOpening>
+      <EachOpening of={fixing()} onClose={() => setFixing(undefined)}>
+        {(of, opening) => <FixThis {...opening} {...of} />}
+      </EachOpening>
+      <EachOpening of={joining()} onClose={() => setJoining(undefined)}>
+        {(of, opening) => <JoinClips {...opening} {...of} />}
+      </EachOpening>
+      <EachOpening of={renaming()} onClose={() => setRenaming(undefined)}>
+        {(of, opening) => <RenameDialog {...opening} {...of} />}
+      </EachOpening>
     </>
   );
 }
@@ -66,13 +71,11 @@ function RenameDialog(props: {
         title: title(),
         notes: notes(),
       })
-      .then(() => props.onClose(), noop);
+      .then(
+        () => props.onClose(),
+        (e: Error) => props.open || toast.error(`The title and notes weren't saved. ${e.message}`),
+      );
   };
-  // An earlier failure doesn't show on the next opening.
-  createEffect(
-    () => props.open,
-    (o) => void (o && rename().reset()),
-  );
   const unchanged = () => title() === was().title && notes() === was().notes;
   return (
     <Modal

@@ -66,9 +66,11 @@ type pickForm struct {
 
 // pick makes one of a comparison's results its winner, in place of any earlier pick: it likes the
 // winner and takes the like from the other results, so Taste learns as from any like. Without a
-// result it clears the pick, taking the like from the winner.
+// result it clears the pick, taking the like from the winner. One that changes nothing says nothing,
+// and leaves the pick its time.
 func (s *service) pick(ctx context.Context, a accounts.Account, in pickForm) (plugin.None, error) {
 	var changed []items.Media
+	var same bool
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		var winner sql.NullInt64
 		if err := tx.QueryRowContext(ctx, "SELECT winner_id FROM comparisons WHERE account_id=? AND id=? AND archived_at IS NULL", a.ID, in.ID).Scan(&winner); err != nil {
@@ -110,10 +112,13 @@ func (s *service) pick(ctx context.Context, a accounts.Account, in pickForm) (pl
 			}
 			changed = append(changed, m)
 		}
+		if same = len(changed) == 0 && winner.Valid == (in.MediaID != nil) && (in.MediaID == nil || winner.Int64 == *in.MediaID); same {
+			return nil
+		}
 		_, err = tx.ExecContext(ctx, "UPDATE comparisons SET winner_id=?,picked_at=? WHERE id=?", in.MediaID, picked, in.ID)
 		return err
 	})
-	if err != nil {
+	if err != nil || same {
 		return plugin.None{}, plugin.Missing(err, notFound)
 	}
 	for _, m := range changed {

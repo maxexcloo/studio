@@ -90,15 +90,15 @@ export async function losesCode(page: Page, name: string) {
 export async function holdFirst(page: Page, match: (url: URL) => boolean, json?: object) {
   const asked = Promise.withResolvers<Request>();
   const held = Promise.withResolvers<void>();
-  await page.route(
-    match,
-    async (route) => {
-      asked.resolve(route.request());
-      await held.promise;
-      await (json ? route.fulfill({ json }) : route.continue());
-    },
-    { times: 1 },
-  );
+  // Counted here rather than by `times`: as the last such route goes, every request still held does.
+  let first = true;
+  await page.route(match, async (route) => {
+    if (!first) return route.fallback();
+    first = false;
+    asked.resolve(route.request());
+    await held.promise;
+    await (json ? route.fulfill({ json }) : route.continue());
+  });
   const answer = async () => {
     held.resolve();
     await (await (await asked.promise).response())!.finished();

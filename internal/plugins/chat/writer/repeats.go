@@ -104,6 +104,11 @@ func (s *Service) rewritePrompts(ctx context.Context, a accounts.Account, model,
 	if err != nil {
 		return nil, err
 	}
+	var asked struct {
+		SetAside []string `json:"set_aside"`
+	}
+	_ = json.Unmarshal(arguments, &asked)
+	always = always.Without(asked.SetAside)
 	ctx, writers := radiance.WithWriters(radiance.WithPrompts(ctx, len(positions)))
 	rewritten, err := assistant.WriteAs(ctx, s.Service, a, model, assistant.Written(a, instruction, string(given)), func(reply *rewrites) string {
 		if len(reply.Prompts) != len(positions) {

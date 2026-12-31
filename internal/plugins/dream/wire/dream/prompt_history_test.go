@@ -21,9 +21,8 @@ func TestACardsPromptKeepsWhereItBeganAndWhoWroteIt(t *testing.T) {
 		made   provenance.PromptHistory
 		want   []string
 	}{
-		"a new idea":          {card: Card{Source: "taste", Prompt: "a reef"}, in: Inputs{Writer: "writer"}, want: []string{"dream writer Coast: a reef"}},
-		"a change to an item": {card: Card{Source: "change", Prompt: "a fern at dusk"}, in: Inputs{Writer: "writer", Change: "Dusk"}, source: source, made: made, want: []string{"typed  : fern", "enhanced helper : a fern", "changed writer Dusk: a fern at dusk"}},
-		"an item run again":   {card: Card{Source: "revisit", Prompt: "a fern"}, source: source, made: made, want: []string{"typed  : fern", "enhanced helper : a fern"}},
+		"a new idea":        {card: Card{Source: "taste", Prompt: "a reef"}, in: Inputs{Writer: "writer"}, want: []string{"dream writer Coast: a reef"}},
+		"an item run again": {card: Card{Source: "revisit", Prompt: "a fern"}, source: source, made: made, want: []string{"typed  : fern", "enhanced helper : a fern"}},
 		"a wording of its own": {card: Card{Source: "taste", Prompt: "a reef"}, in: Inputs{Writer: "writer", Prompts: []string{"a reef", "a coral reef"}}, member: 1,
 			want: []string{"dream  Coast: a reef", "varied writer : a coral reef"}},
 	} {

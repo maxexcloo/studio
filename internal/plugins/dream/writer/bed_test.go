@@ -29,8 +29,8 @@ func TestLoadedLoRAsLeadTheIdea(t *testing.T) {
 			t.Errorf("%s: whether the LoRA leads should be %v:\n%s", name, c.leads, user)
 		}
 	}
-	w := Writing{Kind: "image", Model: "m", Mode: "revisit", Change: "Move to a pier.", Source: "a heron", LoRAs: []string{"leap"}, Known: known}
+	w := Writing{Kind: "image", Model: "m", Change: "Move to a pier.", Source: "a heron", LoRAs: []string{"leap"}, Known: known}
 	if user := w.ChangeMessages(accounts.Account{}, "")[1].Content; !strings.Contains(user, "Keep what leap is loaded for") {
-		t.Errorf("a revisit should keep what its LoRA is for:\n%s", user)
+		t.Errorf("a change should keep what its LoRA is for:\n%s", user)
 	}
 }

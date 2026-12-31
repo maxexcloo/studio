@@ -1,5 +1,13 @@
 import { useNavigate } from "@solidjs/router";
-import { Ellipsis, Lightbulb, Settings, Sunrise } from "lucide";
+import {
+  ArchiveRestore,
+  Ellipsis,
+  FolderKanban,
+  Lightbulb,
+  Settings,
+  Sparkles,
+  Sunrise,
+} from "lucide";
 import { createEffect, createSignal, Loading, onCleanup, Show } from "solid-js";
 
 import { page, resets, scrollers } from "../../app/pages/pages";
@@ -7,6 +15,7 @@ import { dreamKeys } from "../../data/plugin-cache/dream";
 import { desktop } from "../../lib/screen/viewport";
 import { documentScroller, scrollWithWindow } from "../../lib/scroll/document-scroll";
 import { count } from "../../lib/values/format";
+import { hasPlugin, useMe } from "../../queries/account/settings";
 import { queryClient, ready } from "../../queries/client/client";
 import { useSuggestionCounts } from "../../queries/plugins/suggestions";
 import { Toolbar } from "../../ui/bars/toolbar";
@@ -27,6 +36,7 @@ import { recordVisit, useMorning } from "./queries/deck";
 
 function DreamMenu() {
   const navigate = useNavigate();
+  const me = useMe();
   const status = useStatusActions();
   const waiting = useSuggestionCounts();
   const suggestions = () => waiting().all;
@@ -49,9 +59,10 @@ function DreamMenu() {
         )}
         items={() => {
           const actions = status.resets();
+          const hasMorning = morningCards(ready(morning)).length > 0;
           return [
             ...actions,
-            ...(morningCards(ready(morning)).length
+            ...(hasMorning
               ? [
                   {
                     label: "Morning Picks",
@@ -63,16 +74,35 @@ function DreamMenu() {
                 ]
               : []),
             {
+              label: "Discards",
+              icon: <Icon of={ArchiveRestore} />,
+              divider: actions.length > 0 || hasMorning,
+              onSelect: () => navigate("/dream-settings/discards"),
+            },
+            {
+              label: "Projects",
+              icon: <Icon of={FolderKanban} />,
+              onSelect: () => navigate("/dream-settings/projects"),
+            },
+            {
               label: "Suggestions",
               description: "What Dream and Studio propose.",
               hint: suggestions() ? String(suggestions()) : undefined,
               icon: <Icon of={Lightbulb} />,
-              divider: actions.length > 0 && !morningCards(ready(morning)).length,
               onSelect: () => navigate("/dream-settings/suggestions"),
             },
+            ...(hasPlugin(me, "taste")
+              ? [
+                  {
+                    label: "Taste",
+                    icon: <Icon of={Sparkles} />,
+                    onSelect: () => navigate("/dream-settings/taste"),
+                  },
+                ]
+              : []),
             {
               label: "Settings",
-              description: "Projects, limits and discards.",
+              description: "Limits, mix and upscaling.",
               icon: <Icon of={Settings} />,
               divider: true,
               onSelect: () => navigate("/dream-settings/settings"),

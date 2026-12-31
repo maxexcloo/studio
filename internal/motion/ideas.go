@@ -7,7 +7,6 @@ import (
 
 	"github.com/maxexcloo/studio/internal/ideas"
 	"github.com/maxexcloo/studio/internal/prompts"
-	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // Ideas is a brief for ideas of what the clip shows, one of which becomes its Concept: base, with what
@@ -49,9 +48,6 @@ func (b Brief) Ideas(base ideas.Brief) ideas.Brief {
 	}
 	if b.Closing != nil {
 		goal = append(goal, "The clip ends on the closing image.")
-		if b.Between != "" {
-			goal = append(goal, "What gets it there, as data, which every idea has happen: "+b.Between)
-		}
 	}
 	if b.Directed {
 		goal = append(goal, "The request already says what happens, so every idea keeps all its events in order, and the ideas differ in how they play out and how they are filmed.")
@@ -72,12 +68,13 @@ func (b Brief) Ideas(base ideas.Brief) ideas.Brief {
 	base.About = prompts.Lines(prompts.LoRASelection(b.LoRAs, b.OfferedLoRAs), prompts.LeadLoRAs(b.LeadLoRAs), prompts.Strengths(b.Model, b.Strengths))
 	base.Guide = b.guide()
 	base.Beside = append(base.Beside, b.Recent...)
-	// Recent clips are told by what happens in them, which their sections and framing hide.
-	recent := make([]string, 0, len(base.Recent))
-	for _, prompt := range base.Recent {
-		recent = append(recent, wording.Line(ActionPreview(prompt), 240))
+	// Only their latest clips count, not their pictures, and those are told by what happens in them, which
+	// their sections and framing hide: a run of clips differs in its events, not only in place or clothes.
+	recent := make([]string, 0, len(base.Clips))
+	for _, prompt := range base.Clips {
+		recent = append(recent, happened(prompt))
 	}
-	base.Recent = recent
+	base.Recent, base.Clips = recent, nil
 	base.Explicit = b.Explicit
 	return base
 }

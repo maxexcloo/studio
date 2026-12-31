@@ -352,7 +352,8 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
         compose(
           () =>
             void (async () => {
-              for (const m of items) await addItemReference(m, options.frameAt?.());
+              const { kind } = composer;
+              for (const m of items) await addItemReference(m, options.frameAt?.(), kind);
             })().catch(referenceFailed),
         ),
     }),

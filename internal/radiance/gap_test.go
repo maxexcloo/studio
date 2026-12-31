@@ -170,3 +170,109 @@ func TestWorkWithoutAGapIsToldSo(t *testing.T) {
 		}
 	})
 }
+
+// Someone's own clip that starts once the gap is open, unseen by a reading a moment old, keeps the embedding model
+// from loading, and the work is told so at once.
+func TestNothingLoadsBesideAClipThatStartsInTheGap(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		b, let := gapped()
+		var mu sync.Mutex
+		running, seen := 0, 0
+		b.Refresh = func() {
+			mu.Lock()
+			defer mu.Unlock()
+			seen = running
+		}
+		b.load = func(context.Context) (Fleet, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			return Fleet{Models: []FleetModel{{ID: "embed", State: "cold"}, {ID: "clip", State: "resident", TP: 2, InFlight: seen}}, Cards: []FleetCard{{}, {}}}, nil
+		}
+		err := b.InGap(t.Context(), func(ctx context.Context) error {
+			mu.Lock()
+			running = 1
+			mu.Unlock()
+			return b.Do(ctx, Embedding, "embed", func(context.Context) error {
+				t.Error("the embedding model loaded beside a clip")
+				return nil
+			})
+		})
+		if !errors.Is(err, ErrNoGap) || let() != 1 {
+			t.Errorf("%v, with Dream let go %d times", err, let())
+		}
+	})
+}
+
+// Only a model at work on the same server ends the gap, and only for one that would have to load beside it.
+func TestAGapGoesOnWhereNothingLoadsBesideWork(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		state string
+		other FleetModel
+		goes  bool
+	}{
+		"beside a clip":                       {"cold", FleetModel{State: "resident", InFlight: 1}, false},
+		"beside a clip that waits":            {"cold", FleetModel{State: "cold", Waiting: 1}, false},
+		"one that failed, still waited for":   {"cold", FleetModel{State: "failed", Waiting: 1}, true},
+		"already open":                        {"resident", FleetModel{State: "resident", InFlight: 1}, true},
+		"beside a text server's model":        {"cold", FleetModel{State: "resident", InFlight: 1, TextServer: true}, true},
+		"beside an adapter of a running clip": {"cold", FleetModel{State: "resident", InFlight: 1, Adapter: true}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				b, let := gapped()
+				c.other.ID = "other"
+				b.load = func(context.Context) (Fleet, error) {
+					return Fleet{Models: []FleetModel{{ID: "embed", State: c.state}, c.other}, Cards: []FleetCard{{}, {}}}, nil
+				}
+				start, want := time.Now(), 61*time.Second
+				err := b.InGap(t.Context(), embedFor(b, time.Second))
+				if !c.goes {
+					want = time.Minute
+				}
+				if c.goes != (err == nil) || !c.goes && !errors.Is(err, ErrNoGap) || time.Since(start) != want || let() != 1 {
+					t.Errorf("%v after %v, with Dream let go %d times", err, time.Since(start), let())
+				}
+			})
+		})
+	}
+}
+
+func TestNobodyJoinsAGapNearItsEnd(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		b, let := gapped()
+		if err := b.InGap(t.Context(), func(context.Context) error {
+			time.Sleep(gapJoins)
+			if err := b.InGap(t.Context(), embedFor(b, time.Second)); err != nil {
+				t.Errorf("joining in time: %v", err)
+			}
+			if err := b.InGap(t.Context(), embedFor(b, 0)); !errors.Is(err, ErrNoGap) {
+				t.Errorf("joining too late: %v", err)
+			}
+			return nil
+		}); err != nil || let() != 1 {
+			t.Errorf("%v, with Dream let go %d times", err, let())
+		}
+	})
+}
+
+// Upkeep's own turn loads nothing beside a model at work either, while one already open goes as ever.
+func TestUpkeepsTurnLoadsNothingBesideAModelAtWork(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		state    string
+		inFlight int
+		goes     bool
+	}{"idle": {"cold", 0, true}, "at work": {"cold", 1, false}, "parked, at work": {"parked", 1, false}, "open, at work": {"resident", 1, true}} {
+		b := NewBackground(func(context.Context) (Fleet, error) {
+			return Fleet{Models: []FleetModel{{ID: "embed", State: c.state}, {ID: "clip", State: "resident", TP: 2, InFlight: c.inFlight}}, Cards: []FleetCard{{}, {}}}, nil
+		}, Window{}, 60)
+		b.release = func() {}
+		if wait, why, _ := b.check(t.Context(), Embedding, "embed"); (wait == 0) != c.goes {
+			t.Errorf("%s: waits %v, %q", name, wait, why)
+		}
+	}
+}

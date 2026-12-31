@@ -14,6 +14,7 @@ import { usePreviews, useQueueJobs } from "../../queries/jobs/jobs";
 import { Toolbar } from "../../ui/bars/toolbar";
 import { Button } from "../../ui/buttons/button";
 import { Chip } from "../../ui/buttons/chips";
+import { EachOpening } from "../../ui/layers/opening";
 import { Empty, LoadingState } from "../../ui/marks/empty";
 import { ErrorMessage } from "../../ui/marks/error-message";
 import { Icon } from "../../ui/marks/icon";
@@ -265,8 +266,12 @@ export function Board(props: { storyboard: StoryboardStoryboard; back: () => voi
           </Show>
         </Page>
       </div>
-      <StoryboardForm from={draft()} onClose={() => setDraft(undefined)} />
-      <ShotForm storyboard={b()} editing={editing()} onClose={() => setEditing(undefined)} />
+      <EachOpening of={draft()} onClose={() => setDraft(undefined)}>
+        {(from, opening) => <StoryboardForm {...opening} from={from} />}
+      </EachOpening>
+      <EachOpening of={editing()} onClose={() => setEditing(undefined)}>
+        {({ shot }, opening) => <ShotForm {...opening} storyboard={b()} shot={shot} />}
+      </EachOpening>
       <WriteShots
         open={asking()}
         onOpenChange={setAsking}

@@ -8,14 +8,14 @@ import { assistantQueries } from "../../data/prompts/assistant";
 import { queryClient, shared } from "../client/client";
 import { answered, unanswered, useModels } from "./models";
 
-/** A chat model; `images` says its card reads images, `documents` that it reads PDFs, `reasoning` that it thinks before replying, and `member` marks a pool's member, which a picker leaves out. */
+/** A chat model; `images` says its card reads images, `documents` that it reads PDFs, `thinking` the levels it can be set to think at, none where it doesn't think, and `member` marks a pool's member, which a picker leaves out. */
 export type ChatModel = {
   id: string;
   name: string;
   cloud: boolean;
   images: boolean;
   documents: boolean;
-  reasoning: boolean;
+  thinking: string[];
   member: boolean;
   /** No administrator has reviewed its Library record, so pickers leave it out. */
   unreviewed: boolean;
@@ -43,7 +43,8 @@ export const useChatModels = shared(() => {
             unreviewed?: boolean;
             disabled?: boolean;
             preset?: ChatModel["preset"];
-            capabilities?: { image?: boolean; documents?: boolean; reasoning?: boolean };
+            thinking?: string[];
+            capabilities?: { image?: boolean; documents?: boolean };
           } | null;
           return c?.id
             ? [
@@ -53,7 +54,7 @@ export const useChatModels = shared(() => {
                   cloud: c.cloud === true,
                   images: c.capabilities?.image === true,
                   documents: c.capabilities?.documents === true,
-                  reasoning: c.capabilities?.reasoning === true,
+                  thinking: c.thinking ?? [],
                   member: c.member === true,
                   unreviewed: c.unreviewed === true,
                   disabled: c.disabled === true,

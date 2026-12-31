@@ -65,9 +65,6 @@ type Brief struct {
 	// receives only the prompt, and Scene is what the clip opens on.
 	Opening, Closing *items.Media
 	Scene            string
-	// Between is what happens on the way from the opening picture to the closing one, where it was worked
-	// out before the clip's idea was asked for.
-	Between string
 	// Decided are the parts the theme, the person's words and the modifiers settle, which an idea
 	// leaves alone; Talk is a theme or modifier about people speaking, which may bring in someone to
 	// speak with.
@@ -589,7 +586,20 @@ func (w *Written) Refuse(problem string) string {
 // ActionPreview extracts the motion-bearing portion of a video prompt (skipping H3 headers,
 // soundscape/music tails, and a static <Picture 1> opening description sentence when later
 // sentences hold the actual action), so recent-clip memory shows actions rather than framing.
-func ActionPreview(prompt string) string {
+func ActionPreview(prompt string) string { return wording.Line(action(prompt), 220) }
+
+// happened is what happens in a clip from its start to its end, for telling what a run of them has in
+// common: a long one loses its middle, never how it turns out.
+func happened(prompt string) string {
+	const half = 300
+	text := []rune(action(prompt))
+	if len(text) <= 2*half {
+		return string(text)
+	}
+	return strings.TrimSpace(string(text[:half])) + " … " + strings.TrimSpace(string(text[len(text)-half:]))
+}
+
+func action(prompt string) string {
 	text := strings.TrimSpace(prompt)
 	if text == "" {
 		return ""
@@ -607,7 +617,7 @@ func ActionPreview(prompt string) string {
 			}
 		}
 	}
-	return wording.Line(text, 220)
+	return text
 }
 
 // Check readies a written prompt for the video model (Finish), keeping an H3 prompt from its first

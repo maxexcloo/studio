@@ -97,11 +97,11 @@ type CloudStatus struct {
 	ResetsAt *time.Time `json:"resetsAt,omitempty"`
 }
 
-// Split is how much of each mix group Dream made.
+// Split is how much of what Dream made was new, a comparison or asked for (core.Category).
 type Split struct {
 	New        int `json:"new"`
 	Comparison int `json:"comparison"`
-	Existing   int `json:"existing"`
+	Asked      int `json:"asked"`
 }
 
 type PausedState struct {

@@ -26,14 +26,12 @@ var (
 	explorations    = []string{"familiar", "balanced", "exploratory"}
 )
 
-const mixBudget = 100
-
 // AutoLength is Target Length's Auto: one continuation of each kept clip.
 const AutoLength = -1
 
 func defaults() wire.Personal {
 	return wire.Personal{
-		PauseAfterUnseenImages: 500, PauseAfterUnseenVideos: 250, MixNew: 40, MixComparisons: 30, MixExisting: 30,
+		PauseAfterUnseenImages: 500, PauseAfterUnseenVideos: 250, MixComparisons: 30,
 		Characters: true, TargetLength: AutoLength, LongClips: "sometimes", UpscaleKept: "off", Exploration: "balanced", LearnCivitai: true, LearnReddit: true,
 	}
 }
@@ -57,12 +55,8 @@ func validUnseen(n int, rules wire.Settings, role string) bool {
 
 // validSettings checks the settings a patch leaves.
 func validSettings(p wire.Personal, patch map[string]json.RawMessage) string {
-	mix := []int{p.MixNew, p.MixComparisons, p.MixExisting}
-	_, n := patch["mixNew"]
-	_, c := patch["mixComparisons"]
-	_, e := patch["mixExisting"]
-	if (n || c || e) && (slices.Min(mix) < 0 || mix[0]+mix[1]+mix[2] != mixBudget) {
-		return "Set the Dream mix to whole numbers totalling 100"
+	if _, ok := patch["mixComparisons"]; ok && (p.MixComparisons < 0 || p.MixComparisons > 100) {
+		return "Set Comparisons from 0 to 100"
 	}
 	if !slices.Contains(targetLengths, p.TargetLength) || !slices.Contains(longClipChoices, p.LongClips) || !slices.Contains(upscaleChoices, p.UpscaleKept) || !slices.Contains(explorations, p.Exploration) {
 		return "Choose one of the offered Dream settings"

@@ -40,6 +40,8 @@ type Reuse struct {
 	Recipe bool `json:"-"`
 	// Change, when set, turns each item's prompt into the one that runs.
 	Change func(prompt string) string `json:"-"`
+	// Moved, when set, is the Enhance level of an item run on another model where Enhance names none.
+	Moved func(item items.Media) (string, error) `json:"-"`
 	// History, when set, is the steps that led to a run's prompt; else admission says where it began.
 	History func(prompt string) provenance.PromptHistory `json:"-"`
 }
@@ -81,6 +83,12 @@ func (u Reuser) Job(ctx context.Context, item items.Media, r Reuse) (jobs.Job, e
 		return jobs.Job{}, failures.ErrInvalidJob
 	}
 	in := jobs.JobInput{Prompt: prompt, Enhance: r.Enhance, EnhanceAddOns: r.EnhanceAddOns}
+	if r.Moved != nil && r.Enhance == "" && model != item.Model {
+		var err error
+		if in.Enhance, err = r.Moved(item); err != nil {
+			return jobs.Job{}, err
+		}
+	}
 	switch {
 	case kind != item.Kind:
 	case r.Recipe:

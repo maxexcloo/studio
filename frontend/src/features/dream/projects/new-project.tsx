@@ -1,22 +1,22 @@
-import { lazy, Loading, Show } from "solid-js";
+import { lazy, Loading } from "solid-js";
 
-import { asked, asking, setAsking } from "../../../app/openers/new-project";
+import { asked, setAsked } from "../../../app/openers/new-project";
+import { EachOpening } from "../../../ui/layers/opening";
 
 const ProjectForm = lazy(() => import("./project-form").then((m) => ({ default: m.ProjectForm })));
 
 /** Mounted once by the shell, so it outlives the menu or sheet that opened it. */
 export const NewProjectForm = () => (
   <Loading fallback={null}>
-    {/* Each has a form of its own, so one still being created doesn't change or close the next. */}
-    <Show when={asked()} keyed>
-      {(from) => (
+    <EachOpening of={asked()} onClose={() => setAsked(undefined)}>
+      {(from, opening) => (
         <ProjectForm
-          project={asking() ? from.draft : undefined}
+          {...opening}
+          project={from.draft}
           write={from.write}
-          onClose={() => asked() === from && setAsking(false)}
           onCreated={from.onCreated}
         />
       )}
-    </Show>
+    </EachOpening>
   </Loading>
 );

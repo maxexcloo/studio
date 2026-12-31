@@ -1,10 +1,9 @@
 package compare
 
 import (
-	"crypto/rand"
-	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"math/rand/v2"
 	"slices"
 	"strings"
 
@@ -73,9 +72,7 @@ func (v variation) variants(provider func(kind, model string) provenance.Provide
 	}
 	// Variants share one seed unless the seed is what changes, so only the axis differs.
 	if v.Axis != "seed" && v.Base.Settings.Seed == nil {
-		var b [4]byte
-		_, _ = rand.Read(b[:])
-		seed := uint64(binary.BigEndian.Uint32(b[:]))
+		seed := uint64(rand.Uint32())
 		for i := range out {
 			out[i].Settings.Seed = &seed
 		}
