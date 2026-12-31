@@ -79,20 +79,24 @@ func (c Compiler) Select(ctx context.Context, b Brief, candidates []string, n in
 		return picked, "", ""
 	}
 	texts := slices.Clone(candidates)
-	add := func(list []string, most int) (from, to int) {
+	add := func(list []string, most, length int) (from, to int) {
 		from = len(texts)
 		for _, text := range list[:min(len(list), most)] {
-			if text = wording.Line(text, 2*gist); text != "" {
+			if text = wording.Line(text, length); text != "" {
 				texts = append(texts, text)
 			}
 		}
 		return from, len(texts)
 	}
-	made, _ := add(b.Recent, shownRecent)
-	_, known := add(b.Beside, shownRecent)
-	liked, _ := add(b.Likes, shownLikes)
-	_, unlike := add(b.Towards, shownThemes)
-	_, end := add(b.Away, shownThemes)
+	told := 2 * gist
+	if b.Opens != "" {
+		told = happenedGist
+	}
+	made, _ := add(b.Recent, shownRecent, told)
+	_, known := add(b.Beside, shownRecent, 2*gist)
+	liked, _ := add(b.Likes, shownLikes, 2*gist)
+	_, unlike := add(b.Towards, shownThemes, 2*gist)
+	_, end := add(b.Away, shownThemes, 2*gist)
 	// What the ideas all start from tells none of them from other work either.
 	near, compared, lost := c.comparing(ctx, texts, len(candidates), b.Request+"\n"+b.Opens)
 	closest := func(i, from, to int) (most float64) {
