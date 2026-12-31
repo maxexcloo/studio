@@ -507,7 +507,6 @@ export const studioTools: ToolReaders = {
   suggest_loras: assistant,
   suggest_negative: assistant,
   suggest_prompt: assistant,
-  write_character: assistant,
   voices: {
     info: ({ value }) => voicesInfo(value),
     links: ({ media, name }) =>
@@ -515,4 +514,5 @@ export const studioTools: ToolReaders = {
         ? [{ label: name, href: `/videos/${media}` }]
         : [],
   },
+  write_character: assistant,
 };

@@ -93,7 +93,9 @@ test("A clip saved as a voice speaks again, and is renamed and deleted from the 
     (r) => r.method() === "POST" && new URL(r.url()).pathname === "/api/jobs",
   );
   await page.getByRole("button", { name: /^Generate/ }).click();
-  expect((await sent).postDataJSON().request.references).toEqual([{ id: clip, text: words }]);
+  expect((await sent).postDataJSON().request.references).toEqual([
+    { id: clip, role: "reference", text: words },
+  ]);
 });
 
 test("A starter voice joins the saved ones once picked @shared", async ({ page, request }) => {
