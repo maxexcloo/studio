@@ -190,6 +190,37 @@ func TestAStoppedJobIsNotRewritten(t *testing.T) {
 	f.rewritesEnd()
 }
 
+// Cancelling a job ends its rewrite under way, alone or with its run, so it holds up no other's.
+func TestCancellingAJobEndsItsRewrite(t *testing.T) {
+	for name, cancel := range map[string]func(affinityFixture, jobs.Job) error{
+		"alone": func(f affinityFixture, job jobs.Job) error {
+			_, err := f.q.Cancel(f.t.Context(), f.account.ID, job.ID)
+			return err
+		},
+		"together": func(f affinityFixture, job jobs.Job) error {
+			_, err := f.q.cancelWaiting(f.account.ID, []jobs.Job{job})
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, r := newAffinityFixture(t), newRewriter()
+			f.q.SetExpand(r.expand)
+			f.q.SetRewriters(func(context.Context, accounts.Account) int { return 1 })
+			jobs := f.batch("warm", "a gum tree", "a creek")
+			r.began(t)
+			if err := cancel(f, jobs[0]); err != nil {
+				t.Fatal(err)
+			}
+			// The test never lets the first go, so only its end can make room.
+			if key := r.began(t); key != `warm"a creek"` {
+				t.Errorf("rewrote %s after the cancelled job, want the next", key)
+			}
+			close(r.finish)
+			f.rewritesEnd()
+		})
+	}
+}
+
 // Stopping Studio ends the rewrites under way and those waiting, leaving nothing behind.
 func TestStoppingStudioEndsRewrites(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
