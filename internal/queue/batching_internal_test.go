@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/queue/rewrites/rewritestest"
 	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
@@ -13,9 +14,9 @@ import (
 // and one event, and reads nothing for those already known to be.
 func TestAPassShowsPreparingJobsTogether(t *testing.T) {
 	f := newAffinityFixture(t)
-	r := newRewriter()
-	defer close(r.finish)
-	f.q.SetExpand(r.expand, nil)
+	r := rewritestest.New()
+	defer close(r.Finish)
+	f.q.SetExpand(r.Rewrite, nil)
 	batch := make([]jobs.Job, 60)
 	for i := range batch {
 		batch[i] = jobs.Job{AccountID: f.account.ID, Kind: "image", Model: "warm", Request: []byte(`{"prompt":"a gum tree"}`)}
