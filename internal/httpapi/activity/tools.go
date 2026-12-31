@@ -1,4 +1,4 @@
-package tools
+package activity
 
 import (
 	"context"
@@ -8,11 +8,15 @@ import (
 	"math"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/jobs"
+	"github.com/maxexcloo/studio/internal/tools"
 )
+
+type services struct{ plugin.Services }
 
 func (s services) queueActions() []string {
 	actions := []string{"pause", "resume", "cancel", "cancel_waiting", "retry", "retry_smaller"}
@@ -26,7 +30,9 @@ func (s services) queueActions() []string {
 	return actions
 }
 
-func (s services) queueTools() map[string]plugin.Tool {
+// Tools are activity's tools, built on the services plugins get.
+func Tools(on plugin.Services) map[string]plugin.Tool {
+	s := services{on}
 	localDesc, localIDs, dreamDesc := "", "", ""
 	if s.On("cloud") {
 		localDesc = ", run_locally a failed cloud video on a local model"
@@ -49,6 +55,11 @@ func (s services) queueTools() map[string]plugin.Tool {
 "position":{"type":"integer","minimum":0,"maximum":999,"description":"move: where the jobs go, together and in their order, among the other waiting jobs, counting from 0."},
 "chat":{"type":"boolean","description":"cancel_waiting: only the jobs this conversation asked for."}`, `"action"`),
 			Description: "Pause or resume the user's queue or one group, stop jobs or waiting work, retry jobs or every failed one, clear failed jobs, move a waiting job, or set a group's speed."},
+		"unfinished_items": {Title: "Unfinished Items", Admin: true, Mutates: true, Destructive: true, MCPOnly: true, Call: s.unfinishedItems,
+			InputSchema: plugin.Schema(`"action":{"enum":["list","stop","retry","clear"],"description":"list every account's unfinished, failed and stopped jobs; stop ends unfinished ones; retry runs failed or stopped ones again; clear takes those out of the queue, every one when ids are left out. Defaults to list."},
+"ids":{"type":"array","items":{"type":"integer"},"maxItems":500,"description":"Job IDs from list to act on."},
+"account":{"type":"integer","description":"clear without ids: only this account's."}`, ""),
+			Description: "List, stop, retry or clear any account's unfinished, failed and stopped work. Act only when the user asks."},
 	}
 }
 
@@ -99,7 +110,7 @@ func (s services) queue(ctx context.Context, a accounts.Account, raw json.RawMes
 		}
 		order = append(order, next{i + 1, job.ID, job.Kind, job.Model, job.Prompt})
 	}
-	services, err := read(ctx, s.admin().Status, a, plugin.None{})
+	services, err := tools.Read(ctx, tools.Admin(s.Services).Status, a, plugin.None{})
 	return map[string]any{"queue": state, "services": services, "jobs": jobs, "waiting": order}, err
 }
 
@@ -116,11 +127,11 @@ func (s services) queueControl(ctx context.Context, a accounts.Account, raw json
 		return nil, err
 	}
 	if args.Group < 0 || len(args.IDs) > 100 {
-		return nil, Invalid("name up to 100 jobs and a positive group")
+		return nil, tools.Invalid("name up to 100 jobs and a positive group")
 	}
 	needIDs := func() error {
 		if !items.ValidSelection(args.IDs) {
-			return Invalid("give " + args.Action + " job IDs")
+			return tools.Invalid("give " + args.Action + " job IDs")
 		}
 		return nil
 	}
@@ -156,7 +167,7 @@ func (s services) queueControl(ctx context.Context, a accounts.Account, raw json
 			return nil, plugin.Choose(s.queueActions())
 		}
 		if len(args.IDs) != 1 {
-			return nil, Invalid("give " + args.Action + " one job ID")
+			return nil, tools.Invalid("give " + args.Action + " one job ID")
 		}
 		if args.Action == "run_locally" {
 			return s.Queue.RunLocally(ctx, a, args.IDs[0])
@@ -166,7 +177,7 @@ func (s services) queueControl(ctx context.Context, a accounts.Account, raw json
 		return s.Queue.RetryFailed(ctx, a, args.Group)
 	case "retry_held", "switch_held":
 		if args.Group == 0 {
-			return nil, Invalid("give " + args.Action + " a group")
+			return nil, tools.Invalid("give " + args.Action + " a group")
 		}
 		return s.Queue.RetryHeld(ctx, a, args.Group, args.Action == "switch_held")
 	case "clear_failed":
@@ -183,7 +194,7 @@ func (s services) queueControl(ctx context.Context, a accounts.Account, raw json
 	case "speed":
 		speed, ok := jobs.SpeedOf(args.Speed)
 		if args.Group == 0 || !ok {
-			return nil, Invalid("give speed a group and automatic, full-speed or side-by-side")
+			return nil, tools.Invalid("give speed a group and automatic, full-speed or side-by-side")
 		}
 		return s.Queue.SetGroupSpeed(ctx, a.ID, args.Group, speed)
 	case "pause_all", "resume_all":
@@ -230,8 +241,34 @@ func (s services) job(ctx context.Context, a accounts.Account, id int64) (any, e
 	}
 	out := map[string]any{"job": shown[0], "results": results}
 	steps, err := s.Store.Jobs.JobPromptHistory(ctx, a.ID, job.ID)
-	if taken := PromptHistory(ctx, s.Store.Models, steps); len(taken) > 0 {
+	if taken := tools.PromptHistory(ctx, s.Store.Models, steps); len(taken) > 0 {
 		out["promptHistory"] = taken
 	}
 	return out, err
+}
+
+func (s services) unfinishedItems(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
+	var args struct {
+		Action  string  `json:"action"`
+		IDs     []int64 `json:"ids"`
+		Account *int64  `json:"account"`
+	}
+	if err := plugin.Arguments(raw, &args); err != nil {
+		return nil, err
+	}
+	switch {
+	case args.Action == "" || args.Action == "list":
+		return s.Store.Jobs.OpenJobs(ctx, a.ID)
+	case args.Action == "clear" && len(args.IDs) == 0:
+		cleared, err := s.Store.Jobs.ClearFailed(ctx, a.ID, args.Account)
+		for account, n := range cleared {
+			jobs.QueueCleared.Publish(s.Publish, account, jobs.Cleared{Cleared: n})
+		}
+		return map[string]any{"clearedByAccount": cleared}, err
+	}
+	jobs, err := s.Queue.Maintain(ctx, a.ID, args.Action, args.IDs)
+	if errors.Is(err, queue.ErrMaintainAction) {
+		return nil, plugin.ToolError{Message: err.Error()}
+	}
+	return jobs, err
 }

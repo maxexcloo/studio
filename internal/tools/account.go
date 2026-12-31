@@ -89,7 +89,7 @@ func (s services) accountTools() map[string]plugin.Tool {
 			}
 		}
 		workFields := "imageModel, editModel, videoModel, textModel, upscaleEngine, preferUncensored for an account allowed uncensored models, imageCount, videoSeconds"
-		out["accounts"] = plugin.Tool{Title: "Accounts", Admin: true, Mutates: true, Asks: asksFor("save_group", "set_default", "set_user"), Call: s.accounts, InputSchema: plugin.Schema(`
+		out["accounts"] = plugin.Tool{Title: "Accounts", Admin: true, Mutates: true, Asks: AsksFor("save_group", "set_default", "set_user"), Call: s.accounts, InputSchema: plugin.Schema(`
 "action":{`+plugin.Enum(accountActions...)+`,"description":"list reads users, groups and the default group; work reads an account's own default models and counts; save_group creates or replaces a group; set_default names the group new accounts join; set_user moves an account to a group, changes its role or disables it; set_work sets an account's own default models and counts."},
 "group":{"type":"object","additionalProperties":false,"description":"save_group: the whole group; omit id to create one. A feature left out is off.","properties":{
 "id":{"type":"string"},"name":{"type":"string"},"models":{"type":"array","items":{"type":"string"},"description":"Model IDs the group may use."},
@@ -122,7 +122,7 @@ func (s services) preferences(ctx context.Context, a accounts.Account, raw json.
 	if err != nil {
 		return nil, err
 	}
-	stats, err := read(ctx, s.admin().Stats, a, plugin.StatsQuery{})
+	stats, err := Read(ctx, Admin(s.Services).Stats, a, plugin.StatsQuery{})
 	return map[string]any{"preferences": shown, "access": a.Access, "role": a.Role, "stats": stats}, err
 }
 
@@ -219,7 +219,7 @@ func (s services) deleteAccount(ctx context.Context, a accounts.Account, raw jso
 	if args.GroupID != nil {
 		return s.changeAccounts(ctx, a, accountArgs{Action: "delete_group", GroupID: args.GroupID})
 	}
-	if _, err := s.admin().DeleteAccount(ctx, a, plugin.AccountID{ID: args.Account}); err != nil {
+	if _, err := Admin(s.Services).DeleteAccount(ctx, a, plugin.AccountID{ID: args.Account}); err != nil {
 		return nil, err
 	}
 	return s.Store.Accounts.Admin(ctx, a.ID)
@@ -236,7 +236,7 @@ func (s services) changeAccounts(ctx context.Context, a accounts.Account, args a
 		if args.Account <= 0 {
 			return nil, Invalid("give work an account from list")
 		}
-		return read(ctx, s.admin().AccountWork, a, plugin.AccountID{ID: args.Account})
+		return Read(ctx, Admin(s.Services).AccountWork, a, plugin.AccountID{ID: args.Account})
 	case "set_work":
 		if args.Account <= 0 || args.Work == nil {
 			return nil, Invalid("give set_work an account and work")

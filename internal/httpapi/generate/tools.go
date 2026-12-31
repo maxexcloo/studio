@@ -1,41 +1,26 @@
-package tools
+package generate
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
 	"strconv"
-	"strings"
-	"unicode/utf8"
 
-	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/generation"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store/accounts"
-	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
-)
-
-// LoRASchema is the tool argument that names LoRAs.
-const LoRASchema = `"loras":{"type":"array","description":"The LoRAs it runs with, from the loras tool for the model; [] for none.","items":{"type":"object","additionalProperties":false,"properties":{"name":{"type":"string"},"strength":{"type":"number","description":"Omit for its Library default."}},"required":["name"]}}`
-
-// ImproveStyles and EnhanceAddOns say what an Enhance level and its add-ons may be, wherever a tool takes them.
-const (
-	ImproveStyles = "an Improve Prompt style: improve:tidy, improve:enhance, improve:creative, or another improve style ID from library"
-	EnhanceAddOns = "guides (follow each model's prompting guide), negative (write a negative prompt), or an improve add-on style ID from library"
+	"github.com/maxexcloo/studio/internal/tools"
 )
 
 // enhanceSchema is the enhance argument of the tools that queue prompts, each saying what leaving it out does.
-const enhanceSchema = `"enhance":{"type":"string","description":"%s; guides only adapts the prompt's form to each model's prompting guide, keeping its scene; or ` + ImproveStyles + `."},
+const enhanceSchema = `"enhance":{"type":"string","description":"%s; guides only adapts the prompt's form to each model's prompting guide, keeping its scene; or ` + tools.ImproveStyles + `."},
 "enhance_add_ons":{"type":"array","items":{"type":"string"},"description":"Enhance add-ons (run alone when enhance is off): guides (default), negative, or an improve add-on style ID from library."}`
 
 // recipeSchema is the recipe argument of the tools that run one.
@@ -88,7 +73,11 @@ var generateSchema = `"kind":{` + plugin.Enum(provenance.Kinds...) + `,"descript
 "total":{"type":"integer","minimum":1,"description":"When one request is split across calls, how many images it makes in all; give the same total in each."},
 "prompts":{"type":"array","items":{"type":"string"},"maxItems":100,"description":"Several distinct, standalone prompts."}`
 
-func (s services) generationTools() map[string]plugin.Tool {
+type services struct{ plugin.Services }
+
+// Tools are generate's tools, built on the services plugins get.
+func Tools(on plugin.Services) map[string]plugin.Tool {
+	s := services{on}
 	ids := `"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":50,"description":"Gallery item IDs."}`
 	modelsDesc := "List available Radiance models"
 	source := ""
@@ -144,7 +133,7 @@ func (s services) generate(ctx context.Context, a accounts.Account, raw json.Raw
 	}
 	made, err := s.generation().Generate(ctx, a, args, raw)
 	if err != nil {
-		return nil, asRefusal(err)
+		return nil, tools.AsRefusal(err)
 	}
 	out := map[string]any{}
 	switch {
@@ -175,7 +164,7 @@ func (s services) models(ctx context.Context, a accounts.Account, raw json.RawMe
 	}
 	models, err := s.generation().ListModels(ctx, a, args.Kind, args.Guides)
 	if err != nil {
-		return nil, asRefusal(err)
+		return nil, tools.AsRefusal(err)
 	}
 	return models, nil
 }
@@ -225,19 +214,12 @@ func queued(ctx context.Context, report *generation.Report) map[string]any {
 	if jobrequest.From(ctx).Kind != "chat" {
 		give = ", and give them " + where + ", where the results show as they finish"
 	}
-	result["note"] = notMade(give)
+	result["note"] = tools.SayNotMade(give)
 	// The assistant hears when cloud work already went to a local model.
 	if slices.ContainsFunc(report.Jobs, queue.HitCloudLimit) {
 		result["cloud"] = "Jobs with a fallback switched to a local model for the reason it gives. Tell the user this in plain words, without model IDs."
 	}
 	return result
-}
-
-// NotMade tells an assistant what a tool that queues work has done, beside the jobs.
-var NotMade = notMade("")
-
-func notMade(give string) string {
-	return "Queued, not made yet. Tell the user what you queued, never that it is made" + give + ". Don't poll; read a job with queue only when asked. Queue nothing further the user didn't ask for: no extra batch, copies or variations of your own."
 }
 
 func (s services) reuse(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
@@ -247,7 +229,7 @@ func (s services) reuse(ctx context.Context, a accounts.Account, raw json.RawMes
 	}
 	report, skipped, err := s.generation().Reuse(ctx, a, args)
 	if err != nil {
-		return nil, asRefusal(err)
+		return nil, tools.AsRefusal(err)
 	}
 	out := queued(ctx, report)
 	if len(skipped) > 0 {
@@ -263,91 +245,9 @@ func (s services) upscale(ctx context.Context, a accounts.Account, raw json.RawM
 	}
 	report, err := s.generation().Upscale(ctx, a, args)
 	if err != nil {
-		return nil, asRefusal(err)
+		return nil, tools.AsRefusal(err)
 	}
 	return queued(ctx, report), nil
 }
 
-func (s services) characters(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
-	var args struct {
-		Action      string `json:"action"`
-		Name        string `json:"name"`
-		NewName     string `json:"new_name"`
-		Appearance  string `json:"appearance"`
-		Face        *int64 `json:"face"`
-		Body        *int64 `json:"body"`
-		Scene       *int64 `json:"scene"`
-		Angle       *int64 `json:"angle"`
-		Expressions *int64 `json:"expressions"`
-		Turnaround  *int64 `json:"turnaround"`
-	}
-	if err := plugin.Arguments(raw, &args); err != nil {
-		return nil, err
-	}
-	switch args.Action {
-	case "", "list":
-		return s.Store.Characters.All(ctx, a.ID)
-	case "cards":
-		return prompts.Cards, nil
-	case "save":
-	default:
-		return nil, plugin.Choose([]string{"list", "save", "cards"})
-	}
-	character, err := s.character(ctx, a, args.Name)
-	if err != nil && !errors.Is(err, plugin.ErrToolArguments) {
-		return nil, err
-	}
-	character.Name = strings.TrimSpace(cmp.Or(args.NewName, args.Name))
-	if args.NewName != "" && character.ID == 0 {
-		return nil, Invalid("no character is named " + args.Name + "; characters lists them")
-	}
-	if appearance := strings.TrimSpace(args.Appearance); appearance != "" {
-		character.Appearance = appearance
-	}
-	for _, picture := range []struct{ from, to *int64 }{{args.Face, &character.Face}, {args.Body, &character.Body}, {args.Scene, &character.Scene},
-		{args.Angle, &character.Angle}, {args.Expressions, &character.Expressions}, {args.Turnaround, &character.Turnaround}} {
-		if picture.from != nil {
-			*picture.to = *picture.from
-		}
-	}
-	if character.Name == "" || utf8.RuneCountInString(character.Name) > 80 || character.Appearance == "" || len(character.Appearance) > 2000 {
-		return nil, Invalid("give a name and an appearance within 2,000 characters")
-	}
-	saved, err := s.Store.Characters.SaveCharacter(ctx, a.ID, character)
-	if errors.Is(err, characters.ErrCharacterName) || errors.Is(err, characters.ErrCharacterPicture) {
-		return nil, plugin.ToolError{Message: err.Error()}
-	}
-	if err != nil {
-		return nil, err
-	}
-	characters.CharacterSaved.Publish(s.Publish, a.ID, saved)
-	return saved, nil
-}
-
-// character is the account's character of a name.
-func (s services) character(ctx context.Context, a accounts.Account, name string) (characters.Character, error) {
-	return told(s.generation().Character(ctx, a, name))
-}
-
-// Cast are the account's characters of these names.
-func Cast(ctx context.Context, s plugin.Services, a accounts.Account, names []string) ([]characters.Character, error) {
-	return told(services{s}.generation().Cast(ctx, a, names))
-}
-
-func (s services) deleteCharacter(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
-	var args struct {
-		Name string `json:"name"`
-	}
-	if err := plugin.Arguments(raw, &args); err != nil {
-		return nil, err
-	}
-	character, err := s.character(ctx, a, args.Name)
-	if err != nil {
-		return nil, err
-	}
-	if err := s.Store.Characters.DeleteCharacter(ctx, a.ID, character.ID); err != nil {
-		return nil, err
-	}
-	characters.CharacterDeleted.Publish(s.Publish, a.ID, events.RemovedID{ID: character.ID})
-	return map[string]any{"deleted": character.Name}, nil
-}
+func (s services) generation() generation.Service { return generation.Service{Services: s.Services} }

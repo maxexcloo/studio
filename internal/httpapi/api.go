@@ -8,6 +8,8 @@
 //   - signin: the check before every route that needs an account, sessions, and signing in and out.
 //   - gallery: finding, marking and organising items.
 //   - mediafiles: items' files, in and out.
+//   - generate: asking for something to be made, and the models and characters to choose from.
+//   - activity: the work under way, its queue and the services that run it.
 //
 // What a person can do, Chat and MCP can too, so a part holds the tools for its subject beside its routes, in
 // files named for them (tools.go), and Tools joins them. What tools share with every plugin's is internal/tools.
@@ -21,6 +23,7 @@ package httpapi
 
 import (
 	"context"
+	"log/slog"
 	"maps"
 	"net"
 	"net/http"
@@ -35,8 +38,11 @@ import (
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/events"
 	gallerydomain "github.com/maxexcloo/studio/internal/gallery"
+	"github.com/maxexcloo/studio/internal/generation"
+	"github.com/maxexcloo/studio/internal/httpapi/activity"
 	"github.com/maxexcloo/studio/internal/httpapi/core"
 	"github.com/maxexcloo/studio/internal/httpapi/gallery"
+	"github.com/maxexcloo/studio/internal/httpapi/generate"
 	"github.com/maxexcloo/studio/internal/httpapi/mediafiles"
 	"github.com/maxexcloo/studio/internal/httpapi/serving"
 	"github.com/maxexcloo/studio/internal/httpapi/signin"
@@ -46,7 +52,6 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
-	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/statistics"
 	"github.com/maxexcloo/studio/internal/tools"
 	"github.com/maxexcloo/studio/internal/updater"
@@ -82,7 +87,7 @@ type API struct {
 func (a API) Admin() plugin.Admin {
 	admin := plugin.Admin{Health: untyped(a.diagnostics), Usage: untyped(a.usage), Performance: untyped(a.performance),
 		Connections: untyped(a.connections), ConnectionHealth: untyped(a.allConnectionsHealth), AccountWork: untyped(a.accountWork), DeleteAccount: untyped(a.deleteAccount),
-		Status: untyped(a.servicesStatus), Stats: untyped(a.stats), Export: a.mediafiles().Export}
+		Status: untyped(a.activity().Services), Stats: untyped(a.stats), Export: a.mediafiles().Export}
 	if a.Settings != nil {
 		admin.Settings, admin.SetSetting, admin.Restart = a.appSettings, a.setAppSetting, untyped(a.restart)
 	}
@@ -103,7 +108,7 @@ func untyped[In, Out any](call plugin.Call[In, Out]) plugin.Call[In, any] {
 // Tools are Studio's own tools, which Chat and MCP offer beside the plugins', built on the services plugins get.
 func Tools(on plugin.Services) map[string]plugin.Tool {
 	all := map[string]plugin.Tool{}
-	for _, part := range []map[string]plugin.Tool{gallery.Tools(on), mediafiles.Tools(on), tools.Studio(on)} {
+	for _, part := range []map[string]plugin.Tool{gallery.Tools(on), mediafiles.Tools(on), generate.Tools(on), activity.Tools(on), tools.Studio(on)} {
 		maps.Copy(all, part)
 	}
 	return all
@@ -159,29 +164,35 @@ func (a API) mediafiles() mediafiles.API {
 	return mediafiles.API{Auth: a.Auth, DB: a.DB, Media: a.Media, Radiance: a.Radiance, Gallery: a.gallery()}
 }
 
+// services are what choosing a model asks of Studio's parts. They don't say which plugins are on, so nothing the
+// web app sends is held to Taste's Never rules, which are for what Chat and MCP ask.
+func (a API) services() plugin.Services {
+	return plugin.Services{Store: a.DB, Media: a.Media, Radiance: a.Radiance, Queue: a.Queue, Assistant: a.Assistant, Cloud: a.Plugins["cloud"].Cloud}
+}
+
+// generation chooses models and makes jobs of requests.
+func (a API) generation() generation.Service {
+	return generation.Service{Services: a.services()}
+}
+
+// generate is asking Studio to make something.
+func (a API) generate() generate.API {
+	return generate.API{DB: a.DB, Events: a.Events, Media: a.Media, Queue: a.Queue, Radiance: a.Radiance, Generation: a.generation()}
+}
+
+// activity is the work under way.
+func (a API) activity() activity.API {
+	_, cloud := a.Plugins["cloud"]
+	_, dream := a.Plugins["dream"]
+	return activity.API{DB: a.DB, Events: a.Events, Queue: a.Queue, Radiance: a.Radiance, Cloud: cloud, Dream: dream}
+}
+
 // ownRoutes are the routes no part serves.
 func (a API) ownRoutes() []core.Route {
 	routes := []core.Route{
 		{Pattern: "GET /api/ping", Handler: plugin.Handle(ping)},
 		{Pattern: "GET /api/me", Handler: plugin.Handle(a.me)},
 		{Pattern: "PATCH /api/me", Handler: plugin.Handle(a.updateMe)},
-		{Pattern: "GET /api/models", Handler: plugin.Handle(a.models)},
-		{Pattern: "GET /api/models/times", Handler: plugin.Handle(a.modelTimes)},
-		{Pattern: "POST /api/jobs", Handler: plugin.Raw[jobForm, jobs.Job]("json", a.createJob)},
-		{Pattern: "POST /api/jobs/check", Handler: withJob(a.checkJob)},
-		{Pattern: "GET /api/jobs", Handler: plugin.Handle(a.listJobs)},
-		{Pattern: "GET /api/jobs/{id}", Handler: plugin.Handle(a.job)},
-		{Pattern: "GET /api/jobs/{id}/history", Handler: plugin.Handle(a.jobHistory)},
-		{Pattern: "GET /api/jobs/{id}/settings", Handler: plugin.Handle(a.jobSettings)},
-		{Pattern: "GET /api/jobs/{id}/previews/{index}", Handler: plugin.Raw[plugin.None, plugin.File]("binary", a.preview)},
-		{Pattern: "DELETE /api/jobs/{id}", Handler: plugin.HandleStatus(http.StatusAccepted, a.cancelJob)},
-		{Pattern: "GET /api/upscale", Handler: plugin.Handle(a.upscaleOptions)},
-		{Pattern: "GET /api/audio/voices", Handler: plugin.Handle(a.voices)},
-		{Pattern: "GET /api/characters", Handler: plugin.Handle(a.characters)},
-		{Pattern: "POST /api/characters", Handler: plugin.Handle(a.createCharacter)},
-		{Pattern: "POST /api/characters/pictures", Handler: plugin.HandleStatus(http.StatusAccepted, a.createCharacterPicture)},
-		{Pattern: "PUT /api/characters/{id}", Handler: plugin.Handle(a.saveCharacter)},
-		{Pattern: "DELETE /api/characters/{id}", Handler: plugin.Handle(a.deleteCharacter)},
 		{Pattern: "GET /api/admin", Handler: plugin.Handle(a.admin)},
 		{Pattern: "POST /api/admin/accounts", Handler: plugin.HandleStatus(http.StatusCreated, a.addAccount)},
 		{Pattern: "PATCH /api/admin/accounts/{id}", Handler: plugin.Handle(a.editAccount)},
@@ -197,30 +208,8 @@ func (a API) ownRoutes() []core.Route {
 		{Pattern: "GET /api/events", Handler: plugin.Raw[streamStart, plugin.EventStream]("event-stream", a.stream)},
 		{Pattern: "GET /api/ready", Handler: plugin.Handle(a.ready)},
 		{Pattern: "GET /api/diagnostics", Handler: plugin.Handle(a.diagnostics)},
-		{Pattern: "GET /api/services/status", Handler: plugin.Handle(a.servicesStatus)},
 		{Pattern: "GET /api/usage-statistics", Handler: plugin.Handle(a.usage)},
 		{Pattern: "GET /api/stats", Handler: plugin.Handle(a.stats)},
-		{Pattern: "POST /api/estimate", Handler: withJob(a.estimate)},
-		{Pattern: "GET /api/queue", Handler: plugin.Handle(a.queueState)},
-		{Pattern: "PUT /api/queue", Handler: plugin.Handle(a.pauseQueue)},
-		{Pattern: "DELETE /api/queue/failed", Handler: plugin.Handle(a.clearFailed)},
-		{Pattern: "POST /api/queue/retry-failed", Handler: plugin.HandleStatus(http.StatusAccepted, a.retryFailed)},
-		{Pattern: "POST /api/queue/cancel", Handler: plugin.Handle(a.stopAll)},
-		{Pattern: "POST /api/queue/groups/{group}/pause", Handler: plugin.Handle(a.pauseGroup)},
-		{Pattern: "POST /api/queue/groups/{group}/resume", Handler: plugin.Handle(a.resumeGroup)},
-		{Pattern: "POST /api/queue/groups/{group}/cancel", Handler: plugin.Handle(a.cancelGroup)},
-		{Pattern: "POST /api/queue/groups/{group}/cancel-waiting", Handler: plugin.Handle(a.cancelWaitingGroup)},
-		{Pattern: "POST /api/queue/groups/{group}/retry-failed", Handler: plugin.HandleStatus(http.StatusAccepted, a.retryFailedGroup)},
-		{Pattern: "POST /api/queue/groups/{group}/retry-held", Handler: plugin.HandleStatus(http.StatusAccepted, a.retryHeld)},
-		{Pattern: "DELETE /api/queue/groups/{group}/failed", Handler: plugin.Handle(a.clearFailedGroup)},
-		{Pattern: "PUT /api/queue/groups/{group}/speed", Handler: plugin.Handle(a.setGroupSpeed)},
-		{Pattern: "PUT /api/admin/queue", Handler: plugin.Handle(a.holdQueue)},
-		{Pattern: "PUT /api/admin/queue/dream", Handler: plugin.Handle(a.holdDream)},
-		{Pattern: "GET /api/admin/paused-models", Handler: plugin.Handle(a.pausedModels)},
-		{Pattern: "DELETE /api/admin/paused-models", Handler: plugin.Handle(a.resumeModel)},
-		{Pattern: "POST /api/admin/services/{service}/pause", Handler: plugin.Handle(a.pauseService)},
-		{Pattern: "POST /api/admin/services/{service}/resume", Handler: plugin.Handle(a.resumeService)},
-		{Pattern: "POST /api/admin/services/{service}/stop", Handler: plugin.Handle(a.stopService)},
 		{Pattern: "GET /api/admin/cards", Handler: plugin.Handle(a.cards)},
 		{Pattern: "GET /api/admin/performance", Handler: plugin.Handle(a.performance)},
 		{Pattern: "GET /api/admin/benchmarks", Handler: plugin.Handle(a.listBenchmarks)},
@@ -229,12 +218,6 @@ func (a API) ownRoutes() []core.Route {
 		{Pattern: "DELETE /api/admin/benchmarks/{id}", Handler: plugin.Handle(a.deleteBenchmark)},
 		{Pattern: "POST /api/admin/benchmarks/run", Handler: plugin.HandleStatus(http.StatusAccepted, a.runBenchmark)},
 		{Pattern: "DELETE /api/admin/benchmarks/run", Handler: plugin.Handle(a.stopBenchmark)},
-		{Pattern: "GET /api/admin/jobs", Handler: plugin.Handle(a.openJobs)},
-		{Pattern: "POST /api/admin/jobs", Handler: plugin.Handle(a.maintainJobs)},
-		{Pattern: "POST /api/jobs/{id}/retry", Handler: plugin.HandleStatus(http.StatusAccepted, a.retryJob)},
-		{Pattern: "POST /api/jobs/{id}/local", Handler: plugin.HandleStatus(http.StatusAccepted, a.runLocally)},
-		{Pattern: "POST /api/jobs/{id}/smaller", Handler: plugin.HandleStatus(http.StatusAccepted, a.retrySmaller)},
-		{Pattern: "PATCH /api/queue/position", Handler: plugin.Handle(a.moveJobs)},
 		{Pattern: "GET /api/gallery/owners", Handler: plugin.Handle(a.owners)},
 		{Pattern: "GET /api/admin/accounts/{id}/work", Handler: plugin.Handle(a.accountWork)},
 		{Pattern: "PATCH /api/admin/accounts/{id}/work", Handler: plugin.Handle(a.setAccountWork)},
@@ -273,7 +256,7 @@ func (a API) ownRoutes() []core.Route {
 // Routes are Studio's own routes, then each plugin's.
 func (a API) Routes() []Route {
 	var routes []Route
-	for _, part := range [][]core.Route{a.signin().Routes(), a.gallery().Routes(), a.mediafiles().Routes(), a.ownRoutes()} {
+	for _, part := range [][]core.Route{a.signin().Routes(), a.gallery().Routes(), a.mediafiles().Routes(), a.generate().Routes(), a.activity().Routes(), a.ownRoutes()} {
 		for _, route := range part {
 			routes = append(routes, Route{Pattern: route.Pattern, Handler: route.Handler, open: open[route.Pattern]})
 		}
@@ -388,6 +371,19 @@ func effectivePort(u *url.URL) string {
 		return "443"
 	}
 	return "80"
+}
+
+type readiness struct {
+	Ready bool `json:"ready"`
+}
+
+// ready answers whether Studio can do its work, which needs its data folder writable.
+func (a API) ready(context.Context, accounts.Account, plugin.None) (readiness, error) {
+	if err := a.Media.Writable(); err != nil {
+		slog.Warn("Studio's data folder is not writable", "error", err)
+		return readiness{}, plugin.Refuse(http.StatusServiceUnavailable, "Studio cannot write to its data folder")
+	}
+	return readiness{true}, nil
 }
 
 type pong struct {

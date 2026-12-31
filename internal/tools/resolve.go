@@ -9,6 +9,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
@@ -20,9 +21,9 @@ import (
 // generation is the domain the generation tools are adapters over.
 func (s services) generation() generation.Service { return generation.Service{Services: s.Services} }
 
-// asRefusal puts what generation refuses as a tool does: a request to mend as wrong arguments, marked
+// AsRefusal puts what generation refuses as a tool does: a request to mend as wrong arguments, marked
 // with any rule that refused it, and a want of a model as an answer.
-func asRefusal(err error) error {
+func AsRefusal(err error) error {
 	if e, ok := errors.AsType[generation.Invalid](err); ok {
 		if e.Rule != "" {
 			return plugin.Ruled{Rule: e.Rule, Err: Invalid(e.Reason)}
@@ -35,7 +36,10 @@ func asRefusal(err error) error {
 	return err
 }
 
-func told[T any](value T, err error) (T, error) { return value, asRefusal(err) }
+func told[T any](value T, err error) (T, error) { return value, AsRefusal(err) }
+
+// LoRASchema is the tool argument that names LoRAs.
+const LoRASchema = `"loras":{"type":"array","description":"The LoRAs it runs with, from the loras tool for the model; [] for none.","items":{"type":"object","additionalProperties":false,"properties":{"name":{"type":"string"},"strength":{"type":"number","description":"Omit for its Library default."}},"required":["name"]}}`
 
 type (
 	Batch = generation.Batch
@@ -121,7 +125,7 @@ func NamedLoRAs(ctx context.Context, s plugin.Services, model string, asked []Lo
 // WantedSettings refuses a model, family, LoRA, LoRA role, shape, resolution or broad trait the
 // account's Taste marks never, so Chat and MCP enforce every Never rule Dream enforces.
 func WantedSettings(ctx context.Context, s plugin.Services, a accounts.Account, model string, settings provenance.Settings, card capability.Set) error {
-	return asRefusal(services{s}.generation().WantedSettings(ctx, a, model, settings, card))
+	return AsRefusal(services{s}.generation().WantedSettings(ctx, a, model, settings, card))
 }
 
 // Shots are the jobs that make each shot in the aspect, unqueued: all stills or all clips, on the
@@ -135,4 +139,9 @@ func Shots(ctx context.Context, s plugin.Services, a accounts.Account, model, as
 // account's default. It is nil while that isn't known, as when Radiance doesn't answer.
 func ClipLength(ctx context.Context, s plugin.Services, a accounts.Account, model string) *capability.VideoLength {
 	return services{s}.generation().ClipLength(ctx, a, model)
+}
+
+// Cast are the account's characters of these names.
+func Cast(ctx context.Context, s plugin.Services, a accounts.Account, names []string) ([]characters.Character, error) {
+	return told(services{s}.generation().Cast(ctx, a, names))
 }

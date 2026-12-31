@@ -12,9 +12,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/benchmark"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store/accounts"
-	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/settings"
 	"github.com/maxexcloo/studio/internal/store/statistics"
 )
@@ -26,18 +24,18 @@ func (s services) workSchema() string {
 
 func (s services) maintenanceActions() []string {
 	actions := []string{"status", "usage", "performance", "connections", "pause_service", "resume_service", "stop_service", "resume_model", "describe_gallery", "restart"}
-	if s.admin().Benchmarks != nil {
+	if Admin(s.Services).Benchmarks != nil {
 		actions = append(actions, "benchmarks", "run_benchmark", "stop_benchmark")
 	}
-	if s.admin().CheckUpdate != nil {
+	if Admin(s.Services).CheckUpdate != nil {
 		actions = append(actions, "check_update", "update")
 	}
 	return actions
 }
 
 func (s services) adminTools() map[string]plugin.Tool {
-	hasBenchmarks := s.admin().Benchmarks != nil
-	hasUpdater := s.admin().CheckUpdate != nil
+	hasBenchmarks := Admin(s.Services).Benchmarks != nil
+	hasUpdater := Admin(s.Services).CheckUpdate != nil
 	connectionsDesc := "connections checks Radiance and connections"
 	if s.On("cloud") {
 		connectionsDesc = "connections checks Radiance, cloud and connections"
@@ -65,18 +63,13 @@ func (s services) adminTools() map[string]plugin.Tool {
 	}
 	maintDesc := "Read Studio's " + joinDesc(readParts, "and") + ", or, only when asked, " + joinDesc(actParts, "or") + "."
 	out := map[string]plugin.Tool{
-		"maintenance": {Title: "Maintenance", Admin: true, Mutates: true, Asks: asksFor("restart", "stop_service", "update"), Call: s.maintenance, InputSchema: plugin.Schema(`
+		"maintenance": {Title: "Maintenance", Admin: true, Mutates: true, Asks: AsksFor("restart", "stop_service", "update"), Call: s.maintenance, InputSchema: plugin.Schema(`
 "action":{`+plugin.Enum(s.maintenanceActions()...)+`,"description":"`+actionDesc+`."},
 "service":{"enum":["image","video"],"description":"The service, by the kind it makes."},
 "model":{"type":"string","description":"`+modelDesc+`."},`+benchProps+`
 "days":{"type":"integer","minimum":1,"maximum":90,"description":"usage and performance: how many days back; performance takes 7 or 30, defaulting to 30."},
 "account":{"type":"integer","description":"usage: only this account."}`, ""),
 			Description: maintDesc},
-		"unfinished_items": {Title: "Unfinished Items", Admin: true, Mutates: true, Destructive: true, MCPOnly: true, Call: s.unfinishedItems,
-			InputSchema: plugin.Schema(`"action":{"enum":["list","stop","retry","clear"],"description":"list every account's unfinished, failed and stopped jobs; stop ends unfinished ones; retry runs failed or stopped ones again; clear takes those out of the queue, every one when ids are left out. Defaults to list."},
-"ids":{"type":"array","items":{"type":"integer"},"maxItems":500,"description":"Job IDs from list to act on."},
-"account":{"type":"integer","description":"clear without ids: only this account's."}`, ""),
-			Description: "List, stop, retry or clear any account's unfinished, failed and stopped work. Act only when the user asks."},
 		"settings": {Title: "Settings", Admin: true, Call: s.settings, InputSchema: plugin.Schema("", ""),
 			Description: "Read Studio's starting image count and video length and Administration's settings, its models.* the model for each role: each setting's key, value, source (env, file, app or default, empty while unset), envVar, what runs while it is unset, the environment variable an off plugin still needs (missing) and whether it waits on a restart."},
 		"set_settings": {Title: "Change Settings", Admin: true, Mutates: true, Asks: asksForSettings, Call: s.setSettings, InputSchema: plugin.Schema(s.workSchema()+`,
@@ -90,16 +83,6 @@ func (s services) adminTools() map[string]plugin.Tool {
 			Description: "Delete a benchmark result for good. Only when the user asks."}
 	}
 	return out
-}
-
-// asksFor holds a tool's calls whose action is one of these until the person allows them.
-func asksFor(actions ...string) func(json.RawMessage) bool {
-	return func(raw json.RawMessage) bool {
-		var args struct {
-			Action string `json:"action"`
-		}
-		return json.Unmarshal(raw, &args) == nil && slices.Contains(actions, args.Action)
-	}
 }
 
 // asksForSettings holds a change to where Studio sends things or to which plugins run until the
@@ -142,15 +125,15 @@ func (s services) maintenance(ctx context.Context, a accounts.Account, raw json.
 	switch args.Action {
 	case "", "status":
 	case "usage":
-		return read(ctx, s.admin().Usage, a, query)
+		return Read(ctx, Admin(s.Services).Usage, a, query)
 	case "performance":
-		return read(ctx, s.admin().Performance, a, query.PeriodQuery)
+		return Read(ctx, Admin(s.Services).Performance, a, query.PeriodQuery)
 	case "connections":
-		list, err := read(ctx, s.admin().Connections, a, plugin.None{})
+		list, err := Read(ctx, Admin(s.Services).Connections, a, plugin.None{})
 		if err != nil {
 			return nil, err
 		}
-		health, err := read(ctx, s.admin().ConnectionHealth, a, plugin.None{})
+		health, err := Read(ctx, Admin(s.Services).ConnectionHealth, a, plugin.None{})
 		return map[string]any{"connections": list, "health": health}, err
 	case "pause_service", "resume_service", "stop_service":
 		if args.Service != "image" && args.Service != "video" {
@@ -167,20 +150,20 @@ func (s services) maintenance(ctx context.Context, a accounts.Account, raw json.
 		}
 		return map[string]any{"paused": s.Queue.Paused()}, nil
 	case "restart":
-		if s.admin().Restart == nil {
+		if Admin(s.Services).Restart == nil {
 			return nil, plugin.ToolError{Message: "Studio can't restart itself here"}
 		}
-		return s.admin().Restart(ctx, a, plugin.None{})
+		return Admin(s.Services).Restart(ctx, a, plugin.None{})
 	case "check_update":
-		if s.admin().CheckUpdate == nil {
+		if Admin(s.Services).CheckUpdate == nil {
 			return nil, plugin.ToolError{Message: "Updates are only available for standalone binaries"}
 		}
-		return s.admin().CheckUpdate(ctx, a, plugin.None{})
+		return Admin(s.Services).CheckUpdate(ctx, a, plugin.None{})
 	case "update":
-		if s.admin().ApplyUpdate == nil {
+		if Admin(s.Services).ApplyUpdate == nil {
 			return nil, plugin.ToolError{Message: "Updates are only available for standalone binaries"}
 		}
-		return s.admin().ApplyUpdate(ctx, a, plugin.None{})
+		return Admin(s.Services).ApplyUpdate(ctx, a, plugin.None{})
 	case "benchmarks", "run_benchmark", "stop_benchmark":
 		return s.benchmarks(ctx, a, args.Action, args.Suite, args.Model, args.Quick)
 	case "describe_gallery":
@@ -203,11 +186,11 @@ func (s services) maintenance(ctx context.Context, a accounts.Account, raw json.
 	if err != nil {
 		return nil, err
 	}
-	services, err := read(ctx, s.admin().Status, a, plugin.None{})
+	services, err := Read(ctx, Admin(s.Services).Status, a, plugin.None{})
 	if err != nil {
 		return nil, err
 	}
-	health, err := read(ctx, s.admin().Health, a, plugin.None{})
+	health, err := Read(ctx, Admin(s.Services).Health, a, plugin.None{})
 	if err != nil {
 		return nil, err
 	}
@@ -217,40 +200,14 @@ func (s services) maintenance(ctx context.Context, a accounts.Account, raw json.
 			return nil, err
 		}
 	}
-	if s.admin().UpdateStatus != nil {
-		update, err := read(ctx, s.admin().UpdateStatus, a, plugin.None{})
+	if Admin(s.Services).UpdateStatus != nil {
+		update, err := Read(ctx, Admin(s.Services).UpdateStatus, a, plugin.None{})
 		if err != nil {
 			return nil, err
 		}
 		status["update"] = update
 	}
 	return status, nil
-}
-
-func (s services) unfinishedItems(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
-	var args struct {
-		Action  string  `json:"action"`
-		IDs     []int64 `json:"ids"`
-		Account *int64  `json:"account"`
-	}
-	if err := plugin.Arguments(raw, &args); err != nil {
-		return nil, err
-	}
-	switch {
-	case args.Action == "" || args.Action == "list":
-		return s.Store.Jobs.OpenJobs(ctx, a.ID)
-	case args.Action == "clear" && len(args.IDs) == 0:
-		cleared, err := s.Store.Jobs.ClearFailed(ctx, a.ID, args.Account)
-		for account, n := range cleared {
-			jobs.QueueCleared.Publish(s.Publish, account, jobs.Cleared{Cleared: n})
-		}
-		return map[string]any{"clearedByAccount": cleared}, err
-	}
-	jobs, err := s.Queue.Maintain(ctx, a.ID, args.Action, args.IDs)
-	if errors.Is(err, queue.ErrMaintainAction) {
-		return nil, plugin.ToolError{Message: err.Error()}
-	}
-	return jobs, err
 }
 
 func (s services) settings(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
@@ -265,30 +222,14 @@ func (s services) settings(ctx context.Context, a accounts.Account, raw json.Raw
 		return nil, err
 	}
 	out := map[string]any{"publicUrl": s.PublicURL, "work": work, "version": version}
-	if s.admin().Settings != nil {
-		listed, err := s.admin().Settings(ctx, a, plugin.None{})
+	if Admin(s.Services).Settings != nil {
+		listed, err := Admin(s.Services).Settings(ctx, a, plugin.None{})
 		if err != nil {
 			return nil, err
 		}
 		out["app"] = s.shownSettings(listed, nil)
 	}
 	return out, nil
-}
-
-// read asks for one of Studio's own readings, answering nothing where the server built none.
-func read[In any](ctx context.Context, call plugin.Call[In, any], a accounts.Account, in In) (any, error) {
-	if call == nil {
-		return nil, nil
-	}
-	return call(ctx, a, in)
-}
-
-// admin is Studio's Administration actions, none where the server built none.
-func (s services) admin() plugin.Admin {
-	if s.Admin == nil {
-		return plugin.Admin{}
-	}
-	return *s.Admin
 }
 
 // shownSettings is the app settings Administration shows, a plugin's switch, the settings of plugins that run, and those an off plugin can't start without,
@@ -376,10 +317,10 @@ func (s services) saveWork(ctx context.Context, a accounts.Account, work setting
 // saveApp sets each of Administration's values as the screen does, a plugin's switch
 // after its settings so they are checked first, and answers the settings changed.
 func (s services) saveApp(ctx context.Context, a accounts.Account, values map[string]json.RawMessage) ([]plugin.AppSetting, error) {
-	if s.admin().SetSetting == nil {
+	if Admin(s.Services).SetSetting == nil {
 		return nil, plugin.ToolError{Message: "Studio's settings can't change here"}
 	}
-	listed, err := s.admin().Settings(ctx, a, plugin.None{})
+	listed, err := Admin(s.Services).Settings(ctx, a, plugin.None{})
 	if err != nil {
 		return nil, err
 	}
@@ -395,7 +336,7 @@ func (s services) saveApp(ctx context.Context, a accounts.Account, values map[st
 		if len(s.shownSettings(listed, []string{key})) == 0 {
 			return nil, plugin.ToolError{Message: "No setting " + key + "; read settings for their keys"}
 		}
-		if listed, err = s.admin().SetSetting(ctx, a, plugin.SettingChange{Key: key, Value: values[key]}); err != nil {
+		if listed, err = Admin(s.Services).SetSetting(ctx, a, plugin.SettingChange{Key: key, Value: values[key]}); err != nil {
 			return nil, err
 		}
 	}
@@ -404,7 +345,7 @@ func (s services) saveApp(ctx context.Context, a accounts.Account, values map[st
 
 // benchmarks reads, queues or stops benchmark runs, as Administration › Benchmarks does.
 func (s services) benchmarks(ctx context.Context, a accounts.Account, action, suite, model string, quick bool) (any, error) {
-	admin := s.admin()
+	admin := Admin(s.Services)
 	if admin.Benchmarks == nil {
 		return nil, plugin.ToolError{Message: "Studio can't run benchmarks here"}
 	}
@@ -441,8 +382,8 @@ func (s services) deleteBenchmark(ctx context.Context, a accounts.Account, raw j
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
-	if s.admin().DeleteBenchmark == nil {
+	if Admin(s.Services).DeleteBenchmark == nil {
 		return nil, plugin.ToolError{Message: "Studio can't run benchmarks here"}
 	}
-	return s.admin().DeleteBenchmark(ctx, a, plugin.BenchmarkID{ID: args.ID})
+	return Admin(s.Services).DeleteBenchmark(ctx, a, plugin.BenchmarkID{ID: args.ID})
 }

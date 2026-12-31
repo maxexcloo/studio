@@ -1,4 +1,4 @@
-package httpapi
+package generate
 
 import (
 	"cmp"
@@ -93,7 +93,7 @@ func (a API) createCharacterPicture(ctx context.Context, account accounts.Accoun
 	if err != nil {
 		return jobs.Job{}, plugin.UpstreamError(err)
 	}
-	caps, ok, err := modelrecords.Generation(ctx, a.DB, a.Plugins["cloud"].Cloud, models, in.Model)
+	caps, ok, err := modelrecords.Generation(ctx, a.DB, a.Generation.Cloud, models, in.Model)
 	if err != nil {
 		return jobs.Job{}, core.ItemError(err)
 	}

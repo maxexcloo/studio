@@ -1,7 +1,8 @@
-package httpapi_test
+package activity_test
 
 import (
 	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
@@ -65,4 +66,21 @@ func TestOnlyAdministratorsStopAService(t *testing.T) {
 		t.Fatalf("an administrator stopped %+v", stopped)
 	}
 	apitest.EventOf(t, events, "job.cancelled")
+}
+
+func TestServicesStatusCountsParkedModels(t *testing.T) {
+	t.Parallel()
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/models" {
+			http.NotFound(w, r)
+			return
+		}
+		fmt.Fprint(w, `{"data":[{"id":"a","state":"parked","capabilities":{"image_generation":true}},{"id":"b","state":"resident","capabilities":{"image_generation":true}}]}`)
+	}))
+	defer upstream.Close()
+	f := apitest.Studio(t, t.TempDir(), upstream.URL)
+	rows := apitest.ReadJSON[[]struct{ Models, Resident, Parked int }](t, apitest.Request(t, f, "GET", "/api/services/status", "", nil, 200))
+	if rows[0].Models != 2 || rows[0].Resident != 1 || rows[0].Parked != 1 {
+		t.Fatalf("images: %+v", rows[0])
+	}
 }

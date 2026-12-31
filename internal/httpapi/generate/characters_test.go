@@ -1,4 +1,4 @@
-package httpapi_test
+package generate_test
 
 import (
 	"fmt"

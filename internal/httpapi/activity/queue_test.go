@@ -1,4 +1,4 @@
-package httpapi_test
+package activity_test
 
 import (
 	"database/sql"

@@ -1,4 +1,4 @@
-package httpapi
+package activity
 
 import (
 	"context"
@@ -105,7 +105,7 @@ func (a API) holdDream(ctx context.Context, account accounts.Account, in pauseFo
 	if err := core.Administrators(account); err != nil {
 		return jobs.QueueState{}, err
 	}
-	if _, on := a.Plugins["dream"]; !on {
+	if !a.Dream {
 		return jobs.QueueState{}, plugin.Refuse(http.StatusNotFound, "Dream is off")
 	}
 	if err := a.Queue.HoldDream(ctx, in.Paused); err != nil {

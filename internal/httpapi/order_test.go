@@ -13,7 +13,7 @@ import (
 
 // parts are the API's packages in the order they may import one another, each only those before it. The root,
 // which joins them, may import any, and nothing else in Studio does. None imports a plugin.
-var parts = []string{"core", "serving", "signin", "gallery", "mediafiles"}
+var parts = []string{"core", "serving", "signin", "gallery", "mediafiles", "generate", "activity"}
 
 const (
 	module = "github.com/maxexcloo/studio"
