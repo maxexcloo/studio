@@ -38,11 +38,20 @@ func (s *Service) changing(ctx context.Context, account int64, own ...string) (s
 	return s.writingWith(ctx, account, "writing", taste.Steering.Limits, own)
 }
 
+type setAsideKey struct{}
+
+// settingAside is ctx for writing a prompt whose request goes against some of Taste's Always words, which its
+// writers then aren't told of.
+func settingAside(ctx context.Context, words []string) context.Context {
+	return context.WithValue(ctx, setAsideKey{}, words)
+}
+
 // writingWith is writing with what keep leaves of the steering.
 func (s *Service) writingWith(ctx context.Context, account int64, area string, keep func(taste.Steering) taste.Steering, own []string) (steering string, unwanted func(prompt string) string, err error) {
 	var never []string
+	aside, _ := ctx.Value(setAsideKey{}).([]string)
 	steering, err = s.TasteOf(ctx, account, area, func(all taste.Steering) taste.Steering {
-		all = all.Allowing(own...)
+		all = all.Allowing(own...).Without(aside)
 		never = all.Phrases()
 		return keep(all)
 	})

@@ -75,6 +75,8 @@ type Input struct {
 	ReferenceIDs []int64  `json:"referenceIds,omitempty"`
 	// roles are a job's references' roles, in ReferenceIDs' order.
 	roles []string
+	// setAside are the words Taste always includes that a job's request goes against.
+	setAside []string
 	// Offered are the labels suggest already showed, which a refresh moves away from.
 	Offered []string `json:"offered,omitempty"`
 	// template is the change template Change came from.
@@ -133,7 +135,7 @@ func (s *Service) Assist(ctx context.Context, a accounts.Account, input Input) (
 	if len(input.Context) > 2000 {
 		return Draft{}, plugin.ErrToolArguments
 	}
-	ctx = radiance.WithJob(ctx, input.Action)
+	ctx = settingAside(radiance.WithJob(ctx, input.Action), input.setAside)
 	extra := ""
 	adapting := input.Action == "rewrite" && input.TemplateID == settings.EnhanceGuides
 	if adapting {

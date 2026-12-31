@@ -103,8 +103,8 @@ func (m *enhanceMemo) once(ctx context.Context, key enhanceKey, write func() (en
 // so models that share it share the rewrite. loras is what the writer is told of the LoRAs (loraGuides),
 // never their names or strengths, so a comparison's sides share the rewrite unless that differs.
 type enhanceKey struct {
-	account, run                                  int64
-	model, style, addOns, loras, prompt, negative string
+	account, run                                         int64
+	model, style, addOns, loras, aside, prompt, negative string
 	// clip is what else a clip's prompt is written to (adapted); the zero one for any other rewrite.
 	clip clipKey
 }
@@ -240,7 +240,7 @@ func (s *Service) Enhance(ctx context.Context, a accounts.Account, job *jobs.Job
 		}
 	}
 	key := enhanceKey{account: a.ID, run: job.RewriteRun(), model: target, style: style, addOns: strings.Join(job.EnhanceAddOns, ","), loras: strings.Join(loraTexts, "\x00"),
-		prompt: prompt, negative: negative}
+		aside: strings.Join(job.SetAside, "\x00"), prompt: prompt, negative: negative}
 	written, err := s.enhanced.once(ctx, key, func() (enhancement, error) {
 		return s.rewrite(ctx, a, job, style, loras, prompt, negative)
 	})
@@ -436,7 +436,7 @@ func (s *Service) rewrite(ctx context.Context, a accounts.Account, job *jobs.Job
 	if err != nil {
 		return enhancement{}, err
 	}
-	input := Input{Action: "rewrite", Model: writer, Prompt: prompt, Negative: strings.TrimSpace(negative), TemplateID: style, GenerationModel: job.Model, LoRAs: loras}
+	input := Input{Action: "rewrite", Model: writer, Prompt: prompt, Negative: strings.TrimSpace(negative), TemplateID: style, GenerationModel: job.Model, LoRAs: loras, setAside: job.SetAside}
 	if job.EnhanceAddOns != nil {
 		input.AddOns = &job.EnhanceAddOns
 	}

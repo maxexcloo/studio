@@ -442,7 +442,7 @@ func (c *call) modelJobs(ctx context.Context, model string, made provenance.Sett
 				in.Count = &batch
 			}
 			job := in.Job(kind, provider)
-			job.Model = model
+			job.Model, job.SetAside = model, c.req.SetAside
 			if c.req.Characters != nil {
 				job.Characters = characters.CharacterIDs(c.characters)
 			}

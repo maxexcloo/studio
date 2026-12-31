@@ -121,6 +121,13 @@ func TestABatchLeavesOutWhatItsRequestGoesAgainst(t *testing.T) {
 			if !slices.Equal(got, want) {
 				t.Errorf("queued %q, want %q", got, want)
 			}
+			// Each job keeps it, for what writes its prompt again as it runs or is retried.
+			var kept string
+			if err := f.DB.Read(t.Context(), func(tx *sql.Tx) error {
+				return tx.QueryRow("SELECT group_concat(DISTINCT set_aside) FROM jobs").Scan(&kept)
+			}); err != nil || strings.Contains(kept, phrase) != (test.aside != nil) {
+				t.Errorf("the jobs set aside %s: %v", kept, err)
+			}
 		})
 	}
 }
