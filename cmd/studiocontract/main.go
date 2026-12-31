@@ -48,11 +48,11 @@ func main() {
 }
 
 func generate(root string, check bool) error {
-	routes, err := routes()
+	parts, err := parts()
 	if err != nil {
 		return err
 	}
-	browser, err := typeScript(routes)
+	browser, err := typeScript(routes(parts), tools(parts))
 	if err != nil {
 		return err
 	}
@@ -70,7 +70,7 @@ func output(path string, content []byte, check bool) error {
 	return nil
 }
 
-func typeScript(routes []route) ([]byte, error) {
+func typeScript(routes []route, tools map[string][]string) ([]byte, error) {
 	w := &wire{named: map[string]string{}, from: map[string]reflect.Type{}}
 	// The service worker reads it from a push message, not a route.
 	w.typeScript(reflect.TypeFor[push.Notification](), false)
@@ -95,6 +95,16 @@ func typeScript(routes []route) ([]byte, error) {
 		fmt.Fprintf(&out, "  %q,\n", name)
 	}
 	out.WriteString("] as const satisfies readonly StudioEventName[];\n")
+	// So a plugin that doesn't say how each of its tools reads in a chat fails to compile.
+	out.WriteString("\n/** The tools each plugin gives the assistant, by its ID. */\nexport interface PluginTools {\n")
+	for _, id := range slices.Sorted(maps.Keys(tools)) {
+		fmt.Fprintf(&out, "  %q: %q", id, tools[id][0])
+		for _, name := range tools[id][1:] {
+			fmt.Fprintf(&out, " | %q", name)
+		}
+		out.WriteString(";\n")
+	}
+	out.WriteString("}\n")
 	out.WriteString(accessors)
 	for _, limit := range limits {
 		value, err := json.Marshal(limit.value)
@@ -119,8 +129,8 @@ type route struct {
 	plugin.Handler
 }
 
-// routes lists what a Studio with every plugin on serves, without starting it.
-func routes() ([]route, error) {
+// parts are what a Studio with every plugin on registers, without starting it.
+func parts() (map[string]plugin.Contribution, error) {
 	os.Setenv("STUDIO_CONTRACT_KEY", strings.Repeat("k", 32))
 	registered := maps.Clone(plugins.All)
 	configs := map[string]config.Plugin{}
@@ -141,10 +151,22 @@ func routes() ([]route, error) {
 	configs["cloud"].Settings["url"], configs["reddit"].Settings["redlib-url"] = "http://localhost", "http://localhost"
 	registered["assistant"] = assistant.Plugin{}
 	registered["library"] = library.Plugin{}
-	parts, err := plugin.Check(registered, configs, plugin.Services{})
-	if err != nil {
-		return nil, err
+	return plugin.Check(registered, configs, plugin.Services{})
+}
+
+// tools names the tools of each plugin that has any.
+func tools(parts map[string]plugin.Contribution) map[string][]string {
+	names := map[string][]string{}
+	for id := range plugins.All {
+		if of := slices.Sorted(maps.Keys(parts[id].Tools)); len(of) > 0 {
+			names[id] = of
+		}
 	}
+	return names
+}
+
+// routes lists what those parts serve.
+func routes(parts map[string]plugin.Contribution) []route {
 	var list []route
 	for _, r := range (httpapi.API{Settings: &httpapi.Settings{}, Radiance: radiance.New("http://localhost", ""), Plugins: parts}).Routes() {
 		method, path, _ := strings.Cut(r.Pattern, " ")
@@ -158,7 +180,7 @@ func routes() ([]route, error) {
 	slices.SortFunc(list, func(a, b route) int {
 		return cmp.Or(strings.Compare(a.method, b.method), strings.Compare(a.path, b.path))
 	})
-	return list, nil
+	return list
 }
 
 var pathValue = regexp.MustCompile(`\{([^{}.]+)[^{}]*\}`)

@@ -17,7 +17,7 @@ import { count } from "../../../lib/values/format";
 import { isRecord } from "../../../lib/values/is-record";
 import { SPEEDS } from "../../../ui/menus/menu-items";
 
-export const formatStrength = (strength: unknown, range: unknown) => {
+const formatStrength = (strength: unknown, range: unknown) => {
   const s = num(strength);
   const r = list(range).filter((x): x is number => typeof x === "number");
   if (s !== undefined && r.length === 2) return `${s} (${r[0]}–${r[1]})`;

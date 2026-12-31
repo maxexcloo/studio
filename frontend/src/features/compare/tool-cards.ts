@@ -1,4 +1,4 @@
-import type { ToolLink, ToolReader, ToolReaders } from "../../app/tools/readers";
+import type { PluginReaders, ToolLink, ToolReader } from "../../app/tools/readers";
 import {
   clip,
   finish,
@@ -65,4 +65,4 @@ const comparison: ToolReader = {
   info: ({ value, resolve }) => comparisonsInfo(value, resolve),
   links,
 };
-export default { comparisons: comparison, variants: comparison } satisfies ToolReaders;
+export default { comparisons: comparison, variants: comparison } satisfies PluginReaders<"compare">;

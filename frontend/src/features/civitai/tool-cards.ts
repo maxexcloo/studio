@@ -1,4 +1,4 @@
-import type { ToolLink, ToolReader, ToolReaders } from "../../app/tools/readers";
+import type { PluginReaders, ToolLink, ToolReader } from "../../app/tools/readers";
 import { clip, finish, list, num, str, strings, toolTitle, MOST } from "../../app/tools/words";
 import { count } from "../../lib/values/format";
 import { isRecord } from "../../lib/values/is-record";
@@ -71,4 +71,9 @@ const links = (value: Record<string, unknown>): ToolLink[] =>
     .map((m) => ({ label: m.name, href: `/browse/civitai/models/${m.id}` }));
 
 const info: ToolReader["info"] = ({ args, value }) => civitaiInfo(args, value);
-export default { civitai: { info, links }, civitai_save: { info } } satisfies ToolReaders;
+export default {
+  civitai: { info, links },
+  civitai_install: {},
+  civitai_look: {},
+  civitai_save: { info },
+} satisfies PluginReaders<"civitai">;

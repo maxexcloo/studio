@@ -1,7 +1,6 @@
-import { createEffect, createMemo, createSignal, Errored, For, Loading, Show } from "solid-js";
+import { createMemo, createSignal, Errored, For, Loading, Show } from "solid-js";
 
 import type { RadianceChatCall, StoreJob } from "../../../api/types.gen";
-import { loadToolReaders } from "../../../app/tools/readers";
 import { toolTitle } from "../../../app/tools/words";
 import { same } from "../../../queries/jobs/job-batch";
 import { useLoraTitle } from "../../../queries/library/library";
@@ -201,15 +200,6 @@ export function Tools(props: {
       { model: modelName, lora: loraName },
     );
   const listed = (name: string) => (tools.isSuccess ? tools.data?.[name] : undefined);
-  // A call of a plugin that has gone off since reads as it did. An outside server's has two names.
-  createEffect(
-    () =>
-      tools.isSuccess &&
-      props.calls.some(({ function: { name } }) => !name.includes("__") && !listed(name)),
-    (gone) => {
-      if (gone) void loadToolReaders();
-    },
-  );
   const runs = createMemo(
     () => {
       const runs: { calls: RadianceChatCall[]; folds: boolean; failed: boolean }[] = [];

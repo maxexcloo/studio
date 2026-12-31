@@ -3474,6 +3474,20 @@ export const STUDIO_EVENT_NAMES = [
   "update.changed",
 ] as const satisfies readonly StudioEventName[];
 
+/** The tools each plugin gives the assistant, by its ID. */
+export interface PluginTools {
+  "chat": "chat_presets";
+  "civitai": "civitai" | "civitai_install" | "civitai_look" | "civitai_save";
+  "compare": "comparisons" | "variants";
+  "dream": "delete_discards" | "delete_project" | "dream" | "dream_variations" | "edit_project" | "judge_dream" | "project";
+  "mcp": "handover" | "upload" | "upload_link";
+  "push": "notifications";
+  "reddit": "reddit" | "reddit_look" | "reddit_save";
+  "shares": "share" | "shared_links";
+  "storyboard": "delete_storyboard" | "storyboard";
+  "taste": "edit_taste" | "rate_lora" | "refresh_taste" | "reset_taste" | "taste" | "tidy_taste";
+}
+
 export type StudioRoute = keyof StudioRoutes;
 export type StudioRequest<R extends StudioRoute> = StudioRoutes[R]["request"];
 export type StudioResponse<R extends StudioRoute> = StudioRoutes[R]["response"];

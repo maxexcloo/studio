@@ -1,4 +1,4 @@
-import type { ToolLink, ToolReaders } from "../../app/tools/readers";
+import type { PluginReaders, ToolLink } from "../../app/tools/readers";
 import { clip, finish, list, num, str, records } from "../../app/tools/words";
 import { count } from "../../lib/values/format";
 import { isRecord } from "../../lib/values/is-record";
@@ -37,4 +37,4 @@ const links = (value: Record<string, unknown>): ToolLink[] =>
 export default {
   delete_storyboard: {},
   storyboard: { info: ({ value }) => storyboardInfo(value), links },
-} satisfies ToolReaders;
+} satisfies PluginReaders<"storyboard">;

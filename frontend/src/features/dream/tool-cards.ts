@@ -1,4 +1,4 @@
-import type { ToolLink, ToolReader, ToolReaders } from "../../app/tools/readers";
+import type { PluginReaders, ToolLink, ToolReader } from "../../app/tools/readers";
 import {
   clip,
   finish,
@@ -195,4 +195,4 @@ export default {
   edit_project: { info: project, links: projectLinks },
   judge_dream: { info: dream },
   project: { info: project, links: projectLinks },
-} satisfies ToolReaders;
+} satisfies PluginReaders<"dream">;

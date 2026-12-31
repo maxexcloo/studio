@@ -1,4 +1,4 @@
-import type { ToolLink, ToolReader, ToolReaders } from "../../app/tools/readers";
+import type { PluginReaders, ToolLink, ToolReader } from "../../app/tools/readers";
 import { clip, finish, list, num, str, MOST } from "../../app/tools/words";
 import { count } from "../../lib/values/format";
 import { isRecord } from "../../lib/values/is-record";
@@ -65,4 +65,4 @@ export default {
   reddit: { info, links },
   reddit_look: { info, links },
   reddit_save: { info },
-} satisfies ToolReaders;
+} satisfies PluginReaders<"reddit">;

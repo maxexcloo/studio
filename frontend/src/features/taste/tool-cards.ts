@@ -1,4 +1,4 @@
-import type { ToolLink, ToolReader, ToolReaders } from "../../app/tools/readers";
+import type { PluginReaders, ToolLink, ToolReader } from "../../app/tools/readers";
 import { finish, list, str, strings, type ToolResolvers, toolTitle } from "../../app/tools/words";
 import { count } from "../../lib/values/format";
 import { isRecord } from "../../lib/values/is-record";
@@ -81,4 +81,4 @@ export default {
   reset_taste: {},
   taste: { info, links },
   tidy_taste: { info, links },
-} satisfies ToolReaders;
+} satisfies PluginReaders<"taste">;
