@@ -220,3 +220,49 @@ test("picked LoRAs carry to the next item on the same model and not to a differe
     dispose();
   }
 });
+
+test("a session model that is turned off or unreviewed is dropped as the lists do", () => {
+  const { c, dispose } = createRoot((dispose) => ({ c: useItemChoices(), dispose }));
+  try {
+    const img = item(1, "image", "img-t2i");
+    const clip = item(2, "video", "vid-i2v");
+
+    // Disabled models are dropped across Animate, Edit (image & clip) and Recreate.
+    imageModels = [
+      ...imageModels.filter((m) => m.id !== "img-edit-b"),
+      model("img-edit-b", "Edit Beta", "image", {
+        family: "Beta",
+        disabled: true,
+        caps: { edit: true, loras: true },
+      }),
+    ];
+    videoModels = [
+      ...videoModels.filter((m) => m.id !== "vid-i2v-2"),
+      model("vid-i2v-2", "Video I2V Two", "video", {
+        unreviewed: true,
+        caps: { startFrame: true, videoClips: 1, loras: true },
+      }),
+    ];
+
+    c.setModel("animate", "vid-i2v-2");
+    c.setModel("edit", "img-edit-b");
+    c.setModel("recreate", "img-edit-b");
+    flush();
+
+    expect(c.videoModel(img)).toBe("vid-i2v");
+    expect(c.fellBack(img, "animate")).toBe(true);
+    expect(c.editModel(img)).toBe("img-edit-a");
+    expect(c.fellBack(img, "edit")).toBe(true);
+    expect(c.recreateModel(img)).toBe("img-t2i");
+    expect(c.fellBack(img, "recreate")).toBe(true);
+
+    // Clip editors also drop an unreviewed/disabled session pick instead of keeping it.
+    c.setModel("edit", "vid-i2v-2");
+    flush();
+    expect(c.clipEditors().map((m) => m.id)).toEqual(["vid-i2v"]);
+    expect(c.clipModel(clip)).toBe("vid-i2v");
+    expect(c.fellBack(clip, "edit")).toBe(true);
+  } finally {
+    dispose();
+  }
+});

@@ -33,7 +33,7 @@ import { type Options } from "../runs/item-jobs";
 import type { useSuggestions } from "../runs/suggestions";
 import { ABOUT } from "./about";
 import { ideaSections, reviewRow } from "./idea-sections";
-import { modelMenu } from "./model-menu";
+import { modelMenu, unionModels } from "./model-menu";
 import { useSaveFrame, useVideoEdit } from "./queries";
 
 const VIDEO_EDITS = [
@@ -49,18 +49,18 @@ export function useEditSettings() {
     modelName = useModelName(),
     media = useMediaModels();
   return (m: StoreMedia): MenuItem[] => {
-    const editors =
-      m.kind === "video"
+    const editorsOf = (x: StoreMedia) =>
+      (x.kind === "video"
         ? choices.clipEditors()
-        : offered(media.loaded("image"), choices.editModel(m)).filter((x) => x.caps.edit);
-    // A clip's own editors are few, and Fast's or Quality's may take no clip.
-    const classes = m.kind === "video" ? [] : choices.classes.rows("edit");
+        : offered(media.loaded("image"), choices.editModel(x)).filter((k) => k.caps.edit)
+      ).map((k) => ({ ...k, name: k.name || modelName(k.id) }));
     return modelMenu(
       choices,
       "edit",
       m,
-      editors.map((x) => ({ ...x, name: x.name || modelName(x.id) })),
-      classes,
+      (items) => unionModels(items, editorsOf),
+      // A clip's own editors are few, and Fast's or Quality's may take no clip.
+      (items) => (items.every((x) => x.kind === "image") ? choices.classes.rows("edit") : []),
     );
   };
 }

@@ -149,8 +149,8 @@ export function useItemJobs(options: Options) {
           request: recipeRequest(m, choices.count(m), r),
         })
       : again(m, { loras: r.settings.loras }, m.model);
-  const edit = (m: StoreMedia, prompt: string, history?: PromptSteps) => {
-    choices.noteFallback(m, "edit");
+  const edit = (m: StoreMedia, prompt: string, history?: PromptSteps, quiet = false) => {
+    if (!quiet) choices.noteFallback(m, "edit");
     return run({
       kind: "image",
       model: choices.editModel(m),
@@ -449,7 +449,7 @@ function useRerun() {
         model,
         onSelect: () => run(m, model.id),
         several: each(
-          (x) => run(x, model.id === x.model ? undefined : model.id),
+          (x) => run(x, model.id),
           (x) => !!x.prompt && takes(x, model),
         ),
       }),

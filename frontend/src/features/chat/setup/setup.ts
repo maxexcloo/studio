@@ -41,6 +41,7 @@ export function useSetup(conversation: () => ChatConversation | undefined, fresh
     defaultId,
     known,
     model,
+    pickedActive,
     preset: standard,
     readsImages,
     readsDocuments,
@@ -159,9 +160,13 @@ export function useSetup(conversation: () => ChatConversation | undefined, fresh
       // Another model leaves behind what only a preset sets.
       change({ model: id });
     },
-    modelDiffers: () => !!sessionModel() && sessionModel() !== defaultId(),
+    modelDiffers: () => pickedActive() && sessionModel() !== defaultId(),
     clearModel: () => {
       setSessionModel(undefined);
+      setFreshThinking(undefined);
+      setFreshInstructions(undefined);
+      setFreshVariety(undefined);
+      setFreshServers(undefined);
       setFreshExtras(undefined);
     },
     setThinking: (thinking: string) =>

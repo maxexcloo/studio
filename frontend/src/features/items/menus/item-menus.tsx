@@ -158,33 +158,32 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
   // video model that takes it; with Check Prompt on, its proposal opens for review first.
   const editChange = (m: StoreMedia, ask: ChangeAsk, now = false) => {
     const model = writer();
-    const generationModel = choices.runsOn(m, "edit");
     const run = async (list: Checked[]) => {
+      choices.noteFallback(m, "edit");
+      const target = choices.runsOn(m, "edit");
       for (const { prompt, history } of list)
         await (m.kind === "video"
-          ? jobs.editClip(m, prompt, generationModel!, history)
-          : edit(m, prompt, history));
+          ? jobs.editClip(m, prompt, target!, history)
+          : edit(m, prompt, history, true));
     };
     if (!model || !writing()) {
-      if ("change" in ask) {
-        if (m.kind === "video") choices.noteFallback(m, "edit");
-        void run(splitLines(ask.change).map((prompt) => ({ prompt })));
-      }
+      if ("change" in ask) void run(splitLines(ask.change).map((prompt) => ({ prompt })));
       return;
     }
-    choices.noteFallback(m, "edit");
     if (review.first() && !now)
       return reviewPrompt({
         kind: m.kind,
         write: () =>
           proposeChange(m, ask, model, contextOf(m), {
-            generationModel,
+            generationModel: choices.runsOn(m, "edit"),
             loras: choices.loras(m, "edit")?.map((l) => l.name),
             mode: "edit",
           }),
         run,
         settings: () => editing(m),
       });
+    choices.noteFallback(m, "edit");
+    const generationModel = choices.runsOn(m, "edit");
     void whileWriting(
       m.id,
       "edit",
@@ -331,6 +330,14 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     return list ? { loras: list.map((l) => ({ ...l, enabled: true })) } : {};
   };
 
+  const recreateDraft = (m: StoreMedia) => {
+    choices.noteFallback(m, "recreate");
+    recreate(m);
+    const id = choices.recreateModel(m);
+    const found = id && id !== m.model && models.loaded(m.kind as Kind).find((x) => x.id === id);
+    if (found) chooseModel(found);
+  };
+
   const menus = {
     animate: useAnimateMenu(
       jobs,
@@ -410,7 +417,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       change,
       compareSeeds: (m) =>
         compose(() => {
-          recreate(m);
+          recreateDraft(m);
           updateDraft({
             compare: {
               axis: "seed",
@@ -418,16 +425,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
             },
           });
         }),
-      recreateInComposer: (m) => {
-        choices.noteFallback(m, "recreate");
-        compose(() => {
-          recreate(m);
-          const id = choices.recreateModel(m);
-          const found =
-            id && id !== m.model && models.loaded(m.kind as Kind).find((x) => x.id === id);
-          if (found) chooseModel(found);
-        });
-      },
+      recreateInComposer: (m) => compose(() => recreateDraft(m)),
       lorasInComposer: (m) => compose(() => takeLoras(m)),
       moreLikeThis: me.data?.access.features?.promptAssistant ? moreLikeThis : undefined,
       keys: options.keys === "viewer",

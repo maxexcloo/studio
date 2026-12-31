@@ -6,39 +6,36 @@ import { resetAccountState } from "../../../lib/saved/account-reset";
 import type { ChatModel } from "../../../queries/models/assistant";
 
 const updateMutate = vi.fn();
-const chatModels: ChatModel[] = [
-  {
-    id: "default-chat",
-    name: "Default Chat",
-    cloud: false,
-    images: false,
-    documents: false,
-    reasoning: false,
-    member: false,
-    unreviewed: false,
-    disabled: false,
-  },
-  {
-    id: "second-chat",
-    name: "Second Chat",
-    cloud: true,
-    images: false,
-    documents: false,
-    reasoning: false,
-    member: false,
-    unreviewed: false,
-    disabled: false,
-  },
-];
+let chatModels: ChatModel[] = [];
+let prefsData: {
+  chatInstructions?: string;
+  chatPresets?: {
+    name: string;
+    model: string;
+    thinking?: string;
+    instructions?: string;
+    variety?: string;
+    servers?: string[];
+    fallbackModel?: string;
+    temperature?: number;
+    topP?: number;
+  }[];
+} = {};
 
 vi.mock("../../../app/openers/handover", () => ({ handover: () => undefined }));
 vi.mock("../../../queries/account/mcp", () => ({
-  useMcpServers: () => ({ isSuccess: true, data: [] }),
+  useMcpServers: () => ({
+    isSuccess: true,
+    data: [
+      { id: "srv-default", default: true },
+      { id: "srv-extra", default: false },
+    ],
+  }),
 }));
 vi.mock("../../../queries/account/settings", () => ({
   hasPlugin: () => false,
   useMe: () => ({ data: undefined }),
-  usePreferences: () => ({ data: {} }),
+  usePreferences: () => ({ data: prefsData }),
   useSavePreferences: () => ({ mutate: vi.fn() }),
 }));
 vi.mock("../../../queries/models/assistant", () => ({
@@ -72,6 +69,31 @@ const { useSetup } = await import("./setup");
 beforeEach(() => {
   resetAccountState();
   updateMutate.mockReset();
+  prefsData = { chatInstructions: "Account instructions." };
+  chatModels = [
+    {
+      id: "default-chat",
+      name: "Default Chat",
+      cloud: false,
+      images: false,
+      documents: false,
+      reasoning: false,
+      member: false,
+      unreviewed: false,
+      disabled: false,
+    },
+    {
+      id: "second-chat",
+      name: "Second Chat",
+      cloud: true,
+      images: false,
+      documents: false,
+      reasoning: false,
+      member: false,
+      unreviewed: false,
+      disabled: false,
+    },
+  ];
 });
 
 test("New Chat starts on the last model picked in this session until Use Default or account reset", () => {
@@ -117,6 +139,89 @@ test("New Chat starts on the last model picked in this session until Use Default
     resetAccountState();
     flush();
     expect(freshChat.model()).toBe("default-chat");
+  } finally {
+    dispose();
+  }
+});
+
+test("a chat model turned off or unreviewed is dropped from the session pick", () => {
+  const { freshChat, dispose } = createRoot((dispose) => ({
+    freshChat: useSetup(
+      () => undefined,
+      () => true,
+    ),
+    dispose,
+  }));
+  try {
+    freshChat.pickModel("second-chat");
+    flush();
+    expect(freshChat.model()).toBe("second-chat");
+    expect(freshChat.modelDiffers()).toBe(true);
+
+    // Turned off: New Chat drops it and falls back to the default text model.
+    chatModels[1] = { ...chatModels[1]!, disabled: true };
+    expect(freshChat.model()).toBe("default-chat");
+    expect(freshChat.modelDiffers()).toBe(false);
+
+    // Unreviewed: also dropped from the session pick.
+    chatModels[1] = { ...chatModels[1]!, disabled: false, unreviewed: true };
+    expect(freshChat.model()).toBe("default-chat");
+    expect(freshChat.modelDiffers()).toBe(false);
+  } finally {
+    dispose();
+  }
+});
+
+test("Use Default after picking a preset in New Chat clears all preset settings", () => {
+  const preset = {
+    name: "Brief Helper",
+    model: "second-chat",
+    thinking: "high",
+    instructions: "Answer in one line.",
+    variety: "low",
+    servers: ["srv-extra"],
+    fallbackModel: "default-chat",
+    temperature: 0.3,
+    topP: 0.8,
+  };
+  prefsData = { chatInstructions: "Account instructions.", chatPresets: [preset] };
+  chatModels.push({
+    ...chatModels[1]!,
+    id: "preset:own:Brief Helper",
+    name: "Brief Helper",
+    preset: { model: "second-chat", name: "Second Chat", everyone: false },
+  });
+
+  const { freshChat, dispose } = createRoot((dispose) => ({
+    freshChat: useSetup(
+      () => undefined,
+      () => true,
+    ),
+    dispose,
+  }));
+  try {
+    freshChat.pickModel("preset:own:Brief Helper");
+    flush();
+    expect(freshChat.model()).toBe("second-chat");
+    expect(freshChat.setup.thinking).toBe("high");
+    expect(freshChat.setup.instructions).toBe("Answer in one line.");
+    expect(freshChat.setup.variety).toBe("low");
+    expect(freshChat.setup.servers).toEqual(["srv-extra"]);
+    expect(freshChat.setup.temperature).toBe(0.3);
+    expect(freshChat.setup.topP).toBe(0.8);
+    expect(freshChat.setup.fallbackModel).toBe("default-chat");
+
+    freshChat.clearModel();
+    flush();
+    expect(freshChat.model()).toBe("default-chat");
+    expect(freshChat.modelDiffers()).toBe(false);
+    expect(freshChat.setup.thinking).toBe("");
+    expect(freshChat.setup.instructions).toBe("Account instructions.");
+    expect(freshChat.setup.variety).toBe("");
+    expect(freshChat.setup.servers).toEqual(["srv-default"]);
+    expect(freshChat.setup.temperature).toBeUndefined();
+    expect(freshChat.setup.topP).toBeUndefined();
+    expect(freshChat.setup.fallbackModel).toBeUndefined();
   } finally {
     dispose();
   }

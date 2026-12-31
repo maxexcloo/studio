@@ -54,7 +54,7 @@ import { ABOUT } from "./about";
 import { ideaSections, reviewRow } from "./idea-sections";
 import { toggledLora } from "./lora-order";
 import type { LoraRow, useLoraRows } from "./lora-rows";
-import { modelMenu } from "./model-menu";
+import { modelMenu, unionModels } from "./model-menu";
 
 const COUNTS = [1, 2, 3, 4, 8, 16, 32, MAX_IMAGE_COUNT];
 
@@ -98,16 +98,26 @@ export const runMenu = (
 export function useRecreateSettings() {
   const choices = useItemChoices(),
     modelName = useModelName();
-  const modelRow = (m: StoreMedia): MenuItem[] => {
-    if (!m.prompt.trim()) return [];
-    const available = offered(choices.recreateModels(m), choices.recreateModel(m)).map((x) => ({
-      ...x,
-      name: x.name || modelName(x.id),
-    }));
-    return modelMenu(choices, "recreate", m, available);
+  const availableOf = (x: StoreMedia) =>
+    x.prompt.trim()
+      ? offered(choices.recreateModels(x), choices.recreateModel(x)).map((k) => ({
+          ...k,
+          name: k.name || modelName(k.id),
+        }))
+      : [];
+  const modelRow = (m: StoreMedia, items: StoreMedia[] = [m]): MenuItem[] => {
+    if (!items.some((x) => x.prompt.trim())) return [];
+    return modelMenu(
+      choices,
+      "recreate",
+      m,
+      (list) => unionModels(list, availableOf),
+      undefined,
+      items,
+    );
   };
   return Object.assign(
-    (m: StoreMedia): MenuItem[] => [
+    (m: StoreMedia, items: StoreMedia[] = [m]): MenuItem[] => [
       choice(
         "Count",
         <Icon of={Hash} />,
@@ -117,7 +127,7 @@ export function useRecreateSettings() {
         choices.count(m),
         (n) => choices.setCount(m, n),
       ),
-      ...modelRow(m),
+      ...modelRow(m, items),
     ],
     { modelRow },
   );
@@ -342,7 +352,7 @@ export function useRecreateMenu(ctx: {
         ]
       : [];
   };
-  const menu = (m: StoreMedia, suggest = true): MenuItem[] => {
+  const menu = (m: StoreMedia, suggest = true, items: StoreMedia[] = [m]): MenuItem[] => {
     const ideas =
       suggest && ctx.writing()
         ? ctx.suggestions.items("recreate", m)
@@ -354,7 +364,7 @@ export function useRecreateMenu(ctx: {
         )
       : [];
     const settings: MenuItem[] = menuSection([
-      ...recreating(m),
+      ...recreating(m, items),
       ...(ctx.writing() ? [reviewRow(review)] : []),
     ]);
     const custom: MenuItem = {
@@ -494,7 +504,7 @@ export function useRecreateMenu(ctx: {
     ];
     // A clip is one a request, spoken or sung as written, so it has no count and no written change.
     if (m.kind === "audio") {
-      const audioModel = recreating.modelRow(m);
+      const audioModel = recreating.modelRow(m, items);
       return [...audioModel, ...(audioModel.length ? group(runs) : runs), ...group(composer)];
     }
     return [

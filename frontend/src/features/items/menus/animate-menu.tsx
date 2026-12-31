@@ -16,7 +16,7 @@ import { reviewPrompt } from "../dialogs/review-prompt";
 import { type useItemJobs } from "../runs/item-jobs";
 import type { useSuggestions } from "../runs/suggestions";
 import { ideaSections, reviewRow } from "./idea-sections";
-import { modelMenu } from "./model-menu";
+import { modelMenu, unionModels } from "./model-menu";
 
 const MAX_MODIFIERS = 3;
 
@@ -34,9 +34,6 @@ function useAnimateSettings() {
     const video = videoModels(m);
     const caps = video.find((x) => x.id === choices.videoModel(m))?.caps;
     const { choices: seconds, whole } = lengths(caps ?? { kind: "video" });
-    const classes = choices.classes
-      .rows("video")
-      .filter((c) => video.some((x) => x.id === c.comesTo));
     const longer = seconds.find((s) => s > whole);
     const length = choice(
       "Length",
@@ -49,7 +46,17 @@ function useAnimateSettings() {
       choices.length(),
       choices.setLength,
     );
-    return [shared(length), ...modelMenu(choices, "animate", m, video, classes)];
+    return [
+      shared(length),
+      ...modelMenu(
+        choices,
+        "animate",
+        m,
+        (items) => unionModels(items, videoModels),
+        (_items, list) =>
+          choices.classes.rows("video").filter((c) => list.some((x) => x.id === c.comesTo)),
+      ),
+    ];
   };
   return { settings, videoModels };
 }

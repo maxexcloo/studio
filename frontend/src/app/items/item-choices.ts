@@ -59,15 +59,12 @@ export function useItemChoices() {
   const editors = () => models.loaded("image").filter((m) => !!m.caps.edit);
   const family = (m: StoreMedia) => local.data?.find((x) => x.id === m.model)?.familyName;
   /** The model a choice names in a list; `kind` where it may name Fast or Quality. */
-  const saved = (
-    id: string | undefined,
-    list: MediaModel[],
-    kind?: ClassKind,
-    runnable = false,
-  ) => {
+  const saved = (id: string | undefined, list: MediaModel[], kind?: ClassKind, picked = false) => {
     const named = kind ? classes.resolve(kind, id) : id;
     const found = list.find((m) => m.id === named);
-    return found && (!runnable || canRun(found)) ? found : undefined;
+    return found && (!picked || (canRun(found) && !found.disabled && !found.unreviewed))
+      ? found
+      : undefined;
   };
   const animateModels = (m: StoreMedia) => models.loaded("video").filter((x) => canAnimate(m, x));
   const usualEditor = (m: StoreMedia) =>
@@ -85,8 +82,7 @@ export function useItemChoices() {
     return (saved(pickedModels().animate, list, "video", true) ?? defaultVideo(m))?.id;
   };
   /** The video models that change a clip. */
-  const clipEditors = () =>
-    offered(models.loaded("video"), pickedModels().edit).filter((x) => !!x.caps.videoClips);
+  const clipEditors = () => offered(models.loaded("video")).filter((x) => !!x.caps.videoClips);
   // Its own where it takes a clip, else the Animate menu's, else the first ready one.
   const usualClipEditor = (m: StoreMedia) => {
     const takers = clipEditors();
