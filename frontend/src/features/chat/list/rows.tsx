@@ -13,12 +13,11 @@ import { Icon } from "../../../ui/marks/icon";
 import { ContextMenu } from "../../../ui/menus/context-menu";
 import { Menu, type MenuItem, MoreButton } from "../../../ui/menus/menu";
 import { More } from "../../../ui/pages/load-more";
-import type { Trail } from "../../iterate/steps";
 import { useOpenTrail, useTrailMenu } from "../../iterate/trail-menu";
 import { setJump } from "../conversation/asked";
 import { current } from "../conversation/current";
 import { useOpenChat } from "../conversation/open-chat";
-import { chatItems, type useChats } from "../conversation/queries";
+import type { useChats } from "../conversation/queries";
 import {
   chatMenu,
   selected,
@@ -31,7 +30,7 @@ import { useProjectMenu } from "../menu/project-menu";
 import { useChatLinks } from "../menu/share";
 import { menuOpen } from "../results/menu-open";
 import { useIsUnread } from "../unread/unread";
-import { type Entry, ofChat, ofTrail, together } from "./entries";
+import type { Entry } from "./entries";
 
 /** How many rows show at first, once the list has drawn, and how many more each reach for its end adds. */
 const SCREENFUL = 50;
@@ -58,7 +57,7 @@ const firstLine = (text = "") =>
  */
 export function Rows(props: {
   chats?: ReturnType<typeof useChats>;
-  trails: Trail[];
+  entries: Entry[];
   loading: boolean;
   sort: string;
   filtered: boolean;
@@ -82,14 +81,7 @@ export function Rows(props: {
       clearTimeout(timer);
     };
   });
-  const entries = createMemo(() =>
-    together(
-      props.chats ? chatItems(props.chats.data).map(ofChat) : [],
-      props.trails.map(ofTrail),
-      props.sort,
-      !!props.chats?.hasNextPage,
-    ),
-  );
+  const entries = () => props.entries;
   const rows = () => entries().slice(0, limit());
   // Shows more of what is here before asking Studio for more chats.
   const pages = {

@@ -58,3 +58,14 @@ export function together(chats: Entry[], trails: Entry[], sort: string, more: bo
     ...merge(others, trails.filter(rest), sort, more),
   ];
 }
+
+/** What Select All ticks of a list: every entry in it. */
+export const everyId = (entries: Entry[]) => new Set(entries.map((e) => e.id));
+/** The chats and sessions ticked in a list, which are what Delete removes. */
+export const ticked = (entries: Entry[], ids: ReadonlySet<string>) => {
+  const on = entries.filter((e) => ids.has(e.id));
+  return {
+    chats: on.flatMap((e) => (e.chat ? [e.chat] : [])),
+    trails: on.flatMap((e) => (e.trail ? [e.trail] : [])),
+  };
+};

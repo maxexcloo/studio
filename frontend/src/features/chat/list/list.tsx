@@ -30,6 +30,7 @@ import { chatKeys, type ChatView } from "../conversation/cache";
 import { chatItems, useChats } from "../conversation/queries";
 import { exitSelecting, finished, selected, selecting, setSelected } from "../menu/chat-menu";
 import { useRemoveChats } from "../menu/remove";
+import { everyId, ofChat, ofTrail, ticked, together } from "./entries";
 import { New } from "./new-chat";
 import { Rows } from "./rows";
 import { type Kind, NO_FILTERS, setShown, showKind, shown } from "./shown";
@@ -92,6 +93,15 @@ export function ChatList(props: { trails: Trail[]; loading: boolean; chats: bool
   const trails = createMemo(() =>
     kind() === "chats" ? [] : findTrails(props.trails, { ...shown, q: q(), sort: sort() }),
   );
+  // What the rows, Select All and its count go by: a session waiting for chats still to come is in none.
+  const entries = createMemo(() =>
+    together(
+      read().map(ofChat),
+      trails().map(ofTrail),
+      sort(),
+      listsChats() && !!chats.hasNextPage,
+    ),
+  );
   const facets = () => (listsChats() ? chats.data?.pages[0]?.facets : undefined);
   const models = useChatModels(),
     family = useChatFamily(),
@@ -139,10 +149,7 @@ export function ChatList(props: { trails: Trail[]; loading: boolean; chats: bool
   };
   const filters = () => +shown.media + +shown.videos + +shown.pinned + +!!shown.model;
   const hasFilters = () => showModels() || toggles().length > 0;
-  const picked = () => ({
-    chats: read().filter((c) => selected().has(c.id)),
-    trails: trails().filter((t) => selected().has(t.ref)),
-  });
+  const picked = () => ticked(entries(), selected());
   const remove = useRemoveSelected();
   onCleanup(exitSelecting);
   return (
@@ -205,10 +212,8 @@ export function ChatList(props: { trails: Trail[]; loading: boolean; chats: bool
               inline
               count={selected().size}
               onExit={exitSelecting}
-              total={read().length + trails().length}
-              onAll={() =>
-                setSelected(new Set([...read().map((c) => c.id), ...trails().map((t) => t.ref)]))
-              }
+              total={entries().length}
+              onAll={() => setSelected(everyId(entries()))}
             >
               <Show when={selected().size}>
                 <Button
@@ -234,7 +239,7 @@ export function ChatList(props: { trails: Trail[]; loading: boolean; chats: bool
       <Loading fallback={<LoadingState label="Loading Chats" />}>
         <Rows
           chats={listsChats() ? chats : undefined}
-          trails={trails()}
+          entries={entries()}
           loading={props.loading && kind() !== "chats"}
           sort={sort()}
           filtered={!!q() || !!filters()}

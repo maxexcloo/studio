@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 
 import type { ChatConversation } from "../../../api/types.gen";
 import type { Trail } from "../../iterate/steps";
-import { ofChat, ofTrail, together } from "./entries";
+import { everyId, ofChat, ofTrail, ticked, together } from "./entries";
 
 const chat = (id: string, updatedAt: number, pinned = false) =>
   ofChat({ id, title: id, updatedAt, pinned, model: "", status: "" } as ChatConversation);
@@ -40,4 +40,17 @@ it("merges by name and by least recent, and lists either kind alone", () => {
   expect(ids(together(chats, trails, "activeReverse", false))).toBe("Apple Banana cherry");
   expect(ids(together([], trails, "steps", false))).toBe("Banana");
   expect(ids(together(chats, [], "newest", true))).toBe("Apple cherry");
+});
+
+it("ticks and deletes no session still waiting behind a page of chats", () => {
+  const chats = [chat("a", 9), chat("b", 5)],
+    trails = [trail("x", 7), trail("waiting", 1)];
+  const listed = together(chats, trails, "", true);
+  const all = everyId(listed);
+  expect([...all]).toEqual(["a", "x", "b"]);
+  const picked = ticked(listed, all);
+  expect(picked.chats.map((c) => c.id)).toEqual(["a", "b"]);
+  expect(picked.trails.map((t) => t.ref)).toEqual(["x"]);
+  // Nor one ticked before it went back to waiting.
+  expect(ticked(listed, new Set(["waiting"])).trails).toEqual([]);
 });
