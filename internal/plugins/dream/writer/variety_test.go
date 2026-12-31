@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/config"
-	"github.com/maxexcloo/studio/internal/ideas"
+	"github.com/maxexcloo/studio/internal/llm/ideas"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/radiance"

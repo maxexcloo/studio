@@ -18,7 +18,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
-	"github.com/maxexcloo/studio/internal/ideas/ideastest"
+	"github.com/maxexcloo/studio/internal/llm/ideas/ideastest"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/cloud"
 	"github.com/maxexcloo/studio/internal/plugins/dream"

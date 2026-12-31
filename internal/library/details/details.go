@@ -204,6 +204,8 @@ func (s *Service) FillRecord(ctx context.Context, e records.Entry, waiting bool)
 			Source: source.URL, Header: header, Roles: roles(), Reviewed: examples}, waiting)
 		if err != nil {
 			slog.Warn("The text model could not suggest a LoRA's details", "lora", e.ID, "error", err)
+			// What it answered with an error is what was refused.
+			suggested = writer.Details{}
 		} else {
 			suggested.Triggers, suggested.Tags = tidyWords(suggested.Triggers, 10), tidyWords(suggested.Tags, 6)
 		}

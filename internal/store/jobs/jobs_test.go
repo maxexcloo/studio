@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/h3"
+	"github.com/maxexcloo/studio/internal/llm/h3"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/items"
@@ -139,6 +139,20 @@ func TestQueueSummaryAndGroupProgress(t *testing.T) {
 			t.Fatal(err)
 		}
 		refs = append(refs, provenance.Reference{ID: id, Role: "reference"})
+	}
+	// A seed past the largest signed number is shown whole.
+	for asked, want := range map[string]string{"9223372036854775807": "9223372036854775807", "9223372036854775808": "9223372036854775808",
+		"18446744073709551615": "18446744073709551615"} {
+		made, err := db.Jobs.CreateJobBatch(ctx, []jobs.Job{{AccountID: a.ID, Kind: "image", Model: "m", Request: []byte(`{"seed":` + asked + `}`)}}, nil, nil)
+		if err != nil || len(made) != 1 {
+			t.Fatal(made, err)
+		}
+		if got := made[0].RequestSummary; got == nil || got.Seed == nil || *got.Seed != want {
+			t.Errorf("seed %s is listed as %+v", asked, got)
+		}
+		if _, err := db.WriteDB.ExecContext(ctx, "DELETE FROM jobs WHERE id=?", made[0].ID); err != nil {
+			t.Fatal(err)
+		}
 	}
 	asked := jobs.Job{AccountID: a.ID, Kind: "image", Model: "m", References: refs,
 		Request: []byte(`{"prompt":"gum","negative_prompt":"blur","loras":["ink:0.8",3],"num_inference_steps":8,"seed":42,"seconds":5}`)}

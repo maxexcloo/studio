@@ -29,7 +29,7 @@ func cells(variants []variantInput) []string {
 }
 
 func TestAMatrixRunsEveryPromptOnEveryModelOnTheSameSeeds(t *testing.T) {
-	seed := uint64(7)
+	seed := provenance.Seed(7)
 	base := variantInput{Label: "Base", Model: "a", Settings: jobs.JobInput{Settings: provenance.Settings{Seed: &seed, LoRAs: []provenance.LoRA{{Name: "ink", Strength: 1}}}}}
 	m := matrix{Base: base, Prompts: []string{"gum", "wattle"}, Models: []string{"a", "cloud-b"}, Count: 2}
 	got, first, err := m.variants(provides)
@@ -73,13 +73,13 @@ func TestAScoutMakesTwoImagesOnEachModelFirst(t *testing.T) {
 func slicesOf(s string, n int) []string { return strings.Fields(strings.Repeat(s+" ", n)) }
 
 func TestAMatrixCountsNoSeedPastTheLargest(t *testing.T) {
-	run := func(seed uint64) ([]variantInput, error) {
+	run := func(seed provenance.Seed) ([]variantInput, error) {
 		m := matrix{Prompts: []string{"gum", "wattle"}, Models: []string{"a"}, Count: 2}
 		m.Base.Settings.Seed = &seed
 		got, _, err := m.variants(provides)
 		return got, err
 	}
-	const largest = ^uint64(0)
+	const largest = ^provenance.Seed(0)
 	if got, err := run(largest); err != errInput {
 		t.Errorf("a second image past the largest seed: %d variants, %v", len(got), err)
 	}

@@ -10,16 +10,16 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/ideas"
 	libraryguides "github.com/maxexcloo/studio/internal/library/guides"
 	"github.com/maxexcloo/studio/internal/library/modelrecords"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
-	"github.com/maxexcloo/studio/internal/plugin/taste"
+	"github.com/maxexcloo/studio/internal/llm/ideas"
+	"github.com/maxexcloo/studio/internal/llm/target"
+	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	"github.com/maxexcloo/studio/internal/plugins/dream/requests"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/wording"
@@ -58,7 +58,7 @@ func (s *Service) WriteIdea(ctx context.Context, a accounts.Account, c *wire.Car
 	if err != nil {
 		return err
 	}
-	guide := prompts.GuideIn(w.Model, guides, w.run())
+	guide := target.GuideIn(w.Model, guides, w.run())
 	b, err := s.ideasBrief(ctx, a, w.Kind, w.Excluded)
 	if err != nil {
 		return err

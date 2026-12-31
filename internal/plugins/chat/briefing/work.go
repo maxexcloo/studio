@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/h3"
+	"github.com/maxexcloo/studio/internal/llm/h3"
 	"github.com/maxexcloo/studio/internal/modelnames"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/store/jobs"

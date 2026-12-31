@@ -105,6 +105,9 @@ test("a Radiance image request sends each setting only when the model takes it, 
     transparent: true,
     inpaint: true,
   });
+  // A number would round a seed this long.
+  for (const seed of ["9007199254740993", "18446744073709551615"])
+    expect(request({ ...draft, seed }, full, 4, 0).seed).toBe(seed);
   expect(request(draft, full, 4, 0)).toEqual({
     prompt: "a gum tree",
     negative: "blurry",

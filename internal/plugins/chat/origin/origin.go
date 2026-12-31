@@ -10,7 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/maxexcloo/studio/internal/assistant"
-	"github.com/maxexcloo/studio/internal/h3"
+	"github.com/maxexcloo/studio/internal/llm/h3"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
 	"github.com/maxexcloo/studio/internal/plugins/chat/files"

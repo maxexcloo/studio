@@ -126,7 +126,8 @@ export function applyPatch(
   if (w && h) Object.assign(set, { size, aspect: aspectOf(w, h) });
   else if (aspect) Object.assign(set, { size: "", aspect });
   if (typeof patch.negative_prompt === "string") set.negative = patch.negative_prompt;
-  if (typeof patch.seed === "number") set.seed = String(patch.seed);
+  if (typeof patch.seed === "number" || typeof patch.seed === "string")
+    set.seed = String(patch.seed);
   if (typeof patch.sampler === "string") set.sampler = patch.sampler;
   if (typeof patch.scheduler === "string") set.scheduler = patch.scheduler;
   if (typeof patch.prompt === "string") {

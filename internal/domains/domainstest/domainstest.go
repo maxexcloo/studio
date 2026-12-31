@@ -6,7 +6,7 @@ import (
 	"database/sql"
 
 	"github.com/maxexcloo/studio/internal/domains"
-	"github.com/maxexcloo/studio/internal/plugin/taste"
+	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/store/items"
 )
 
@@ -17,7 +17,9 @@ type Taste struct {
 	Knows  taste.Facts
 }
 
-func (t Taste) Steering(context.Context, int64, string) (taste.Steering, error) { return t.Steers, nil }
+func (t Taste) Steering(context.Context, int64, string) (taste.Steering, error) {
+	return t.Steers, nil
+}
 
 func (t Taste) Facts(context.Context) (taste.Facts, error) { return t.Knows, nil }
 

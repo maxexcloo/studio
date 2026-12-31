@@ -169,11 +169,48 @@ func TestUnknownFieldSuggestsAnEmbeddedStructsField(t *testing.T) {
 		"step":     `unknown field "step"; the tool takes: Size (integer), Shape (integer), steps (integer), action (string). Did you mean "steps"?`,
 		"Settings": `unknown field "Settings"; the tool takes: Size (integer), Shape (integer), steps (integer), action (string). Did you mean "steps"?`,
 	} {
-		if got := unknownField(given, reflect.TypeOf(&args)); got != want {
+		if got := unknownField(given, "", fieldsOf(reflect.TypeOf(&args))); got != want {
 			t.Errorf("message %q, want %q", got, want)
 		}
 	}
-	if got := unknownField("id", reflect.TypeFor[*struct{ *named }]()); got != `unknown field "id"; this tool takes no arguments` {
+	if got := unknownField("id", "", fieldsOf(reflect.TypeFor[*struct{ *named }]())); got != `unknown field "id"; this tool takes no arguments` {
 		t.Errorf("message %q for a tool with nothing to name", got)
+	}
+}
+
+// A wrong field is found where it is, by the types it is read into or, for a tool's call, by its schema, which
+// also gives the types. What the schema leaves open is answered from the types.
+func TestAWrongFieldIsFoundWhereItIs(t *testing.T) {
+	tool := Tool{InputSchema: Schema(`"brief":{"type":"object","properties":{"words":{"type":"string"}}},"sides":{"type":"array","items":{"type":"object","properties":{"size":{"enum":["a"]}}}},"data":{"type":"object"},"look":{"type":"object"}`, "")}
+	for raw, want := range map[string][2]string{
+		`{"brief":{"word":1}}`:             {`unknown field "word" in brief; brief takes: words (string), theirs (integer). Did you mean "words"?`, `Unknown field "word" in brief; brief takes: words (string). Did you mean "words"?`},
+		`{"sides":[{"size":"a"},{"x":1}]}`: {`unknown field "x" in sides; sides takes: size (string)`, `Unknown field "x" in sides; sides takes: size (string)`},
+		`{"look":{"shade":1}}`:             {`unknown field "shade" in look; look takes: steps (integer). Did you mean "steps"?`, `Unknown field "shade" in look; look takes: steps (integer). Did you mean "steps"?`},
+		`{"dat":{}}`:                       {`unknown field "dat"; the tool takes: brief (object), sides (array of object), data (object), look (object), other (string). Did you mean "data"?`, `Unknown field "dat"; the tool takes: brief (object), data (object), look (object), sides (array of object). Did you mean "data"?`},
+	} {
+		var args struct {
+			Brief struct {
+				Words  string `json:"words"`
+				Theirs int    `json:"theirs"`
+			} `json:"brief"`
+			Sides []struct {
+				Size string `json:"size"`
+			} `json:"sides"`
+			Data json.RawMessage `json:"data"`
+			Look *struct {
+				Steps int `json:"steps"`
+			} `json:"look"`
+			Other string `json:"other"`
+		}
+		err := Arguments(json.RawMessage(raw), &args)
+		if err == nil {
+			t.Fatalf("%s was taken", raw)
+		}
+		if got := strings.TrimPrefix(err.Error(), ErrToolArguments.Error()+": "); got != want[0] {
+			t.Errorf("%s: %s, want %s", raw, got, want[0])
+		}
+		if got := tool.Refusal(false, json.RawMessage(raw), err); got != want[1] {
+			t.Errorf("%s by its schema: %s, want %s", raw, got, want[1])
+		}
 	}
 }

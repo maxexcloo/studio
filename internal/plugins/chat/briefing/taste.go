@@ -5,8 +5,8 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/assistant"
-	"github.com/maxexcloo/studio/internal/plugin/taste"
-	"github.com/maxexcloo/studio/internal/prompts"
+	"github.com/maxexcloo/studio/internal/llm/prompts"
+	"github.com/maxexcloo/studio/internal/llm/taste"
 )
 
 // chatTaste is a chat's steering without the words and tags the person likes or Studio learnt, and without the

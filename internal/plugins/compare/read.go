@@ -31,7 +31,7 @@ type comparison struct {
 	ParentID   *int64 `json:"parentId,omitempty"`
 	SourceID   *int64 `json:"sourceId,omitempty"`
 	// Seed is the seed every variant shares, if they share one.
-	Seed *uint64 `json:"seed,omitempty"`
+	Seed *provenance.Seed `json:"seed,omitempty"`
 	// SetID is the set the comparison's results share, once it has any.
 	SetID *int64 `json:"setId,omitempty"`
 	// WinnerID is the result picked as the winner, if one is.
@@ -48,11 +48,11 @@ type variant struct {
 	JobID    *int64              `json:"jobId,omitempty"`
 	// Status is its job's, "cleared" once that is gone, or "held" while it waits for its model to be
 	// chosen.
-	Status   string  `json:"status"`
-	Progress int     `json:"progress"`
-	Error    string  `json:"error,omitempty"`
-	Prompt   string  `json:"prompt"`
-	Seed     *uint64 `json:"seed,omitempty"`
+	Status   string           `json:"status"`
+	Progress int              `json:"progress"`
+	Error    string           `json:"error,omitempty"`
+	Prompt   string           `json:"prompt"`
+	Seed     *provenance.Seed `json:"seed,omitempty"`
 	// Media are the variant's results, or the media it compares, still visible.
 	Media []items.Media `json:"media"`
 	ids   []int64
@@ -164,7 +164,7 @@ func (s *service) read(ctx context.Context, account int64, opts listOptions) ([]
 }
 
 // sharedSeed is the seed the variants share, or nil.
-func sharedSeed(variants []variant) *uint64 {
+func sharedSeed(variants []variant) *provenance.Seed {
 	if len(variants) == 0 || slices.ContainsFunc(variants, func(v variant) bool {
 		return v.Seed == nil || variants[0].Seed == nil || *v.Seed != *variants[0].Seed
 	}) {

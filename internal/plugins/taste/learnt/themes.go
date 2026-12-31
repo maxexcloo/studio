@@ -14,10 +14,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/h3"
-	"github.com/maxexcloo/studio/internal/ideas"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
-	"github.com/maxexcloo/studio/internal/plugin/taste"
+	"github.com/maxexcloo/studio/internal/llm/h3"
+	"github.com/maxexcloo/studio/internal/llm/ideas"
+	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/plugins/taste/phrases"
 	"github.com/maxexcloo/studio/internal/plugins/taste/preferences"
 	"github.com/maxexcloo/studio/internal/plugins/taste/writer"

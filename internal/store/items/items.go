@@ -12,7 +12,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/h3"
+	"github.com/maxexcloo/studio/internal/llm/h3"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
@@ -205,7 +205,7 @@ func Insert(ctx context.Context, tx *sql.Tx, m *Media) error {
 	m.Tags = []string{}
 	m.Plain = h3.Shown(m.Prompt)
 	m.Origin = cmp.Or(m.Origin, provenance.OriginComposer)
-	settings, err := json.Marshal(m.Settings)
+	settings, err := m.Settings.Stored()
 	if err != nil {
 		return err
 	}

@@ -5,32 +5,20 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
-	"database/sql"
 	"errors"
 	"os"
 	"path/filepath"
-	"strconv"
 )
 
 // CommentKey is the key Civitai's comments are read with: the account's own where it has
 // connected one, else Studio's. Civitai answers no comments without one.
 func (s *Service) CommentKey(ctx context.Context, account int64) (string, error) {
-	var sealed []byte
-	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, "SELECT sealed FROM civitai_accounts WHERE account_id=?", account).Scan(&sealed)
-	})
-	if errors.Is(err, sql.ErrNoRows) {
-		return s.key, nil
+	if s.Connected != nil {
+		if key, err := s.Connected(ctx, account); err != nil || key != "" {
+			return key, err
+		}
 	}
-	if err != nil {
-		return "", err
-	}
-	aead, err := s.Sealer()
-	if err != nil {
-		return "", err
-	}
-	key, err := aead.Open(nil, nil, sealed, []byte(strconv.FormatInt(account, 10)))
-	return string(key), err
+	return s.key, nil
 }
 
 // Sealer encrypts stored API keys with a key Studio keeps in its data directory.

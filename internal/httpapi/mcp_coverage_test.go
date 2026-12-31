@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,17 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/plugins/chat"
-	"github.com/maxexcloo/studio/internal/plugins/civitai"
-	"github.com/maxexcloo/studio/internal/plugins/cloud"
-	"github.com/maxexcloo/studio/internal/plugins/compare"
-	"github.com/maxexcloo/studio/internal/plugins/dream"
-	"github.com/maxexcloo/studio/internal/plugins/mcp"
-	"github.com/maxexcloo/studio/internal/plugins/push"
-	"github.com/maxexcloo/studio/internal/plugins/reddit"
-	"github.com/maxexcloo/studio/internal/plugins/shares"
-	"github.com/maxexcloo/studio/internal/plugins/storyboard"
-	"github.com/maxexcloo/studio/internal/plugins/taste"
+	"github.com/maxexcloo/studio/internal/plugins"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 )
@@ -318,17 +309,18 @@ func everyToolOn(t *testing.T, radiance http.Handler, options ...func(*plugin.Se
 	var tools toolsOf
 	upstream := httptest.NewServer(radiance)
 	t.Cleanup(upstream.Close)
-	f := apitest.PluginStudio(t, upstream.URL,
-		map[string]plugin.Plugin{"mcp": mcp.Plugin{}, "chat": chat.Plugin{}, "compare": compare.Plugin{}, "dream": dream.Plugin{},
-			"taste": taste.Plugin{}, "shares": shares.Plugin{}, "storyboard": storyboard.Plugin{}, "push": push.Plugin{}, "civitai": civitai.Plugin{}, "reddit": reddit.Plugin{}, "cloud": cloud.Plugin{}, "tools": &tools,
-			"library": library.Plugin{AdapterPaths: map[string]string{radiancefake.Adapter: "/worker/adapters/fixture.safetensors"}}},
-		map[string]config.Plugin{"mcp": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}},
-			"chat": {Enabled: true}, "compare": {Enabled: true}, "taste": {Enabled: true}, "shares": {Enabled: true}, "storyboard": {Enabled: true}, "push": {Enabled: true},
-			"dream":   {Enabled: true},
-			"tools":   {Enabled: true},
-			"civitai": {Enabled: true, Settings: map[string]any{"url": upstream.URL, "api-key-env": "STUDIO_TEST_CIVITAI"}},
-			"cloud":   {Enabled: true, Settings: map[string]any{"url": upstream.URL, "api-key-env": "STUDIO_TEST_CLOUD"}},
-			"reddit":  {Enabled: true, Settings: map[string]any{"redlib-url": upstream.URL}}},
+	compiled, on := maps.Clone(plugins.All), map[string]config.Plugin{"tools": {Enabled: true}}
+	compiled["tools"] = &tools
+	compiled["library"] = library.Plugin{AdapterPaths: map[string]string{radiancefake.Adapter: "/worker/adapters/fixture.safetensors"}}
+	for name := range plugins.All {
+		on[name] = config.Plugin{Enabled: true, Settings: map[string]map[string]any{
+			"civitai": {"url": upstream.URL, "api-key-env": "STUDIO_TEST_CIVITAI"},
+			"cloud":   {"url": upstream.URL, "api-key-env": "STUDIO_TEST_CLOUD"},
+			"mcp":     {"signing-key-env": "STUDIO_TEST_SIGNING"},
+			"reddit":  {"redlib-url": upstream.URL},
+		}[name]}
+	}
+	f := apitest.PluginStudio(t, upstream.URL, compiled, on,
 		append([]func(*plugin.Services){func(s *plugin.Services) {
 			s.DataDir, s.Agent = t.TempDir(), agent.NewClient(upstream.URL, "fixture-key")
 			s.Admin.Benchmarks = func(context.Context, accounts.Account, plugin.BenchmarkQuery) (any, error) { return nil, nil }

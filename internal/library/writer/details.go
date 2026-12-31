@@ -123,9 +123,16 @@ func (s *Service) Suggest(ctx context.Context, l LoRA, waiting bool) (Details, e
 		}
 		return reply, err
 	}
+	unknown := false
 	return asking.Write(ctx, []radiance.ChatMessage{{Role: "user", Content: instruction}}, ask, func(r *Details) string {
 		r.Name, r.Description = strings.TrimSpace(r.Name), strings.TrimSuffix(strings.TrimSpace(r.Description), ".")
 		if r.Role != "" && !slices.Contains(l.Roles, r.Role) {
+			// Named twice, an unknown role goes and the rest of the answer stands.
+			if unknown {
+				r.Role = ""
+				return ""
+			}
+			unknown = true
 			return "role must be one of " + strings.Join(l.Roles, ", ") + "."
 		}
 		return ""

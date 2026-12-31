@@ -11,7 +11,7 @@ export const PARTS: Record<string, Record<string, Part>> = {
   lib: {
     values: {
       job: "What a value reads as: dates, sizes, counts and lengths of time; and whether parsed JSON is a record.",
-      open: ["format", "is-record"],
+      open: ["format", "is-record", "seed"],
     },
     lists: {
       job: "A list in order, searched, picked from and ticked.",

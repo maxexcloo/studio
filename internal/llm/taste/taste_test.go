@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/plugin/taste"
+	"github.com/maxexcloo/studio/internal/llm/taste"
 )
 
 func TestOrientationSquaresWithinATenth(t *testing.T) {

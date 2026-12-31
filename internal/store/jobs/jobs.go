@@ -11,7 +11,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/h3"
+	"github.com/maxexcloo/studio/internal/llm/h3"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/database"
@@ -344,6 +344,16 @@ func scanJob(row database.Scanner) (Job, error) {
 
 func (s *Store) Job(ctx context.Context, account, id int64) (Job, error) {
 	return scanJob(s.db.ReadDB.QueryRowContext(ctx, "SELECT "+jobSummaryColumns+" FROM jobs WHERE account_id = ? AND id = ?", account, id))
+}
+
+// SetAside are the words the job that made an item set aside, none once that job is gone.
+func (s *Store) SetAside(ctx context.Context, media int64) (words []string, err error) {
+	var raw string
+	err = s.db.ReadDB.QueryRowContext(ctx, "SELECT j.set_aside FROM media m JOIN jobs j ON j.id = m.job_id WHERE m.id = ?", media).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	return words, cmp.Or(err, json.Unmarshal([]byte(raw), &words))
 }
 
 // LatestJob reads a job as it stands now: its newest retry, or the job itself when it never ran again.

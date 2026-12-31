@@ -15,7 +15,7 @@
 //
 // writer and phrases know nothing of Taste's storage, routes or jobs. What else a text model reads of Taste is
 // its tools' descriptions here, in profile and in preferences, what those tools answer, and the lines
-// internal/plugin/taste makes of its steering.
+// internal/llm/taste makes of its steering.
 //
 // The worker (work.go) and what Taste offers the rest of Studio (offered.go) reach across parts, so are here.
 package taste
