@@ -4,6 +4,7 @@ import { queryOptions } from "../cache/options.ts";
 
 export const mcpKeys = {
   servers: ["plugin", "mcp", "servers"],
+  serverTools: (id: string) => ["plugin", "mcp", "servers", id, "tools"],
   tokens: ["plugin", "mcp", "tokens"],
 } as const;
 

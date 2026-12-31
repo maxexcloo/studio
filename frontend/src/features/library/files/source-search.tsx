@@ -69,7 +69,7 @@ export function SourceSearch(props: {
     const query = { q: props.q, kind: ["lora", "locon"], limit: "6" };
     return gated(
       {
-        queryKey: [...civitaiKeys.models(query), "first"],
+        queryKey: civitaiKeys.modelsFirst(query),
         queryFn: () => api.request("GET /api/plugins/civitai/models", { query }),
       },
       props.kind === "lora" && hasPlugin(me, "civitai"),

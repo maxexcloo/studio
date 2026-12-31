@@ -17,7 +17,7 @@ import { Icon } from "../../ui/marks/icon";
 import { SortMenu } from "../../ui/menus/sort-menu";
 import { SidebarList } from "../../ui/pages/sidebar";
 import { setDeleting } from "./conversation/asked";
-import type { ChatView } from "./conversation/cache";
+import { chatKeys, type ChatView } from "./conversation/cache";
 import { chatItems, useChats } from "./conversation/queries";
 import { exitSelecting, NewChat, Rows, selected, selecting, setSelected } from "./rows";
 
@@ -76,7 +76,7 @@ export function ChatList() {
       onRefresh={() => {
         // Read for as long as Radiance isn't answering, which the pull doesn't wait for.
         void queryClient.invalidateQueries({ queryKey: assistantKeys.models });
-        return queryClient.invalidateQueries({ queryKey: ["plugin", "chat"] });
+        return queryClient.invalidateQueries({ queryKey: chatKeys.all });
       }}
       search={
         <SearchField

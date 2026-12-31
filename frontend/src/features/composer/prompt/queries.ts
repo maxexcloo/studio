@@ -26,7 +26,7 @@ const changeRecents = (
   change: (list: StorePromptRecord[]) => StorePromptRecord[],
   only: [PromptField, PromptKind] | [] = [],
 ) => {
-  const filters = { queryKey: [...composerKeys.promptLists, ...only] };
+  const filters = { queryKey: composerKeys.promptLists(only) };
   const previous = queryClient.getQueriesData<Recents>(filters);
   queryClient.setQueriesData<Recents>(filters, (list) => list && change(list));
   return () => previous.forEach(([key, data]) => queryClient.setQueryData(key, data));

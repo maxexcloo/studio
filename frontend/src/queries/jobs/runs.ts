@@ -26,7 +26,7 @@ export const usePinRun = () =>
     mutationFn: ({ id, pinned }: { id: number; pinned: boolean }) =>
       api.request("PUT /api/sets/{set}", { params: { set: String(id) }, body: { pinned } }),
     onMutate: ({ id, pinned }) =>
-      queryClient.setQueriesData<StoreGallerySet[]>({ queryKey: [...keys.sets, "all"] }, (sets) =>
+      queryClient.setQueriesData<StoreGallerySet[]>({ queryKey: keys.setsWhole }, (sets) =>
         sets?.map((s) => (s.id === id ? { ...s, pinned } : s)),
       ),
     onError: () => void queryClient.invalidateQueries({ queryKey: keys.sets }),

@@ -55,7 +55,7 @@ export function useJobs(ids: () => number[]) {
   const batch = useObserved(() => {
     const initial = unique();
     return {
-      queryKey: [...keys.jobBatches, ...initial],
+      queryKey: keys.jobBatch(initial),
       enabled: initial.length > 0,
       queryFn: () => fetchJobsBatch(initial),
     };

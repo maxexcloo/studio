@@ -23,6 +23,8 @@ export type NextSteps =
 /** A prompt recreating an item on a model: written, still being written (202), or why it wasn't. */
 export type Recreation = StudioResponse<"GET /api/assistant/recreate/{id}"> | AssistantRecreation;
 export const assistantKeys = {
+  /** The changes or ideas a menu offers, by what they are asked for. */
+  choices: (asked: readonly unknown[]) => ["assistant", ...asked],
   models: ["assistant", "models"],
   nextSteps: (id: number, mode: string, context = "") =>
     ["assistant", "next-steps", id, mode, context] as const,

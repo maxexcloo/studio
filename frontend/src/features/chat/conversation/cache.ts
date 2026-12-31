@@ -30,6 +30,7 @@ export function setDraft(client: QueryClient, id: string, draft?: Drafts[string]
 }
 
 export const chatKeys = {
+  all: ["plugin", "chat"],
   conversation: (id: string) => ["plugin", "chat", "conversation", id],
   conversations: ["plugin", "chat", "conversations"],
   drafts: ["plugin", "chat", "drafts"],

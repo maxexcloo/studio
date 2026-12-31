@@ -165,9 +165,56 @@ const eachImport = (context, check) => {
   };
 };
 
+/** Where cache keys are written: `src/data`, and a feature's one `cache.ts` (the rule in `parts.ts`). */
+const keyHome = (path) =>
+  /\/frontend\/src\/(?:data\/|features\/[^/]+\/(?:[^/]+\/)?cache\.ts$)|\.(?:test|fixture)\.tsx?$/.test(
+    path,
+  );
+/** A query client's calls that take a key first. */
+const KEYED = ["getQueryData", "getQueryState", "setQueryData", "setQueryDefaults"];
+
 export default {
   meta: { name: "studio" },
   rules: {
+    // A cache key has one home, so what fills a query and what refreshes it can't come to differ.
+    "cache-keys": {
+      create(context) {
+        if (keyHome(context.filename)) return {};
+        const bare = (node) =>
+          /^TS(?:As|Satisfies)/.test(node?.type) ? bare(node.expression) : node;
+        /** Whether an array is a key written as text, or built from another key (`[...keys.sets, "all"]`). */
+        const written = (node) => {
+          const array = bare(node);
+          if (array?.type !== "ArrayExpression") return false;
+          const [first] = array.elements;
+          if (first?.type !== "SpreadElement") return pathOf(first) !== undefined;
+          const { argument } = first;
+          const from = argument.type === "CallExpression" ? argument.callee : argument;
+          return from.type === "MemberExpression" && /^keys$|Keys$/.test(from.object.name);
+        };
+        /** One `ArrayExpression` reports already. */
+        const ofPlugin = (node) => pathOf(bare(node).elements[0]) === "plugin";
+        const report = (node) =>
+          context.report({
+            node,
+            message:
+              "Name this cache key in its home, src/data or its feature's cache.ts (scripts/parts.ts).",
+          });
+        return {
+          ArrayExpression(node) {
+            if (pathOf(node.elements[0]) === "plugin" && node.elements.length > 1) report(node);
+          },
+          CallExpression({ arguments: [key], callee }) {
+            const called = callee.type === "MemberExpression" && callee.property.name;
+            if (KEYED.includes(called) && written(key) && !ofPlugin(key)) report(key);
+          },
+          Property(node) {
+            if (node.key.name === "queryKey" && written(node.value) && !ofPlugin(node.value))
+              report(node.value);
+          },
+        };
+      },
+    },
     // Solid matches <For> rows by reference, so a list of objects built afresh (mapped or from
     // entries) remounts every row each time it recomputes, unless `keyed` names each item.
     "keyed-derived-for": {

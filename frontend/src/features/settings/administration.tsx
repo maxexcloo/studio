@@ -2,7 +2,10 @@ import { useNavigate } from "@solidjs/router";
 import { createEffect, lazy, Loading, Show } from "solid-js";
 
 import { keys } from "../../data/cache/queries";
+import { settingsKeys } from "../../data/cache/settings";
 import { libraryKeys } from "../../data/library/library-keys";
+import { cloudKeys } from "../../data/plugin-cache/cloud";
+import { dreamKeys } from "../../data/plugin-cache/dream";
 import { desktop, inApp } from "../../lib/screen/viewport";
 import { isAdmin, useMe } from "../../queries/account/settings";
 import { queryClient } from "../../queries/client/client";
@@ -14,10 +17,10 @@ const RestartBanner = lazy(() => import("./studio/restart-banner"));
 
 /** What Administration's pages read, which a pull down reads again; the pages beneath it keep theirs. */
 const READS = [
-  ["settings"],
+  settingsKeys.all,
   libraryKeys.all,
-  ["plugin", "cloud"],
-  ["plugin", "dream", "quality"],
+  cloudKeys.all,
+  dreamKeys.quality,
   keys.admin,
   keys.deployment,
   keys.models,
