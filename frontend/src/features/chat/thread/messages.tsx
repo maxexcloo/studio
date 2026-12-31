@@ -143,13 +143,19 @@ export function Messages(props: {
   );
   const shown = createMemo(() => messages().slice(start()));
   const hasMore = createMemo(() => start() > 0 || !!chat.data.nextBefore);
-  const watchRoot = createMemo<HTMLElement | false>(() =>
-    hasMore() && props.scroller() ? props.scroller()! : false,
+  const watched = createMemo(
+    () => {
+      const root = hasMore() && props.scroller();
+      return root ? { id: props.id, root } : undefined;
+    },
+    { equals: (a, b) => a?.id === b?.id && a?.root === b?.root },
   );
   let top: HTMLDivElement | undefined;
-  // Keep one IntersectionObserver while earlier messages remain, instead of recreating it on every batch.
-  createEffect(watchRoot, (root) => {
-    if (root === false || !top) return;
+  // Keep one IntersectionObserver while a chat's earlier messages remain, instead of recreating it on
+  // every batch. Another chat starts its own, as the read under way is the last one's.
+  createEffect(watched, (watching) => {
+    if (!watching || !top) return;
+    const { id, root } = watching;
     let waiting: (() => void) | undefined;
     let waitingOn: EventTarget | undefined;
     const stopWaiting = () => {
@@ -175,11 +181,11 @@ export function Messages(props: {
     const load = (el: HTMLElement) => {
       if (loading) return;
       loading = true;
-      loadOlder(queryClient, props.id).then(
+      loadOlder(queryClient, id).then(
         () => {
           loading = false;
           // A reader waiting at the very top keeps their place, not the top; one sent there goes on.
-          if (parked && el.scrollTop === 0 && !goingTop(el)) el.scrollTop = 1;
+          if (parked && props.id === id && el.scrollTop === 0 && !goingTop(el)) el.scrollTop = 1;
           parked = false;
           again();
         },
@@ -233,7 +239,7 @@ export function Messages(props: {
       // The thread keeps the reader's place as these arrive (`hold`), but for one at the very top (a
       // tap on the tab, a long fling), who stays there and so reaches the start.
       const list = untrack(messages);
-      setMounted({ id: props.id, first: list[batchStart(list, at)]!.id });
+      setMounted({ id, first: list[batchStart(list, at)]!.id });
       again();
     };
     const watch = new IntersectionObserver(
