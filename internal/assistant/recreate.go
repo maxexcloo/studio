@@ -81,38 +81,21 @@ func (s *Service) ServeRecreate(w http.ResponseWriter, r *http.Request, a accoun
 		return
 	}
 	ctx, model := r.Context(), r.URL.Query().Get("model")
-	item, err := s.Store.Items.Media(ctx, a.ID, id)
+	item, err := s.recreatable(ctx, a, id, model)
+	if own, ok := errors.AsType[ownPrompt](err); ok {
+		plugin.Problem(w, 400, own.Error())
+		return
+	}
 	if !respond(w, err) {
 		return
 	}
-	switch {
-	case item.Hidden || (item.Kind != "image" && item.Kind != "video"):
-		respond(w, sql.ErrNoRows)
-		return
-	case strings.TrimSpace(item.Prompt) != "":
-		plugin.Problem(w, 400, "This "+item.Kind+" has its own prompt")
-		return
-	}
-	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
-	if !respond(w, err) {
-		return
-	}
-	c, err := s.Generation(ctx, models, model)
-	if err != nil || (item.Kind == "image" && c.Kind != "image") || (item.Kind == "video" && c.Kind != "image" && c.Kind != "video") {
-		respond(w, ErrGeneration)
-		return
-	}
-	description, saved, err := s.recreation(ctx, item.ID, model)
-	if !respond(w, err) {
-		return
-	}
-	if saved.Model == model {
-		plugin.JSON(w, 200, saved)
+	if item.saved.Model == model {
+		plugin.JSON(w, 200, item.saved)
 		return
 	}
 	ctx = choosing.WithAccount(ctx, a)
-	_, local := s.Assistant.LocalVision(ctx, models, true)
-	if _, usual := s.Assistant.Default(ctx); description == "" && item.Caption == "" && !local && !modelnames.IsCloud(usual) {
+	_, local := s.Assistant.LocalVision(ctx, item.models, true)
+	if _, usual := s.Assistant.Default(ctx); item.description == "" && item.Caption == "" && !local && !modelnames.IsCloud(usual) {
 		respond(w, choosing.ErrNoVision)
 		return
 	}
@@ -130,9 +113,45 @@ func (s *Service) ServeRecreate(w http.ResponseWriter, r *http.Request, a accoun
 	key := strconv.FormatInt(item.ID, 10) + " " + model
 	if !s.recreating[key] {
 		s.recreating[key] = true
-		s.wg.Go(func() { s.backgroundRecreation(a, item, model, key) })
+		s.wg.Go(func() { s.backgroundRecreation(a, item.Media, model, key) })
 	}
 	plugin.JSON(w, 202, map[string]string{"status": "writing"})
+}
+
+// ownPrompt refuses to write a prompt for an item that has one, and names its kind.
+type ownPrompt string
+
+func (kind ownPrompt) Error() string { return "This " + string(kind) + " has its own prompt" }
+
+// unprompted is an item without a prompt, the models one may be written for, and what is saved of it: how it
+// was described and its recreation for a model, each empty until written.
+type unprompted struct {
+	items.Media
+	models      []radiance.Model
+	description string
+	saved       recreation
+}
+
+// recreatable is an item a prompt can be written for on a model, as it has none.
+func (s *Service) recreatable(ctx context.Context, a accounts.Account, id int64, model string) (item unprompted, err error) {
+	if item.Media, err = s.Store.Items.Media(ctx, a.ID, id); err != nil {
+		return item, err
+	}
+	switch {
+	case item.Hidden || (item.Kind != "image" && item.Kind != "video"):
+		return item, sql.ErrNoRows
+	case strings.TrimSpace(item.Prompt) != "":
+		return item, ownPrompt(item.Kind)
+	}
+	if item.models, err = s.Radiance.Catalogue(ctx, s.Store.Models, a); err != nil {
+		return item, err
+	}
+	c, err := s.Generation(ctx, item.models, model)
+	if err != nil || (item.Kind == "image" && c.Kind != "image") || (item.Kind == "video" && c.Kind != "image" && c.Kind != "video") {
+		return item, ErrGeneration
+	}
+	item.description, item.saved, err = s.recreation(ctx, item.ID, model)
+	return item, err
 }
 
 // recreation is an item's saved description and its recreation for a model, if written.
