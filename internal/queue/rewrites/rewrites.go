@@ -156,15 +156,17 @@ func (r *Rewriter) Rewriting(id int64) bool {
 	return s.Rewriting
 }
 
-// Take hands over a job's finished rewrite and forgets it, false where it has none.
+// Take hands over a starting job's rewrite and forgets it, false where it has none that is finished. One still
+// under way is dropped, as the job runs without it, such as one that no longer waits for Radiance: kept, it could
+// be handed over stale were the job to wait again.
 func (r *Rewriter) Take(id int64) (Rewritten, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	e := r.rewrites[id]
+	r.drop(id)
 	if e == nil || !e.rewritten() {
 		return Rewritten{}, false
 	}
-	delete(r.rewrites, id)
 	return Rewritten{e.job, e.err, e.trace}, true
 }
 
@@ -172,6 +174,11 @@ func (r *Rewriter) Take(id int64) (Rewritten, bool) {
 func (r *Rewriter) Drop(id int64) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.drop(id)
+}
+
+// drop is Drop with r.mu held. A finished one has nothing left to end.
+func (r *Rewriter) drop(id int64) {
 	if e := r.rewrites[id]; e != nil {
 		e.cancel()
 		delete(r.rewrites, id)

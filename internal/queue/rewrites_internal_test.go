@@ -8,6 +8,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/rewrites/rewritestest"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/jobs"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
@@ -67,5 +68,25 @@ func TestCancellingAJobEndsItsRewrite(t *testing.T) {
 			}
 			close(r.Finish)
 		})
+	}
+}
+
+// A job that leaves Radiance as its request is rewritten starts with a rewrite of its own, and keeps nothing of
+// the first, which would be stale were it to wait for Radiance again.
+func TestAJobThatLeavesRadianceDropsItsRewrite(t *testing.T) {
+	f, r := newAffinityFixture(t), rewritestest.New()
+	f.q.SetExpand(r.Rewrite)
+	job := f.batch("warm", "a gum tree")[0]
+	r.Began(t)
+	job.Provider = provenance.ProviderCloud
+	f.q.providers[job.Route()] = f.provider
+	f.q.creating.Lock()
+	active, h := f.q.launch(job)
+	f.q.creating.Unlock()
+	if active == nil {
+		t.Fatalf("the job waits: %+v", h)
+	}
+	if _, ok := f.q.rewriter.State(job.ID); ok || active.rewritten != nil {
+		t.Error("its first rewrite was kept")
 	}
 }

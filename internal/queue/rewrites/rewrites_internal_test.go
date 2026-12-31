@@ -179,9 +179,6 @@ func TestARewriteIsTakenOnce(t *testing.T) {
 	if f.Ahead(job) || !f.Rewriting(job.ID) {
 		t.Error("a job under way was begun again, or isn't said to be under way")
 	}
-	if _, ok := f.Take(job.ID); ok {
-		t.Error("a rewrite was handed over before it was done")
-	}
 	close(r.Finish)
 	f.rewritesEnd()
 	if got, ok := f.Take(job.ID); !ok || got.Err != nil || got.Job.ID != job.ID || got.Trace == nil {
@@ -189,6 +186,22 @@ func TestARewriteIsTakenOnce(t *testing.T) {
 	}
 	if _, ok := f.Take(job.ID); ok {
 		t.Error("a rewrite was handed over twice")
+	}
+}
+
+// A job that starts while its request is still being rewritten runs without that rewrite, which ends.
+func TestTakingARewriteUnderWayDropsIt(t *testing.T) {
+	r := rewritestest.New()
+	f := newFixture(t, r)
+	job := f.ahead("warm", "a gum tree")[0]
+	r.Began(t)
+	if _, ok := f.Take(job.ID); ok {
+		t.Error("a rewrite was handed over before it was done")
+	}
+	// The test never lets it go, so only being dropped ends it.
+	f.rewritesEnd()
+	if _, ok := f.State(job.ID); ok {
+		t.Error("the rewrite was kept")
 	}
 }
 
