@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { createSignal } from "solid-js";
+import { createSignal, onCleanup } from "solid-js";
 
 import { studioFetch } from "../../../api/client";
 import { displayUrl, shown } from "../../../api/media";
@@ -14,15 +14,20 @@ import {
 } from "../../../app/gallery/selected";
 import { viewerPath } from "../../../app/viewer/viewer-link";
 import { pinch } from "../../../lib/gestures/pinch";
+import { burst } from "../../../lib/gestures/taps";
 import { pick } from "../../../lib/lists/pick";
+import { desktop } from "../../../lib/screen/viewport";
 import { stacked } from "../../items/facts/stands-for";
 import { columnsOf, setColumns } from "../layout/columns";
 import { pile } from "../layout/pile";
 import { togglePile } from "../tile/stack";
 
+/** How long a phone's tap waits for a second, in milliseconds, before it opens, as a deck's does. */
+const DOUBLE_TAP = 250;
+
 /**
- * One delegated set of handlers for every tile: a tap opens the viewer at once (or selects while
- * selecting), a pinch steps the tile size, and the context menu acts on the tile it opened on.
+ * One delegated set of handlers for every tile: a click opens the viewer at once, as a phone's tap
+ * does once no second one follows to like the item (or either selects while selecting), a pinch steps the tile size, and the context menu acts on the tile it opened on.
  */
 export function useGridInput(
   kind: () => Scope,
@@ -32,11 +37,20 @@ export function useGridInput(
   pin: (id: number) => void,
   /** Opens an item in place of its own viewer address. */
   open: () => ((m: StoreMedia) => void) | undefined,
+  /** Likes an item, or takes its like back, answering which; nothing where its tile has no Like now. */
+  like: (m: StoreMedia) => boolean | undefined,
 ) {
   const navigate = useNavigate();
   const [target, setTarget] = createSignal<StoreMedia>();
   let held = false,
     last = 0;
+  // A phone's first tap, until it opens its item or a second one likes it.
+  let tapped: { id: number; timer: number } | undefined;
+  const forget = () => {
+    clearTimeout(tapped?.timer);
+    tapped = undefined;
+  };
+  onCleanup(forget);
   const onClick = (e: MouseEvent) => {
     const id = Number((e.target as HTMLElement).closest<HTMLElement>("[data-id]")?.dataset.id);
     // A tile is a link the grid follows itself; a middle click opens it in a new tab.
@@ -48,11 +62,29 @@ export function useGridInput(
       last = id;
       return;
     }
-    const m = item(id)!;
+    const first = tapped?.id;
+    forget();
+    // A key's press on a tile counts no clicks, and opens at once, as a folded pile deals out.
+    if (desktop() || !e.detail || folds(item(id)!)) return follow(item(id)!);
+    if (first === id) {
+      cool();
+      const on = like(item(id)!);
+      if (on !== undefined) burst(e.clientX, e.clientY, on);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      tapped = undefined;
+      const m = item(id);
+      if (m && !selecting(kind())) follow(m);
+    }, DOUBLE_TAP);
+    tapped = { id, timer };
+  };
+  /** Whether a press deals an item's pile out: once open it is an item like the rest, and its Close folds it. */
+  const folds = (m: StoreMedia) => !open() && stacked(m) && pile(kind() as Kind)?.id !== m.id;
+  const follow = (m: StoreMedia) => {
     const opens = open();
     if (opens) opens(m);
-    // A pile's tile deals it out; once open it is an item like the rest, and its Close folds it.
-    else if (stacked(m) && pile(kind() as Kind)?.id !== m.id) togglePile(m);
+    else if (folds(m)) togglePile(m);
     else navigate(viewerPath(m), { scroll: false });
   };
   // Arrow keys step through the tiles in order; Enter and Space act as a tap.
@@ -135,6 +167,7 @@ export function useGridInput(
   };
   const onContextMenu = (e: MouseEvent) => {
     const id = Number((e.target as HTMLElement).closest<HTMLElement>("[data-id]")?.dataset.id);
+    forget();
     if (selecting(kind())) return;
     if (!id) return e.preventDefault();
     setTarget(item(id));
