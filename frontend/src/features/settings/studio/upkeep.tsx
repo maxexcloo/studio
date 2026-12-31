@@ -40,9 +40,6 @@ const BOXES: Record<string, string> = {
 const boxOf = (key: string) =>
   key.startsWith("background.") ? BOXES[key.slice("background.".length)] : undefined;
 
-/** Studio's own address settings, whose box ends the page with its export, restart and setup. */
-const ofServer = (key: string) => key.startsWith("server.");
-
 /** Why a task's work waits. */
 const waitsFor = (t: GalleryTask) => {
   switch (t.state) {
@@ -108,7 +105,7 @@ const updateHint = (s?: UpdaterStatus) => {
   return "Checks GitHub Releases for a newer standalone binary.";
 };
 
-/** Upkeep: its tasks by what they work on, each with its hours and how it stands, the hours they share, metadata left naming what is gone, then the server's settings, export, restart and setup steps. */
+/** Upkeep: its tasks by what they work on, each with its hours and how it stands, the hours they share, the server's settings, export, restart and setup steps, then metadata left naming what is gone. */
 export default function Upkeep() {
   const navigate = useNavigate();
   const deployment = useDeployment();
@@ -259,15 +256,8 @@ export default function Upkeep() {
   );
   return (
     <>
-      <Placed
-        section="upkeep"
-        only={(key) => !ofServer(key)}
-        groupOf={boxOf}
-        note={note}
-        trail={trail()}
-      />
+      <Placed section="upkeep" groupOf={boxOf} note={note} trail={{ ...trail(), Server: server }} />
       <Metadata />
-      <Placed section="upkeep" only={ofServer} trail={{ Server: server }} />
       <Confirm
         open={updating()}
         onOpenChange={setUpdating}

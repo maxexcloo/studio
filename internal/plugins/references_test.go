@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/httpapi"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -25,7 +26,6 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/testsqlite"
-	"github.com/maxexcloo/studio/internal/tools"
 )
 
 // everything loads all that is compiled into Studio, each plugin on, over a fresh store and asking url as
@@ -48,7 +48,7 @@ func everything(t *testing.T, url string) (*store.Store, map[string]plugin.Contr
 	}
 	client := radiance.New(url, "")
 	loaded, err := plugin.Load(t.Context(), registered, configs, plugin.Services{Store: db, Radiance: client, Media: files, DataDir: dir, Queue: queue.New(t.Context(), db, files, hub, nil), PublicURL: "http://studio.invalid",
-		Background: radiance.NewBackground(client.FleetLoad, radiance.Window{}, 6000), Assistant: &radiance.Assistant{}, Models: config.Models{Embedding: "fixture"}, Admin: &plugin.Admin{}}, hub, tools.Studio)
+		Background: radiance.NewBackground(client.FleetLoad, radiance.Window{}, 6000), Assistant: &radiance.Assistant{}, Models: config.Models{Embedding: "fixture"}, Admin: &plugin.Admin{}}, hub, httpapi.Tools)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,6 +60,7 @@ var before = []string{
 	"INSERT OR REPLACE INTO account_preferences VALUES (1,'{}')",
 	"INSERT OR REPLACE INTO taste_profiles VALUES (1,'{\"likes\":{\"refs\":[]},\"dislikes\":{\"refs\":[]}}')",
 	"INSERT INTO comparisons(id,account_id,title,prompt,created_at) VALUES (1,1,'','',1)",
+	"INSERT INTO studio_settings(key,value) VALUES ('chat-presets','[]')",
 }
 
 // named are the places Studio keeps the name of a model, LoRA, template or guide and changes it, each with a
@@ -69,18 +70,23 @@ var named = []struct{ at, kind, put string }{
 	{"media_loras.name", "lora", "INSERT INTO media_loras SELECT min(id),1,?1 FROM media"},
 	{"media.settings", "lora", "INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,settings) VALUES (1,'image','b.png',1,1,0,'','','',1,json_object('loras',json_array(json_object('name',?1,'strength',1))))"},
 	{"jobs.model", "model", "INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at) VALUES (1,'image',?1,'{}','done',1,1)"},
+	{"jobs.upscale_model", "model", "INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at,upscale_model) VALUES (1,'image','','{}','done',1,1,?1)"},
 	{"jobs.loras", "lora", "INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at,loras) VALUES (1,'image','','{}','failed',1,1,json_array(?1))"},
 	{"jobs.enhance", "template", "INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at,enhance) VALUES (1,'image','','{}','cancelled',1,1,?1)"},
 	{"prompt_history.model", "model", "INSERT INTO prompt_history(account_id,field,prompt,model,kind,updated_at) VALUES (1,'','',?1,'image',1)"},
 	{"restricted_models.model", "model", "INSERT INTO restricted_models VALUES (?1)"},
 	{"account_groups.models", "model", "INSERT INTO account_groups(id,name,models) VALUES ('fixture','',json_array(?1))"},
 	{"studio_settings.value", "model", "INSERT INTO studio_settings(key,value) VALUES ('models.text',json_quote(?1))"},
+	{"studio_settings.value", "model", "UPDATE studio_settings SET value=json_insert(value,'$[#]',json_object('name','a','model',?1)) WHERE key='chat-presets'"},
+	{"studio_settings.value", "model", "UPDATE studio_settings SET value=json_insert(value,'$[#]',json_object('name','b','model','','fallbackModel',?1)) WHERE key='chat-presets'"},
 	{"library_items.data", "model", "INSERT INTO library_items(owner_id,kind,id,name,description,data,uncensored,version) VALUES (0,'models','pair','','',json_object('uncensoredVersion',?1),0,1)"},
 	{"account_preferences.value", "model", "UPDATE account_preferences SET value=json_set(value,'$.imageModel',?1)"},
 	{"account_preferences.value", "model", "UPDATE account_preferences SET value=json_set(value,'$.videoModel',?1)"},
 	{"account_preferences.value", "model", "UPDATE account_preferences SET value=json_set(value,'$.editModel',?1)"},
 	{"account_preferences.value", "model", "UPDATE account_preferences SET value=json_set(value,'$.textModel',?1)"},
 	{"account_preferences.value", "model", "UPDATE account_preferences SET value=json_set(value,'$.upscaleEngine',?1)"},
+	{"account_preferences.value", "model", "UPDATE account_preferences SET value=json_set(value,'$.chatPresets',json_array(json_object('name','a','model',?1)))"},
+	{"account_preferences.value", "model", "UPDATE account_preferences SET value=json_insert(value,'$.chatPresets[#]',json_object('name','b','model','','fallbackModel',?1))"},
 	{"account_preferences.value", "template", "UPDATE account_preferences SET value=json_set(value,'$.enhance',?1)"},
 	{"recipes.model", "model", "INSERT INTO recipes VALUES (1,'a','image',?1,'{}')"},
 	{"recipes.settings", "lora", "INSERT INTO recipes VALUES (1,'b','image','',json_object('loras',json_array(json_object('name',?1))))"},
@@ -88,11 +94,14 @@ var named = []struct{ at, kind, put string }{
 	{"library_items.id library_item_versions.id", "guide", "INSERT INTO library_items(owner_id,kind,id,name,description,data,uncensored,version) VALUES (0,'guides',?1,'','','{}',0,1)"},
 	{"library_item_versions.id", "guide", "INSERT INTO library_item_versions(owner_id,kind,id,name,description,data,uncensored,version,saved_at) VALUES (0,'guides',?1,'','','{}',0,1,1)"},
 	{"chat_conversations.model", "model", "INSERT INTO chat_conversations(id,account_id,title,model,status,error,turn,updated_at) VALUES ('fixture',1,'',?1,'idle','','',1)"},
+	{"chat_conversations.fallback_model", "model", "INSERT INTO chat_conversations(id,account_id,title,model,status,error,turn,updated_at,fallback_model) VALUES ('fallback',1,'','','idle','','',1,?1)"},
 	{"chat_recreations.model", "model", "INSERT INTO chat_recreations SELECT min(id),?1,'','{}' FROM media"},
 	{"comparison_variants.model", "model", "INSERT INTO comparison_variants(comparison_id,position,label,kind,model,request) VALUES (1,0,'','image',?1,'{}')"},
 	{"dream_projects.options", "model", "INSERT INTO dream_projects(account_id,name,description,styles,avoid,enabled,options) VALUES (1,'a','','','',0,json_object('models',json_array(?1)))"},
 	{"dream_projects.options", "lora", "INSERT INTO dream_projects(account_id,name,description,styles,avoid,enabled,options) VALUES (1,'b','','','',0,json_object('loras',json_array(?1)))"},
 	{"dream_projects.options", "lora", "INSERT INTO dream_projects(account_id,name,description,styles,avoid,enabled,options) VALUES (1,'c','','','',0,json_object('constraints',json_object('loras',json_array(?1))))"},
+	{"storyboards.image_model", "model", "INSERT INTO storyboards(account_id,title,brief,created_at,updated_at,image_model) VALUES (1,'','',1,1,?1)"},
+	{"storyboards.video_model", "model", "INSERT INTO storyboards(account_id,title,brief,created_at,updated_at,video_model) VALUES (1,'','',1,1,?1)"},
 	{"taste_discards.model", "model", "INSERT INTO taste_discards(account_id,prompt,title,model,kind,width,height,loras,caption,tags,created_at) VALUES (1,'','',?1,'image',1,1,'[]','','[]',1)"},
 	{"taste_discards.loras", "lora", "INSERT INTO taste_discards(account_id,prompt,title,model,kind,width,height,loras,caption,tags,created_at) VALUES (1,'','','','image',1,1,json_array(?1),'','[]',1)"},
 	{"taste_profiles.value", "model", "UPDATE taste_profiles SET value=json_insert(value,'$.likes.refs[#]',json_object('kind','models','id',?1))"},
@@ -104,7 +113,7 @@ var named = []struct{ at, kind, put string }{
 // asIs are rows whose names stay as they are, each with an old one, 'lamp-as-is-i8'.
 var asIs = []string{
 	// Work still to run runs on what it was asked for.
-	"INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at,loras,enhance) VALUES (1,'image','lamp-as-is-i8','{}','queued',1,1,'[\"Grain_As_Is\"]','Look_As_Is')",
+	"INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at,loras,enhance,upscale_model) VALUES (1,'image','lamp-as-is-i8','{}','queued',1,1,'[\"Grain_As_Is\"]','Look_As_Is','lamp-as-is-i8')",
 	// Only Administration › Models' settings name models, and a preset isn't one.
 	"INSERT INTO studio_settings(key,value) VALUES ('fixture','\"lamp-as-is-i8\"'),('models.fixture','\"preset:lamp-as-is-i8\"')",
 	// Only a model's shared record has an Uncensored Version, and only guides go by a model's name.
@@ -218,8 +227,6 @@ var kept = map[string]string{
 	"model_capabilities.model": "it is a card as Radiance listed it",
 	"model_samples.model":      "a request's timings say what ran it, and are pruned",
 	"queue_model_holds.model":  "a hold goes with waiting jobs, which keep what they were asked for",
-	"storyboards.image_model":  "it should be changed too, and isn't yet (#5678)",
-	"storyboards.video_model":  "it should be changed too, and isn't yet (#5678)",
 }
 
 // A new column for a model or LoRAs is either changed when they are renamed or says here why not.
@@ -234,7 +241,7 @@ func TestNoColumnForAModelIsForgotten(t *testing.T) {
 	found := map[string]bool{}
 	if err := db.Read(t.Context(), func(tx *sql.Tx) error {
 		rows, err := tx.Query(`SELECT m.name||'.'||c.name FROM sqlite_master m, pragma_table_xinfo(m.name) c
-			WHERE m.type='table' AND c.name IN ('model','loras','image_model','video_model')`)
+			WHERE m.type='table' AND (c.name='loras' OR c.name='model' OR c.name LIKE '%\_model' ESCAPE '\')`)
 		if err != nil {
 			return err
 		}

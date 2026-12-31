@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import type { JobrequestUpscaleEngine } from "../../api/types.gen";
 import {
   imageSizes,
+  matchedImageSize,
   resultSize,
   sizeKey,
   sizeOf,
@@ -65,21 +66,41 @@ test("an image's upscale size keeps its aspect ratio, and sizes read back from t
   expect(sizeOf(undefined)).toEqual({ scale: 4 });
 });
 
-test("an image is offered only the sizes its upscaler's scales reach", () => {
-  const image = { width: 1024, height: 1024 };
-  // 2× restores at 2×, which a 4×-only upscaler doesn't run; 4K restores at 4×.
-  expect(imageSizes(image, { ...engine(0, 0), scales: [4] })).toEqual([
-    { scale: 4 },
-    { target: 4096 },
-  ]);
-  expect(imageSizes(image, engine(0, 0))).toEqual([
+test("an image is offered only the sizes its upscaler's scales reach, with duplicate dimensions combined", () => {
+  const square = { width: 1024, height: 1024 };
+  // 2× restores at 2×, which a 4×-only upscaler doesn't run; 4K makes the same 4096×4096 as 4×.
+  expect(imageSizes(square, { ...engine(0, 0), scales: [4] })).toEqual([{ scale: 4 }]);
+  // On 1024×1024, 2K equals 2× (2048×2048) and 4K equals 4× (4096×4096), so only one of each lists.
+  expect(imageSizes(square, engine(0, 0))).toEqual([{ scale: 2 }, { scale: 4 }]);
+  // On 1280×1280, 2× (2560), 4× (5120), 2K (2048) and 4K (4096) are all distinct, so all four list.
+  expect(imageSizes({ width: 1280, height: 1280 }, engine(0, 0))).toEqual([
     { scale: 2 },
     { scale: 4 },
     { target: 2048 },
     { target: 4096 },
   ]);
+  // A remembered target matches the scale row that produces identical dimensions.
+  expect(matchedImageSize([square], imageSizes(square, engine(0, 0)), { target: 4096 })).toEqual({
+    scale: 4,
+  });
+  expect(matchedImageSize([square], imageSizes(square, engine(0, 0)), { target: 2048 })).toEqual({
+    scale: 2,
+  });
   // A long side the image already reaches isn't offered.
   expect(imageSizes({ width: 2048, height: 1024 }, engine(0, 0))).not.toContainEqual({
     target: 2048,
   });
+});
+
+test("sizes of several images are one only where every image comes out the same", () => {
+  const small = { width: 1024, height: 1024 },
+    large = { width: 1280, height: 1280 };
+  const mixed = imageSizes(small, engine(0, 0), [small, large]);
+  // 2K is 2× on the smaller alone, and 4K is 4×.
+  expect(mixed).toEqual([{ scale: 2 }, { scale: 4 }, { target: 2048 }, { target: 4096 }]);
+  expect(matchedImageSize([small, large], mixed, { target: 2048 })).toEqual({ target: 2048 });
+  const alike = [small, { ...small }];
+  const same = imageSizes(small, engine(0, 0), alike);
+  expect(same).toEqual([{ scale: 2 }, { scale: 4 }]);
+  expect(matchedImageSize(alike, same, { target: 2048 })).toEqual({ scale: 2 });
 });

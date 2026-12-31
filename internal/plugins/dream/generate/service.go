@@ -10,7 +10,8 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/writer"
 )
 
-// Service drafts cards and makes their jobs. It keeps no state of its own, so each part that needs one makes one.
+// Service drafts cards and makes their jobs. Dream has one, as it knows which saved cards are being looked at and
+// which clips rest.
 type Service struct {
 	*core.Service
 	learn   *learn.Service

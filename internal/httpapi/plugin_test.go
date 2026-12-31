@@ -25,7 +25,6 @@ import (
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/jobs"
-	"github.com/maxexcloo/studio/internal/tools"
 )
 
 type examplePlugin struct{}
@@ -85,11 +84,11 @@ func TestPluginContributions(t *testing.T) {
 	hub := events.New()
 	cfg := map[string]config.Plugin{"cloud": {Enabled: true, Settings: map[string]any{"message": "Studio"}}, "unregistered": {Enabled: false}}
 	factories := map[string]plugin.Plugin{"cloud": examplePlugin{}}
-	enabled, err := plugin.Load(ctx, factories, cfg, plugin.Services{Store: db}, hub, tools.Studio)
+	enabled, err := plugin.Load(ctx, factories, cfg, plugin.Services{Store: db}, hub, httpapi.Tools)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := plugin.Load(ctx, factories, cfg, plugin.Services{Store: db}, hub, tools.Studio); err != nil {
+	if _, err := plugin.Load(ctx, factories, cfg, plugin.Services{Store: db}, hub, httpapi.Tools); err != nil {
 		t.Fatalf("plugin migration was reapplied: %v", err)
 	}
 	part := enabled["cloud"]

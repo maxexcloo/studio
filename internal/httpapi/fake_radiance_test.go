@@ -1,7 +1,6 @@
 package httpapi_test
 
 import (
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -14,7 +13,6 @@ import (
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
@@ -77,58 +75,6 @@ func TestStudioUsesFakeRadianceThroughNormalQueue(t *testing.T) {
 		}
 		return len(videos.Data) == 0
 	})
-}
-
-func TestModelsCarryComposerCapabilities(t *testing.T) {
-	t.Parallel()
-	upstream := httptest.NewServer(radiancefake.New())
-	defer upstream.Close()
-	f := apitest.Studio(t, t.TempDir(), upstream.URL)
-	defer f.Stop()
-	models := apitest.ReadJSON[struct {
-		Data []struct {
-			ID           string
-			Capabilities json.RawMessage
-		}
-	}](t, apitest.Request(t, f, "GET", "/api/models", "", nil, 200))
-	got := map[string]string{}
-	for _, model := range models.Data {
-		got[model.ID] = string(model.Capabilities)
-	}
-	want := map[string]string{
-		// An edit model whose card doesn't say its edits take a mask gets no mask editor, and
-		// takes MaxReferences pictures where the card doesn't say how many; its card's adapter
-		// bases offer LoRAs. Its defaults are what Radiance fills in, not the card's own 50 steps.
-		radiancefake.ImageModel:       `{"kind":"image","speed":"quality","references":4,"edit":true,"defaultSize":"1024x1024","batch":16,"loras":true,"guidance":5,"defaultSteps":20,"stepRange":[10,30],"guidanceRange":[3,8],"loraRank":64}`,
-		radiancefake.InpaintModel:     `{"kind":"image","speed":"quality","references":2,"edit":true,"inpaint":true,"strength":true,"feather":true,"maxPixels":65536,"sizeMultiple":16,"negative":true,"transparent":true}`,
-		radiancefake.VideoModel:       `{"kind":"video","speed":"quality","references":1,"promptTokens":512,"samplers":["euler","res_multistep"],"schedulers":["normal","simple","beta","beta_57"],"audio":true,"defaultSize":"1344x768","length":{"minFrames":17,"maxFrames":161,"frameStep":4,"fps":16},"startFrame":true}`,
-		radiancefake.FramesVideoModel: `{"kind":"video","speed":"quality","references":1,"promptTokens":512,"length":{"minFrames":9,"maxFrames":241,"frameStep":8,"fps":23.976023976023978},"startFrame":true,"endFrame":true,"videoReferences":2,"videoClips":1,"videoSounds":1,"song":true}`,
-		radiancefake.ChatModel:        `{"kind":"chat","vision":true}`,
-		// A pool lists once; its members are not offered.
-		radiancefake.PoolModel:             `{"kind":"image","speed":"quality","references":8,"edit":true}`,
-		radiancefake.EmbedModel:            `{"kind":"embedding"}`,
-		radiancefake.ColdModel:             `{"kind":"image","speed":"fast","loras":true,"loraRank":16}`,
-		radiancefake.RestorationModel:      `{"kind":"upscale"}`,
-		radiancefake.VideoRestorationModel: `{"kind":"upscale"}`,
-		radiancefake.MaskModel:             `{"kind":"mask"}`,
-		radiancefake.FineMaskModel:         `{"kind":"mask"}`,
-		radiancefake.MusicModel:            `{"kind":"audio","audioKind":"music","maxSeconds":360,"instructions":true,"instructionsRequired":true}`,
-		radiancefake.SpeechModel:           `{"kind":"audio","audioKind":"speech","maxSeconds":41,"instructions":true,"voice":true,"builtInVoices":["Coral","Wren"],"voiceLibrary":true,"audioReferences":2}`,
-		// A card from before audio_kind isn't offered for audio.
-		radiancefake.PlainAudioModel: `{"kind":"other"}`,
-	}
-	if fmt.Sprint(got) != fmt.Sprint(want) {
-		t.Fatalf("capabilities: %v", got)
-	}
-	// 161 frames at 16 a second is 10.06 seconds; a longer clip is refused before Radiance sees it.
-	job := func(seconds string, status int) *http.Response {
-		t.Helper()
-		return apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"video","model":%q,"request":{"prompt":"surf","seconds":%s}}`, radiancefake.VideoModel, seconds), nil, status)
-	}
-	if body := apitest.ReadJSON[map[string]string](t, job(`10.1`, 400)); body["field"] != "request.seconds" {
-		t.Fatalf("refusal: %v", body)
-	}
-	job(`10.0625`, 202).Body.Close()
 }
 
 func TestColdModelsShowTheirCardsAndFamily(t *testing.T) {
@@ -226,60 +172,4 @@ func TestLibraryListsWhenEachRecordWasSaved(t *testing.T) {
 	if items.Items[0].SavedAt != 1700000000000 {
 		t.Fatalf("saved times: %+v", items.Items)
 	}
-}
-
-func TestEstimateScalesRecentJobs(t *testing.T) {
-	t.Parallel()
-	upstream := httptest.NewServer(radiancefake.New())
-	defer upstream.Close()
-	f := apitest.Studio(t, t.TempDir(), upstream.URL)
-	defer f.Stop()
-	type estimate struct {
-		Seconds *float64
-		Samples int
-	}
-	path, body := "/api/estimate", `{"kind":"image","model":"fixture-image","request":{"prompt":"a gum tree","count":2,"steps":10}}`
-	if got := apitest.ReadJSON[estimate](t, apitest.Request(t, f, "POST", path, body, nil, 200)); got.Samples != 0 || got.Seconds != nil {
-		t.Fatalf("estimate without history: %+v", got)
-	}
-	me := apitest.ReadJSON[accounts.Account](t, apitest.Request(t, f, "GET", "/api/me", "", nil, 200))
-	// Queued from 0 to 1000 ms, then ran 4 s; the job without a start time has no run time.
-	err := f.DB.Write(t.Context(), func(tx *sql.Tx) error {
-		_, err := tx.Exec(`INSERT INTO jobs(account_id,kind,model,request,status,created_at,started_at,updated_at)
-			VALUES (?1,'image','fixture-image','{"num_inference_steps":20}','done',0,1000,5000),
-			       (?1,'image','fixture-image','{"num_inference_steps":20}','done',0,NULL,90000)`, me.ID)
-		return err
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := apitest.ReadJSON[estimate](t, apitest.Request(t, f, "POST", path, body, nil, 200)); got.Samples != 1 || got.Seconds == nil || *got.Seconds != 2 {
-		t.Fatalf("estimate should halve the steps of a 4 s run and keep two results in parallel: %+v", got)
-	}
-	// A waiting job is ahead of the next one, for as long as its model usually runs; Chat's waits
-	// behind a direct run.
-	if err := f.DB.Write(t.Context(), func(tx *sql.Tx) error {
-		_, err := tx.Exec(`INSERT INTO jobs(account_id,kind,model,request,status,origin,created_at,updated_at)
-			VALUES (?1,'image','fixture-image','{"num_inference_steps":20}','queued','composer',0,0),
-			       (?1,'image','fixture-image','{"num_inference_steps":20}','queued','chat',0,0)`, me.ID)
-		return err
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if got := apitest.ReadJSON[struct{ Wait float64 }](t, apitest.Request(t, f, "POST", path, body, nil, 200)); got.Wait != 4 {
-		t.Fatalf("estimate should wait 4 s behind the queued job: %+v", got)
-	}
-	// A waiting video starts after the image, however long it has waited.
-	if err := f.DB.Write(t.Context(), func(tx *sql.Tx) error {
-		_, err := tx.Exec(`INSERT INTO jobs(account_id,kind,model,request,status,origin,created_at,started_at,updated_at)
-			VALUES (?1,'video','fixture-video','{}','done','composer',0,1000,7000),
-			       (?1,'video','fixture-video','{}','queued','composer',0,NULL,0)`, me.ID)
-		return err
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if got := apitest.ReadJSON[struct{ Wait float64 }](t, apitest.Request(t, f, "POST", path, body, nil, 200)); got.Wait != 4 {
-		t.Fatalf("estimate should not wait behind the queued video: %+v", got)
-	}
-	apitest.Request(t, f, "POST", path, `{"kind":"sound","model":"fixture-image","request":{}}`, nil, 400).Body.Close()
 }

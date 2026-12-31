@@ -38,8 +38,10 @@ export function ChatModelList(props: { model: string; onPick: (id: string) => vo
         `${m.name} ${m.preset?.name ?? ""} ${family(m)}`.toLowerCase().includes(find)
       )
         families.set(family(m), [...(families.get(family(m)) ?? []), m]);
+    // Where they are all there is, their families say as much.
+    const more = all.filter((m) => !m.member && !m.preset).length > recentList.length;
     return [
-      ["Recent", recentList] as const,
+      ["Recent", more ? recentList : []] as const,
       ...[...families].sort(([a], [b]) => familyOrder(a, b)),
     ].filter(([, list]) => list.length);
   };

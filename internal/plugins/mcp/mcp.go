@@ -45,6 +45,8 @@ type service struct {
 	// lists are servers' tool lists, kept a while for Chat.
 	listMu sync.Mutex
 	lists  map[string]toolList
+	// clashes are the tools leftOut has logged.
+	clashes sync.Map
 }
 
 type settings struct {

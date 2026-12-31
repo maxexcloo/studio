@@ -175,7 +175,7 @@ function NewToken(props: { open: boolean; onDone: () => void }) {
               Cancel
             </Button>
             <Button type="submit" form={form} disabled={!label().trim() || create.isPending}>
-              Create Token
+              Create
             </Button>
           </Show>
         </DialogFooter>

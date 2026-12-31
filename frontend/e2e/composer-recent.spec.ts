@@ -82,3 +82,25 @@ test("Each kind keeps its own Recent @shared", async ({ page }) => {
   await pin(clip);
   await expect(recent.getByText(still, { exact: true })).toBeHidden();
 });
+
+test("An empty Recent says when it is off, and leads to its setting @shared", async ({ page }) => {
+  let promptHistory = false;
+  await page.route("**/api/preferences", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), promptHistory } });
+  });
+  await page.route(/\/api\/prompts\?/, (route) => route.fulfill({ json: [] }));
+  const recent = page.getByRole("dialog", { name: "Recent", exact: true });
+  const start = async () => {
+    await open(page, "/create");
+    await page.getByRole("button", { name: "Recent", exact: true }).click();
+  };
+  await start();
+  await recent.getByRole("link", { name: "Recent Prompts Is Off", exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/account$/);
+  await expect(page.getByRole("switch", { name: "Recent Prompts", exact: true })).not.toBeChecked();
+  // On, it only has none yet.
+  promptHistory = true;
+  await start();
+  await expect(recent.getByText("No Recent Prompts", { exact: true })).toBeVisible();
+});

@@ -217,7 +217,7 @@ func (s *Service) lookAtSaved(a accounts.Account, card int64, site string, item 
 	if _, waits := s.looking.LoadOrStore(card, true); waits {
 		return
 	}
-	go func() {
+	s.GoTask(func() {
 		seen, err := s.look(a, card, item, imported)
 		// Studio stopping is no answer.
 		if s.Context.Err() == nil {
@@ -236,7 +236,7 @@ func (s *Service) lookAtSaved(a accounts.Account, card int64, site string, item 
 		}
 		s.looking.Delete(card)
 		s.Signal(a.ID)
-	}()
+	})
 }
 
 // look is what the vision model says of a saved item's still, or "" when its card was withdrawn meanwhile.

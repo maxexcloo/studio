@@ -1,0 +1,227 @@
+package people_test
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/maxexcloo/studio/internal/httpapi/apitest"
+	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/models"
+	"github.com/maxexcloo/studio/internal/store/settings"
+	"github.com/maxexcloo/studio/internal/store/statistics"
+)
+
+func TestAdminStorageUsageAndMaintenance(t *testing.T) {
+	t.Parallel()
+	upstream := httptest.NewServer(http.NotFoundHandler())
+	defer upstream.Close()
+	f := apitest.Studio(t, t.TempDir(), upstream.URL)
+	other, err := f.DB.Accounts.Account(t.Context(), "other", "Other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	put := func(account int64, kind, body string) items.Media {
+		t.Helper()
+		item, err := f.Files.Ingest(t.Context(), "admin:"+body, media.Input{
+			Record: items.Media{AccountID: account, Kind: kind, MIME: "image/png", Prompt: body, Model: "fixture"},
+			Body:   io.NopCloser(strings.NewReader(body)),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return item
+	}
+	put(1, "image", "mine one")
+	put(1, "image", "mine two")
+	kept := put(other.ID, "video", "theirs")
+	now := time.Now().UnixMilli()
+	if err := f.DB.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := tx.Exec(`INSERT INTO jobs(account_id,kind,provider,model,request,status,created_at,updated_at,started_at) VALUES
+			(1,'image','radiance','fixture','{}','done',?1,?1+500,?1),
+			(1,'video','cloud','fixture','{}','done',?1,?1,?1),
+			(1,'image','radiance','fixture','{}','failed',?1,?1,NULL),
+			(?2,'image','radiance','fixture','{}','cancelled',?1,?1,NULL),
+			(?2,'image','radiance','fixture','{}','failed',?1,?1,NULL)`, now, other.ID)
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec("UPDATE media SET job_id = CASE WHEN id IN (1,2) THEN 1 ELSE 2 END WHERE id IN (1,2,3)")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	idle, err := f.DB.Accounts.Account(t.Context(), "idle", "Idle")
+	if err != nil {
+		t.Fatal(err)
+	}
+	owners := apitest.ReadJSON[[]statistics.OwnerStats](t, apitest.Request(t, f, "GET", "/api/gallery/owners", "", nil, 200))
+	thumb := int64(len("fixture thumb"))
+	if len(owners) != 3 || owners[0].Items != 2 || owners[0].Images != 2 || owners[0].Bytes != int64(len("mine onemine two"))+2*thumb ||
+		owners[0].Recent != (statistics.Recent{Images: 2, Videos: 1, CloudJobs: 1, GPUMilliseconds: 500}) || owners[1].Videos != 1 ||
+		owners[2] != (statistics.OwnerStats{AccountID: idle.ID, Name: "Idle"}) {
+		t.Fatalf("wrong owner statistics: %+v", owners)
+	}
+	// A gallery read is always the caller's own, whatever owner it names.
+	if mine := apitest.IDs(t, f, fmt.Sprintf("/api/media?owner=%d", other.ID)); len(mine) != 2 {
+		t.Fatalf("an administrator's gallery read listed another account's: %v", mine)
+	}
+	if err := f.DB.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := tx.Exec("UPDATE media SET bytes=NULL")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	f.Files.Measure(t.Context())
+	if again := apitest.ReadJSON[[]statistics.OwnerStats](t, apitest.Request(t, f, "GET", "/api/gallery/owners", "", nil, 200)); again[0].Bytes != owners[0].Bytes || again[1].Bytes != owners[1].Bytes {
+		t.Fatalf("measuring stored media disagreed with ingest: %+v %+v", again, owners)
+	}
+
+	events := apitest.Stream(t, f, "")
+	if got := apitest.ReadJSON[struct{ Removed int64 }](t, apitest.Request(t, f, "DELETE", "/api/admin/accounts/1/gallery", "", nil, 200)); got.Removed != 2 {
+		t.Fatalf("wrong deleted count: %+v", got)
+	}
+	if purged := apitest.EventOf(t, events, "gallery.purged"); !strings.Contains(string(purged.Data), `"ids":[`) {
+		t.Fatalf("wrong purge event: %s", purged.Data)
+	}
+	owners = apitest.ReadJSON[[]statistics.OwnerStats](t, apitest.Request(t, f, "GET", "/api/gallery/owners", "", nil, 200))
+	if len(owners) != 3 || owners[0].Items != 0 || owners[0].Bytes != 0 || owners[1].Items != 1 {
+		t.Fatalf("Delete Gallery left items or took another account's: %+v", owners)
+	}
+	if _, err := f.DB.Items.Media(t.Context(), other.ID, kept.ID); err != nil {
+		t.Fatalf("another account's item went: %v", err)
+	}
+	apitest.Request(t, f, "DELETE", "/api/admin/accounts/999/gallery", "", nil, 404).Body.Close()
+
+	type work struct {
+		ImageModel, VideoModel, TextModel string
+		VideoSeconds                      int
+	}
+	if got := apitest.ReadJSON[work](t, apitest.Request(t, f, "GET", "/api/settings/work", "", nil, 200)); got != (work{}) {
+		t.Fatalf("wrong work defaults: %+v", got)
+	}
+	apitest.Request(t, f, "PUT", "/api/admin/work", `{"videoSeconds":61}`, nil, 400).Body.Close()
+	saved := work{TextModel: "text-model", VideoSeconds: 8}
+	f.DB.Models.SetRoles(models.Roles{Text: saved.TextModel})
+	apitest.Request(t, f, "PUT", "/api/admin/work", `{"videoSeconds":8}`, nil, 200).Body.Close()
+	if got := apitest.ReadJSON[work](t, apitest.Request(t, f, "GET", "/api/settings/work", "", nil, 200)); got != saved {
+		t.Fatalf("work defaults not saved: %+v", got)
+	}
+	for _, path := range []string{"/api/preferences", "/api/sessions", "/api/characters", "/api/gallery/collections", "/api/admin/accounts/1/work", "/api/admin/jobs"} {
+		apitest.Request(t, f, "HEAD", path, "", nil, 200).Body.Close()
+	}
+	var published struct {
+		Work    work
+		Version int64
+	}
+	if err := json.Unmarshal(apitest.EventOf(t, events, "settings.work").Data, &published); err != nil || published.Work != saved || published.Version != 1 {
+		t.Fatalf("settings.work did not carry the saved defaults: %+v %v", published, err)
+	}
+
+	for name, call := range map[string]func() error{
+		"owners":  func() error { _, err := f.DB.Statistics.OwnerStats(t.Context(), other.ID); return err },
+		"delete":  func() error { _, err := f.DB.Items.PurgeGalleryBatch(t.Context(), other.ID, 1, 10); return err },
+		"failed":  func() error { _, err := f.DB.Jobs.ClearFailed(t.Context(), other.ID, nil); return err },
+		"setting": func() error { return f.DB.Settings.SaveSetting(t.Context(), other.ID, "work", saved, nil) },
+	} {
+		if err := call(); !errors.Is(err, accounts.ErrForbidden) {
+			t.Fatalf("%s: an ordinary account was not refused: %v", name, err)
+		}
+	}
+
+	// A removed account's gallery stays listed until Delete Gallery clears it.
+	apitest.Exec(t, f, "UPDATE accounts SET deleted=1, disabled=1 WHERE id=?", other.ID)
+	listed := func() []statistics.OwnerStats {
+		return apitest.ReadJSON[[]statistics.OwnerStats](t, apitest.Request(t, f, "GET", "/api/gallery/owners", "", nil, 200))
+	}
+	if owners := listed(); !slices.ContainsFunc(owners, func(o statistics.OwnerStats) bool { return o.AccountID == other.ID && o.Removed && o.Items == 1 }) {
+		t.Fatalf("a removed account's gallery is not listed: %+v", owners)
+	}
+	if got := apitest.ReadJSON[struct{ Removed int64 }](t, apitest.Request(t, f, "DELETE", fmt.Sprintf("/api/admin/accounts/%d/gallery", other.ID), "", nil, 200)); got.Removed != 1 {
+		t.Fatalf("a removed account's gallery could not be deleted: %+v", got)
+	}
+	if owners := listed(); slices.ContainsFunc(owners, func(o statistics.OwnerStats) bool { return o.AccountID == other.ID }) {
+		t.Fatalf("a removed account with nothing left is still listed: %+v", owners)
+	}
+}
+
+// An administrator sets another account's Settings › Models overrides and nothing else of theirs; an
+// ordinary account can't set anyone's.
+func TestAdministratorSetsAccountDefaults(t *testing.T) {
+	t.Parallel()
+	f := apitest.Studio(t, t.TempDir(), "")
+	other, err := f.DB.Accounts.Account(t.Context(), "other", "Other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := fmt.Sprintf("/api/admin/accounts/%d/work", other.ID)
+	apitest.Request(t, f, "PATCH", path, `{"imageModel":"mine","imageCount":4}`, nil, 200).Body.Close()
+	apitest.Request(t, f, "PATCH", path, fmt.Sprintf(`{"imageCount":%d}`, settings.MaxImageCount+1), nil, 400).Body.Close()
+	got := apitest.ReadJSON[settings.WorkOverrides](t, apitest.Request(t, f, "GET", path, "", nil, 200))
+	if got.ImageModel == nil || *got.ImageModel != "mine" || got.ImageCount == nil || *got.ImageCount != 4 {
+		t.Fatalf("overrides: %+v", got)
+	}
+	if _, err := f.DB.Settings.PatchAccountWork(t.Context(), other.ID, other.ID, settings.WorkOverrides{}); !errors.Is(err, accounts.ErrForbidden) {
+		t.Fatalf("an ordinary account was not refused: %v", err)
+	}
+}
+
+// Prefer Uncensored is set by and for only accounts with Uncensored Models, and one without them
+// never hears of a restricted model Studio uses.
+func TestPreferUncensoredNeedsUncensoredModels(t *testing.T) {
+	t.Parallel()
+	f := apitest.Studio(t, t.TempDir(), "")
+	other, err := f.DB.Accounts.Account(t.Context(), "other", "Other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	apitest.Exec(t, f, `UPDATE account_groups SET features='{}'`)
+	path := fmt.Sprintf("/api/admin/accounts/%d/work", other.ID)
+	send := func(method, path, body string, status int) string {
+		t.Helper()
+		res := apitest.Request(t, f, method, path, body, nil, status)
+		defer res.Body.Close()
+		raw, err := io.ReadAll(res.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	access := func(on bool) { send("PUT", "/api/me/features", fmt.Sprintf(`{"uncensoredModels":%t}`, on), 200) }
+
+	f.DB.Models.SetRoles(models.Roles{ImageFast: "studio-uncensored", ImageQuality: "studio-usual"})
+	send("PATCH", "/api/preferences", `{"preferUncensored":true}`, 200)
+	send("PATCH", path, `{"preferUncensored":true}`, 403)
+	if got := send("GET", path, "", 200); !strings.Contains(got, `"uncensored":false`) {
+		t.Errorf("an account without access may prefer uncensored models: %s", got)
+	}
+	if got := send("GET", "/api/settings/work", "", 200); !strings.Contains(got, "studio-uncensored") {
+		t.Errorf("an account with access sees %s", got)
+	}
+
+	events := apitest.Stream(t, f, "")
+	access(false)
+	send("PATCH", "/api/preferences", `{"preferUncensored":true}`, 403)
+	seen := send("PUT", "/api/admin/work", `{"imageCount":2}`, 200) + send("GET", "/api/settings/work", "", 200) +
+		string(apitest.EventOf(t, events, "settings.work").Data)
+	if strings.Contains(seen, "studio-uncensored") || !strings.Contains(seen, "studio-usual") {
+		t.Errorf("an account without access sees %s", seen)
+	}
+
+	access(true)
+	apitest.Exec(t, f, `UPDATE account_groups SET features='{"uncensoredModels":true}'`)
+	if got := send("PATCH", path, `{"preferUncensored":true}`, 200); !strings.Contains(got, `"preferUncensored":true`) || !strings.Contains(got, `"uncensored":true`) {
+		t.Errorf("an account with access got %s", got)
+	}
+}

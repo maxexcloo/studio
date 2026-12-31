@@ -29,13 +29,20 @@ func TestChatReadsFollowTheAccount(t *testing.T) {
 	stream := apitest.Stream(t, f, "")
 	apitest.Request(t, f, "PUT", path+"/read", `{"at":5,"message":2}`, nil, 204).Body.Close()
 	apitest.Request(t, f, "PUT", path+"/read", `{"at":9,"message":4}`, nil, 204).Body.Close()
-	for _, want := range []string{`{"conversationId":"` + id + `","at":5,"message":2}`, `{"conversationId":"` + id + `","at":9,"message":4}`} {
+	// An earlier look that arrives last, as from another tab, doesn't make the chat unread again.
+	apitest.Request(t, f, "PUT", path+"/read", `{"at":7,"message":3}`, nil, 204).Body.Close()
+	for _, want := range []string{`{"conversationId":"` + id + `","at":5,"message":2}`, `{"conversationId":"` + id + `","at":9,"message":4}`, `{"conversationId":"` + id + `","at":9,"message":4}`} {
 		if got := string(apitest.EventOf(t, stream, "chat.read").Data); got != want {
 			t.Errorf("sent %s, want %s", got, want)
 		}
 	}
 	if got := reads(); len(got) != 1 || got[id] != (wire.Read{At: 9, Message: 4}) {
 		t.Errorf("read back as %v", got)
+	}
+	// Its last message may go, which leaves an earlier one last.
+	apitest.Request(t, f, "PUT", path+"/read", `{"at":9,"message":3}`, nil, 204).Body.Close()
+	if got := reads(); got[id] != (wire.Read{At: 9, Message: 3}) {
+		t.Errorf("read back as %v once its last message went", got)
 	}
 
 	// Another account's chat is as missing as one that never was.

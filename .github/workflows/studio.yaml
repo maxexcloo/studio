@@ -57,6 +57,8 @@ jobs:
           echo "windows=$windows" >> "$GITHUB_OUTPUT"
           # Unit tests and docs change nothing a browser sees, so they choose no specs.
           files="$(grep -vE '(_test\.go|\.test\.tsx?|\.md)$' <<< "$files" || true)"
+          # Chat and MCP call Studio's own tools, not the browser, so one kept beside its routes counts as backend Go.
+          files="$(sed -E 's#^internal/httpapi/[a-z]+/([a-z_]+_)?tools\.go$#internal/tools/tools.go#' <<< "$files")"
           # Outside the web app, its HTTP API, the E2E harness and this workflow, such as backend Go alone, a smoke run
           # on desktop does: Go's own tests cover the rest, and main runs every spec.
           if ! grep -qE '^((cmd/fake-radiance|frontend|internal/(httpapi|radiancefake))/|(\.dockerignore|\.github/workflows/studio\.yaml|Dockerfile|go\.(mod|sum))$)' <<< "$files"; then

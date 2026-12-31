@@ -34,6 +34,7 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/gallery"
 	"github.com/maxexcloo/studio/internal/httpapi"
+	"github.com/maxexcloo/studio/internal/httpapi/appsettings"
 	"github.com/maxexcloo/studio/internal/ideas"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/library/modelrecords"
@@ -50,7 +51,6 @@ import (
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/settings"
 	"github.com/maxexcloo/studio/internal/store/statistics"
-	"github.com/maxexcloo/studio/internal/tools"
 	"github.com/maxexcloo/studio/internal/updater"
 )
 
@@ -93,7 +93,7 @@ func run() error {
 		if err != nil {
 			return err
 		}
-		settings := &httpapi.Settings{File: file, List: config.Settings(plugin.SettingTypes(plugins.All))}
+		settings := &appsettings.Settings{File: file, List: config.Settings(plugin.SettingTypes(plugins.All))}
 		cfg, err := file.Resolve(settings.List, nil)
 		if err != nil {
 			return err
@@ -152,12 +152,12 @@ var (
 
 // serve runs Studio. Given settings, the app settings stored in its database fill what the file
 // leaves out of cfg. A test hands over the listener it holds, as a port let go is anyone's to take.
-func serve(ctx context.Context, cfg config.Config, open func(context.Context, string) (*store.Store, error), settings *httpapi.Settings, listener net.Listener) error {
+func serve(ctx context.Context, cfg config.Config, open func(context.Context, string) (*store.Store, error), settings *appsettings.Settings, listener net.Listener) error {
 	return serveWith(ctx, cfg, open, settings, listener, "", nil)
 }
 
 // serveWith listens at cfg's address unless given a listener.
-func serveWith(ctx context.Context, cfg config.Config, open func(context.Context, string) (*store.Store, error), settings *httpapi.Settings, listener net.Listener, exePath string, onUpdateRestart func()) (err error) {
+func serveWith(ctx context.Context, cfg config.Config, open func(context.Context, string) (*store.Store, error), settings *appsettings.Settings, listener net.Listener, exePath string, onUpdateRestart func()) (err error) {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
@@ -340,7 +340,7 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 		client.SetMaskModel(m.Mask)
 	}
 	useModels(cfg.Models)
-	enabled, err := plugin.Load(ctx, withCore(cfg), cfg.Plugins, services, hub, tools.Studio)
+	enabled, err := plugin.Load(ctx, withCore(cfg), cfg.Plugins, services, hub, httpapi.Tools)
 	if err != nil {
 		return err
 	}
@@ -464,7 +464,7 @@ func (t *taskGroup) names() []string {
 
 // resolveStored resolves the file together with any settings already stored in SQLite, without
 // migrating it, as Studio may be running.
-func resolveStored(ctx context.Context, app *httpapi.Settings, dataDir string) (config.Config, error) {
+func resolveStored(ctx context.Context, app *appsettings.Settings, dataDir string) (config.Config, error) {
 	stored, err := settings.StoredSettings(ctx, filepath.Join(dataDir, "studio.sqlite"))
 	if err != nil {
 		return config.Config{}, err
@@ -474,7 +474,7 @@ func resolveStored(ctx context.Context, app *httpapi.Settings, dataDir string) (
 
 // checkStored checks the file with the settings stored in its database, if there is one yet, as
 // Studio would start with them.
-func checkStored(ctx context.Context, settings *httpapi.Settings, dataDir string) error {
+func checkStored(ctx context.Context, settings *appsettings.Settings, dataDir string) error {
 	cfg, err := resolveStored(ctx, settings, dataDir)
 	if err != nil {
 		return err
@@ -484,7 +484,7 @@ func checkStored(ctx context.Context, settings *httpapi.Settings, dataDir string
 
 // takeModels moves the model settings from before the roles onto Library's records, and names those
 // studio.yaml or the environment still holds.
-func takeModels(ctx context.Context, db *store.Store, settings *httpapi.Settings) error {
+func takeModels(ctx context.Context, db *store.Store, settings *appsettings.Settings) error {
 	var dreams []string
 	var listed bool
 	if settings != nil {
@@ -555,7 +555,7 @@ func assistantCloud(cfg config.Config, gateway *plugin.Cloud) error {
 
 // createAdmin makes local sign-in's first administrator in Studio's database, without serving. The
 // password comes from STUDIO_ADMIN_PASSWORD or, failing that, the first line of input.
-func createAdmin(ctx context.Context, settings *httpapi.Settings, dataDir, username string, input io.Reader) error {
+func createAdmin(ctx context.Context, settings *appsettings.Settings, dataDir, username string, input io.Reader) error {
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		return err
 	}

@@ -29,6 +29,8 @@ export const saveRead = (id: string, read: ChatRead) => {
         await api.request("PUT /api/plugins/chat/conversations/{id}/read", {
           params: { id },
           body: read,
+          // The last is saved as the reader leaves.
+          keepalive: true,
         });
       } catch (error) {
         // A deleted chat has nothing left to mark.
