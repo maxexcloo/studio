@@ -28,6 +28,7 @@ func Start(ctx context.Context, cfg Config) (*Client, error) {
 		<-ctx.Done()
 		server.Wait()
 		_ = httpServer.Close()
+		server.close()
 	}()
 	c := NewClient("http://"+listener.Addr().String(), cfg.Key)
 	c.local = true

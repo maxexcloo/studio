@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -33,7 +34,7 @@ func newDisks(t *testing.T) (f fixture, slow, fleet string) {
 		t.Fatal(err)
 	}
 	api := httptest.NewServer(server.Handler())
-	t.Cleanup(func() { cancel(); server.Wait(); api.Close() })
+	t.Cleanup(func() { cancel(); server.Wait(); api.Close(); server.close() })
 	f.client, f.server = NewClient(api.URL, "fixture-key"), server
 	return f, slow, fleet
 }
@@ -125,6 +126,8 @@ func TestModelFolders(t *testing.T) {
 }
 
 func TestModelFolderSetTwice(t *testing.T) {
+	// An agent that didn't start leaves its folders for the collector to close, and Windows won't remove them till then.
+	t.Cleanup(runtime.GC)
 	dir := t.TempDir()
 	if _, err := New(t.Context(), Config{Directories: map[string][]string{"loras": {t.TempDir()}, "models": {dir, dir + "/"}}}); err == nil {
 		t.Fatal("one folder was taken as two")

@@ -500,7 +500,7 @@ func (f *fleet) rename(dir, name, to string) error {
 	}
 	moved := false
 	eachModel(models, func(model *yaml.Node) {
-		if model.Value == filepath.Join(dir, name) || strings.HasSuffix(model.Value, "/"+name) && !f.inAnother(dir, name, model.Value) {
+		if model.Value == filepath.Join(dir, name) || strings.HasSuffix(filepath.ToSlash(model.Value), "/"+name) && !f.inAnother(dir, name, model.Value) {
 			model.Value = strings.TrimSuffix(model.Value, name) + to
 			moved = true
 		}
