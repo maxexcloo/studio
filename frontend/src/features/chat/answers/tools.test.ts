@@ -19,6 +19,9 @@ describe("toolLinks", () => {
     expect(
       toolLinks("gallery", '{"id":"QX7","name":"Gums","count":5,"kinds":{"image":2,"video":3}}'),
     ).toEqual([{ label: "Gums", href: "/videos?view=collection:QX7" }]);
+    expect(toolLinks("voices", '{"id":2,"name":"Ada","media":7,"transcript":"Hello."}')).toEqual([
+      { label: "Ada", href: "/videos/7" },
+    ]);
     expect(toolLinks("characters", '[{"id":2,"name":"Ada"}]')).toEqual([]);
   });
   it("opens nothing for a failure, another tool or a plugin whose reader isn't loaded", () => {

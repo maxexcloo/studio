@@ -4,6 +4,7 @@
 import type { QueryClient } from "@tanstack/query-core";
 
 import type {
+  HttpapiSavedVoices,
   StoreCharacter,
   StoreMedia,
   StorePreferences,
@@ -101,6 +102,8 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
       upsertMedia(client, event.payload);
       if (!event.payload.hidden) refreshSummaries(client, event.payload.kind);
       if (event.payload.setId) refreshSetsFor(client, event.payload);
+      // A clip back from the trash brings the voice saved from it.
+      if (event.payload.kind === "audio") invalidate(client, { queryKey: keys.savedVoices });
       break;
     case "media.marked": {
       // A viewed mark stays in the item's own record (see marksMutation); a list filtered on it
@@ -131,6 +134,9 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
       purgeMedia(client, event.payload.id);
       if (!before?.hidden) refreshSummaries(client, before?.kind);
       if (setId !== undefined) refreshSetsFor(client, before);
+      const voices = client.getQueryData<HttpapiSavedVoices>(keys.savedVoices)?.voices;
+      if (voices?.some((v) => v.media === event.payload.id))
+        invalidate(client, { queryKey: keys.savedVoices });
       break;
     }
     case "media.embedded":
@@ -245,6 +251,10 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
       reshown(client);
       break;
     }
+    case "voice.saved":
+    case "voice.deleted":
+      invalidate(client, { queryKey: keys.savedVoices });
+      break;
     case "preferences.changed": {
       const before = client.getQueryData<StorePreferences>(keys.preferences);
       client.setQueryData(keys.preferences, event.payload);

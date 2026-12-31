@@ -89,6 +89,10 @@ var reach = map[string]string{
 	"POST /api/characters/pictures":                      "generate",
 	"PUT /api/characters/{id}":                           "characters",
 	"DELETE /api/characters/{id}":                        "delete_character",
+	"POST /api/voices":                                   "voices",
+	"POST /api/voices/starter":                           "voices",
+	"PUT /api/voices/{id}":                               "voices",
+	"DELETE /api/voices/{id}":                            "delete_voice",
 	"POST /share":                                        "upload",
 
 	"POST /api/admin/accounts":                  "no: a new account's sign-in name and password are credentials an administrator sets in person",

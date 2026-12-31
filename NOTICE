@@ -1,7 +1,8 @@
 Studio is licensed under the GNU Affero General Public License v3.0 (see LICENSE).
 It includes code from HEISS UI and J-AI Studio, used under the MIT licence below,
-whose notice must be kept with copies of that code, and the Mona Sans font,
-used under the SIL Open Font License at the end.
+whose notice must be kept with copies of that code, the Mona Sans font,
+used under the SIL Open Font License further down, and recordings from the
+CSTR VCTK Corpus, credited at the end.
 
 MIT License
 
@@ -119,3 +120,22 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
+
+-----------------------------------------------------------
+CSTR VCTK CORPUS
+-----------------------------------------------------------
+
+Studio's starter voices are recordings from:
+
+Yamagishi, Junichi; Veaux, Christophe; MacDonald, Kirsten. (2019). CSTR VCTK
+Corpus: English Multi-speaker Corpus for CSTR Voice Cloning Toolkit
+(version 0.92), [sound]. University of Edinburgh. The Centre for Speech
+Technology Research (CSTR). https://doi.org/10.7488/ds/2645
+https://datashare.ed.ac.uk/handle/10283/3443
+
+They are licensed under the Creative Commons Attribution 4.0 International
+Public License: https://creativecommons.org/licenses/by/4.0/
+
+Sentence 23 as read by speakers p225, p226, p245, p294, p326 and p335 (first
+microphone) is used, converted from FLAC to MP3 and otherwise unchanged. The
+speakers and the University of Edinburgh do not endorse Studio.

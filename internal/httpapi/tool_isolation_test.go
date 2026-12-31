@@ -72,6 +72,8 @@ var givenTheirs = []toolCall{
 	{"variants", `{"action":"rename","id":1,"title":"Taken"}`},
 	{"variants", `{"action":"run","prompt":"Mine","media":[1,3]}`},
 	{"variants", `{"action":"archive","id":1}`},
+	{"generate", `{"prompt":"Mine","voices":["Private"],"dry_run":true}`},
+	{"voices", `{"action":"save","name":"Mine","id":-5,"transcript":"Mine"}`},
 	{"write_character", `{"references":[1]}`},
 	// What names a thing anew, or takes one away, comes last, as each is asked again once it is the account's own.
 	{"characters", `{"action":"save","name":"Private","new_name":"Taken"}`},
@@ -84,6 +86,7 @@ var givenTheirs = []toolCall{
 	{"delete_project", `{"id":1}`},
 	{"delete_recipe", `{"name":"theirs"}`},
 	{"delete_storyboard", `{"id":1}`},
+	{"delete_voice", `{"name":"Private"}`},
 	{"gallery", `{"action":"delete_collection","collection":"Private Too"}`},
 	{"gallery", `{"action":"delete_view","view":"Private Too"}`},
 	{"delete_media", `{"ids":[1]}`},
@@ -91,7 +94,7 @@ var givenTheirs = []toolCall{
 
 // ofOnesOwn are calls for everything of one's own, which name nothing.
 var ofOnesOwn = []toolCall{
-	{"characters", `{}`}, {"chat_presets", `{"action":"list"}`}, {"civitai", `{"action":"saved"}`}, {"civitai", `{"action":"hidden"}`}, {"civitai", `{"action":"liked"}`},
+	{"characters", `{}`}, {"voices", `{}`}, {"chat_presets", `{"action":"list"}`}, {"civitai", `{"action":"saved"}`}, {"civitai", `{"action":"hidden"}`}, {"civitai", `{"action":"liked"}`},
 	{"civitai_install", `{"action":"runs"}`}, {"comparisons", `{"action":"list"}`}, {"dream", `{"action":"status"}`}, {"dream", `{"action":"cards"}`}, {"dream", `{"action":"inbox"}`},
 	{"dream", `{"action":"discards"}`}, {"dream", `{"action":"morning_picks"}`}, {"models", `{}`}, {"notifications", `{}`}, {"preferences", `{}`}, {"project", `{"action":"list"}`},
 	{"queue", `{}`}, {"recipes", `{}`}, {"reddit", `{"action":"liked"}`}, {"reddit", `{"action":"hidden"}`}, {"reddit", `{"action":"feeds"}`}, {"result", `{"action":"export","everything":true}`},

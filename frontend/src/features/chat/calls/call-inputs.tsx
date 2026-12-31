@@ -9,7 +9,7 @@ import type { CallInputs } from "./call";
 
 const prompt = (p: string) => <p class="line-clamp-3 text-sm break-words text-muted">{p}</p>;
 
-/** What a call makes with: its prompts (three, then Show More), LoRAs and the items it starts from. */
+/** What a call makes with: its prompts (three, then Show More), saved voices, LoRAs and the items it starts from. */
 export function Inputs(props: { inputs: CallInputs }) {
   const [all, setAll] = createSignal(false);
   const titleOf = useLoraTitle();
@@ -25,7 +25,14 @@ export function Inputs(props: { inputs: CallInputs }) {
       <Show when={more() > 0}>
         <ShowMore expanded={all()} onToggle={() => setAll(!all())} count={more()} />
       </Show>
-      <Show when={props.inputs.recipe || props.inputs.loras.length || props.inputs.items.length}>
+      <Show
+        when={
+          props.inputs.recipe ||
+          props.inputs.loras.length ||
+          props.inputs.items.length ||
+          props.inputs.voices.length
+        }
+      >
         <div class="flex flex-wrap items-center gap-1.5">
           <For each={props.inputs.items}>
             {(id) => (
@@ -40,6 +47,7 @@ export function Inputs(props: { inputs: CallInputs }) {
             )}
           </For>
           <Show when={props.inputs.recipe}>{(recipe) => <Chip size="sm">{recipe()}</Chip>}</Show>
+          <For each={props.inputs.voices}>{(v) => <Chip size="sm">{v}</Chip>}</For>
           <For each={props.inputs.loras}>
             {(l) => <Chip size="sm">{strengthFirst(titleOf(l.name), l.strength)}</Chip>}
           </For>

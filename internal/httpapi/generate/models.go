@@ -110,15 +110,15 @@ type modelQuery struct {
 	Model string `json:"-" query:"model"`
 }
 
-type voices struct {
+type libraryVoices struct {
 	Voices []string `json:"voices"`
 }
 
-// voices lists the library voices Radiance offers an audio model.
-func (a API) voices(ctx context.Context, account accounts.Account, in modelQuery) (voices, error) {
+// libraryVoices lists the library voices Radiance offers an audio model.
+func (a API) libraryVoices(ctx context.Context, account accounts.Account, in modelQuery) (libraryVoices, error) {
 	if err := a.DB.Accounts.CheckModel(ctx, account, in.Model); err != nil {
-		return voices{}, core.ItemError(err)
+		return libraryVoices{}, core.ItemError(err)
 	}
 	names, err := a.Radiance.Voices(ctx, in.Model)
-	return voices{names}, plugin.UpstreamError(err)
+	return libraryVoices{names}, plugin.UpstreamError(err)
 }

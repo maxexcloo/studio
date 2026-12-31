@@ -6,6 +6,7 @@
 //   - models holds what Studio knows of the models and LoRAs it runs.
 //   - accounts holds who may sign in and what each may use.
 //   - characters holds the people an account keeps the same across runs.
+//   - voices holds the voices an account keeps to clone again.
 //   - settings holds what is chosen rather than made, by Studio and by each account.
 //   - recentprompts holds the prompts an account used lately, which the composer offers again.
 //   - items holds each finished item and the set it belongs to.
@@ -29,6 +30,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/recentprompts"
 	"github.com/maxexcloo/studio/internal/store/settings"
 	"github.com/maxexcloo/studio/internal/store/statistics"
+	"github.com/maxexcloo/studio/internal/store/voices"
 )
 
 //go:embed migrations/*.sql
@@ -48,6 +50,7 @@ type Store struct {
 	Listing    *listing.Store
 	Jobs       *jobs.Store
 	Statistics *statistics.Store
+	Voices     *voices.Store
 }
 
 func Open(ctx context.Context, path string) (*Store, error) {
@@ -62,7 +65,7 @@ func OpenWithDriver(ctx context.Context, path, driver string) (*Store, error) {
 	known := models.New(db)
 	access := accounts.New(db, known)
 	made := items.New(db)
-	s := &Store{DB: db, Statistics: statistics.New(db), Jobs: jobs.New(db, made), Listing: listing.New(db, made, known), Items: made, Prompts: recentprompts.New(db), Settings: settings.New(db, access, known), Characters: characters.New(db), Accounts: access, Models: known}
+	s := &Store{DB: db, Statistics: statistics.New(db), Jobs: jobs.New(db, made), Listing: listing.New(db, made, known), Items: made, Prompts: recentprompts.New(db), Settings: settings.New(db, access, known), Characters: characters.New(db), Voices: voices.New(db), Accounts: access, Models: known}
 	if err := s.Items.TitleUntitled(ctx); err != nil {
 		s.Close()
 		return nil, err

@@ -68,6 +68,7 @@ func TestItemsFromBeforeViewTrackingCountAsViewed(t *testing.T) {
 		"DROP INDEX push_subscriptions_session",
 		"ALTER TABLE push_subscriptions DROP COLUMN session",
 		"ALTER TABLE sessions DROP COLUMN user_agent",
+		"DROP TABLE voices",
 		"ALTER TABLE sessions RENAME COLUMN used_at TO expires_at",
 		`INSERT INTO media(id,account_id,kind,path,width,height,duration,mime,prompt,model,created_at,hidden,viewed_at) VALUES
 			(1,1,'image','old.png',1,1,0,'image/png','a lighthouse','fixture-model',500,0,NULL),

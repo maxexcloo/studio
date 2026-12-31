@@ -47,6 +47,15 @@ async function takeCharacters(json: string | undefined, result?: number) {
       pickCharacter(c, true);
 }
 
+/** The saved voices a call names, in its order; one deleted since is left out. */
+async function savedVoices(names: string[]) {
+  if (!names.length) return [];
+  const saved = (await queryClient.fetchQuery(queries.savedVoices())).voices ?? [];
+  return names.flatMap(
+    (name) => saved.find((v) => v.name.toLowerCase() === name.trim().toLowerCase()) ?? [],
+  );
+}
+
 export type SharedActions = ReturnType<typeof useItemActions>;
 
 /**
@@ -152,8 +161,11 @@ export function Generation(props: {
     if ((props.name === "reuse" || props.name === "more_like_this") && i.items[0]) {
       recreate(await fetchItem(i.items[0]!));
       if (i.prompts[0]) updateDraft({ prompt: i.prompts[0], history });
-    } else if (i.kind === "audio")
-      await composeVoices(i.items, i.transcripts, {
+    } else if (i.kind === "audio") {
+      const saved = await savedVoices(i.voices);
+      const clips = [...saved.map((v) => v.media), ...i.items];
+      const said = [...saved.map((v) => v.transcript), ...i.transcripts];
+      await composeVoices(clips, said, {
         prompt: i.prompts[0] ?? "",
         history,
         ...(i.model && { model: i.model }),
@@ -162,7 +174,7 @@ export function Generation(props: {
         ...(i.instructions && { instructions: i.instructions }),
         ...(i.voice && { voice: i.voice }),
       });
-    else
+    } else
       composeDraft(i.kind, {
         prompt: i.prompts[0] ?? "",
         history,

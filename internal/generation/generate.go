@@ -48,6 +48,7 @@ type Request struct {
 	Roles           []string            `json:"roles,omitempty"`
 	Muted           []int64             `json:"muted,omitempty"`
 	Transcripts     []string            `json:"transcripts,omitempty"`
+	Voices          []string            `json:"voices,omitempty"`
 	Mask            string              `json:"mask,omitempty"`
 	Song            int64               `json:"song,omitempty"`
 	LoRAs           []AskedLoRA         `json:"loras,omitempty"`
@@ -583,7 +584,13 @@ func (s Service) settle(ctx context.Context, a accounts.Account, args *Request) 
 			return err
 		}
 	}
+	if len(args.Voices) > 0 {
+		args.Kind = cmp.Or(args.Kind, "audio")
+	}
 	args.Kind = cmp.Or(args.Kind, "image")
+	if err := s.speak(ctx, a, args); err != nil {
+		return err
+	}
 	// A class named as the model, as preferences may show one, is its tier.
 	if len(args.Models) == 1 && settings.IsSpeed(args.Models[0]) {
 		args.Models, args.Tier = nil, args.Models[0]
