@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -56,24 +58,72 @@ func nearest(levels []string, chosen string) string {
 	return chosen
 }
 
+// levelRemembered is how long a refused level is asked at another without trying it first, as an administrator may
+// yet map it to one the model has.
+const levelRemembered = time.Hour
+
+type refusedLevel struct {
+	server       Server
+	model, level string
+}
+
+type insteadOf struct {
+	level string
+	until time.Time
+}
+
+// refusedLevels are the levels Radiance has refused, by refusedLevel, each with what it is asked at (insteadOf).
+var refusedLevels sync.Map
+
+// Instead is what each level server lately refused of model is asked at in its place.
+func Instead(server Server, model string) map[string]string {
+	out := map[string]string{}
+	for _, level := range settings.Thinkings {
+		if other := remembered(server, model, level); other != "" {
+			out[level] = other
+		}
+	}
+	return out
+}
+
+func remembered(server Server, model, level string) string {
+	kept, _ := refusedLevels.Load(refusedLevel{server, model, level})
+	if other, ok := kept.(insteadOf); ok && time.Now().Before(other.until) {
+		return other.level
+	}
+	return ""
+}
+
 // stepped has ask, a request at ctx's effort, go again at the nearest level its model has where Radiance refuses that
 // one, before any of the reply comes. Each goes as it was chosen first, as the fleet file may turn a level its
-// model's card doesn't list into one it does (reasoning-effort-map). A gateway's refusals are for whoever asks it.
+// model's card doesn't list into one it does (reasoning-effort-map), and one refused is remembered for a while. A
+// gateway's refusals are for whoever asks it.
 func stepped[T any](ctx context.Context, server Server, model string, ask func(context.Context) (T, error)) (T, error) {
+	effort := ReasoningEffort(ctx)
+	if server.IsGateway() || effort == "" {
+		return ask(ctx)
+	}
+	if other := remembered(server, model, effort); other != "" {
+		if reply, err := ask(WithReasoningEffort(ctx, other)); !refusesLevel(err) {
+			return reply, err
+		}
+		// The model's levels have changed since, so it may take the one chosen now.
+		refusedLevels.Delete(refusedLevel{server, model, effort})
+	}
 	reply, err := ask(ctx)
-	if server.IsGateway() || !refusesLevel(err) {
+	if !refusesLevel(err) {
 		return reply, err
 	}
 	card, cardErr := server.Card(ctx, model)
 	if cardErr != nil {
 		return reply, err
 	}
-	effort := ReasoningEffort(ctx)
 	other := nearest(ThinkingLevels(card), effort)
 	if other == effort {
 		return reply, err
 	}
 	slog.Info("A model doesn't take a thinking level; it is asked at the nearest it has", "model", model, "level", effort, "instead", other)
+	refusedLevels.Store(refusedLevel{server, model, effort}, insteadOf{other, time.Now().Add(levelRemembered)})
 	return ask(WithReasoningEffort(ctx, other))
 }
 
