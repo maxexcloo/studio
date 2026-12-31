@@ -196,3 +196,35 @@ func TestNonTeachingVerdictExcludedFromSamples(t *testing.T) {
 		t.Fatalf("a later teaching star should enter samples: %+v %v", samples, err)
 	}
 }
+
+// A like in Dream both stars its result and rates it, and counts once, as a dislike does; a rating without a
+// verdict still counts.
+func TestADreamLikeCountsOnce(t *testing.T) {
+	t.Parallel()
+	s, a := service(t)
+	ctx := t.Context()
+	now := time.Now().UnixMilli()
+	tastetest.Write(t, s.Store, func(tx *sql.Tx) error {
+		weights := map[int64]float64{}
+		for prompt, verdict := range map[string]string{"liked reef": "star", "disliked swamp": "hide", "won a comparison": "neutral"} {
+			var id int64
+			if err := tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,origin,verdict)
+				VALUES (?,'image','x',1,1,0,'image/png',?,'m',?,'dream',?) RETURNING id`, a.ID, prompt, now, verdict).Scan(&id); err != nil {
+				return err
+			}
+			if verdict != "hide" {
+				weights[id] = 1
+			}
+		}
+		_, err := RecordDream(ctx, tx, a.ID, weights)
+		return err
+	})
+	samples, _, err := s.samples(ctx, a.ID)
+	got := map[string]float64{}
+	for _, item := range samples {
+		got[item.prompt] += item.weight
+	}
+	if err != nil || len(samples) != 3 || got["liked reef"] != 1 || got["disliked swamp"] != -1 || got["won a comparison"] != 1 {
+		t.Errorf("each result should count once: %v from %d samples: %v", got, len(samples), err)
+	}
+}

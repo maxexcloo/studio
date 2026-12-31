@@ -33,7 +33,8 @@ func scanSample(rows *sql.Rows) (sample, error) {
 // older likes, so long-held favourites keep counting beside new ones. Older likes are dealt evenly
 // from each olderPeriod that has any, so one busy month can't crowd out the others. Each rating weighs the same
 // either way; the order deals one older like after every olderAfter recent ratings, which
-// Inspiration keeps among prompts liked as much.
+// Inspiration keeps among prompts liked as much. A result both liked in Dream and starred counts once, as
+// starred, so a like there weighs as much as a dislike and takes one place.
 const (
 	ratedWithin = 14 * 24 * time.Hour
 	olderPeriod = 30 * 24 * time.Hour
@@ -62,14 +63,16 @@ func (s *Service) rated(ctx context.Context, account int64, read reading) ([]sam
 		// ID samples evenly and stays put as ratings come and go.
 		rows, err := tx.QueryContext(ctx, `
 			WITH state AS (SELECT verdict_cursor FROM taste_resets WHERE account_id=?1),
-			rated(id,at,weight) AS (
+			judged(id,at,weight) AS (
 			  SELECT m.id,coalesce(nullif((SELECT created_at FROM media_verdicts WHERE media_id=m.id ORDER BY id DESC LIMIT 1),0),m.created_at),
 			         CASE m.verdict WHEN 'star' THEN 1.0 ELSE -1.0 END
 			    FROM media m WHERE m.account_id=?1 AND m.verdict != 'neutral' AND `+VerdictTeaches+` AND (NOT EXISTS(SELECT 1 FROM state)
-			    OR EXISTS(SELECT 1 FROM media_verdicts WHERE media_id=m.id AND id>(SELECT verdict_cursor FROM state)))
+			    OR EXISTS(SELECT 1 FROM media_verdicts WHERE media_id=m.id AND id>(SELECT verdict_cursor FROM state)))),
+			rated(id,at,weight) AS (
+			  SELECT id,at,weight FROM judged
 			  UNION ALL
 			  SELECT c.media_id,r.created_at,c.weight FROM taste_choices c JOIN taste_ratings r ON r.id=c.rating_id
-			    JOIN media m ON m.id=c.media_id AND m.account_id=?1 WHERE r.account_id=?1),
+			    JOIN media m ON m.id=c.media_id AND m.account_id=?1 WHERE r.account_id=?1 AND c.media_id NOT IN (SELECT id FROM judged)),
 			recent AS (SELECT * FROM rated WHERE at>=?3 ORDER BY (id*2654435761)%4294967296 LIMIT ?2),
 			older AS (SELECT id,at,weight FROM (
 			  SELECT *,row_number() OVER (PARTITION BY at/?6 ORDER BY (id*2654435761)%4294967296) AS nth FROM rated WHERE at<?3 AND weight>0)

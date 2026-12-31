@@ -204,7 +204,7 @@ func (s *Service) Decide(ctx context.Context, tx *sql.Tx, account, id int64, vot
 		if c.teaches {
 			switch {
 			case ch.verdict == "like":
-				// The star counts 1 in Taste as well.
+				// Taste counts the star in its place, once.
 				weights[media] = ch.weight
 			case ch.verdict == "pass" && ch.weight < 0 && vote.Action != "rate":
 				verdict = "hide"
