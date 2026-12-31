@@ -169,6 +169,10 @@ function ProjectCard(props: {
   const navigate = useNavigate();
   const p = () => props.project;
   const open = () => navigate(`/dream-settings/projects?project=${p().id}`);
+  const openDream = () => {
+    savePrefs({ ...NO_FILTERS, kind: "", project: String(p().id) });
+    navigate("/dream");
+  };
   const names = useLimitNames();
   return (
     <article
@@ -184,7 +188,7 @@ function ProjectCard(props: {
               {p().name}
             </a>
           </h3>
-          <div class="mt-1 flex flex-wrap gap-1.5">
+          <div class="mt-1 flex flex-wrap gap-1.5 pointer-coarse:gap-y-3">
             <Show when={!p().enabled && !p().archived}>
               <Chip size="sm">Disabled</Chip>
             </Show>
@@ -197,13 +201,23 @@ function ProjectCard(props: {
               <Chip size="sm">Higher Priority</Chip>
             </Show>
             <Show when={p().unseen}>
-              <Chip size="sm" tone="accent">
+              <Chip
+                size="sm"
+                tone="accent"
+                title={p().archived ? undefined : "Show in Dream"}
+                onClick={p().archived ? undefined : openDream}
+              >
                 {p().unseen} New
               </Chip>
             </Show>
             <Show when={props.suggestions}>
               {(n) => (
-                <Chip size="sm" tone="accent">
+                <Chip
+                  size="sm"
+                  tone="accent"
+                  title="Open Suggestions"
+                  onClick={() => navigate("/dream-settings/suggestions")}
+                >
                   {count(n(), "Suggestion")}
                 </Chip>
               )}
@@ -234,10 +248,7 @@ function ProjectCard(props: {
                     {
                       label: "Show in Dream",
                       icon: <Icon of={WandSparkles} />,
-                      onSelect: () => {
-                        savePrefs({ ...NO_FILTERS, kind: "", project: String(p().id) });
-                        navigate("/dream");
-                      },
+                      onSelect: openDream,
                     },
                   ]
                 : []),
