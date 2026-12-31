@@ -88,6 +88,11 @@ const savedFields = fields + `,(SELECT saved_at FROM library_item_versions v WHE
 const createItem = `INSERT INTO library_items(owner_id,kind,id,name,description,data,uncensored,version) VALUES (?1,?2,?3,?4,?5,?6,?7,
 	coalesce((SELECT max(version)+1 FROM library_item_versions WHERE owner_id=?1 AND kind=?2 AND id=?3),1))`
 
+// nextVersion numbers a saved record after the highest version it or its history holds. A renamed record can
+// be behind its history, which keeps what an earlier record of that name saved.
+const nextVersion = `1+max(library_items.version,coalesce((SELECT max(v.version) FROM library_item_versions v
+	WHERE v.owner_id=library_items.owner_id AND v.kind=library_items.kind AND v.id=library_items.id),0))`
+
 // byName turns Uncensored on for a model whose ID says it is.
 func (e *Entry) byName() {
 	e.Named = e.Kind == ModelKind && models.NamedUncensored(e.ID)
@@ -206,7 +211,7 @@ func Save(ctx context.Context, tx *sql.Tx, e Entry, by int64) (Entry, error) {
 		result, err = scan(tx.QueryRowContext(ctx, createItem+` ON CONFLICT(owner_id,kind,id) DO NOTHING RETURNING `+fields,
 			e.Owner, e.Kind, e.ID, e.Name, e.Description, string(e.Data), e.Uncensored))
 	} else {
-		result, err = scan(tx.QueryRowContext(ctx, `UPDATE library_items SET name=?,description=?,data=?,uncensored=?,version=version+1
+		result, err = scan(tx.QueryRowContext(ctx, `UPDATE library_items SET name=?,description=?,data=?,uncensored=?,version=`+nextVersion+`
 			WHERE owner_id=? AND kind=? AND id=? AND version=? RETURNING `+fields,
 			e.Name, e.Description, string(e.Data), e.Uncensored, e.Owner, e.Kind, e.ID, e.Version))
 	}
