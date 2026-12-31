@@ -5,8 +5,10 @@ import { SHORTCUTS } from "../../../lib/keys/shortcut-keys";
 import { withKeys } from "../../../lib/keys/shortcuts";
 import { createSearch } from "../../../lib/lists/search";
 import { ago } from "../../../lib/values/format";
+import { usePreferences } from "../../../queries/account/settings";
 import { useModelName } from "../../../queries/models/models";
 import { Button } from "../../../ui/buttons/button";
+import { TextLink } from "../../../ui/buttons/text-link";
 import { SearchField } from "../../../ui/fields/text-field";
 import { DialogFooter } from "../../../ui/layers/modal";
 import { Empty, LoadingState } from "../../../ui/marks/empty";
@@ -113,7 +115,8 @@ function Prompts(props: { field: "negative" | "prompt"; close: () => void }) {
     q,
   );
   const forget = useForget(),
-    pin = usePin();
+    pin = usePin(),
+    preferences = usePreferences();
   const use = (text: string) =>
     props.field === "negative"
       ? updateDraft({ negative: text })
@@ -187,7 +190,16 @@ function Prompts(props: { field: "negative" | "prompt"; close: () => void }) {
             each={recent.data ?? []}
             fallback={
               <li class="flex flex-1 flex-col">
-                <Empty compact>{q() ? "No Matches" : "No Recent Prompts"}</Empty>
+                <Empty compact>
+                  <Show
+                    when={!q() && preferences.isSuccess && !preferences.data.promptHistory}
+                    fallback={q() ? "No Matches" : "No Recent Prompts"}
+                  >
+                    <TextLink href="/settings/account" onClick={() => props.close()}>
+                      Recent Prompts Is Off
+                    </TextLink>
+                  </Show>
+                </Empty>
               </li>
             }
           >

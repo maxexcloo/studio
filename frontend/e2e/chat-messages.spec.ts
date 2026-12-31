@@ -1,7 +1,7 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 
 import { expect, isPhone, test, unique } from "./fixtures";
-import { shown, swipe, viewerReady } from "./helpers";
+import { closeViewer, shown, swipe, viewerReady } from "./helpers";
 import {
   answered,
   createChat,
@@ -207,12 +207,19 @@ test("Newest shows once the thread is scrolled up, hides while it scrolls, and j
   await toTop(page);
   await expect(jump).toBeVisible();
   // Scrolling puts it away until the scroll stops.
-  const during = await page.evaluate(async () => {
-    dispatchEvent(new Event("scroll"));
-    await new Promise(requestAnimationFrame);
-    return [...document.querySelectorAll("button")].some((b) => b.textContent?.trim() === "Newest");
-  });
-  expect(during).toBe(false);
+  await page.evaluate(
+    () =>
+      new Promise<void>((gone) => {
+        const shows = () =>
+          [...document.querySelectorAll("button")].some((b) => b.textContent?.trim() === "Newest");
+        new MutationObserver((_, watch) => {
+          if (shows()) return;
+          watch.disconnect();
+          gone();
+        }).observe(document.body, { childList: true, subtree: true });
+        dispatchEvent(new Event("scroll"));
+      }),
+  );
   await expect(jump).toBeVisible();
   await jump.click();
   await expect(newest).toBeInViewport();
@@ -439,10 +446,7 @@ test("A viewer open on a chat's result pages on to results that finish later", a
     await expect(place).toHaveText("2 / 2", { timeout: 1000 });
   }).toPass();
   // Escape closes desktop's details panel before the viewer.
-  await expect(async () => {
-    await page.keyboard.press("Escape");
-    await expect(page).toHaveURL(`/chat/${id}`, { timeout: 500 });
-  }).toPass();
+  await closeViewer(page, `/chat/${id}`);
 });
 
 test("The message box stays put while the thread scrolls", async ({ page, request }) => {

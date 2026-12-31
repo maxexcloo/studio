@@ -102,6 +102,7 @@ func openFleet(file string, models []folder) (*fleet, error) {
 	}
 	f := &fleet{root: root, name: filepath.Base(file), models: models}
 	if _, err := f.read(); err != nil {
+		_ = root.Close()
 		return nil, err
 	}
 	return f, nil

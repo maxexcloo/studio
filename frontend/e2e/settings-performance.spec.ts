@@ -51,3 +51,21 @@ test("Performance opens a benchmark result's Details modal with raw JSON and Exp
   await modal.getByRole("button", { name: "Done", exact: true }).click();
   await expect(modal).toBeHidden();
 });
+
+test("Performance's search shows its own words whole beside the count @shared", async ({
+  page,
+}) => {
+  await open(page, "/administration/performance");
+  const search = page.getByRole("textbox", { name: "Search Models", exact: true });
+  await expect(search).toBeVisible();
+  const { room, words } = await search.evaluate((el: HTMLInputElement) => {
+    const style = getComputedStyle(el);
+    const ink = document.createElement("canvas").getContext("2d")!;
+    ink.font = style.font;
+    return {
+      room: el.offsetWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+      words: ink.measureText(el.placeholder).width,
+    };
+  });
+  expect(room).toBeGreaterThanOrEqual(words);
+});

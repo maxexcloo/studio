@@ -49,6 +49,8 @@ export function SearchField(props: {
       <Field
         label="Search Civitai"
         autofocus={props.autofocus}
+        // Only a phone's opens focused, in a row that ends in Close Search.
+        clearable={!props.autofocus}
         placeholder={`Search ${TABS.find((t) => t.value === view.tab)!.label}`}
         value={text()}
         onChange={(value) => {

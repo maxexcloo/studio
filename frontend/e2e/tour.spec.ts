@@ -22,7 +22,7 @@ import {
 } from "./helpers";
 import { browser, civitaiPictures, civitaiViewer, openSource, showTab } from "./helpers-browse";
 import { morningDeck, morningPicks, routeCards } from "./helpers-dream";
-import { freshTrail, pictures, send } from "./helpers-iterate";
+import { freshTrail, pictures, send, trailList } from "./helpers-iterate";
 import {
   cleanTourMedia,
   dropGone,
@@ -80,6 +80,7 @@ const viewer = async (page: Page, path: string) => {
 const composer = async (page: Page, chip?: string | RegExp) => {
   await open(page, "/create");
   await expect(page.getByRole("textbox", { name: "Prompt", exact: true }).first()).toBeVisible();
+  if (!isPhone(page)) await galleryBehind(page);
   if (!chip) return;
   // A chip opens a popup, a menu or, on a phone, a sheet over the composer's own.
   const layers = page.locator("[role=dialog], [role=menu], [role=listbox]");
@@ -106,6 +107,8 @@ const emptied = (page: Page, url: string | RegExp, key = "items") =>
   });
 const emptyWall = async (page: Page, path: string) => {
   await emptied(page, /\/api\/media\?/);
+  // The toolbar's count adds up the days.
+  await page.route("**/api/gallery/timeline*", (route) => route.fulfill({ json: [] }));
   await at(page, path, (p) => p.getByText(/^No (Images|Videos|Audio)$/));
 };
 const noCards = (page: Page) =>
@@ -225,6 +228,10 @@ const SCREENS: Screen[] = [
       // The fake writer replies with the prompt this change asks for.
       await send(c.page, 'fixture:reply {"prompt":"A tour kettle on a bench, steaming"}');
       await expect(pictures(c.page, "A tour kettle on a bench, steaming").first()).toBeVisible();
+      // The list beside it, where there is room for one, hears of a step after the trail does.
+      const beside = trailList(c.page);
+      if (await beside.isVisible())
+        await expect(beside.locator("[data-trail][aria-current]")).toContainText("2 Steps");
     },
   ],
   [

@@ -64,6 +64,7 @@ func (Plugin) On() bool { return true }
 func (Plugin) References() []plugin.Reference {
 	return []plugin.Reference{
 		{Kind: "model", Table: "chat_conversations", Column: "model"},
+		{Kind: "model", Table: "chat_conversations", Column: "fallback_model"},
 	}
 }
 

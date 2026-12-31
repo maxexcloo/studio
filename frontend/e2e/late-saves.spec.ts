@@ -215,7 +215,7 @@ for (const { title, save = "Save", field, to, answer, ready, fill, refused } of 
     const { box, form } = await reopened(
       page,
       request,
-      async () => (saving = await holdFirst(page, (url) => to.test(url.pathname), answer)),
+      async () => (saving = await holdFirst(page, (url) => to.test(url.pathname), answer, true)),
     );
     await saving.answer();
     await expect(box).toHaveValue("written meanwhile");

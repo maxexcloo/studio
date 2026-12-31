@@ -1,10 +1,12 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"io/fs"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -192,15 +194,12 @@ func TestOutsideServerToolsReachChat(t *testing.T) {
 	}
 }
 
-// Two tools whose names read the same in Chat never stand for each other: the first keeps the name and
-// the other is left out, within one server and between two.
-func TestToolsOfOneChatNameAreNotMixedUp(t *testing.T) {
-	t.Parallel()
-	ctx := t.Context()
+// clashing is an account with two servers whose tools' names read the same in Chat, within one and between them.
+func clashing(t *testing.T) (*service, accounts.Account) {
+	t.Helper()
 	db := newStore(t)
-	a := accounts.Account{ID: 1}
-	if err := db.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO accounts(id,subject,name) VALUES (1,'owner','Owner');
+	if err := db.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := tx.Exec(`INSERT INTO accounts(id,subject,name) VALUES (1,'owner','Owner');
 			INSERT INTO mcp_servers(id,account_id,name,address,created_at) VALUES ('one',1,'Home','http://one',0),('two',1,'Home!','http://two',0)`)
 		return err
 	}); err != nil {
@@ -213,15 +212,45 @@ func TestToolsOfOneChatNameAreNotMixedUp(t *testing.T) {
 		}
 		return list
 	}
-	s := &service{Services: plugin.Services{Store: db}, lists: map[string]toolList{
+	return &service{Services: plugin.Services{Store: db, Publish: func(int64, string, any) error { return nil }}, lists: map[string]toolList{
 		"one\nhttp://one\n": kept("door.state", "door_state"), "two\nhttp://two\n": kept("door state", "lock"),
-	}}
-	tools, away, err := s.chatTools(ctx, a, []string{"one", "two"})
-	if err != nil || len(away) != 0 {
-		t.Fatal(away, err)
+	}}, accounts.Account{ID: 1}
+}
+
+// Two tools whose names read the same in Chat never stand for each other: the first keeps the name and
+// the others are left out, each logged once however often Chat gathers its tools.
+func TestToolsOfOneChatNameAreNotMixedUp(t *testing.T) {
+	s, a := clashing(t)
+	var logs bytes.Buffer
+	defer slog.SetDefault(slog.Default())
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	for range 2 {
+		tools, away, err := s.chatTools(t.Context(), a, []string{"one", "two"})
+		if err != nil || len(away) != 0 {
+			t.Fatal(away, err)
+		}
+		if len(tools) != 2 || tools["home__door_state"].Description != "door.state" || tools["home__lock"].Description != "lock" {
+			t.Errorf("offered %q as home__door_state, of %d tools", tools["home__door_state"].Description, len(tools))
+		}
 	}
-	if len(tools) != 2 || tools["home__door_state"].Description != "door.state" || tools["home__lock"].Description != "lock" {
-		t.Errorf("offered %q as home__door_state, of %d tools", tools["home__door_state"].Description, len(tools))
+	if said := strings.Count(logs.String(), "left out"); said != 2 {
+		t.Errorf("two tools left out were logged %d times: %s", said, logs.String())
+	}
+}
+
+// Always Allow is for the tool Chat offered, never one of the same name the person turned off.
+func TestAlwaysAllowLeavesAToolTurnedOffAlone(t *testing.T) {
+	t.Parallel()
+	s, a := clashing(t)
+	if err := s.saveChoices(t.Context(), a, "one", map[string]string{"door.state": "off"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.allowTool(t.Context(), a, []string{"one", "two"}, "home__door_state"); err != nil {
+		t.Fatal(err)
+	}
+	o, err := s.outsideServer(t.Context(), a, "one")
+	if err != nil || o.Tools["door.state"] != "off" || o.Tools["door_state"] != "always" {
+		t.Errorf("chosen %v, %v", o.Tools, err)
 	}
 }
 
