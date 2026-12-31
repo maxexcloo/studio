@@ -1,20 +1,15 @@
 import { useNavigate } from "@solidjs/router";
-import { ArrowLeft } from "lucide";
 import { createEffect, createSignal, Loading, onSettled, Show } from "solid-js";
 
-import { setHandover } from "../../../app/openers/handover";
 import { page, scrollers } from "../../../app/pages/pages";
 import { goingTop } from "../../../lib/gestures/taps";
-import { leave } from "../../../lib/history/back";
 import { leftAt, onLeave } from "../../../lib/history/left";
 import { fadeIn, motionScale, reducedMotion } from "../../../lib/screen/motion";
 import { desktop } from "../../../lib/screen/viewport";
 import { onScrollFrame } from "../../../lib/scroll/scroll-frame";
 import { queryClient, ready, reportError } from "../../../queries/client/client";
 import { unavailableModels, useChatModels } from "../../../queries/models/assistant";
-import { Button } from "../../../ui/buttons/button";
 import { Empty, LoadingState } from "../../../ui/marks/empty";
-import { Icon } from "../../../ui/marks/icon";
 import { Menu, MoreButton } from "../../../ui/menus/menu";
 import { NewPill } from "../../../ui/notices/new-pill";
 import { Page } from "../../../ui/pages/page";
@@ -28,6 +23,7 @@ import { useShowVersion } from "../conversation/messages";
 import { useChat, useChatResults } from "../conversation/queries";
 import { isSending } from "../conversation/sending";
 import { NewChat } from "../list/new-chat";
+import { ToChats } from "../list/to-chats";
 import { chatMenu } from "../menu/chat-menu";
 import { useProjectMenu } from "../menu/project-menu";
 import { useChatLinks } from "../menu/share";
@@ -345,19 +341,7 @@ export function Thread(props: { id: string }) {
       <DetailHeader
         width="reading"
         title={props.id === "new" ? "New Chat" : (conversation()?.title ?? "")}
-        back={
-          <Button
-            variant="ghost"
-            class="-ml-3 shrink-0 lg:hidden"
-            onClick={() => {
-              setHandover(undefined);
-              leave(() => navigate("/chat", { replace: true, scroll: false }), "fromChats");
-            }}
-          >
-            <Icon of={ArrowLeft} />
-            Chats
-          </Button>
-        }
+        back={<ToChats />}
       >
         <Show when={conversation()}>
           {(c) => (

@@ -9,11 +9,13 @@ import { documentScroller, scrollWithWindow } from "../../lib/scroll/document-sc
 import { Button } from "../../ui/buttons/button";
 import { Confirm } from "../../ui/dialogs/confirm";
 import { Empty, LoadingState } from "../../ui/marks/empty";
+import { DetailHeader } from "../../ui/pages/sidebar";
 import { deleting, setDeleting } from "./conversation/asked";
 import { chatAtList, current, setChatAtList, setCurrent, setShown } from "./conversation/current";
 import { useDeleteChats } from "./conversation/queries";
 import { ChatKeys } from "./keys";
 import { ChatList } from "./list/list";
+import { ToChats } from "./list/to-chats";
 import { finished } from "./menu/chat-menu";
 import { Thread } from "./thread/thread";
 
@@ -79,6 +81,11 @@ function Open() {
     <Guard
       what="this chat"
       of={id()}
+      head={
+        <div class="contents lg:hidden">
+          <DetailHeader width="reading" title="" back={<ToChats />} />
+        </div>
+      }
       gone={
         <Empty
           action={
