@@ -179,7 +179,7 @@ func ComparisonAxes(b Base, models []string, catalogue map[string][]string, p *w
 	rank := func(l wire.LoRA) float64 {
 		return k.Subjects["lora:"+l.Name].priority() * k.paired(l.Name, b.Model) / (1 + math.Abs(k.Scores["lora:"+l.Name]))
 	}
-	slices.SortStableFunc(trials, func(x, y wire.LoRA) int { return cmpFloat(rank(y), rank(x)) })
+	slices.SortStableFunc(trials, func(x, y wire.LoRA) int { return cmp.Compare(rank(y), rank(x)) })
 	// A LoRA tried on the base must suit its model and prompt; one doing the job of a LoRA in the
 	// stack takes that LoRA's place.
 	trials = slices.DeleteFunc(trials, func(l wire.LoRA) bool {
@@ -236,7 +236,7 @@ func ComparisonAxes(b Base, models []string, catalogue map[string][]string, p *w
 				changed = append(changed, strength)
 			}
 		}
-		slices.SortStableFunc(changed, func(x, y float64) int { return cmpFloat(math.Abs(y-target.Weight), math.Abs(x-target.Weight)) })
+		slices.SortStableFunc(changed, func(x, y float64) int { return cmp.Compare(math.Abs(y-target.Weight), math.Abs(x-target.Weight)) })
 		label := func(w float64) string { return title(target.Name) + " " + strconv.FormatFloat(w, 'f', -1, 64) }
 		at := func(w float64) wire.Side {
 			return same(label(w), b.Model, map[string]any{"loras": mix(nil, wire.LoRA{Name: target.Name, Weight: w})})
@@ -386,16 +386,6 @@ func clampRange(value float64, r wire.Span) float64 {
 		value = min(value, *r.Max)
 	}
 	return value
-}
-
-func cmpFloat(a, b float64) int {
-	switch {
-	case a < b:
-		return -1
-	case a > b:
-		return 1
-	}
-	return 0
 }
 
 // DrawAxis picks a comparison by weight and decides its sides, in random order.

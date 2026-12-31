@@ -199,15 +199,17 @@ func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
 	return b.RoundTripper.RoundTrip(r)
 }
 
+// publicClient reaches servers outside Studio's network, over connections it keeps between calls.
+var publicClient = remote.PublicMediaClient()
+
 // connect opens a session with a server. Only administrators' servers reach addresses inside
 // Studio's own network, and the token never follows a redirect to another host.
 func (s *service) connect(ctx context.Context, a accounts.Account, o outsideServer) (*sdk.ClientSession, error) {
-	client := remote.PublicMediaClient()
+	client := &http.Client{Transport: publicClient.Transport, CheckRedirect: remote.FollowSameHost}
 	// A shared server is an administrator's, which may be inside Studio's network.
 	if a.Role == accounts.Administrator || o.Shared {
-		client = &http.Client{Transport: http.DefaultTransport}
+		client.Transport = http.DefaultTransport
 	}
-	client.CheckRedirect = remote.FollowSameHost
 	if o.sealed != nil {
 		aead, err := s.sealer()
 		if err != nil {
@@ -293,13 +295,18 @@ func (s *service) serverTools(ctx context.Context, a accounts.Account, o outside
 		if o.Tools[tool.Name] == "off" {
 			continue
 		}
+		name := chatName(o, tool.Name)
+		if _, taken := tools[name]; taken {
+			slog.Warn("MCP tool left out, as another has its name in Chat", "server", o.ID, "tool", tool.Name, "name", name)
+			continue
+		}
 		schema, err := json.Marshal(tool.InputSchema)
 		if err != nil {
 			return nil, err
 		}
 		// A tool not marked as only reading waits for the person, unless they always allow it.
 		mutates := (tool.Annotations == nil || !tool.Annotations.ReadOnlyHint) && o.Tools[tool.Name] != "always"
-		tools[chatName(o, tool.Name)] = plugin.Tool{Title: tool.Title, Description: tool.Description, InputSchema: schema,
+		tools[name] = plugin.Tool{Title: tool.Title, Description: tool.Description, InputSchema: schema,
 			Mutates: mutates, Call: s.outsideCall(o, tool.Name)}
 	}
 	return tools, nil
@@ -404,6 +411,10 @@ func (s *service) chatTools(ctx context.Context, a accounts.Account, ids []strin
 			away = append(away, o.Name)
 		}
 		for name, tool := range found[i] {
+			if _, taken := tools[name]; taken {
+				slog.Warn("MCP tool left out, as another server's has its name in Chat", "server", o.ID, "name", name)
+				continue
+			}
 			tools[name] = tool
 		}
 	}

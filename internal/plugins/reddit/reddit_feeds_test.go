@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -151,4 +152,20 @@ func TestRedditProfileThatListsNothingAnswersWithASearch(t *testing.T) {
 	}
 	// With nothing to find either, the profile's own answer stands.
 	apitest.Request(t, f, "GET", "/api/plugins/reddit/listing?path=/user/gone/submitted", "", nil, 502).Body.Close()
+}
+
+// Only a search goes on through further slices, so asking for one of anything else is refused rather
+// than answered with the front page.
+func TestRedditRefusesFurtherSlicesOfAListing(t *testing.T) {
+	t.Parallel()
+	redlib := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `<rss version="2.0"><channel></channel></rss>`)
+	}))
+	defer redlib.Close()
+	f := apitest.PluginStudio(t, "http://127.0.0.1:1", map[string]plugin.Plugin{"reddit": reddit.Plugin{}},
+		map[string]config.Plugin{"reddit": {Enabled: true, Settings: map[string]any{"redlib-url": redlib.URL}}})
+	for query, want := range map[string]int{"/r/birds&after=more:0": 400, "/search?q=heron&after=more:0": 200, "/search?q=heron&after=more:99": 400} {
+		path, after, _ := strings.Cut(query, "&after=")
+		apitest.Request(t, f, "GET", "/api/plugins/reddit/listing?path="+url.QueryEscape(path)+"&after="+after, "", nil, want)
+	}
 }

@@ -1,6 +1,7 @@
 package worker
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -202,15 +203,7 @@ func (v snapshot) kinds(ctx context.Context, s *Service) []string {
 // ordered sorts kinds by share, least first, putting the kind of an unfinished run on Radiance
 // first.
 func ordered(kinds []string, share func(string) float64, r learn.Run, local func(string) bool) []string {
-	slices.SortStableFunc(kinds, func(a, b string) int {
-		switch {
-		case share(a) < share(b):
-			return -1
-		case share(a) > share(b):
-			return 1
-		}
-		return 0
-	})
+	slices.SortStableFunc(kinds, func(a, b string) int { return cmp.Compare(share(a), share(b)) })
 	if i := slices.Index(kinds, r.Kind); i > 0 && r.Continues(r.Kind) && local(r.Kind) {
 		kinds = slices.Insert(slices.Delete(kinds, i, i+1), 0, r.Kind)
 	}

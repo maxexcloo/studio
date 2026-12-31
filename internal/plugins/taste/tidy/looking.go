@@ -31,7 +31,7 @@ func (s *Service) Next(ctx context.Context) (bool, time.Time, error) {
 	var due *int64
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		err := tx.QueryRowContext(ctx, `SELECT a.id,coalesce(r.ran_at,0)+? FROM accounts a LEFT JOIN taste_tidy_runs r ON r.account_id=a.id
-			WHERE a.id IN (SELECT account_id FROM taste_profiles UNION SELECT account_id FROM taste_asks)
+			WHERE a.disabled=0 AND a.deleted=0 AND a.id IN (SELECT account_id FROM taste_profiles UNION SELECT account_id FROM taste_asks)
 			ORDER BY coalesce(r.ran_at,0) LIMIT 1`, tidyGap.Milliseconds()).Scan(&account, &due)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil

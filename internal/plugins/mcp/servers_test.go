@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
@@ -188,6 +189,39 @@ func TestOutsideServerToolsReachChat(t *testing.T) {
 	s.lists = nil
 	if _, away, err = s.chatTools(ctx, admin, []string{saved.ID}); err != nil || len(away) != 1 {
 		t.Fatalf("an unreachable server was not named: %v, %v", away, err)
+	}
+}
+
+// Two tools whose names read the same in Chat never stand for each other: the first keeps the name and
+// the other is left out, within one server and between two.
+func TestToolsOfOneChatNameAreNotMixedUp(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db := newStore(t)
+	a := accounts.Account{ID: 1}
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO accounts(id,subject,name) VALUES (1,'owner','Owner');
+			INSERT INTO mcp_servers(id,account_id,name,address,created_at) VALUES ('one',1,'Home','http://one',0),('two',1,'Home!','http://two',0)`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	kept := func(names ...string) toolList {
+		list := toolList{at: time.Now()}
+		for _, name := range names {
+			list.tools = append(list.tools, &sdk.Tool{Name: name, Description: name})
+		}
+		return list
+	}
+	s := &service{Services: plugin.Services{Store: db}, lists: map[string]toolList{
+		"one\nhttp://one\n": kept("door.state", "door_state"), "two\nhttp://two\n": kept("door state", "lock"),
+	}}
+	tools, away, err := s.chatTools(ctx, a, []string{"one", "two"})
+	if err != nil || len(away) != 0 {
+		t.Fatal(away, err)
+	}
+	if len(tools) != 2 || tools["home__door_state"].Description != "door.state" || tools["home__lock"].Description != "lock" {
+		t.Errorf("offered %q as home__door_state, of %d tools", tools["home__door_state"].Description, len(tools))
 	}
 }
 
