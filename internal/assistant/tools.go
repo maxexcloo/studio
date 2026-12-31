@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/generation"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
+	"github.com/maxexcloo/studio/internal/llm/rewriting"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -39,7 +40,7 @@ func (s *Service) tools() map[string]plugin.Tool {
 "references":{"type":"array","items":{"type":"integer"},"maxItems":4,"description":"Gallery image IDs the generation uses as references, for the writer to see."},
 "context":{"type":"string","description":"What the user is after, for the writer to follow."},
 "issue":{"type":"string","description":"What went wrong in this prompt's result, such as a problem inspect_image found, for the rewrite to fix instead; style and add-ons are then left out."},
-"variations":{"type":"integer","minimum":2,"maximum":`+strconv.Itoa(maxVariations)+`,"description":"Write this many versions instead, each its own take on what vary names; needs generation_model, and leaves out style, add-ons and issue."},
+"variations":{"type":"integer","minimum":2,"maximum":`+strconv.Itoa(rewriting.MaxVariations)+`,"description":"Write this many versions instead, each its own take on what vary names; needs generation_model, and leaves out style, add-ons and issue."},
 "vary":{"type":"string","description":"With variations: what differs between them, in the user's words, such as the outfit; omit to take the prompt somewhere new each time."},
 `+lorasProperty, `"prompt"`), Call: s.writingTool("rewrite")},
 		"recreate_prompt": {Title: "Recreate Prompt", Call: s.recreateTool, InputSchema: plugin.Schema(
@@ -132,7 +133,7 @@ func (s *Service) writingTool(action string) func(context.Context, accounts.Acco
 			return Refused(nil, err)
 		}
 		if args.Animate > 0 {
-			return Refused(s.Assist(ctx, a, Input{Action: "next-steps", Model: model, MediaID: args.Animate, Mode: ActionAnimate}))
+			return Refused(s.Assist(ctx, a, Input{Action: "next-steps", Model: model, MediaID: args.Animate, Mode: rewriting.ActionAnimate}))
 		}
 		loras, err := s.namedLoRAs(ctx, args.GenerationModel, args.LoRAs)
 		if err != nil {
@@ -141,7 +142,7 @@ func (s *Service) writingTool(action string) func(context.Context, accounts.Acco
 		do := action
 		switch {
 		case do != "rewrite":
-		case args.Variations != 0 && (args.Variations < 2 || args.Variations > maxVariations || args.GenerationModel == ""), args.Variations == 0 && args.Vary != "":
+		case args.Variations != 0 && (args.Variations < 2 || args.Variations > rewriting.MaxVariations || args.GenerationModel == ""), args.Variations == 0 && args.Vary != "":
 			return nil, plugin.ErrToolArguments
 		case args.Variations != 0:
 			do = "vary"

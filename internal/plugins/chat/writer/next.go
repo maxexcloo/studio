@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
@@ -27,7 +26,7 @@ func (s *Service) Next(ctx context.Context, a accounts.Account, c wire.Conversat
 	if err != nil {
 		slog.Warn("Read taste to suggest next messages", "conversation", c.ID, "error", err)
 	}
-	text := "User: " + assistant.MenuText(request, 2000) + "\nAssistant: " + assistant.MenuText(reply, 2000)
+	text := "User: " + prompts.MenuText(request, 2000) + "\nAssistant: " + prompts.MenuText(reply, 2000)
 	if len(tools) > 0 {
 		text += "\nTools the reply called: " + strings.Join(tools, ", ")
 	}
@@ -38,7 +37,7 @@ func (s *Service) Next(ctx context.Context, a accounts.Account, c wire.Conversat
 	check := func(reply *struct{ Next []string }) string {
 		next = next[:0]
 		for _, line := range reply.Next {
-			if line = strings.Trim(assistant.MenuText(line, 80), `"'*#`); line != "" && !slices.Contains(next, line) {
+			if line = strings.Trim(prompts.MenuText(line, 80), `"'*#`); line != "" && !slices.Contains(next, line) {
 				next = append(next, line)
 			}
 		}

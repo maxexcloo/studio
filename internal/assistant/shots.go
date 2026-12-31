@@ -68,11 +68,11 @@ func (s *Service) writeShots(ctx context.Context, a accounts.Account, brief doma
 		prompts.Data("the story and the people"), prompts.JSON(`{"title": "<title>", "shots": [{"prompt": "<prompt>", "camera": "<camera>", "seconds": 5, "characters": ["<name>"]}]}`))
 	ctx = asking.WithJob(ctx, "storyboard")
 	ctx = asking.WithPrompts(ctx, brief.Count)
-	list, err := choosing.WriteAs(ctx, s.Texts(), a, model, Written(a, instruction, brief.Brief), func(list *domains.ShotList) string {
+	list, err := choosing.WriteAs(ctx, s.Texts(), a, model, prompts.Written(a, instruction, brief.Brief), func(list *domains.ShotList) string {
 		if len(list.Shots) != brief.Count {
 			return fmt.Sprintf("Your reply had %d shots, not %d.", len(list.Shots), brief.Count)
 		}
-		list.Title = MenuText(list.Title, 160)
+		list.Title = prompts.MenuText(list.Title, 160)
 		for i := range list.Shots {
 			t := &list.Shots[i]
 			t.Prompt, t.Camera = strings.TrimSpace(t.Prompt), strings.TrimSpace(t.Camera)

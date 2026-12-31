@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/library/templates"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
+	"github.com/maxexcloo/studio/internal/llm/rewriting"
 	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue"
@@ -58,7 +59,7 @@ func tasted(t *testing.T, replies ...string) (*Service, accounts.Account, *[][]r
 func TestOnlyDirectChangesSeeTastesLimitsAlone(t *testing.T) {
 	t.Parallel()
 	image := capability.Set{Kind: "image"}
-	change := func(mode ChangeAction) func(*testing.T, *Service, accounts.Account) error {
+	change := func(mode rewriting.Action) func(*testing.T, *Service, accounts.Account) error {
 		return func(t *testing.T, s *Service, a accounts.Account) error {
 			_, err := s.askChange(t.Context(), a, Input{Model: "cloud/talker", Mode: mode, Prompt: redShed, Change: "at dusk"}, nil, image)
 			return err
@@ -90,8 +91,8 @@ func TestOnlyDirectChangesSeeTastesLimitsAlone(t *testing.T) {
 		likes bool
 	}{
 		"a composer change": {one, change(""), false},
-		"a recreation":      {one, change(ActionRecreate), false},
-		"an edit":           {one, change(ActionEdit), false},
+		"a recreation":      {one, change(rewriting.ActionRecreate), false},
+		"an edit":           {one, change(rewriting.ActionEdit), false},
 		"variations":        {"", vary("weather"), true},
 		"blank variations":  {"", vary(""), true},
 		"a fix":             {one, assist(Input{Action: "fix", Issue: "The shed is blue"}), false},
@@ -150,7 +151,7 @@ func TestAChangeKeepsTheSubject(t *testing.T) {
 	}
 	direction := paparazzi.Direction()
 	for _, prompt := range []string{redShed, "A ginger cat asleep on a windowsill"} {
-		if _, err := s.askChange(t.Context(), a, Input{Model: "cloud/talker", Mode: ActionRecreate, Prompt: prompt, Change: direction, template: paparazzi},
+		if _, err := s.askChange(t.Context(), a, Input{Model: "cloud/talker", Mode: rewriting.ActionRecreate, Prompt: prompt, Change: direction, template: paparazzi},
 			nil, capability.Set{Kind: "image"}); err != nil {
 			t.Fatal(err)
 		}

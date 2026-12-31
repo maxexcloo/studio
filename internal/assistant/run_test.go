@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/library/records"
+	"github.com/maxexcloo/studio/internal/llm/rewriting"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
@@ -39,14 +40,14 @@ func TestAWriterIsToldOnlyWhatIsKnownOfItsRun(t *testing.T) {
 		in   Input
 		want string
 	}{
-		"change an animated clip":     {Input{Action: "ask-change", Mode: ActionRecreate, MediaID: animated, Change: "at night"}, opens},
-		"change one that ends on one": {Input{Action: "ask-change", Mode: ActionRecreate, MediaID: framed, Change: "at night"}, "a clip that opens on one picture and ends on another:"},
-		"change a clip without one":   {Input{Action: "ask-change", Mode: ActionRecreate, MediaID: plain, Change: "at night"}, any},
-		"animate":                     {Input{Action: "ask-change", Mode: ActionAnimate, Change: "it runs"}, opens},
+		"change an animated clip":     {Input{Action: "ask-change", Mode: rewriting.ActionRecreate, MediaID: animated, Change: "at night"}, opens},
+		"change one that ends on one": {Input{Action: "ask-change", Mode: rewriting.ActionRecreate, MediaID: framed, Change: "at night"}, "a clip that opens on one picture and ends on another:"},
+		"change a clip without one":   {Input{Action: "ask-change", Mode: rewriting.ActionRecreate, MediaID: plain, Change: "at night"}, any},
+		"animate":                     {Input{Action: "ask-change", Mode: rewriting.ActionAnimate, Change: "it runs"}, opens},
 		"vary an animated clip":       {Input{Action: "vary", MediaID: animated, Variants: 2}, opens},
 		"vary a clip without one":     {Input{Action: "vary", MediaID: plain, Variants: 2}, any},
 		"vary a draft's own item":     {Input{Action: "vary", SourceID: animated, Variants: 2}, opens},
-		"vary an edit of a clip":      {Input{Action: "vary", Mode: ActionEdit, MediaID: animated, Variants: 2}, ""},
+		"vary an edit of a clip":      {Input{Action: "vary", Mode: rewriting.ActionEdit, MediaID: animated, Variants: 2}, ""},
 		"enhance a draft":             {Input{Action: "rewrite", TemplateID: "improve:enhance"}, any},
 		"enhance a job of words":      {Input{Action: "rewrite", TemplateID: "improve:enhance", roles: []string{}}, words},
 		"enhance an animate job":      {Input{Action: "rewrite", TemplateID: "improve:enhance", ReferenceIDs: []int64{1}, roles: []string{"start"}}, opens},

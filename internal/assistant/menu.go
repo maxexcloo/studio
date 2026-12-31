@@ -1,10 +1,6 @@
 package assistant
 
-import (
-	"strings"
-
-	"github.com/maxexcloo/studio/internal/llm/prompts"
-)
+import "github.com/maxexcloo/studio/internal/llm/prompts"
 
 // specificChanges grounds suggested changes in the picture.
 const specificChanges = `Each is grounded in what is depicted here, plain to see at a glance, and different in kind from the others; leave out what anyone would be given for any picture. Studio shows the person the four that differ most.`
@@ -35,23 +31,10 @@ func menu[T any](items []T, clean func(T) (T, string)) []T {
 // steps are a reply's usable changes, without those asking for what is unwanted.
 func steps(items []NextStep, unwanted func(prompt string) string) []NextStep {
 	return menu(items, func(step NextStep) (NextStep, string) {
-		step = NextStep{Label: MenuText(step.Label, 40), Brief: MenuText(step.Brief, 34), Request: MenuText(step.Request, 500)}
+		step = NextStep{Label: prompts.MenuText(step.Label, 40), Brief: prompts.MenuText(step.Brief, 34), Request: prompts.MenuText(step.Request, 500)}
 		if step.Request == "" || unwanted(step.Request) != "" {
 			return step, ""
 		}
 		return step, prompts.MenuKey(step.Label)
 	})
-}
-
-// MenuText is a reply's text on one line, trimmed cleanly to at most limit runes.
-func MenuText(text string, limit int) string {
-	line := []rune(strings.Join(strings.Fields(text), " "))
-	if len(line) <= limit {
-		return string(line)
-	}
-	cut := string(line[:limit])
-	if i := strings.LastIndex(cut, " "); i >= limit/2 {
-		return strings.TrimRight(cut[:i], " ,;:-")
-	}
-	return cut
 }

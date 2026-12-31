@@ -10,6 +10,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/target"
+	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
@@ -75,7 +76,7 @@ func (s *Service) More(ctx context.Context, a accounts.Account, input MoreInput)
 	if err != nil {
 		return nil, err
 	}
-	brief.Goal, brief.Rules, brief.Source, brief.Context, brief.Check = moreGoal+likesLead, moreRules, item.Prompt, origin, brief.Unwanted
+	brief.Goal, brief.Rules, brief.Source, brief.Context, brief.Check = moreGoal+taste.LikesLead, moreRules, item.Prompt, origin, brief.Unwanted
 	brief.Images = s.pictureFor(ctx, a, input.Model, item)
 	if item.Kind == "video" && item.ParentID != nil {
 		// A clip is seen by the picture it opens on.

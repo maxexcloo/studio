@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/llm/rewriting"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 )
@@ -15,18 +16,18 @@ func TestPickForMeRunsWhatItChose(t *testing.T) {
 	const prompt = `{"prompt":"An old sailor mends a net by lamplight","summary":"slow hands"}`
 	for name, c := range map[string]struct {
 		pick, chosen, id string
-		mode             ChangeAction
+		mode             rewriting.Action
 	}{
-		"a changed outfit":  {"change:pick-outfit", "Streetwear", "change:streetwear", ActionEdit},
-		"a picture's shape": {"change:pick-social", "Paparazzi", "change:paparazzi", ActionRecreate},
-		"a quiet clip":      {"animate:pick-social", "Oddly Satisfying", "animate:satisfying", ActionAnimate},
-		"a camera's move":   {"animate:pick-camera", "Push In", "animate:push-in", ActionAnimate},
+		"a changed outfit":  {"change:pick-outfit", "Streetwear", "change:streetwear", rewriting.ActionEdit},
+		"a picture's shape": {"change:pick-social", "Paparazzi", "change:paparazzi", rewriting.ActionRecreate},
+		"a quiet clip":      {"animate:pick-social", "Oddly Satisfying", "animate:satisfying", rewriting.ActionAnimate},
+		"a camera's move":   {"animate:pick-camera", "Push In", "animate:push-in", rewriting.ActionAnimate},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			write := func(template string, replies ...string) (last []radiance.ChatMessage, summary string, draft Draft, asks int) {
 				s, a, item, asked := openStudio(t, replies...)
-				if c.mode == ActionAnimate {
+				if c.mode == rewriting.ActionAnimate {
 					res, err := s.Animate(t.Context(), a, AnimateInput{IDs: []int64{item.ID}, Model: "cloud/talker", GenerationModel: radiancefake.VideoModel, Theme: template, Seconds: 5}, false)
 					if err != nil || res.Prompts[0].Error != "" {
 						t.Fatalf("%s: %+v %v", template, res, err)
@@ -54,7 +55,7 @@ func TestPickForMeRunsWhatItChose(t *testing.T) {
 			if none != "" || !strings.HasPrefix(summary, c.chosen) || draft.Size != direct.Size || draft.Aspect != direct.Aspect {
 				t.Errorf("named %q, shaped %q %q, not %q %q", summary, draft.Size, draft.Aspect, direct.Size, direct.Aspect)
 			}
-			if c.mode == ActionAnimate {
+			if c.mode == rewriting.ActionAnimate {
 				told(t, name, picked[0].Content, []string{"Let nothing impossible happen", "not on the camera"}, nil)
 			}
 		})

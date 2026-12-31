@@ -146,16 +146,6 @@ func TestAComparisonsLoRAsShareARewriteUnlessTheyGuideIt(t *testing.T) {
 	}
 }
 
-// Adapting a prompt changes its form, never where it is set or who is in it.
-func TestAdaptingInventsNoSetting(t *testing.T) {
-	t.Parallel()
-	for _, want := range []string{"every fact stays as specific as it is", "nothing is dropped or added", "unsaid stays unsaid"} {
-		if !strings.Contains(assistantInstructions["adapt"], want) {
-			t.Errorf("the adapt instruction doesn't say %q", want)
-		}
-	}
-}
-
 // A word Taste always includes that a job's request goes against stays out of what its prompt's writer is told,
 // whether it only adapts the prompt or adds to it. Never words still hold.
 func TestAJobsWriterIsNotToldWhatItsRequestSetsAside(t *testing.T) {

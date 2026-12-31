@@ -4,12 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
-	"strings"
 
 	"github.com/maxexcloo/studio/internal/library/guides"
 	"github.com/maxexcloo/studio/internal/library/modelrecords"
 	"github.com/maxexcloo/studio/internal/llm/asking"
-	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
 	"github.com/maxexcloo/studio/internal/llm/target"
 	"github.com/maxexcloo/studio/internal/modelnames"
@@ -54,20 +52,12 @@ func (s *Service) DraftGuideTool(ctx context.Context, a accounts.Account, body j
 	if err != nil {
 		return Refused(nil, err)
 	}
-	instruction := prompts.Lines("Draft a prompting guide for the "+capabilities.Kind+" generation model named below: direct rules a prompt writer follows so the model renders prompts well, covering structure, order, length, what to name and what to leave out, in at most 120 words. Follow the notes where they say how the model is prompted; without them keep to what holds for its family, and state nothing you can't support. Add a short comma-separated negative prompt only when the notes show the model takes one; otherwise leave it empty.",
-		prompts.JSON(`{"text": "<the guide>", "negative": "<the negative prompt, or empty>"}`), prompts.Data("the notes"))
-	text := "Model: " + args.GenerationModel + "\nFamily: " + kin[0] + "\nNotes: " + args.Notes
-	draft, err := choosing.WriteAs(s.Texts().Naming(ctx, a, writer), s.Texts(), a, writer, []radiance.ChatMessage{{Role: "system", Content: instruction}, {Role: "user", Content: text}}, func(reply *struct{ Text, Negative string }) string {
-		if reply.Text = strings.TrimSpace(reply.Text); reply.Text == "" {
-			return `Your reply had no "text".`
-		}
-		return ""
-	})
+	text, negative, err := s.rewriter(a, writer).Guide(s.Texts().Naming(ctx, a, writer), capabilities.Kind, args.GenerationModel, kin[0], args.Notes)
 	if err != nil {
 		return Refused(nil, err)
 	}
 	return map[string]any{"kind": "guides", "id": kin[0], "name": modelnames.FromID(kin[0]),
-		"data": map[string]string{"instruction": draft.Text, "negative": strings.TrimSpace(draft.Negative)},
+		"data": map[string]string{"instruction": text, "negative": negative},
 		"note": "A draft: nothing is saved. Show it to the user; once they approve, an administrator saves it as this Library guides record."}, nil
 }
 
