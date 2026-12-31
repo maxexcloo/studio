@@ -41,13 +41,15 @@ func scan(row interface{ Scan(...any) error }, extra ...any) (wire.Conversation,
 // matchedLine is the line of text holding query, ignoring case, cut to about 160 characters
 // around it.
 func matchedLine(text, query string) string {
+	query = strings.ToLower(query)
 	for line := range strings.Lines(text) {
-		at := strings.Index(strings.ToLower(line), strings.ToLower(query))
-		if at < 0 {
+		before, _, found := strings.Cut(strings.ToLower(line), query)
+		if !found {
 			continue
 		}
-		if start := at - 60; start > 0 {
-			line = "…" + strings.TrimLeftFunc(strings.ToValidUTF8(line[start:], ""), unicode.IsSpace)
+		// A letter's lower case can take more or fewer bytes, but is always one letter.
+		if start := utf8.RuneCountInString(before) - 60; start > 0 {
+			line = "…" + strings.TrimLeftFunc(string([]rune(line)[start:]), unicode.IsSpace)
 		}
 		return wording.Truncate(strings.TrimSpace(line), 160)
 	}

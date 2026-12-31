@@ -45,10 +45,11 @@ func (s *Service) writeDrafts(ctx context.Context, a accounts.Account) ([]wire.P
 		ids                     []int64
 		prompts                 []string
 	}
-	var liked []struct {
+	type like struct {
 		id     int64
 		prompt string
 	}
+	var liked []like
 	var names []string
 	// What they declined lately, with any reason given, and the new projects still waiting: the
 	// declined brief edits by project, and the new projects by name.
@@ -60,12 +61,11 @@ func (s *Service) writeDrafts(ctx context.Context, a accounts.Account) ([]wire.P
 		if err != nil {
 			return err
 		}
-		for past.Next() {
+		if _, err := database.Collect(past, func(rows *sql.Rows) (none struct{}, err error) {
 			var kind, title, why, reason string
 			var project int64
-			if err := past.Scan(&kind, &project, &title, &why, &reason); err != nil {
-				past.Close()
-				return err
+			if err := rows.Scan(&kind, &project, &title, &why, &reason); err != nil {
+				return none, err
 			}
 			if reason != "" {
 				reason = " (declined: " + reason + ")"
@@ -75,8 +75,8 @@ func (s *Service) writeDrafts(ctx context.Context, a accounts.Account) ([]wire.P
 			} else {
 				declined[project] = append(declined[project], why+reason)
 			}
-		}
-		if err := errors.Join(past.Err(), past.Close()); err != nil {
+			return none, nil
+		}); err != nil {
 			return err
 		}
 		rows, err := tx.QueryContext(ctx, "SELECT "+projects.ProjectFields+projects.ProjectCounts+` FROM dream_projects p
@@ -84,24 +84,14 @@ func (s *Service) writeDrafts(ctx context.Context, a accounts.Account) ([]wire.P
 		if err != nil {
 			return err
 		}
-		var known []wire.Project
-		for rows.Next() {
-			p, err := projects.ScanProject(rows)
-			if err != nil {
-				rows.Close()
-				return err
-			}
-			// An archived project is a theme they have had, so it isn't suggested as new.
-			names = append(names, strings.ToLower(p.Name))
-			if !p.Archived {
-				known = append(known, p)
-			}
-		}
-		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		known, err := database.Collect(rows, func(rows *sql.Rows) (wire.Project, error) { return projects.ScanProject(rows) })
+		if err != nil {
 			return err
 		}
 		for _, p := range known {
-			if !p.Enabled {
+			// An archived project is a theme they have had, so it isn't suggested as new.
+			names = append(names, strings.ToLower(p.Name))
+			if p.Archived || !p.Enabled {
 				continue
 			}
 			m := miss{project: p}
@@ -112,16 +102,13 @@ func (s *Service) writeDrafts(ctx context.Context, a accounts.Account) ([]wire.P
 			if err != nil {
 				return err
 			}
-			for notes.Next() {
+			if _, err := database.Collect(notes, func(rows *sql.Rows) (none struct{}, err error) {
 				var id int64
 				var note string
-				if err := notes.Scan(&id, &note); err != nil {
-					notes.Close()
-					return err
-				}
+				err = rows.Scan(&id, &note)
 				m.ids, m.notes = append(m.ids, id), append(m.notes, note)
-			}
-			if err := errors.Join(notes.Err(), notes.Close()); err != nil {
+				return none, err
+			}); err != nil {
 				return err
 			}
 			if len(m.ids) >= missLeast {
@@ -177,18 +164,8 @@ func (s *Service) writeDrafts(ctx context.Context, a accounts.Account) ([]wire.P
 		if err != nil {
 			return err
 		}
-		defer likes.Close()
-		for likes.Next() {
-			var item struct {
-				id     int64
-				prompt string
-			}
-			if err := likes.Scan(&item.id, &item.prompt); err != nil {
-				return err
-			}
-			liked = append(liked, item)
-		}
-		return likes.Err()
+		liked, err = database.Collect(likes, func(rows *sql.Rows) (l like, err error) { return l, rows.Scan(&l.id, &l.prompt) })
+		return err
 	})
 	if err != nil {
 		return nil, err
@@ -409,14 +386,12 @@ func pairs(ctx context.Context, tx *sql.Tx, query string, args ...any) (ids []in
 	if err != nil {
 		return nil, nil, err
 	}
-	defer rows.Close()
-	for rows.Next() {
+	_, err = database.Collect(rows, func(rows *sql.Rows) (none struct{}, err error) {
 		var id int64
 		var line string
-		if err := rows.Scan(&id, &line); err != nil {
-			return nil, nil, err
-		}
+		err = rows.Scan(&id, &line)
 		ids, lines = append(ids, id), append(lines, strings.ReplaceAll(core.TrimPrompt(line), "\n", " "))
-	}
-	return ids, lines, rows.Err()
+		return none, err
+	})
+	return ids, lines, err
 }

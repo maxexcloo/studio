@@ -245,16 +245,8 @@ func (s *Service) TryLanded(ctx context.Context, account int64) error {
 			id, project int64
 			name        string
 		}
-		var waiters []waiter
-		for rows.Next() {
-			var w waiter
-			if err := rows.Scan(&w.id, &w.project, &w.name); err != nil {
-				rows.Close()
-				return err
-			}
-			waiters = append(waiters, w)
-		}
-		if err := errors.Join(rows.Err(), rows.Close()); err != nil || len(waiters) == 0 {
+		waiters, err := database.Collect(rows, func(rows *sql.Rows) (w waiter, err error) { return w, rows.Scan(&w.id, &w.project, &w.name) })
+		if err != nil || len(waiters) == 0 {
 			return err
 		}
 		recorded, err := loras.Read(ctx, tx)

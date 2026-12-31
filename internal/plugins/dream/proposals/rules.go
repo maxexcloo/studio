@@ -74,18 +74,15 @@ func ruleProposals(ctx context.Context, tx *sql.Tx, account int64) ([]wire.Propo
 			}
 			out = append(out, wire.Proposal{By: "dream", Kind: "pacing", Key: "pacing:favour:" + strconv.FormatInt(id, 10), Title: "Higher Priority for " + p.Name, Why: why, ProjectID: &id, Draft: draft, Evidence: evidence})
 		}
-		if !strings.Contains(strings.ToLower(p.Brief.Description), variety) {
+		varied := strings.TrimSpace(p.Brief.Description + "\n" + variety)
+		if !strings.Contains(strings.ToLower(p.Brief.Description), variety) && len(varied) <= wire.MaxDescription {
 			alike, err := converging(ctx, tx, account, p.ID)
 			if err != nil {
 				return nil, err
 			}
 			if len(alike) > 0 {
 				draft := p.Input()
-				draft.Version = p.Version
-				draft.Brief.Description = strings.TrimSpace(p.Brief.Description + "\n" + variety)
-				if len(draft.Brief.Description) > wire.MaxDescription {
-					draft.Brief.Description = strings.ToValidUTF8(draft.Brief.Description[:wire.MaxDescription], "")
-				}
+				draft.Brief.Description, draft.Version = varied, p.Version
 				out = append(out, wire.Proposal{By: "dream", Kind: "pacing", Key: "pacing:vary:" + strconv.FormatInt(id, 10), Title: "Vary " + p.Name,
 					Why: "Its recent results look alike", ProjectID: &id, Draft: draft, Evidence: alike})
 			}
