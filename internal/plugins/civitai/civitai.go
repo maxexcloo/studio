@@ -57,6 +57,7 @@ func newService(deps plugin.Services, client *remote.Client, key string) *servic
 	s.browse = browse.New(deps, s.site)
 	s.saves = saves.New(deps, s.site, s.browse)
 	s.account = account.New(deps, s.site, s.goTask)
+	s.site.Connected = s.account.Key
 	s.loras = loras.New(deps, s.site, s.browse, s.goTask)
 	s.hiding = plugin.Hides{Services: deps, Source: "civitai", Table: "civitai_hides", Kinds: []string{"media", "model", "creator"},
 		Changed: func(account int64, change plugin.HideChange) { hidesChanged.Publish(deps.Publish, account, change) }}

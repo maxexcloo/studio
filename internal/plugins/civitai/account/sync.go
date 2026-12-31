@@ -91,13 +91,14 @@ func (s *Service) Connect(ctx context.Context, a accounts.Account, in keyForm) (
 	s.stopSync(a.ID)
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 		// Another Civitai account's collections aren't this one's.
-		if _, err := tx.ExecContext(ctx, `DELETE FROM civitai_collections WHERE account_id=?1
-			AND NOT EXISTS (SELECT 1 FROM civitai_accounts WHERE account_id=?1 AND username=?2)`, a.ID, me.Username); err != nil {
+		var same bool
+		if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM civitai_accounts WHERE account_id=? AND username=?)", a.ID, me.Username).Scan(&same); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM civitai_synced_items WHERE list_id IN (SELECT id FROM civitai_lists WHERE account_id=?1)
-			AND NOT EXISTS (SELECT 1 FROM civitai_accounts WHERE account_id=?1 AND username=?2)`, a.ID, me.Username); err != nil {
-			return err
+		if !same {
+			if err := forgetSynced(ctx, tx, a.ID); err != nil {
+				return err
+			}
 		}
 		_, err := tx.ExecContext(ctx, `INSERT INTO civitai_accounts(account_id,sealed,username) VALUES (?,?,?)
 			ON CONFLICT(account_id) DO UPDATE SET sealed=excluded.sealed,username=excluded.username,failed='',synced_at=0`, a.ID, sealed, me.Username)
@@ -115,22 +116,57 @@ func (s *Service) Connect(ctx context.Context, a accounts.Account, in keyForm) (
 func (s *Service) Disconnect(ctx context.Context, a accounts.Account, _ plugin.None) (plugin.None, error) {
 	s.stopSync(a.ID)
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		for _, statement := range []string{
-			"DELETE FROM civitai_accounts WHERE account_id=?",
-			"DELETE FROM civitai_collections WHERE account_id=?",
-			"DELETE FROM civitai_synced_items WHERE list_id IN (SELECT id FROM civitai_lists WHERE account_id=?)",
-		} {
-			if _, err := tx.ExecContext(ctx, statement, a.ID); err != nil {
-				return err
-			}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM civitai_accounts WHERE account_id=?", a.ID); err != nil {
+			return err
 		}
-		return nil
+		return forgetSynced(ctx, tx, a.ID)
 	})
 	if err != nil {
 		return plugin.None{}, err
 	}
 	syncChanged.Publish(s.Publish, a.ID, struct{}{})
 	return plugin.None{}, nil
+}
+
+// forgetSynced forgets which collections the account's lists synced with, and what they shared.
+func forgetSynced(ctx context.Context, tx *sql.Tx, account int64) error {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM civitai_collections WHERE account_id=?", account); err != nil {
+		return err
+	}
+	lists, err := saves.Lists(ctx, tx, account)
+	if err != nil {
+		return err
+	}
+	for _, list := range lists {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM civitai_synced_items WHERE list_id=?", list); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Key is the account's own Civitai key, empty when it has connected none.
+func (s *Service) Key(ctx context.Context, account int64) (string, error) {
+	var sealed []byte
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, "SELECT sealed FROM civitai_accounts WHERE account_id=?", account).Scan(&sealed)
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return s.unseal(account, sealed)
+}
+
+func (s *Service) unseal(account int64, sealed []byte) (string, error) {
+	aead, err := s.site.Sealer()
+	if err != nil {
+		return "", err
+	}
+	key, err := aead.Open(nil, nil, sealed, []byte(strconv.FormatInt(account, 10)))
+	return string(key), err
 }
 
 // SyncNow starts a sync for a connected account; the event says when it is done.
@@ -295,15 +331,11 @@ func (s *Service) syncLists(ctx context.Context, account int64) (changed bool, e
 	if err != nil {
 		return false, err
 	}
-	aead, err := s.site.Sealer()
+	key, err := s.unseal(account, sealed)
 	if err != nil {
 		return false, err
 	}
-	key, err := aead.Open(nil, nil, sealed, []byte(strconv.FormatInt(account, 10)))
-	if err != nil {
-		return false, err
-	}
-	calls, err := s.site.Procedures(string(key))
+	calls, err := s.site.Procedures(key)
 	if err != nil {
 		return false, err
 	}
@@ -385,25 +417,50 @@ func (s *Service) unlink(ctx context.Context, p pass, l link) error {
 		if l.list < 1 {
 			return nil
 		}
-		statements := []string{
-			`DELETE FROM civitai_list_items WHERE list_id=?1 AND kind=?2
-				AND id IN (SELECT id FROM civitai_synced_items WHERE list_id=?1 AND kind=?2 AND refused=0)`,
-			"DELETE FROM civitai_synced_items WHERE list_id=?1 AND kind=?2",
-		}
-		if p.first {
-			// The list keeps its items, which go to a new collection.
-			statements = statements[1:]
-		}
-		for _, statement := range statements {
-			if _, err := tx.ExecContext(ctx, statement, l.list, l.kind); err != nil {
+		// On a first sync the list keeps its items, which go to a new collection.
+		if !p.first {
+			shared, err := syncedItems(ctx, tx, l.list, l.kind)
+			if err != nil {
+				return err
+			}
+			var leave []int64
+			for id, refused := range shared {
+				if !refused {
+					leave = append(leave, id)
+				}
+			}
+			if err := saves.Unlist(ctx, tx, l.list, l.kind, leave); err != nil {
 				return err
 			}
 		}
-		_, err := tx.ExecContext(ctx, `DELETE FROM civitai_lists WHERE id=?1 AND account_id=?2
-			AND NOT EXISTS (SELECT 1 FROM civitai_list_items WHERE list_id=?1)
-			AND NOT EXISTS (SELECT 1 FROM civitai_collections WHERE list_id=?1)`, l.list, account)
-		return err
+		if _, err := tx.ExecContext(ctx, "DELETE FROM civitai_synced_items WHERE list_id=? AND kind=?", l.list, l.kind); err != nil {
+			return err
+		}
+		var syncs bool
+		if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM civitai_collections WHERE list_id=?)", l.list).Scan(&syncs); err != nil || syncs {
+			return err
+		}
+		return saves.DeleteEmptyList(ctx, tx, account, l.list)
 	})
+}
+
+// syncedItems are the items of a kind a list and its collection last shared, and whether Civitai refused each.
+func syncedItems(ctx context.Context, tx *sql.Tx, list int64, kind string) (map[int64]bool, error) {
+	rows, err := tx.QueryContext(ctx, "SELECT id,refused FROM civitai_synced_items WHERE list_id=? AND kind=?", list, kind)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := map[int64]bool{}
+	for rows.Next() {
+		var id int64
+		var refused bool
+		if err := rows.Scan(&id, &refused); err != nil {
+			return nil, err
+		}
+		items[id] = refused
+	}
+	return items, rows.Err()
 }
 
 // adopt links a collection Studio hasn't met to the list of its name that has none of its kind
@@ -418,21 +475,12 @@ func (s *Service) adopt(ctx context.Context, p pass, item collection, kind strin
 			if n > 1 {
 				name += " " + strconv.Itoa(n)
 			}
-			var taken bool
-			err := tx.QueryRowContext(ctx, `SELECT id,EXISTS (SELECT 1 FROM civitai_collections c WHERE c.list_id=l.id AND c.kind=?3)
-				FROM civitai_lists l WHERE account_id=?1 AND (name=?2 OR substr(name,1,?4)=?2)`, account, name, kind, maxCollectionName).Scan(&l.list, &taken)
-			if errors.Is(err, sql.ErrNoRows) {
-				var count int
-				if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM civitai_lists WHERE account_id=?", account).Scan(&count); err != nil {
-					return err
-				}
-				if count >= saves.MaxLists {
-					l.list = 0
-					return nil
-				}
-				err = tx.QueryRowContext(ctx, "INSERT INTO civitai_lists(account_id,name) VALUES (?,?) RETURNING id", account, name).Scan(&l.list)
+			list, err := saves.NamedList(ctx, tx, account, name, maxCollectionName)
+			if l.list = list; err != nil || list == 0 {
+				return err
 			}
-			if err != nil {
+			var taken bool
+			if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM civitai_collections WHERE list_id=? AND kind=?)", list, kind).Scan(&taken); err != nil {
 				return err
 			}
 			if !taken {
@@ -453,14 +501,21 @@ func (s *Service) publish(ctx context.Context, p pass, civitai collections) ([]l
 	account := p.account
 	var missing, made []link
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT DISTINCT l.id,i.kind,l.name FROM civitai_lists l JOIN civitai_list_items i ON i.list_id=l.id
-			WHERE l.account_id=? AND NOT EXISTS (SELECT 1 FROM civitai_collections c WHERE c.list_id=l.id AND c.kind=i.kind)
-			ORDER BY l.id,i.kind`, account)
+		listed, err := saves.ListedKinds(ctx, tx, account)
 		if err != nil {
 			return err
 		}
-		missing, err = database.Collect(rows, func(rows *sql.Rows) (l link, err error) { return l, rows.Scan(&l.list, &l.kind, &l.name) })
-		return err
+		missing = nil
+		for _, each := range listed {
+			var linked bool
+			if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM civitai_collections WHERE list_id=? AND kind=?)", each.List, each.Kind).Scan(&linked); err != nil {
+				return err
+			}
+			if !linked {
+				missing = append(missing, link{list: each.List, kind: each.Kind, name: each.Name})
+			}
+		}
+		return nil
 	})
 	for _, l := range missing {
 		if err != nil {
@@ -471,8 +526,16 @@ func (s *Service) publish(ctx context.Context, p pass, civitai collections) ([]l
 			break
 		}
 		err = s.syncWrite(ctx, account, p.sealed, func(tx *sql.Tx) error {
-			_, err := tx.ExecContext(ctx, `INSERT INTO civitai_collections(account_id,collection_id,kind,list_id,name)
-				SELECT ?1,?2,?3,id,?5 FROM civitai_lists WHERE id=?4`, account, l.collection, l.kind, l.list, l.name)
+			err := saves.OwnList(ctx, tx, account, l.list)
+			if errors.Is(err, sql.ErrNoRows) {
+				// The list was deleted meanwhile.
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			_, err = tx.ExecContext(ctx, "INSERT INTO civitai_collections(account_id,collection_id,kind,list_id,name) VALUES (?,?,?,?,?)",
+				account, l.collection, l.kind, l.list, l.name)
 			return err
 		})
 		made = append(made, l)
@@ -499,32 +562,26 @@ func (s *Service) syncList(ctx context.Context, p pass, civitai collections, l l
 	here, both, declined := map[int64]bool{}, map[int64]bool{}, map[int64]bool{}
 	name := ""
 	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
-		if err := tx.QueryRowContext(ctx, "SELECT name FROM civitai_lists WHERE id=? AND account_id=?", l.list, account).Scan(&name); err != nil {
+		var err error
+		if name, err = saves.ListName(ctx, tx, account, l.list); err != nil {
 			return err
 		}
-		rows, err := tx.QueryContext(ctx, `SELECT id,0,0 FROM civitai_list_items WHERE list_id=?1 AND kind=?2
-			UNION ALL SELECT id,1,refused FROM civitai_synced_items WHERE list_id=?1 AND kind=?2`, l.list, l.kind)
+		items, err := saves.ListItems(ctx, tx, l.list, l.kind)
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
-		for rows.Next() {
-			var id int64
-			var synced, refused bool
-			if err := rows.Scan(&id, &synced, &refused); err != nil {
-				return err
-			}
-			switch {
-			case refused:
+		for _, id := range items {
+			here[id] = true
+		}
+		shared, err := syncedItems(ctx, tx, l.list, l.kind)
+		for id, refused := range shared {
+			if refused {
 				declined[id] = true
-			case synced && p.first:
-			case synced:
+			} else if !p.first {
 				both[id] = true
-			default:
-				here[id] = true
 			}
 		}
-		return rows.Err()
+		return err
 	})
 	if errors.Is(err, sql.ErrNoRows) {
 		// The list was deleted meanwhile.
@@ -593,28 +650,18 @@ func (s *Service) syncList(ctx context.Context, p pass, civitai collections, l l
 		}
 		if rename != "" {
 			// A name another list has stays with it.
-			if _, err := tx.ExecContext(ctx, `UPDATE civitai_lists SET name=?1 WHERE id=?2
-				AND NOT EXISTS (SELECT 1 FROM civitai_lists WHERE account_id=?3 AND name=?1 AND id<>?2)`, rename, l.list, account); err != nil {
+			if err := saves.TakeName(ctx, tx, account, l.list, rename); err != nil {
 				return err
 			}
 		}
 		if _, err := tx.ExecContext(ctx, "UPDATE civitai_collections SET name=? WHERE account_id=? AND collection_id=?", l.name, account, l.collection); err != nil {
 			return err
 		}
-		now := time.Now().UnixMilli()
-		for i, id := range arrive {
-			if _, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO civitai_bookmarks(account_id,kind,id,saved_at) VALUES (?,?,?,?)",
-				account, l.kind, id, now-int64(i)); err != nil {
-				return err
-			}
-			if _, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO civitai_list_items VALUES (?,?,?,?)", l.list, account, l.kind, id); err != nil {
-				return err
-			}
+		if err := saves.ListAll(ctx, tx, account, l.list, l.kind, arrive, time.Now().UnixMilli()); err != nil {
+			return err
 		}
-		for _, id := range leave {
-			if _, err := tx.ExecContext(ctx, "DELETE FROM civitai_list_items WHERE list_id=? AND kind=? AND id=?", l.list, l.kind, id); err != nil {
-				return err
-			}
+		if err := saves.Unlist(ctx, tx, l.list, l.kind, leave); err != nil {
+			return err
 		}
 		if _, err := tx.ExecContext(ctx, "DELETE FROM civitai_synced_items WHERE list_id=? AND kind=?", l.list, l.kind); err != nil {
 			return err

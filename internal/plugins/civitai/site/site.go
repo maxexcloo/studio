@@ -4,6 +4,7 @@
 package site
 
 import (
+	"context"
 	"crypto/cipher"
 	"net/http"
 	"sync"
@@ -19,6 +20,8 @@ type Service struct {
 	// key is Studio's own Civitai key, empty when it has none.
 	key   string
 	cache *answers
+	// Connected reads the key an account connected, empty when it has none; nil where accounts connect none.
+	Connected func(ctx context.Context, account int64) (string, error)
 	// Download fetches media originals, from public addresses only.
 	Download   *http.Client
 	sealerMu   sync.Mutex
