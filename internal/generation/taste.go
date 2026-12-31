@@ -106,6 +106,12 @@ func (s Service) wanted(ctx context.Context, a accounts.Account, whole bool, pro
 	return nil
 }
 
+// WantedWords refuses words an assistant keeps for later prompts that name what the account's Taste never
+// includes. Whether they lack what it always includes is asked once a whole prompt is made of them.
+func (s Service) WantedWords(ctx context.Context, a accounts.Account, words ...string) error {
+	return s.wanted(ctx, a, false, words...)
+}
+
 func (s Service) wantedReuse(ctx context.Context, a accounts.Account, ids []int64, kind, model string, overrides provenance.Settings) error {
 	if !s.On("taste") {
 		return nil

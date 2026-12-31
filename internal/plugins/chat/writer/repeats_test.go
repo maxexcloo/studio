@@ -7,7 +7,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/domains"
+	"github.com/maxexcloo/studio/internal/domains/domainstest"
 	"github.com/maxexcloo/studio/internal/llm/asking"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
+	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/plugins/chat/chattest"
 	"github.com/maxexcloo/studio/internal/plugins/chat/promptlist"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
@@ -178,5 +182,39 @@ func TestRewriteRepeatsHasRoomForEveryPrompt(t *testing.T) {
 	}
 	if few, many := asking.MaxTokens(room(1)), asking.MaxTokens(room(100)); few != 2000 || many != 16000 {
 		t.Errorf("rewrites may write %d to %d tokens, want 2000 to 16000", few, many)
+	}
+}
+
+// What Chat's own writers add is held to Never: a prompt written again, and a message that would be the person's
+// own words once they send it.
+func TestChatsWritersKeepToNever(t *testing.T) {
+	t.Parallel()
+	never := func(s *Service) {
+		s.Enabled = func(id string) bool { return id == "taste" }
+		s.Core = domains.New(domains.Offers{Taste: domainstest.Taste{Steers: taste.Steering{Never: taste.Side{Refs: []taste.Ref{{Kind: "words", ID: "hats", Never: true}}}}}})
+	}
+	const hatted, plain = "A sailor in a wide hat", "A sailor at dusk"
+	s, a, asked := replying(t, mustJSON(t, hatted), mustJSON(t, plain))
+	never(s)
+	args, err := s.rewritePrompts(t.Context(), a, "cloud/talker", rewording{instruction: rewriteInstruction}, json.RawMessage(generate("A sailor").Function.Arguments), []int{0}, anyPrompts)
+	if err != nil || !slices.Equal(promptlist.Of(string(args)), []string{plain}) || len(*asked) != 2 {
+		t.Fatalf("wrote %s after %d asks: %v", args, len(*asked), err)
+	}
+	if system := (*asked)[0][0].Content; !strings.Contains(system, taste.NeverLead+"hats") {
+		t.Errorf("the writer wasn't told: %q", system)
+	}
+	for request, want := range map[string][]string{
+		"Draw a sailor":          {"Make it stormy", "Animate it"},
+		"Draw a sailor in a hat": {"Give them a hat", "Make it stormy", "Animate it"},
+	} {
+		s, a, _ := replying(t)
+		never(s)
+		s.Assistant = &choosing.Assistant{Model: "cloud/writer", CloudChat: func(context.Context, string, []radiance.ChatMessage) (string, error) {
+			return `{"next":["Give them a hat","Make it stormy","Animate it"]}`, nil
+		}}
+		next, err := s.Next(t.Context(), a, wire.Conversation{ID: "c", Model: "cloud/talker"}, request, "Queued it.", nil, nil, nil, Hold{})
+		if err != nil || !slices.Equal(next, want) {
+			t.Errorf("after %q offered %q: %v", request, next, err)
+		}
 	}
 }

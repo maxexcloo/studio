@@ -134,13 +134,24 @@ func (s *service) call(actions []string) func(context.Context, accounts.Account,
 			}
 			cast = &ids
 		}
+		var written []string
+		if args.Prompt != nil {
+			written = append(written, *args.Prompt)
+		}
+		if args.Camera != nil {
+			written = append(written, *args.Camera)
+		}
 		shots := make([]shotInput, len(args.Shots))
 		for i, t := range args.Shots {
+			written = append(written, words(t.Prompt, t.Camera))
 			ids, err := s.characters(ctx, a, t.Characters)
 			if err != nil {
 				return nil, err
 			}
 			shots[i] = shotInput{Prompt: t.Prompt, Camera: t.Camera, Seconds: t.Seconds, Characters: ids}
+		}
+		if err := tools.WantedWords(ctx, s.Services, a, written...); err != nil {
+			return nil, err
 		}
 		for kind, model := range map[string]*string{"image": args.ImageModel, "video": args.VideoModel} {
 			// A storyboard keeps a class (fast or quality) as chosen, to follow what it comes to.

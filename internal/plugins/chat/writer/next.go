@@ -22,7 +22,7 @@ var nextInstruction = prompts.Lines("Suggest two to four short messages the pers
 // they asked for, the tools it called, where the chat has got to and the titles of what it made.
 func (s *Service) Next(ctx context.Context, a accounts.Account, c wire.Conversation, request, reply string, tools, origin, made []string, h Hold) (next []string, err error) {
 	ctx = asking.WithJob(ctx, "next-messages")
-	steering, err := s.TasteLines(ctx, a.ID, "suggestions")
+	steering, unwanted, err := s.Writing(ctx, a.ID, "suggestions", append([]string{request}, origin...)...)
 	if err != nil {
 		slog.Warn("Read taste to suggest next messages", "conversation", c.ID, "error", err)
 	}
@@ -36,13 +36,19 @@ func (s *Service) Next(ctx context.Context, a accounts.Account, c wire.Conversat
 	text += "\n\nThe chat this exchange ends:\n" + strings.Join(origin, "\n")
 	check := func(reply *struct{ Next []string }) string {
 		next = next[:0]
+		ruled := ""
 		for _, line := range reply.Next {
 			if line = strings.Trim(prompts.MenuText(line, 80), `"'*#`); line != "" && !slices.Contains(next, line) {
+				// Sent, it counts as the person's own words.
+				if why := unwanted(line); why != "" {
+					ruled = " " + why
+					continue
+				}
 				next = append(next, line)
 			}
 		}
 		if len(next) < 2 {
-			return `Your reply needs two to four messages in "next".`
+			return `Your reply needs two to four messages in "next".` + ruled
 		}
 		next = next[:min(len(next), 4)]
 		return ""

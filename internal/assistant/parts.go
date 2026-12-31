@@ -182,6 +182,9 @@ func (s *Service) adapted(ctx context.Context, a accounts.Account, models []radi
 	if b.Guides, err = s.Guides(ctx, a, models, job.Model); err != nil {
 		return enhancement{}, err
 	}
+	if b.Never, err = s.neverBut(ctx, a.ID, prompt); err != nil {
+		return enhancement{}, err
+	}
 	if b.Opening, b.Closing, err = s.partFrames(ctx, a.ID, job); err != nil {
 		return enhancement{}, err
 	}
@@ -228,11 +231,9 @@ func (s *Service) writeParts(ctx context.Context, a accounts.Account, job jobs.J
 	if brief.Guides, err = s.Guides(ctx, a, models, job.Model); err != nil {
 		return err
 	}
-	steering, err := s.Always(ctx, a.ID, "")
-	if err != nil {
+	if brief.Never, err = s.neverBut(ctx, a.ID, whole); err != nil {
 		return err
 	}
-	brief.Never = steering.Allowing(whole).Phrases()
 	opening, closing, err := s.partFrames(ctx, a.ID, job)
 	if err != nil {
 		return err
