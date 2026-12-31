@@ -21,6 +21,11 @@ type DroppedDraft struct {
 	ConversationID string `json:"conversationId"`
 }
 
+// ClearedUnsent is a conversation whose unsent message was sent or cleared.
+type ClearedUnsent struct {
+	ConversationID string `json:"conversationId"`
+}
+
 type StreamedText struct {
 	ConversationID string `json:"conversationId"`
 	Turn           string `json:"turn"`

@@ -13,4 +13,5 @@ var (
 	MessagesRemoved     = events.Of[wire.RemovedAfter]("chat.messages.removed")
 	ReplyStreamed       = events.Of[wire.StreamedText]("chat.delta")
 	ThinkingStreamed    = events.Of[wire.StreamedText]("chat.thinking")
+	UnsentCleared       = events.Of[wire.ClearedUnsent]("chat.unsent.cleared")
 )
