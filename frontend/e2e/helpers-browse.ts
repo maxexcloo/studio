@@ -60,7 +60,7 @@ export async function importSelected(page: Page) {
 
 /** Switches between Studio, Civitai and Reddit from the mark. */
 export async function pickFromMark(page: Page, item: "Studio" | "Civitai" | "Reddit") {
-  await browser(page).getByRole("button", { name: "Studio", exact: true }).click();
+  await browser(page).getByTitle("Switch Site", { exact: true }).click();
   await page.getByRole("menuitemradio", { name: item, exact: true }).click();
 }
 

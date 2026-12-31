@@ -1,5 +1,6 @@
 import { expect, generate, isPhone, open, test, unique } from "./fixtures";
-import { pick, viewButton, viewerReady } from "./helpers";
+import { pick, viewButton, viewerReady, viewNew } from "./helpers";
+import { browser, openSource } from "./helpers-browse";
 import { chatWithReply, openChat } from "./helpers-chat";
 
 test("A chat that made only clips shows them on Videos @shared", async ({ page, request }) => {
@@ -248,4 +249,29 @@ test("A finished download's Review opens its model, once @shared", async ({ page
   await page.keyboard.press("Escape");
   await expect(editor).toBeHidden();
   await expect(page).not.toHaveURL(/model=/);
+});
+
+test("A picture's model opens its Library record from Details @shared", async ({
+  page,
+  request,
+}) => {
+  await viewNew(page, request);
+  await page
+    .getByRole("complementary", { name: "Details", exact: true })
+    .getByRole("link", { name: "Library Record", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/administration\/models/);
+  const editor = page.getByRole("dialog", { name: /Model$/ });
+  await expect(editor.getByRole("textbox", { name: "Name", exact: true })).toHaveValue(
+    "Fixture Image",
+  );
+});
+
+test("The mark is named for the site it shows @shared", async ({ page }) => {
+  for (const site of ["Civitai", "Reddit"] as const) {
+    await openSource(page, site);
+    await expect(browser(page).getByTitle("Switch Site", { exact: true })).toHaveAccessibleName(
+      site,
+    );
+  }
 });
