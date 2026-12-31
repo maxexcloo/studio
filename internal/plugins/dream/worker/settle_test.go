@@ -230,3 +230,23 @@ func TestACharacterLeftUnfinishedWaitsOnlyForPicturesToCome(t *testing.T) {
 		t.Errorf("an unfinished character is %s with a daily limit of 0", got)
 	}
 }
+
+// A picture that ends between the look and the step that makes the next ones waits for its own look.
+func TestNothingIsMadeFromAPictureNotLookedAt(t *testing.T) {
+	t.Parallel()
+	f := characterFixture(t, "face")
+	var cards []wire.Card
+	if err := f.Store.Read(t.Context(), func(tx *sql.Tx) (err error) {
+		cards, _, err = openCharacters(t.Context(), tx, f.account.ID)
+		return err
+	}); err != nil || len(cards) != 1 {
+		t.Fatalf("read %d characters: %v", len(cards), err)
+	}
+	before := cards[0]
+	before.Jobs = []wire.CardJob{{ID: before.Jobs[0].ID, Status: "running"}}
+	for name, looked := range map[string]*wire.Card{"none looked at": nil, "looked at while it ran": &before} {
+		if made, err := f.continueCharacter(t.Context(), f.account, snapshot{looked: looked}, cards[0], time.Now()); made || err != nil {
+			t.Errorf("%s: went on to the next pictures: %v", name, err)
+		}
+	}
+}

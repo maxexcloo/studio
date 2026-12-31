@@ -46,8 +46,9 @@ type snapshot struct {
 	// resident models.
 	othersBusy bool
 	run        learn.Run
-	// unlooked is whether a character's picture waits for the vision model's answer.
-	unlooked bool
+	// looked is the character being made as settleCharacter left it, once every picture of theirs has
+	// been looked at, and nil until then.
+	looked *wire.Card
 }
 
 // peopleBusy reports whether anyone's own work, anything a person asked for including Chat's,
@@ -253,11 +254,11 @@ func (s *Service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 	v.pending = slices.DeleteFunc(v.pending, func(c wire.Card) bool { return slices.Contains(v.stale, c.ID) })
 	state := v.state
 	// What Dream has started finishes, though it is paused or outside its hours; only new work waits.
-	settled, unlooked, err := s.settleCharacter(ctx, a, state, time.Now())
+	settled, looked, err := s.settleCharacter(ctx, a, state, time.Now())
 	if err != nil || settled {
 		return err
 	}
-	v.unlooked = unlooked
+	v.looked = looked
 	switch {
 	case state.TurnedOff:
 		return s.transition(ctx, id, state.Version, core.Off, "", time.Time{})

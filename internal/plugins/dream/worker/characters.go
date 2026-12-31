@@ -87,42 +87,42 @@ func openCharacters(ctx context.Context, tx *sql.Tx, account int64) (cards []wir
 // settleCharacter looks at the pictures of the account's character being made once none is under way,
 // so nothing is made from a faulty one or shown with it, and puts one with all its pictures in the
 // deck. One whose face or body had a fault each time is given up, as is one with pictures to make while
-// Dream makes none here. It reports whether it did anything, after which the step is over, and whether a picture still
-// waits for its look.
-func (s *Service) settleCharacter(ctx context.Context, a accounts.Account, state wire.AccountState, now time.Time) (settled, unlooked bool, err error) {
+// Dream makes none here. It reports whether it did anything, after which the step is over, else the
+// character to go on with, nil while a picture is under way or waits for its look.
+func (s *Service) settleCharacter(ctx context.Context, a accounts.Account, state wire.AccountState, now time.Time) (settled bool, looked *wire.Card, err error) {
 	var cards []wire.Card
 	if err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
 		cards, _, err = openCharacters(ctx, tx, a.ID)
 		return err
 	}); err != nil {
-		return false, false, err
+		return false, nil, err
 	}
 	i := slices.IndexFunc(cards, func(c wire.Card) bool { return c.Status == "generating" })
 	if i < 0 || cards[i].Character == nil || underWay(cards[i]) {
-		return false, false, nil
+		return false, nil, nil
 	}
 	c := cards[i]
 	changed, again, err := s.quality.LookAtCharacter(ctx, a, c, now)
 	if err != nil {
-		return false, false, err
+		return false, nil, err
 	}
 	if changed {
 		s.Signal(a.ID)
-		return true, false, nil
+		return true, nil, nil
 	}
 	if !again.IsZero() {
 		s.Schedule(a.ID, again)
-		return false, true, nil
+		return false, nil, nil
 	}
 	faults := faultsOf(c)
 	if len(faults["face"]) >= characterLooks || len(faults["body"]) >= characterLooks {
-		return true, false, s.giveUpCharacter(ctx, a.ID, c.ID, now)
+		return true, nil, s.giveUpCharacter(ctx, a.ID, c.ID, now)
 	}
 	if slices.ContainsFunc(c.Jobs, func(j wire.CardJob) bool { return j.Status != "done" }) || len(characterRoles(c.Character, faults)) > 0 {
 		if !state.Makes(s.Settings, "image") || !s.Runs(ctx, "image", provenance.ProviderRadiance) {
-			return true, false, s.giveUpCharacter(ctx, a.ID, c.ID, now)
+			return true, nil, s.giveUpCharacter(ctx, a.ID, c.ID, now)
 		}
-		return false, false, nil
+		return false, &c, nil
 	}
 	var ready bool
 	if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
@@ -135,13 +135,18 @@ func (s *Service) settleCharacter(ctx context.Context, a accounts.Account, state
 		ready = n > 0
 		return err
 	}); err != nil {
-		return false, false, err
+		return false, nil, err
 	}
 	if ready {
 		plugin.DreamCardChanged.Publish(s.Publish, a.ID, plugin.DreamCard{ID: c.ID, Status: "ready"})
 	}
 	s.Signal(a.ID)
-	return true, false, nil
+	return true, nil, nil
+}
+
+// sameJobs reports whether two reads of a card found the same jobs as far on.
+func sameJobs(a, b wire.Card) bool {
+	return slices.EqualFunc(a.Jobs, b.Jobs, func(x, y wire.CardJob) bool { return x.ID == y.ID && x.Status == y.Status })
 }
 
 // underWay reports whether a card has a job yet to end.
@@ -239,7 +244,8 @@ func (s *Service) characterStep(ctx context.Context, a accounts.Account, v snaps
 // gives up on one a picture of which failed for good. A picture set aside whose next one fails for good
 // is left out.
 func (s *Service) continueCharacter(ctx context.Context, a accounts.Account, v snapshot, c wire.Card, now time.Time) (bool, error) {
-	if underWay(c) || v.unlooked {
+	// A picture that ended since the look waits for its own, which its end wakes Dream for.
+	if v.looked == nil || v.looked.ID != c.ID || !sameJobs(*v.looked, c) {
 		return false, nil
 	}
 	faults := faultsOf(c)
