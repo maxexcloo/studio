@@ -59,7 +59,7 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 		}
 	}
 	sourcePrompt := c.Prompt
-	brief := motion.Brief{Model: in.Model, Theme: w.Theme, Decided: w.Decided, Talk: w.Talk, Context: w.Context, Scene: c.Prompt, Taste: w.Taste, Never: w.Excluded, Avoided: w.Avoided, Explicit: a.Access.Features["uncensoredModels"]}
+	brief := motion.Brief{Model: in.Model, Theme: w.Theme, Decided: w.Decided, Talk: w.Talk, Context: w.Context, Scene: c.Prompt, Taste: w.Taste, Never: w.Excluded, Explicit: a.Access.Features["uncensoredModels"]}
 	if w.Modifier != "" {
 		brief.Modifiers = []string{w.Modifier}
 	}

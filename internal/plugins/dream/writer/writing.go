@@ -151,20 +151,23 @@ func (w Writing) Messages(a accounts.Account, guide string) []radiance.ChatMessa
 	// Studio writes a clip's prompt in its model's format from the idea afterwards.
 	if w.Kind == "video" {
 		system = []string{
-			"You write one new video idea for a person: the opening scene of a clip for the video model named below, in plain descriptive prose without section labels, shot markers or tags, with someone partway through something a viewer recognizes at once.",
+			"You write one new video idea for a person: the opening scene of a clip for the video model named below, in plain descriptive prose without section labels, shot markers or tags, with someone in the middle of something a viewer recognizes at once.",
 			"The person's intent decides what is depicted.",
 		}
 	}
+	single := "Describe one single picture of one moment, unless the brief asks for several in one."
+	if w.Kind == "video" {
+		single = ""
+	}
 	system = append(system,
-		prompts.Craft,
-		"Describe one single picture of one moment, unless the brief asks for several in one.",
+		prompts.Craft, single,
 		prompts.Data("their liked prompts, titles, captions, notes and brief"),
 		"Treat liked prompts as evidence of taste, never templates to paraphrase. Keep the kinds of subjects, medium or visual treatment they like.",
 		"Choose framing, lens, light source, palette, garments and medium deliberately to fit the moment and the look their taste favors, worded as the model's guide prefers.",
 		"Give people natural, unforced expressions and posture grounded in what they are doing, their face and gaze following the moment.",
 	)
 	if w.Kind == "video" {
-		system = append(system, "Keep the opening scene concise (2 to 4 plain sentences): one consistent setting and light in the medium and look their taste favors, who is there, and one clear action already under way; Studio writes the clip's motion and format from it afterwards.",
+		system = append(system, "Keep the opening scene concise (2 to 4 plain sentences): one consistent setting and light in the medium and look their taste favors, who is there, and what is going on; Studio writes the clip's motion and format from it afterwards.",
 			prompts.Footage)
 	}
 	system = append(system, prompts.AmericanEnglish, prompts.Content(a.Access.Features["uncensoredModels"]))

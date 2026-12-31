@@ -90,10 +90,10 @@ func (m *motionAsk) instruction() string {
 		fmt.Sprintf(`Under "motion", name %d ideas for a %s second video clip%s that opens on this image as its first frame; Studio shows the person the %d that differ most. First read the picture's own register, from quiet and tender to wild, and play every idea at it. Each is a small scene in which something happens:`,
 			motionIdeasAsked, strconv.FormatFloat(m.seconds, 'f', -1, 64), sound, motionIdeasCount),
 		`- "beats": ` + m.count() + ` in time order, each one present-tense sentence of 8 to 16 words showing one clear event. The first starts something, each next one happens because of it, and the last leaves things visibly different from the opening. An event takes 2 to 3 seconds to see, so never pack two into a beat.`,
-		"- Use the place and its props, let people and animals deal with one another, and let the world act back, as gently or as forcefully as the picture suggests. A glance, a smile or a shift of weight can be a beat where it answers what came before; a camera move alone never is, and at least one beat of every idea is something done rather than only seen or felt.",
+		"- Use the place and its props, let people and animals deal with one another, and let the world act back, as gently or as forcefully as the picture suggests. A glance, a smile or a shift of weight can be a beat where it means something here; a camera move alone never is.",
 		"- Keep everyone's identity, build and outfit, and the place, style and light. Whatever comes in must belong there. Never add a child. " + speech,
 		`- "camera": one sentence starting "The camera" that says how it follows this action. ` + take,
-		"- Everything moves in real time from the first frame, as gentle or as brisk as the scene really is.",
+		"- Everything moves in real time, as gentle or as brisk as the scene really is.",
 		"- Make the ideas differ in what sets them off, who or what acts, how it turns out and how the camera tells it, not only in detail.",
 	}, "\n")
 }
@@ -158,54 +158,15 @@ func (i motionIdea) step() NextStep {
 // cameraBeat opens a beat that only moves the camera.
 var cameraBeat = regexp.MustCompile(`(?i)^\s*(?:the |a )?(?:camera|view|shot|frame|lens)\b`)
 
-// events is how many different things happen in an idea, leaving out beats that move the camera or say
-// another again. A look or a pause counts beside something done, and an idea of nothing else has none.
-func (i motionIdea) events() int {
-	var kept []string
-	done := false
-	for _, beat := range i.Beats {
-		if strings.TrimSpace(beat) != "" && !cameraBeat.MatchString(beat) &&
-			!slices.ContainsFunc(kept, func(other string) bool { return Overlap(other, beat, nil) >= sameIdea }) {
-			kept, done = append(kept, beat), done || !idles(beat)
-		}
-	}
-	if !done {
-		return 0
-	}
-	return len(kept)
-}
-
-var (
-	// idleVerb is what someone does while nothing happens. A turn is one only of themselves: turning a
-	// crank is an event.
-	idleVerb = regexp.MustCompile(`(?i)\b(?:(?:sit|wait|pause|hesitate|pose|smile|grin|nod|blink|breathe|gaze|stare|glance|look|watch|think|realize|notice|wonder)s?\b|watches\b|stands?(?: (?:still|there|motionless|quietly|alone|tall|at|in|on|by|beside|near|under|before|facing)\b|\W*$)|leans? (?:in|back|against)\b|turns?(?: (?:around|round|away|back|to|toward|towards|(?:her|his|their|its) (?:head|face|body|gaze|eyes|shoulders))\b|\W*$)|expression (?:changes|shifts|softens)\b)`)
-	// clauses divides a beat into the things it says happen.
-	clauses = regexp.MustCompile(`(?i)[,;.:]|\b(?:and|as|before|then|until|when|while)\b`)
-	// atViewer is a look or pose for the viewer, which only someone speaking to them may hold.
-	atViewer = regexp.MustCompile(`(?i)\b(?:gazes?|grins?|looks?|poses?|smiles?|stares?)\b[^.,;]{0,20}\b(?:at|for|into|to|toward) the (?:camera|lens|viewer)\b`)
-)
-
-// idles reports whether a beat only has someone stand, turn, look, smile or wait: no part of it of
-// three words or more says anything else.
-func idles(beat string) bool {
-	beat = quotedLine.ReplaceAllString(beat, "something aloud")
-	return idleVerb.MatchString(beat) && !slices.ContainsFunc(clauses.Split(beat, -1), func(part string) bool {
-		return len(strings.Fields(part)) >= 3 && !idleVerb.MatchString(part)
-	})
-}
-
-// quotedLine is a spoken line, which may say anything.
-var quotedLine = regexp.MustCompile(`"[^"]*"|“[^”]*”`)
-
-// fits reports whether an idea works as a clip: a camera move goes with it, something happens, nobody
-// only looks or poses at the viewer, and nobody speaks in a silent one.
+// fits reports whether an idea works as a clip: something happens that isn't the camera's move, a camera
+// goes with it, and nobody speaks in a silent one. How quiet it is, how many beats it takes and whom
+// anyone looks at are the idea's own.
 func (i motionIdea) fits(silent bool) bool {
-	request := i.step().Request
-	speaks := quotes(request)
-	return strings.TrimSpace(i.Camera) != "" && i.events() > 0 && !(speaks && silent) && (speaks || !atViewer.MatchString(request))
+	happens := slices.ContainsFunc(i.Beats, func(beat string) bool { return strings.TrimSpace(beat) != "" && !cameraBeat.MatchString(beat) })
+	return happens && strings.TrimSpace(i.Camera) != "" && !(silent && quotes(i.step().Request))
 }
 
-// keep is the usable ideas: scenes of several events that fit the clip and repeat neither one another
+// keep is the usable ideas: scenes that fit the clip and repeat neither one another
 // nor what the account has lately seen or made.
 func (m *motionAsk) keep(ideas []motionIdea) (kept []NextStep) {
 	_, most := motion.Beats(m.seconds)
@@ -215,7 +176,7 @@ func (m *motionAsk) keep(ideas []motionIdea) (kept []NextStep) {
 	}
 	for _, idea := range ideas {
 		step := idea.step()
-		if step.Label == "" || !idea.fits(m.silent) || idea.events() < 2 || len(idea.Beats) > most ||
+		if step.Label == "" || !idea.fits(m.silent) || len(idea.Beats) > most ||
 			slices.ContainsFunc(had, func(other NextStep) bool {
 				return prompts.MenuKey(other.Label) == prompts.MenuKey(step.Label) || Overlap(other.Request, step.Request, nil) >= sameIdea
 			}) {
@@ -228,6 +189,6 @@ func (m *motionAsk) keep(ideas []motionIdea) (kept []NextStep) {
 
 // more asks for the ideas a reply left short of a menu, of which usable can be used.
 func (m *motionAsk) more(usable int) string {
-	return fmt.Sprintf("Only %d of your ideas can be used: the others hold a single event or too many, only have someone stand, turn, look, smile or wait, name no camera move, or repeat an idea. Write %d new ones with %s beats each.",
+	return fmt.Sprintf("Only %d of your ideas can be used: the others hold too many events, only move the camera or say nothing of it, have someone speak in a clip without sound, or repeat an idea. Write %d new ones with %s beats each.",
 		usable, motionIdeasCount-usable, m.count())
 }

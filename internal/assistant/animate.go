@@ -257,7 +257,7 @@ func (s *Service) steerMotion(ctx context.Context, a accounts.Account, brief *mo
 	}
 	steering = steering.Allowing(own...)
 	brief.Taste = steering.Sampled(Seeded(), SampledTaste).Lines()
-	brief.Never, brief.Avoided = steering.Phrases(), append(steering.Avoided(), steering.Dislikes.Text)
+	brief.Never = steering.Phrases()
 	if !steering.On {
 		return nil
 	}

@@ -712,13 +712,13 @@ func TestExtendRejectsVerbatimRepeatAndReturnsFalseOnFailure(t *testing.T) {
 }
 
 // A clip never takes a reply with something the person dislikes, however else it reads, while slow
-// wording alone in a clip asked to be fast is tidied and used.
+// wording is used as it is at once, even in a clip asked to be fast.
 func TestAClipWithADislikeFailsWhileASlowOneIsUsed(t *testing.T) {
 	t.Parallel()
 	cards := map[string]capability.Set{"clip": {Kind: "video", Length: &capability.VideoLength{MinFrames: 1, MaxFrames: 241, FrameStep: 8, FPS: 24}}}
 	for reply, want := range map[string]string{
 		"A gull slowly lands beside a red umbrella.": "",
-		"A gull slowly lands beside a red bench.":    "A gull lands beside a red bench.",
+		"A gull slowly lands beside a red bench.":    "A gull slowly lands beside a red bench.",
 	} {
 		services, a, sent := dreamtest.FakeChat(t, "resident", dreamtest.Written(reply), dreamtest.Written(reply))
 		s := New(&core.Service{Services: services})
@@ -728,7 +728,11 @@ func TestAClipWithADislikeFailsWhileASlowOneIsUsed(t *testing.T) {
 		c := wire.Card{Kind: "video", Source: "extend", Prompt: "A woman walks across a wet boardwalk at dawn.", Inputs: json.RawMessage(`{"model":"clip"}`),
 			Clip: wire.ClipWriting{Theme: "A fast landing.", Avoided: []string{"umbrella"}}}
 		err := s.WriteClip(t.Context(), a, &c, cards, 8, "off")
-		if len(*sent) != 2 || errors.Is(err, radiance.ErrUnusable) != (want == "") || want != "" && (err != nil || c.Prompt != want) {
+		asks := 1
+		if want == "" {
+			asks = 2
+		}
+		if len(*sent) != asks || errors.Is(err, radiance.ErrUnusable) != (want == "") || want != "" && (err != nil || c.Prompt != want) {
 			t.Errorf("%q: got %q, %v after %d asks, want %q", reply, c.Prompt, err, len(*sent), want)
 		}
 	}
