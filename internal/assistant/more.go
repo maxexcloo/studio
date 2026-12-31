@@ -201,11 +201,11 @@ func freshVariations(source string, earlier, offered []string, count int) (kept 
 			}
 		}
 		switch {
-		case wording.Overlap(p, source, "") >= 0.72 && wording.Added(p, source) < fewNewWords || strings.EqualFold(p, strings.TrimSpace(source)):
+		case wording.Overlap(p, source, "") >= wording.Copied && wording.Added(p, source) < fewNewWords || strings.EqualFold(p, strings.TrimSpace(source)):
 			problem = "One of your prompts stays too close to the source prompt; reimagine it more boldly."
-		case slices.ContainsFunc(earlier, alike(0.75)):
+		case slices.ContainsFunc(earlier, alike(wording.Copied)):
 			problem = "One of your prompts repeats an earlier variation; write a fresh direction instead."
-		case slices.ContainsFunc(kept, alike(0.55)):
+		case slices.ContainsFunc(kept, alike(wording.Same)):
 			problem = "Two of your variations are too alike; give each an idea of its own."
 		default:
 			kept = append(kept, p)

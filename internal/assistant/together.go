@@ -161,13 +161,17 @@ func listed(prompts []string) string {
 	return string(raw)
 }
 
+// drawnCloser is how much more alike (wording.Overlap) a rewrite must make two prompts to have drawn them
+// together: less is what tidying each of them does.
+const drawnCloser = 0.15
+
 // drawnTogether are the places, from 1, of the prompts a rewrite made clearly more alike than they were,
 // but for the words the person asked for, which every one may hold.
 func drawnTogether(before, after []string, asked string) []string {
 	var out []string
 	for i := range after {
 		for j := range after {
-			if now := wording.Overlap(after[i], after[j], asked); i != j && now >= 0.35 && now >= wording.Overlap(before[i], before[j], asked)+0.15 {
+			if now := wording.Overlap(after[i], after[j], asked); i != j && now >= wording.Akin && now >= wording.Overlap(before[i], before[j], asked)+drawnCloser {
 				out = append(out, strconv.Itoa(i+1))
 				break
 			}

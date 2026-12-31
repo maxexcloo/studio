@@ -393,7 +393,7 @@ func (s *Service) writeMotion(ctx context.Context, a accounts.Account, b animate
 			if strings.EqualFold(strings.Join(strings.Fields(got), " "), strings.Join(strings.Fields(prev), " ")) {
 				return w.Refuse(repeats)
 			}
-			if wording.Overlap(got, prev, "") >= 0.45 {
+			if wording.Overlap(got, prev, "") >= wording.Repeating {
 				problem = w.Fault(problem, repeats)
 			}
 		}

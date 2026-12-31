@@ -23,3 +23,25 @@ func TestTakesUp(t *testing.T) {
 		}
 	}
 }
+
+// The scale's names say how many of its words a prompt shares with one as long.
+func TestTheScaleOfOverlap(t *testing.T) {
+	t.Parallel()
+	words := func(prefix string, n int) (out string) {
+		for i := range n {
+			out += " " + prefix + string(rune('a'+i))
+		}
+		return out
+	}
+	for name, c := range map[string]struct {
+		limit      float64
+		shared, of int
+	}{"akin": {Akin, 13, 24}, "repeating": {Repeating, 15, 24}, "same": {Same, 18, 24}, "copied": {Copied, 21, 24}} {
+		at := func(shared int) float64 {
+			return Overlap(words("shared", shared)+words("one", c.of-shared), words("shared", shared)+words("two", c.of-shared), "")
+		}
+		if at(c.shared) < c.limit || at(c.shared-1) >= c.limit {
+			t.Errorf("%s starts at %.2f, but %d of %d words are %.3f and one fewer %.3f", name, c.limit, c.shared, c.of, at(c.shared), at(c.shared-1))
+		}
+	}
+}

@@ -252,7 +252,7 @@ func (s *Service) writeParts(ctx context.Context, a accounts.Account, job jobs.J
 			if problem := b.Check(w); problem != "" {
 				return problem
 			}
-			if i > 0 && wording.Overlap(h3.Descriptive(w.Prompt), h3.Descriptive(parts[i-1].Prompt), "") >= 0.6 {
+			if i > 0 && wording.Overlap(h3.Descriptive(w.Prompt), h3.Descriptive(parts[i-1].Prompt), "") >= wording.Same {
 				return "Your prompt repeats the part before; carry on from its last frame into what happens next."
 			}
 			return ""
