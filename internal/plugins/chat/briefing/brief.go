@@ -5,7 +5,6 @@ import (
 	"context"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/maxexcloo/studio/internal/assistant"
 	libraryguides "github.com/maxexcloo/studio/internal/library/guides"
@@ -128,11 +127,10 @@ func (s *Service) Compose(ctx context.Context, account int64, c wire.Conversatio
 	// The system prompt stays the same from turn to turn so Radiance and cloud prefix caches hit;
 	// what changes between turns follows the person's latest message instead (live).
 	b.system = radiance.ChatMessage{Role: "system", Content: own + s.instruction() + outsideNote + holds + keeps + models + filming + steering + varied(c)}
-	today := "\nToday is " + time.Now().In(s.Zone(ctx)).Format("Monday, 2 January 2006") + " where they are."
-	b.live, b.made = today+liked+work, made
+	b.live, b.made = liked+work, made
 	// A model that can't call tools would otherwise only say no tool is offered to it.
 	if !model.Capabilities.Tools {
-		b.system.Content, b.live = own+noTools+filming+steering, today+liked
+		b.system.Content, b.live = own+noTools+filming+steering, liked
 	}
 	return ctx, b, nil
 }
