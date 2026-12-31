@@ -205,7 +205,8 @@ function SetupFields(props: {
   const addOnsDefault = () => chatAddOns(undefined, preferences.data?.enhanceAddOns);
   const addOns = () => props.preset.enhanceAddOns ?? addOnsDefault();
   const writers = () => [...lists.local(), ...lists.cloud()];
-  const levels = () => ready(models)?.find((m) => m.id === props.preset.model)?.thinking ?? [];
+  const model = () => ready(models)?.find((m) => m.id === props.preset.model);
+  const levels = () => model()?.thinking ?? [];
   return (
     <>
       <TextArea
@@ -255,7 +256,7 @@ function SetupFields(props: {
               value={props.preset.thinking ?? ""}
               options={[
                 { value: "", label: "Default" },
-                ...thinkingOptions(levels(), props.preset.thinking ?? ""),
+                ...thinkingOptions(levels(), props.preset.thinking ?? "", model()?.thinkingInstead),
               ]}
               onChange={(thinking) => props.onChange({ thinking })}
             />
