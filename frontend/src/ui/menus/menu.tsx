@@ -1,13 +1,13 @@
 import { DropdownMenu } from "@kobalte/core/dropdown-menu";
 import type { JSX } from "@solidjs/web";
 import { Check, ChevronLeft, ChevronRight, Ellipsis, ExternalLink } from "lucide";
-import { createMemo, createSignal, For, omit, Show } from "solid-js";
+import { createContext, createMemo, createSignal, For, omit, Show, useContext } from "solid-js";
 
 import { useBack } from "../../lib/history/back";
 import { desktop, standalone } from "../../lib/screen/viewport";
 import { Button, type ButtonProps } from "../buttons/button";
 import { swallowClick } from "../layers/backdrop";
-import { closedMenu, closeFocus, focus, useOverlay } from "../layers/overlay";
+import { closeFocus, focus, pickedFrom, useOverlay } from "../layers/overlay";
 import { Icon } from "../marks/icon";
 import { CheckBox } from "../marks/selection-marks";
 import { type Batch, normaliseMenu, useSubmenu } from "./menu-items";
@@ -138,8 +138,12 @@ const over = (trigger: HTMLElement | undefined) => {
   };
 };
 
+/** The button of the menu the rows are in; a context menu has none. */
+const MenuButton = createContext<() => HTMLElement | undefined>(() => undefined);
+
 /** A menu's rows (dropdown or context); a row without an icon keeps no room for one. */
 export function Items(props: { items: MenuItem[]; side?: Side; wide?: boolean }) {
+  const button = useContext(MenuButton);
   const key = (m: MenuItem) => `${m.section ?? ""}\n${m.label}`;
   // While a submenu is open its menu's other rows hold still: rows arriving or going (suggestions
   // being written) would move its trigger from under the pointer, which closes it.
@@ -187,7 +191,12 @@ export function Items(props: { items: MenuItem[]; side?: Side; wide?: boolean })
             }
             // Kobalte's items take an element and its attributes, though its types leave out a link's.
             {...(item().href ? ({ as: "a", href: item().href } as object) : {})}
-            onSelect={() => !modified && item().onSelect?.()}
+            onSelect={() => {
+              if (modified) return;
+              // Now, as Kobalte closes the menu only after the row has acted.
+              pickedFrom(button());
+              item().onSelect?.();
+            }}
             // Kobalte picks a row on pointerup and closes the menu before a phone's click arrives.
             onPointerUp={(e: PointerEvent) => {
               modified = !!item().href && mods(e);
@@ -458,16 +467,22 @@ export function MoreButton(props: ButtonProps & { for?: string }) {
 }
 
 /** A row of a menu shown as a small button in its header, reached by its arrow keys as the rows are. */
-export const HeaderAction = (props: { label: string; icon: JSX.Element; onSelect: () => void }) => (
-  <DropdownMenu.Item
-    onSelect={() => props.onSelect()}
-    onPointerUp={swallowClick}
-    class="flex h-8 shrink-0 items-center gap-1.5 rounded-field bg-default px-2.5 text-sm font-medium text-foreground outline-none no-highlight cursor-(--cursor-interactive) hover:bg-default-hover in-data-keyed:focus-visible:status-focused pointer-coarse:touch-target"
-  >
-    {props.icon}
-    <DropdownMenu.ItemLabel>{props.label}</DropdownMenu.ItemLabel>
-  </DropdownMenu.Item>
-);
+export const HeaderAction = (props: { label: string; icon: JSX.Element; onSelect: () => void }) => {
+  const button = useContext(MenuButton);
+  return (
+    <DropdownMenu.Item
+      onSelect={() => {
+        pickedFrom(button());
+        props.onSelect();
+      }}
+      onPointerUp={swallowClick}
+      class="flex h-8 shrink-0 items-center gap-1.5 rounded-field bg-default px-2.5 text-sm font-medium text-foreground outline-none no-highlight cursor-(--cursor-interactive) hover:bg-default-hover in-data-keyed:focus-visible:status-focused pointer-coarse:touch-target"
+    >
+      {props.icon}
+      <DropdownMenu.ItemLabel>{props.label}</DropdownMenu.ItemLabel>
+    </DropdownMenu.Item>
+  );
+};
 
 /** The action a menu of one row comes to: a row with its own icon that only runs, not a choice or a place to put something. */
 const loneAction = (items: MenuItem[] | (() => MenuItem[])) => {
@@ -514,10 +529,7 @@ export function Menu(props: {
       opening(close);
       setModal(!!document.querySelector("[role=dialog]:not([inert], [inert] *)"));
       props.onOpen?.();
-    } else {
-      closing(close);
-      closedMenu(trigger);
-    }
+    } else closing(close);
     setOpen(next);
   };
   const first = () => {
@@ -555,56 +567,58 @@ export function Menu(props: {
                 trigger = el;
               }}
             />
-            <DropdownMenu.Portal>
-              {/* Catches outside taps (including iOS Safari, which needs a click listener/cursor-pointer) and keeps them off what lies beneath. */}
-              <Show when={open()}>
-                <div
-                  ref={tap}
-                  class="pointer-events-auto fixed inset-0 z-(--layer-popover) cursor-pointer"
-                />
-              </Show>
-              <DropdownMenu.Content
-                onPointerDownOutside={() => open() && swallowClick() /* Not as it fades out. */}
-                ref={(el: HTMLElement) => {
-                  content = el;
-                }}
-                aria-label={props.label}
-                // Kobalte refocuses the trigger even when a picked row moved focus on, such as into the
-                // dialog it opened, so focus goes straight back there.
-                onCloseAutoFocus={(e: Event) => {
-                  closeFocus(e);
-                  const at = document.activeElement;
-                  if (at instanceof HTMLElement && at !== document.body && !content?.contains(at))
-                    queueMicrotask(() => focus(at));
-                }}
-                class={[
-                  PANEL,
-                  props.wide ? WIDE : props.columns ? COLUMNS : WIDTH,
-                  "z-(--layer-popover) max-h-(--kb-popper-content-available-height) min-w-52",
-                ]}
-              >
-                <Show when={props.header}>
-                  <div class="shrink-0 px-1 pt-1">
-                    <div class="px-2 pt-2 pb-1.5">{props.header}</div>
-                    <DropdownMenu.Separator class="mt-1 border-separator" />
-                  </div>
+            <MenuButton value={() => trigger}>
+              <DropdownMenu.Portal>
+                {/* Catches outside taps (including iOS Safari, which needs a click listener/cursor-pointer) and keeps them off what lies beneath. */}
+                <Show when={open()}>
+                  <div
+                    ref={tap}
+                    class="pointer-events-auto fixed inset-0 z-(--layer-popover) cursor-pointer"
+                  />
                 </Show>
-                <div
+                <DropdownMenu.Content
+                  onPointerDownOutside={() => open() && swallowClick() /* Not as it fades out. */}
                   ref={(el: HTMLElement) => {
-                    if (props.columns) atChosen(el);
-                    scrollList(el);
+                    content = el;
                   }}
-                  class={LIST}
+                  aria-label={props.label}
+                  // Kobalte refocuses the trigger even when a picked row moved focus on, such as into the
+                  // dialog it opened, so focus goes straight back there.
+                  onCloseAutoFocus={(e: Event) => {
+                    closeFocus(e);
+                    const at = document.activeElement;
+                    if (at instanceof HTMLElement && at !== document.body && !content?.contains(at))
+                      queueMicrotask(() => focus(at));
+                  }}
+                  class={[
+                    PANEL,
+                    props.wide ? WIDE : props.columns ? COLUMNS : WIDTH,
+                    "z-(--layer-popover) max-h-(--kb-popper-content-available-height) min-w-52",
+                  ]}
                 >
-                  <Show
-                    when={props.columns}
-                    fallback={<Items items={resolved()} wide={props.wide} />}
-                  >
-                    <Columns items={resolved()} />
+                  <Show when={props.header}>
+                    <div class="shrink-0 px-1 pt-1">
+                      <div class="px-2 pt-2 pb-1.5">{props.header}</div>
+                      <DropdownMenu.Separator class="mt-1 border-separator" />
+                    </div>
                   </Show>
-                </div>
-              </DropdownMenu.Content>
-            </DropdownMenu.Portal>
+                  <div
+                    ref={(el: HTMLElement) => {
+                      if (props.columns) atChosen(el);
+                      scrollList(el);
+                    }}
+                    class={LIST}
+                  >
+                    <Show
+                      when={props.columns}
+                      fallback={<Items items={resolved()} wide={props.wide} />}
+                    >
+                      <Columns items={resolved()} />
+                    </Show>
+                  </div>
+                </DropdownMenu.Content>
+              </DropdownMenu.Portal>
+            </MenuButton>
           </DropdownMenu>
         </Show>
       }

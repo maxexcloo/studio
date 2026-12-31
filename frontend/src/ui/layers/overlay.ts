@@ -73,10 +73,10 @@ export const openFocus =
 // keyboard focus even when a pointer opened the list. Escape leaves it be, so a row under the
 // pointer isn't ringed as its list closes.
 let keyed = false;
-/** The button of the menu closed since the last press, which a dialog opening now came from. */
+/** The button of the menu whose row the last press picked, which a dialog opening now came from. */
 let menuButton: HTMLElement | undefined;
-/** Notes a menu closing, so a dialog its row opens gives focus back to the menu's `button`. */
-export const closedMenu = (button: HTMLElement | undefined) => (menuButton = button);
+/** Notes a row picked, before it acts, so a dialog it opens gives focus back to its menu's `button`. */
+export const pickedFrom = (button: HTMLElement | undefined) => (menuButton = button);
 const press = (key: boolean) => (e: Event) => {
   keyed = key;
   menuButton = undefined;
