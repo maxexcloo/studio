@@ -198,6 +198,30 @@ test("a message saved while the thread is loading shows once the load ends", asy
   expect(client.getQueryData<Thread>(chatKeys.conversation("c1"))?.messages).toEqual([message]);
 });
 
+test("a chat keeps its summary through changes that don't say it", () => {
+  const client = new QueryClient();
+  const registry = createRegistry([chat]);
+  const emit = (change: object) =>
+    registry.handle(client, {
+      payload: { ...conversation, ...change },
+      type: "chat.conversation.changed",
+    } as Parameters<typeof registry.handle>[1]);
+  const now = () => client.getQueryData<Thread>(chatKeys.conversation("c1"))?.conversation;
+  client.setQueryData<Thread>(chatKeys.conversation("c1"), {
+    conversation,
+    messages: [],
+    draft: null,
+    nextAfter: 0,
+  });
+  emit({ roomLeft: 0, summary: "Red herons.", summaryTo: 5 });
+  emit({ status: "idle", roomLeft: 0 });
+  expect(now()).toMatchObject({ roomLeft: 0, status: "idle", summary: "Red herons." });
+  emit({ summary: "Blue herons.", summaryTo: 5 });
+  expect(now()).toMatchObject({ summary: "Blue herons.", summaryTo: 5 });
+  // Another model's room isn't known yet.
+  expect(now()?.roomLeft).toBeUndefined();
+});
+
 test("a deleted character leaves the open threads that kept it", () => {
   const client = new QueryClient();
   const registry = createRegistry([chat]);

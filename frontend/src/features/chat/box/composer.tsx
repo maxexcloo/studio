@@ -13,10 +13,11 @@ import { Fold, useFolding } from "../../../ui/rows/fold";
 import { CharactersChip } from "../../composer/characters/character-chip";
 import { askEdit, draftPicked, pickDraft } from "../conversation/asked";
 import { useStop } from "../conversation/messages";
-import { messagesOf } from "../conversation/queries";
+import { messagesOf, useChat } from "../conversation/queries";
 import { ChatModelChip } from "../setup/model-chip";
 import { ChatSettingsChip } from "../setup/settings-chip";
 import { useSetup } from "../setup/setup";
+import { correctSummary, summaryOf } from "../setup/summary";
 import { ToolsChip } from "../setup/tools-chip";
 import { useAttachments } from "../unsent/attachments";
 import { useTyping } from "../unsent/typing";
@@ -38,7 +39,10 @@ export function Composer(props: {
 }) {
   const fresh = () => props.id === "new";
   const chat = useSetup(() => props.conversation, fresh);
+  const conversation = () => props.conversation;
   const stop = useStop();
+  const thread = useChat(() => props.id);
+  const summary = () => summaryOf(thread.isSuccess ? thread.data : undefined);
   const prefs = usePreferences();
   const typing = useTyping(
     () => props.id,
@@ -235,6 +239,9 @@ export function Composer(props: {
               onPreset={chat.applyPreset}
               setup={chat.setup}
               onSavePreset={chat.savePreset}
+              room={props.conversation?.roomLeft}
+              summary={summary()}
+              onSummary={() => correctSummary(summary() ?? "", conversation)}
             />
             <Show when={replying()}>
               <Button
