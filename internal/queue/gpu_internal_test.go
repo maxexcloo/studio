@@ -364,7 +364,7 @@ func TestTextTakesOneCardBesideImagesOnTheOther(t *testing.T) {
 	} {
 		q := &Queue{view: kreaPool(c.open), gpuUse: config.GPUAutomatic, placed: time.Now()}
 		_, q.side = q.member(jobs.Job{Kind: "image", Model: "krea", Origin: c.origin}, 1, typicalImage)
-		if got := q.textMember(t.Context(), "krea"); got != c.want {
+		if got := q.TextMember(t.Context(), "krea"); got != c.want {
 			t.Errorf("beside a %s image with %q open, text asks for %q, want %q", c.origin, c.open, got, c.want)
 		}
 	}

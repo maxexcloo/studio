@@ -5,110 +5,79 @@ import (
 	"slices"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/llm/asking"
 )
 
-// textPoll is how often a text request waiting for people's work to end looks again.
-var textPoll = 2 * time.Second
-
-// forWorkKey marks a text request made for a job's own preparation, such as rewriting its prompt,
-// which its run waits on.
-type forWorkKey struct{}
-
-func forWork(ctx context.Context) context.Context { return context.WithValue(ctx, forWorkKey{}, true) }
-
-// TextTurn waits while a text request for model would load it over image and video work:
-// someone's own Radiance work runs or waits, or for a background request Dream's runs, and model
-// isn't resident and doesn't fit beside it. It then names the model to ask: the one-card member
-// while images run side by side, else a pool's member that fits in free memory, else model. A request a job's run waits on goes at once, as does any while
-// Radiance's fleet can't be read. One a person waits on, such as Chat's or Enhance's, stops
-// Dream's runs it would load over; a background one holds Dream's next run from when it starts
-// waiting until done, so text gathers between Dream's runs rather than evicting one's model.
-func (q *Queue) TextTurn(ctx context.Context, model string) (string, func(), error) {
-	if ctx.Value(forWorkKey{}) != nil {
-		return model, func() {}, nil
+// AskTurn looks once whether a text request for model may go (asking.Turns): not where it would load it over image
+// and video work, as someone's own Radiance work runs or waits, or for a background request Dream's runs, and
+// model isn't resident and doesn't fit beside it. It names the model to ask, a pool's member that fits in free
+// memory or else model. While Radiance's fleet can't be read, any goes. One a person waits on stops Dream's runs it
+// would load over; a background one that would load holds Dream's next run until EndHold. It looks and holds under
+// one lock, so no run of Dream's starts between the two.
+func (q *Queue) AskTurn(ctx context.Context, model string, person, holding bool) asking.Turn {
+	q.ensureFleet(ctx)
+	q.mu.Lock()
+	known, warm := q.warm(model)
+	fits := ""
+	if known && !warm {
+		fits = q.fitting(model)
 	}
-	model = q.textMember(ctx, model)
-	person := !radiance.InBackground(ctx)
-	holding := false
-	done := func() {
-		if holding {
-			q.mu.Lock()
-			q.textHolds--
-			q.mu.Unlock()
-			q.releaseNext()
-		}
+	inFlight := q.ownWorkInFlight()
+	dream := q.dreamInFlight()
+	turn := asking.Turn{Model: model, Wake: q.textWakeLocked()}
+	if !person && !holding && known && !warm && fits == "" {
+		turn.Held = true
+		q.textHolds++
 	}
-	for {
-		q.ensureFleet(ctx)
-		q.mu.Lock()
-		known, warm := q.warm(model)
-		fits := ""
-		if known && !warm {
-			fits = q.fitting(model)
-		}
-		inFlight := q.ownWorkInFlight()
-		dream := q.dreamInFlight()
-		if !person && !holding && known && !warm && fits == "" {
-			holding = true
-			q.textHolds++
-		}
-		wake := q.textWakeLocked()
-		q.mu.Unlock()
-		switch {
-		case !known || warm:
-			return model, done, nil
-		case fits != "":
-			return fits, done, nil
-		case !inFlight && (person || !dream) && !q.ownWorkCame():
-			if person {
-				q.Attend()
-				q.yieldDream()
-			}
-			return model, done, nil
-		}
-		timer := time.NewTimer(textPoll)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			done()
-			return model, func() {}, ctx.Err()
-		case <-wake:
-			timer.Stop()
-		case <-timer.C:
+	q.mu.Unlock()
+	switch {
+	case !known || warm:
+		turn.Go = true
+	case fits != "":
+		turn.Go, turn.Model = true, fits
+	case !inFlight && (person || !dream) && !q.ownWorkCame():
+		turn.Go = true
+		if person {
+			q.Attend()
+			q.yieldDream()
 		}
 	}
+	return turn
+}
+
+// EndHold lets Dream's next run go once nothing else holds it (AskTurn, BetweenDream).
+func (q *Queue) EndHold() {
+	q.mu.Lock()
+	q.textHolds--
+	q.mu.Unlock()
+	q.releaseNext()
 }
 
 // BetweenDream holds Dream's next run and waits out its current one, so Upkeep can go between them,
 // until done. It doesn't hold, returning false, while anyone's own work runs or waits.
 func (q *Queue) BetweenDream(ctx context.Context) (done func(), ok bool) {
-	hold := func(by int) {
-		q.mu.Lock()
-		q.textHolds += by
-		q.mu.Unlock()
-	}
-	release := func() { hold(-1); q.releaseNext() }
 	for holding := false; ; {
 		q.mu.Lock()
 		free, dream, wake := !q.ownWorkInFlight(), q.dreamInFlight(), q.textWakeLocked()
 		q.mu.Unlock()
 		if ctx.Err() != nil || !free || q.ownWorkCame() {
 			if holding {
-				release()
+				q.EndHold()
 			}
 			return nil, false
 		}
 		// Dream's next run could start before the hold, so it is looked for again after.
 		if !holding {
 			holding = true
-			hold(1)
+			q.mu.Lock()
+			q.textHolds++
+			q.mu.Unlock()
 			continue
 		}
 		if !dream {
-			return release, true
+			return q.EndHold, true
 		}
-		timer := time.NewTimer(textPoll)
+		timer := time.NewTimer(asking.TurnPoll)
 		select {
 		case <-ctx.Done():
 		case <-wake:
