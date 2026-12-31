@@ -80,6 +80,61 @@ test.describe(() => {
     await expect(queue.getByText("Reconnecting…", { exact: true })).toBeVisible();
   });
 
+  test("A press on Activity opens it though the preview in its button goes meanwhile", async ({
+    page,
+  }) => {
+    const job = {
+      action: "",
+      createdAt: 91,
+      groupId: 91,
+      id: 91,
+      kind: "image",
+      model: "fixture-image",
+      origin: "composer",
+      progress: 50,
+      prompt: "Harbour at dusk",
+      title: "Harbour at dusk",
+      requestSummary: {},
+      provider: "radiance",
+      results: null,
+      retryable: true,
+      status: "running",
+      updatedAt: 91,
+    };
+    // A preview still loading holds up the page's load, so they start once the page is open. Each
+    // connection brings the next step's, as a run does, until the button shows one.
+    const opened = Promise.withResolvers<void>();
+    let step = 0,
+      shows = false;
+    await page.route(/\/api\/events(\?|$)/, async (route) => {
+      await opened.promise;
+      if (shows) return;
+      const partial = { index: 0, step: ++step, url: "/api/jobs/91/previews/0" };
+      await route.fulfill({
+        contentType: "text/event-stream",
+        body: `event: job.partial\ndata: ${JSON.stringify(partial)}\n\n`,
+      });
+    });
+    await page.route("**/api/jobs?*", (route) => route.fulfill({ json: { items: [job] } }));
+    const gone = Promise.withResolvers<void>();
+    await page.route("**/api/jobs/91/previews/*", async (route) => {
+      await gone.promise;
+      await route.fulfill({ status: 404 });
+    });
+    await open(page, "/images");
+    opened.resolve();
+    const button = page.getByRole("button", { name: "Activity", exact: true });
+    const preview = button.locator("img");
+    await expect(preview).toBeAttached();
+    shows = true;
+    await button.hover();
+    await page.mouse.down();
+    gone.resolve();
+    await expect(preview).toHaveCount(0);
+    await page.mouse.up();
+    await expect(page.getByRole("dialog", { name: /^Activity/ })).toBeVisible();
+  });
+
   // A run caught part way, which the fake Radiance finishes too quickly to catch.
   test("A run row counts its jobs and a job shows what it asked for @shared", async ({ page }) => {
     const job = (id: number, status: string, requestSummary = {}) => ({
