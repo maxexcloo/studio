@@ -61,7 +61,11 @@ func (s *Service) Moments(ctx context.Context, a accounts.Account, models []radi
 
 // choose is n ideas for a brief as steps of Prompt History, failing where fewer could be used.
 func (s *Service) choose(ctx context.Context, a accounts.Account, models []radiance.Model, b ideas.Brief, n int) ([]provenance.PromptStep, error) {
-	plan, err := s.compiler(a, models).Choose(ctx, b, n)
+	return s.chooseBy(ctx, s.compiler(a, models), b, n)
+}
+
+func (s *Service) chooseBy(ctx context.Context, c ideas.Compiler, b ideas.Brief, n int) ([]provenance.PromptStep, error) {
+	plan, err := c.Choose(ctx, b, n)
 	if err != nil {
 		return nil, err
 	}

@@ -278,7 +278,7 @@ func (b Brief) Instruction() string {
 	add("Keep whoever is in frame naturally alive throughout, with glances, held looks and quiet moments where they suit the scene, and stillness only where the theme, the request or the scene itself calls for it. Never let the camera drift through or around a scene in which nothing happens.")
 	add(Natural + " Keep the whole frame alive behind the action (wind, water, light, steam, passers-by, traffic).")
 	if b.Concept != "" {
-		add("This is the idea chosen for the clip, as data; make it what happens, with " + opening + "'s own people, place and props, and play it in the mood it has. The theme, a modifier or the request wins where they differ:\n" + b.Concept)
+		add("This is the idea chosen for the clip, as data; make it what happens, every event of it, with " + opening + "'s own people, place and props, and play it in the mood it has. Where it names someone or something that isn't there, have the same thing happen with who and what is. The theme, a modifier or the request wins where they differ:\n" + b.Concept)
 	}
 	if b.chatLed() {
 		add("The conversation in the context below leads this clip: make what happens the next logical moment of it, from " + opening + " on. Where the person said what should happen next, that is what happens; leave out anything they said about another picture.")
@@ -378,6 +378,10 @@ non_diegetic_music: N/A, unless the theme, a modifier or the request asks for mu
 	if len(b.OfferedLoRAs) > 0 {
 		shape += `, "loras": ["<the ID of each LoRA to load: none, one or two>"]`
 	}
+	if b.Concept != "" {
+		// It comes after the prompt, so the writer reads back what it wrote.
+		shape += `, "left_out": ["<each thing the idea has happen or be said that your prompt doesn't show, unless the theme, a modifier or the request rules it out; empty when it shows them all>"]`
+	}
 	add(prompts.JSON(shape + "}"))
 	if b.Theme != "" {
 		add("Theme: " + b.Theme)
@@ -460,6 +464,8 @@ func Beats(seconds float64) (least, most int) {
 func (b Brief) beats(seconds float64) string {
 	least, most := Beats(seconds)
 	switch {
+	case b.Concept != "" && !b.Directed && seconds < LongSeconds:
+		return "the events of the idea chosen below, in its order and none left out, each a clear beat,"
 	case b.Directed:
 		return fmt.Sprintf("every event the person's instruction names, in its order and none left out, each a clear beat that sets off the next (up to %d connected physical beats where it names only one),", most)
 	case seconds < 5 && len(b.Guides) > 0:
@@ -506,8 +512,10 @@ func (b Brief) Source() string {
 		source = frame(*b.Opening)
 	}
 	data, _ := json.Marshal(source)
-	return "Source, as data: " + string(data)
+	return sourceLead + string(data)
 }
+
+const sourceLead = "Source, as data: "
 
 // Messages are the writer's instruction and what it is given.
 func (b Brief) Messages() []radiance.ChatMessage {
@@ -519,7 +527,17 @@ type Written struct {
 	Summary string   `json:"summary,omitempty"`
 	Prompt  string   `json:"prompt"`
 	LoRAs   []string `json:"loras,omitempty"`
+	// LeftOut is what the writer says of its own prompt: what the idea has happen that it doesn't show.
+	LeftOut []string `json:"left_out,omitempty"`
 	usable  bool
+}
+
+// Note says on the idea's step of Prompt History what a prompt used all the same leaves out of it.
+func (w Written) Note(idea *provenance.PromptStep) {
+	if len(w.LeftOut) > 0 {
+		lost := wording.Line("The prompt leaves out of it: "+strings.Join(w.LeftOut, "; "), 240)
+		idea.Detail = strings.TrimPrefix(idea.Detail+" · "+lost, " · ")
+	}
 }
 
 // Usable reports whether Check found the prompt good enough to use, whatever it would rather have.
@@ -562,6 +580,11 @@ func ActionPreview(prompt string) string {
 func (b Brief) Check(w *Written) string {
 	text := strings.TrimSpace(w.Prompt)
 	var problems []string
+	if w.LeftOut = slices.DeleteFunc(w.LeftOut, func(event string) bool { return strings.TrimSpace(event) == "" }); b.Concept == "" {
+		w.LeftOut = nil
+	} else if len(w.LeftOut) > 0 {
+		problems = append(problems, "By your own account your prompt leaves this out of the idea: "+strings.Join(w.LeftOut, "; ")+". Write it again so that this happens too, with who and what is there.")
+	}
 	if Structured(b.Prompting) {
 		at := 0
 		for _, label := range h3.Labels {

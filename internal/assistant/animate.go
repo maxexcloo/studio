@@ -542,6 +542,9 @@ func (s *Service) Animate(ctx context.Context, a accounts.Account, input Animate
 						return
 					}
 					draft.Prompt, draft.Writer = written.Prompt, writers.Last()
+					if len(draft.Steps) > 0 {
+						written.Note(&draft.Steps[0])
+					}
 					draft.Steps = draft.Steps.With(provenance.PromptStep{Step: provenance.StepWritten, Model: draft.Writer, Detail: detail, Prompt: draft.Prompt})
 					if brief.picks {
 						draft.Summary = written.Summary

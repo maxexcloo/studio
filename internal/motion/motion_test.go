@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/h3"
+	"github.com/maxexcloo/studio/internal/ideas"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/models"
@@ -24,7 +26,7 @@ func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
 		Fresh: true, Concept: "He steps down to a boat he did not expect; the camera cranes up after him"}
 	form := brief.Instruction()
 	for _, want := range []string{"caption, tags and source prompt", "name any distinctive build once", "Match the opening image's mood", "It may cut once",
-		"as data; make it what happens", "the camera cranes up after him", "2 to 3 connected physical beats",
+		"as data; make it what happens", "the camera cranes up after him", "the events of the idea chosen below, in its order and none left out", `"left_out": [`,
 		"Additional context and direction", "Keep the coastal mood.", "The person's taste, as data", "Likes: moody coastal realism",
 		"integrated_multimodal_description:", `"[Shot 2] At 00:03.000, the camera cuts to`, "(S1) says: <d>[English] {their words}.</d>",
 		"about 16 spoken words", "non_diegetic_music:", "about 156 words", "whip pan", "rack focus", "never a photograph", "<Picture 1>",
@@ -717,6 +719,77 @@ func TestInstructionKeepsMovementNatural(t *testing.T) {
 			if adapt := b.Adapt("She runs.")[0].Content; !strings.Contains(adapt, Natural) {
 				t.Errorf("%s from %s adapts without the rules:\n%s", family, name, adapt)
 			}
+		}
+	}
+}
+
+// Ideas for a clip are asked of what it opens on. The work the person liked shows other people in other
+// places, which a clip can't go to, so only their taste's own lines come along.
+func TestIdeasAreAskedOfWhatTheClipOpensOn(t *testing.T) {
+	t.Parallel()
+	person := ideas.Brief{Likes: []string{"a diver on a reef"}, Towards: []string{"a reef"}, Away: []string{"a parade"}, Taste: []string{"What they like: boats"}}
+	keeper := &items.Media{Kind: "image", Caption: "A keeper on the rocks"}
+	for name, c := range map[string]struct {
+		brief Brief
+		goal  []string
+		opens string
+	}{
+		"a picture":  {Brief{Opening: keeper}, []string{"starts from the opening image"}, "The picture that is the clip's first frame: {"},
+		"one it saw": {Brief{Opening: keeper, Seeing: true}, []string{"is attached", "over what is written of it"}, "The picture that is the clip's first frame: {"},
+		"a clip it continues": {Brief{Opening: &items.Media{Kind: "video", Caption: "A keeper on the rocks"}},
+			[]string{"carries on from the last frame", "nothing it showed happens again"}, "all of which has already happened: {"},
+		"two pictures": {Brief{Opening: keeper, Closing: &items.Media{Kind: "image", Caption: "A lit lamp"}}, []string{"ends on the closing image"}, "and the one that is its last: {"},
+		"a scene":      {Brief{Scene: "A keeper on the rocks"}, []string{"starts from the opening scene"}, "The scene the clip opens on: {"},
+	} {
+		got := c.brief.Ideas(person)
+		if !strings.Contains(got.Opens, c.opens) || !strings.Contains(got.Opens, "A keeper on the rocks") || strings.Contains(got.Context, "keeper") {
+			t.Errorf("%s: starts from %q with context %q", name, got.Opens, got.Context)
+		}
+		for _, want := range c.goal {
+			if !strings.Contains(got.Goal, want) {
+				t.Errorf("%s: the goal lacks %q: %s", name, want, got.Goal)
+			}
+		}
+		if strings.Contains(got.Goal, "attached") != c.brief.Seeing {
+			t.Errorf("%s: the goal should speak of an attached frame only where there is one: %s", name, got.Goal)
+		}
+		if got.Likes != nil || got.Towards != nil || got.Away != nil || !slices.Equal(got.Taste, person.Taste) {
+			t.Errorf("%s: kept %+v", name, got)
+		}
+	}
+}
+
+// The writer says itself what its prompt leaves out of the idea. It is asked once more over that, and a
+// prompt used all the same has it noted.
+func TestAPromptThatLeavesOutItsIdeaIsAskedForAgainOnce(t *testing.T) {
+	t.Parallel()
+	const half, whole = `{"prompt":"A keeper turns.","left_out":["the gull lands"," "]}`, `{"prompt":"A keeper turns as a gull lands.","left_out":[]}`
+	for name, c := range map[string]struct {
+		concept string
+		replies []string
+		want    string
+		asks    int
+		noted   string
+	}{
+		"shown":            {"A gull lands.", []string{whole}, "A keeper turns as a gull lands.", 1, "Kept 1"},
+		"shown the second": {"A gull lands.", []string{half, whole}, "A keeper turns as a gull lands.", 2, "Kept 1"},
+		"never shown":      {"A gull lands.", []string{half, half}, "A keeper turns.", 2, "Kept 1 · The prompt leaves out of it: the gull lands"},
+		"no idea to show":  {"", []string{half}, "A keeper turns.", 1, "Kept 1"},
+	} {
+		asks, told := 0, ""
+		got, err := radiance.Write(t.Context(), nil, func(_ context.Context, messages []radiance.ChatMessage) (string, error) {
+			if asks++; len(messages) > 0 {
+				told = messages[len(messages)-1].Content
+			}
+			return c.replies[min(asks, len(c.replies))-1], nil
+		}, Brief{Seconds: 8, Concept: c.concept}.Check)
+		idea := provenance.PromptStep{Detail: "Kept 1"}
+		got.Note(&idea)
+		if err != nil || got.Prompt != c.want || asks != c.asks || idea.Detail != c.noted {
+			t.Errorf("%s: got %q, noted %q, %v after %d asks", name, got.Prompt, idea.Detail, err, asks)
+		}
+		if asks == 2 && !strings.Contains(told, "the gull lands") {
+			t.Errorf("%s: asked again without saying what was left out: %q", name, told)
 		}
 	}
 }

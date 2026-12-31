@@ -67,6 +67,9 @@ type Brief struct {
 	// Goal is what each idea is and what it keeps, in the surface's words. Request is what the person
 	// asked for, or the prompt they start from, and Context where it came from, both as data.
 	Goal, Request, Context string
+	// Opens is what every idea starts from, as data, such as the picture a clip opens on. The ideas are
+	// then of what happens there, never of somewhere or someone else.
+	Opens string
 	// Source is the prompt the ideas vary, "" when they start from none: ideas keep what of it the goal
 	// says, and its finished prompts compare by what they change.
 	Source string
@@ -234,6 +237,10 @@ func (b Brief) messages(asked int, overused []string) []radiance.ChatMessage {
 	if b.Kind == "video" && b.Guide != "" {
 		guide = "Its prompting guide, only for what it can show and move; write no prompt yet:\n" + b.Guide
 	}
+	particular, start, yours := "what this person and this request call for that no other would", "each from a different starting point in what they like, what is asked for or what the model does well", "the ideas are yours, for this person"
+	if b.Opens != "" {
+		particular, start, yours = "what is particular to what the ideas start from, and what the request calls for, that no other would have", "each growing out of something different in what they start from", "what happens next is yours to choose"
+	}
 	listed := `Where the request itself lists the separate things to make, name exactly those, in its order, and set "listed" to true.`
 	if b.Whole {
 		listed = `Every idea carries out the whole request; leave "listed" false.`
@@ -245,11 +252,11 @@ func (b Brief) messages(asked int, overused []string) []radiance.ChatMessage {
 	system := prompts.Lines(
 		fmt.Sprintf("Name %d ideas for what the person asks for. Another writer turns some of them into finished prompts, each alone, so write no prompt yet: give each in at most 40 particular words, complete without the others.", asked),
 		prompts.Lines(b.Goal, line("Each idea is for ", what)),
-		`Think first, briefly, in "notes": what this person and this request call for that no other would, and which first answers anyone would be given, to set aside. Read the register from the request, the pictures and their taste, from quiet to wild, and keep to it.`,
-		"Keep everything the request settles in every idea, and nothing it rules out. Make the ideas as unlike one another as it leaves room for, each from a different starting point in what they like, what is asked for or what the model does well, and each something that would really happen there or in the world the request imagines. Anyone shown is an adult unless the request says otherwise.",
+		`Think first, briefly, in "notes": `+particular+`, and which first answers anyone would be given, to set aside. Read the register from the request, the pictures and their taste, from quiet to wild, and keep to it.`,
+		"Keep everything the request settles in every idea, and nothing it rules out. Make the ideas as unlike one another as it leaves room for, "+start+", and each something that would really happen there or in the world the request imagines. Anyone shown is an adult unless the request says otherwise.",
 		listed,
 		counted,
-		prompts.Data("the request, the prompt to vary, its context, their taste and their liked and recent work"),
+		prompts.Data("the request, what the ideas start from, the prompt to vary, its context, their taste and their liked and recent work"),
 		b.About, guide, prompts.Content(b.Explicit), prompts.AmericanEnglish,
 		prompts.JSON(`{"notes": "<your notes>", "listed": false,`+count+` "ideas": ["<idea>"]}`))
 	var user []string
@@ -267,17 +274,21 @@ func (b Brief) messages(asked int, overused []string) []radiance.ChatMessage {
 	add("Work they liked, as evidence of their taste and never a scene to repeat:", b.Likes, shownLikes)
 	add("Their recent work overuses these, so go elsewhere wherever the request leaves it open, without mentioning them:", overused, mostOverused)
 	user = append(user, b.given()...)
-	user = append(user, "The request: "+cmp.Or(strings.TrimSpace(b.Request), "(none: the ideas are yours, for this person)"))
+	user = append(user, "The request: "+cmp.Or(strings.TrimSpace(b.Request), "(none: "+yours+")"))
 	return []radiance.ChatMessage{{Role: "system", Content: system}, {Role: "user", Content: strings.Join(user, "\n"), Images: b.Images}}
 }
 
-// given are the prompt the ideas vary and where the request came from, for any of its writers.
+// given are the prompt the ideas vary, where the request came from and what the ideas start from, for any
+// of its writers.
 func (b Brief) given() (out []string) {
 	if b.Source != "" {
 		out = append(out, "The prompt to vary: "+b.Source)
 	}
 	if b.Context != "" {
 		out = append(out, "Where it came from:\n"+b.Context)
+	}
+	if b.Opens != "" {
+		out = append(out, "What every idea starts from, in its place and with who and what is there:\n"+b.Opens)
 	}
 	return out
 }

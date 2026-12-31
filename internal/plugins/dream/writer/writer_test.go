@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/ideas/ideastest"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/library/loras"
+	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
@@ -23,6 +24,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
@@ -777,6 +779,42 @@ func TestTheWriterReadsTheGuideForItsRun(t *testing.T) {
 	for want, w := range map[string]Writing{"image": {Kind: "image", Mode: "remake"}, "edit": {Kind: "image", Mode: "edit"}, "video": {Kind: "video"}} {
 		if got := w.run().Kind; got != want {
 			t.Errorf("a %s %s reads the guide for %q, want %q", w.Kind, w.Mode, got, want)
+		}
+	}
+}
+
+// A model that reads images names a clip's idea looking at the picture it opens on. Where it fails the
+// text model names it from what is written, is told of no picture, and writes the motion too.
+func TestAClipsIdeaComesFromItsPicture(t *testing.T) {
+	t.Parallel()
+	for _, blind := range []bool{false, true} {
+		services, a, _ := dreamtest.FakeChat(t, "cold")
+		var sighted []radiance.ChatMessage
+		sees := radiance.Model{ID: "cloud/text"}
+		sees.Capabilities.ImageInput = true
+		var last []radiance.ChatMessage
+		services.Assistant = &radiance.Assistant{Model: "cloud/text",
+			CloudModels: func(context.Context) ([]radiance.Model, error) { return []radiance.Model{sees}, nil },
+			CloudChat: func(_ context.Context, _ string, messages []radiance.ChatMessage) (string, error) {
+				if last = messages; len(messages[1].Images) > 0 {
+					if sighted = messages; blind {
+						return "", errors.New("upstream said 400: invalid image_url")
+					}
+				}
+				reply, _ := ideastest.Reply(messages[0].Content)
+				return reply, nil
+			}}
+		a.Access.Features = map[string]bool{"cloudModels": true}
+		s := New(&core.Service{Services: services})
+		steps, picture, err := s.clipIdea(t.Context(), a, nil, motion.Brief{Opening: &items.Media{Kind: "image", Caption: "A keeper"}}, ideas.Brief{}, "data:image/webp;base64,AA==")
+		if err != nil || len(steps) != 1 || (picture == "") != blind {
+			t.Fatalf("blind %v: got %+v, picture %q, %v", blind, steps, picture, err)
+		}
+		if len(sighted) == 0 || !strings.Contains(sighted[0].Content, "is attached") {
+			t.Errorf("blind %v: the picture wasn't shown, or not said to be: %+v", blind, sighted)
+		}
+		if blind && (len(last[1].Images) > 0 || strings.Contains(last[0].Content, "is attached") || !strings.Contains(last[1].Content, "A keeper")) {
+			t.Errorf("the text model should work from the words alone: %+v", last)
 		}
 	}
 }
