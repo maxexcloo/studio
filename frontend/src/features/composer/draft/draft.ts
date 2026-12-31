@@ -23,7 +23,7 @@ import {
 } from "../../models/profile";
 import { type DraftCharacter, pickedOf, shownIn } from "./character-prompt";
 import { askedFor, type PromptSteps } from "./prompt-steps";
-import { readSaved, shareDrafts } from "./saved-draft";
+import { type Drafts, readSaved, shareDrafts } from "./saved-draft";
 
 /** A seed picked at random, in the range every model takes. */
 export const randomSeed = () => Math.floor(Math.random() * 4e9);
@@ -139,8 +139,9 @@ const fresh = (kind: Kind): Draft => ({
 
 const filled = (kind: Kind, saved?: Draft): Draft => ({ ...fresh(kind), ...saved });
 const saved = readSaved();
-export const [composer, setComposer] = createStore<{ kind: Kind } & Record<Kind, Draft>>({
+export const [composer, setComposer] = createStore<Drafts>({
   kind: composerKind(saved.kind ?? "") ?? "image",
+  picked: saved.picked ?? false,
   image: filled("image", saved.image),
   video: filled("video", saved.video),
   audio: filled("audio", saved.audio),
@@ -198,7 +199,17 @@ export function changeDraft(patch: Partial<Draft>, kind = composer.kind) {
 export const switchKind = (kind: Kind) =>
   setComposer((c) => {
     c.kind = kind;
+    c.picked = true;
   });
+/** Turns the composer to the output a page lists, which isn't a choice made in it. */
+export const followKind = (kind: Kind) =>
+  setComposer((c) => {
+    if (c.kind === kind) return;
+    c.kind = kind;
+    c.picked = false;
+  });
+/** The output to make on Videos while it lists both: videos unless audio was chosen in the composer. */
+export const eitherKind = () => (composer.kind === "audio" && composer.picked ? "audio" : "video");
 
 /**
  * The composer's Undo and Redo over whole-draft changes (Clear and replacing or swapping a draft):
@@ -222,6 +233,7 @@ const step = (from: "undo" | "redo", to: "undo" | "redo") => {
   } as { undo: Step[]; redo: Step[] });
   setComposer((c) => {
     c.kind = last.kind;
+    c.picked = true;
     c[last.kind] = last.draft;
   });
   touch();
@@ -285,6 +297,7 @@ function replaceDraft(kind: Kind, next: Draft, undo = true) {
   remember(kind);
   setComposer((c) => {
     c.kind = kind;
+    c.picked = true;
     c[kind] = next;
   });
   touch();
