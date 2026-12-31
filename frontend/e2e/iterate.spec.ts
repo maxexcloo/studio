@@ -388,7 +388,7 @@ test("An earlier trail opens again from the list, which a phone shows in the tra
   await expect(step.locator(`[data-id]${shown}`).first()).toBeVisible();
   await expect(composer).toBeVisible();
   if (isPhone(page)) await expect(trailList(page)).toBeHidden();
-  else await expect(listed).toHaveAttribute("aria-current", "page");
+  else await expect(listed.getByRole("link")).toHaveAttribute("aria-current", "page");
 });
 
 test("The list searches, renames and shows a trail in the gallery", async ({ page }) => {

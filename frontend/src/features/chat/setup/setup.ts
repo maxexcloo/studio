@@ -33,8 +33,8 @@ import { useSaveSharedPreset, useSharedPresets } from "./queries";
 /** The chat model or preset last picked in this session, which New Chat starts on until cleared. */
 const [sessionModel, setSessionModel] = createSignal<string>();
 
-// What else is chosen for a new chat stays until it's made, whatever the message box does meanwhile: a
-// change of width makes the box anew. Its instructions start as the account's Chat Instructions, as
+// What else is chosen for a new chat stays until it's made, whatever the message box does meanwhile: an
+// Iterate session opened over it makes the box anew. Its instructions start as the account's Chat Instructions, as
 // the server's do, and all of these as the preset's where Studio's text model is one.
 const [freshThinking, setFreshThinking] = createSignal<string>();
 const [freshVariety, setFreshVariety] = createSignal<string>();

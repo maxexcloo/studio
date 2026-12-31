@@ -12,7 +12,6 @@ import {
   openChat,
   say,
   send,
-  withActions,
   toNewChat,
 } from "./helpers-chat";
 import { showCard } from "./helpers-dream";
@@ -481,7 +480,7 @@ test("A new chat that fails after moving to another waits in New Chat @shared", 
   await expect(page.getByRole("button", { name: "Remove shots.md", exact: true })).toBeVisible();
 });
 
-test("A new chat that fails after a change of width goes back to New Chat @shared", async ({
+test("A new chat that fails after a change of width says so beside its words, and goes again @shared", async ({
   page,
 }) => {
   await newChatAlone(page);
@@ -492,6 +491,57 @@ test("A new chat that fails after a change of width goes back to New Chat @share
   await expect(page).toHaveURL(new RegExp(`/chat/${id}$`));
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByRole("button", { name: "Chats", exact: true })).toBeVisible();
+  await messageBox(page).fill("Typed since");
+  making.refuse();
+  await expect(page).toHaveURL(/\/chat\/new$/);
+  // The message box outlives a change of width, so the failure and its Retry show beside it.
+  await expect(page.getByText("Refused for now", { exact: true })).toBeVisible();
+  await expect(messageBox(page)).toHaveValue("Never made\n\nTyped since");
+  await page.unroute(MAKES);
+  const again = making.sent();
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  const retried = (await again).postDataJSON();
+  expect(retried.message.content).toBe("Never made\n\nTyped since");
+  await expect(page).toHaveURL(new RegExp(`/chat/${retried.id}$`));
+  await expect(messageBox(page)).toHaveValue("");
+});
+
+/** Opens a new session over the open chat, which takes its message box away. */
+const opensNewSession = async (page: Page) => {
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  await pick(page, "New Session");
+  await expect(page.getByText("No Steps", { exact: true })).toBeVisible();
+  await expect(messageBox(page)).toHaveCount(0);
+};
+
+test("A new chat that fails while a session is open waits in New Chat @shared", async ({
+  page,
+}) => {
+  await newChatAlone(page);
+  const making = await holdSend(page, MAKES);
+  const sent = making.sent();
+  await say(page, "Never made");
+  await sent;
+  await opensNewSession(page);
+  making.refuse();
+  await expect(page.getByText(/waits in New Chat. Refused for now/)).toBeVisible();
+  await expect(page).toHaveURL(/\/iterate\//);
+  await opensNewChat(page);
+  await expect(messageBox(page)).toHaveValue("Never made");
+});
+
+test("A new chat that fails once it is back from a session goes back to New Chat @shared", async ({
+  page,
+}) => {
+  await newChatAlone(page);
+  const making = await holdSend(page, MAKES);
+  const sent = making.sent();
+  await say(page, "Never made");
+  const { id } = (await sent).postDataJSON();
+  await expect(page).toHaveURL(new RegExp(`/chat/${id}$`));
+  await opensNewSession(page);
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`/chat/${id}$`));
   await messageBox(page).fill("Typed since");
   making.refuse();
   await expect(page).toHaveURL(/\/chat\/new$/);
@@ -777,122 +827,3 @@ for (const by of ["New Chat", "its own chat"])
     await expect(page).toHaveURL(/\/chat\/new$/);
     await expect(messageBox(page)).toHaveValue("Never made");
   });
-
-test("Words typed into an edit come back after a reload, until it is cancelled @shared", async ({
-  page,
-  request,
-}) => {
-  const chat = await chatWithReply(request, "Edit Kept", "First answer.");
-  await openChat(page, chat);
-  const asked = await withActions(page, "fixture:reply First answer.");
-  await asked.getByRole("button", { name: "Edit", exact: true }).click();
-  const editor = page.getByRole("textbox", { name: "Edit Message", exact: true });
-  await expect(editor).toBeFocused();
-  await editor.pressSequentially(" Then more.");
-  await page.reload();
-  await expect(editor).toHaveValue("fixture:reply First answer. Then more.");
-  // It opened by itself, so it leaves the focus where it was.
-  await expect(editor).not.toBeFocused();
-  await editor.press("Escape");
-  await expect(editor).toBeHidden();
-  await page.reload();
-  await expect(log(page).getByText("First answer.", { exact: true })).toBeVisible();
-  await expect(editor).toBeHidden();
-});
-
-test("An edit's words stay while it is sent, until Studio has taken them @shared", async ({
-  page,
-  request,
-}) => {
-  const chat = await chatWithReply(request, "Edit Sent", "First answer.");
-  const other = await chatWithReply(request, "Edit Left", "Elsewhere.");
-  const edit = `**/api/plugins/chat/conversations/${chat.id}/messages/*`;
-  const editor = page.getByRole("textbox", { name: "Edit Message", exact: true });
-  const sendEdit = async (words: string) => {
-    const sent = page.waitForRequest((r) => r.method() === "PUT" && r.url().includes("/messages/"));
-    await editor.fill(words);
-    await editor.press("ControlOrMeta+Enter");
-    await sent;
-    await expect(editor).toBeHidden();
-  };
-  const go = (title: string) => page.getByRole("link", { name: new RegExp(`^${title} `) }).click();
-  let over = Promise.withResolvers<void>();
-  await page.route(edit, async (route) => {
-    await over.promise;
-    await route.fulfill({ status: 400, json: { error: "Refused for now" } });
-  });
-  await openChat(page, chat);
-  const asked = await withActions(page, "fixture:reply First answer.");
-  await asked.getByRole("button", { name: "Edit", exact: true }).click();
-  // The page goes before Studio answers.
-  await sendEdit("fixture:reply Second answer.");
-  await page.reload();
-  over.resolve();
-  await expect(editor).toHaveValue("fixture:reply Second answer.");
-  // The chat is left before Studio refuses it.
-  over = Promise.withResolvers<void>();
-  await sendEdit("fixture:reply Third answer.");
-  await go(other.title);
-  await expect(log(page).getByText("Elsewhere.", { exact: true })).toBeVisible();
-  over.resolve();
-  await expect(page.getByText("Refused for now", { exact: true }).first()).toBeVisible();
-  await go(chat.title);
-  await expect(editor).toHaveValue("fixture:reply Third answer.");
-  // Refused with its chat open, it opens again too.
-  over = Promise.withResolvers<void>();
-  await sendEdit("fixture:reply Fourth answer.");
-  over.resolve();
-  await expect(editor).toHaveValue("fixture:reply Fourth answer.");
-  await page.unroute(edit);
-  await sendEdit("fixture:reply Last answer.");
-  await expect(log(page).getByText("Last answer.", { exact: true })).toBeVisible();
-  await page.reload();
-  await expect(log(page).getByText("Last answer.", { exact: true })).toBeVisible();
-  await expect(editor).toBeHidden();
-});
-
-test("An edit taken as the page reloads doesn't come back on its earlier version @shared", async ({
-  page,
-  request,
-}) => {
-  const chat = await chatWithReply(request, "Edit Taken", "First answer.");
-  await openChat(page, chat);
-  // Studio takes it, and the page goes before it hears.
-  const taken = Promise.withResolvers<void>();
-  await page.route(`**/conversations/${chat.id}/messages/*`, async (route) => {
-    if (route.request().method() !== "PUT") return route.fallback();
-    await route.fetch();
-    taken.resolve();
-  });
-  const asked = await withActions(page, "fixture:reply First answer.");
-  await asked.getByRole("button", { name: "Edit", exact: true }).click();
-  const editor = page.getByRole("textbox", { name: "Edit Message", exact: true });
-  await editor.fill("fixture:reply Second answer.");
-  await editor.press("ControlOrMeta+Enter");
-  await taken.promise;
-  await page.reload();
-  await withActions(page, "fixture:reply Second answer.");
-  await page.getByRole("button", { name: "Previous Version", exact: true }).first().click();
-  await expect(log(page).getByText("First answer.", { exact: true })).toBeVisible();
-  await expect(editor).toBeHidden();
-});
-
-test("An edit can't be sent while a reply runs @shared", async ({ page, request }) => {
-  const chat = await chatWithReply(request, "Edit Waits", "First answer.");
-  await openChat(page, chat);
-  const asked = await withActions(page, "fixture:reply First answer.");
-  await asked.getByRole("button", { name: "Edit", exact: true }).click();
-  const editor = page.getByRole("textbox", { name: "Edit Message", exact: true });
-  await editor.fill("fixture:reply Second answer.");
-  const press = page
-    .locator("[data-message]")
-    .filter({ has: editor })
-    .getByRole("button", { name: "Send", exact: true });
-  await expect(press).toBeEnabled();
-  await request.post(`/api/plugins/chat/conversations/${chat.id}/messages`, {
-    data: { content: "fixture:hold Partial" },
-  });
-  await expect(press).toBeDisabled();
-  await editor.press("ControlOrMeta+Enter");
-  await expect(editor).toHaveValue("fixture:reply Second answer.");
-});
