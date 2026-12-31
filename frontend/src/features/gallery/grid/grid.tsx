@@ -456,6 +456,11 @@ export function Grid(props: GridProps) {
     (open) => (open ? registerReveal(reveal, follow) : undefined),
   );
   const navigate = useNavigate();
+  // Liked while held back from the gallery, an item is accepted too.
+  const star = (m: StoreMedia) =>
+    props.onAccept
+      ? void Promise.resolve(props.onAccept(m)).then(() => rating.star(m))
+      : rating.star(m);
   const input = useGridInput(
     () => props.kind,
     item,
@@ -463,6 +468,12 @@ export function Grid(props: GridProps) {
     reveal,
     pin,
     () => props.onOpen,
+    (m) => {
+      if (rating.held(m) || upscaling().has(m.id)) return undefined;
+      const on = m.verdict !== "star";
+      star(m);
+      return on;
+    },
   );
   const { target } = input;
   return (
@@ -572,11 +583,7 @@ export function Grid(props: GridProps) {
                 reason={props.reasons?.get(t().item.id)}
                 badge={badge()}
                 line={line()}
-                onStar={(m) =>
-                  props.onAccept
-                    ? void Promise.resolve(props.onAccept(m)).then(() => rating.star(m))
-                    : rating.star(m)
-                }
+                onStar={star}
                 onHide={rating.hide}
                 onAccept={props.onAccept}
                 open={props.pile === t().item.id}

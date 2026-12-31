@@ -212,7 +212,7 @@ export const PARTS: Record<string, Record<string, Part>> = {
     },
     models: {
       job: "Models as screens list them, what new work starts with, and the text models the assistant writes with.",
-      open: ["assistant", "models", "work"],
+      open: ["assistant", "credits", "models", "work"],
     },
     jobs: {
       job: "The queue and its jobs, by ID or by run, and what this browser is uploading.",

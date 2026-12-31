@@ -39,6 +39,12 @@ export const motionScale = () => (setting() === "fast" ? 0.5 : 1);
 
 // The theme's easings, each read once: reading one recalculates the whole document's style.
 const easings = new Map<string, string>();
+const easingOf = (easing: string) =>
+  easing.replace(/^var\((--[\w-]+)\)$/, (_, name: string) => {
+    if (!easings.has(name))
+      easings.set(name, getComputedStyle(document.documentElement).getPropertyValue(name).trim());
+    return easings.get(name)!;
+  });
 
 /**
  * Animates `el` with the Web Animations API, leaving it styled as the last keyframe, at the speed
@@ -52,11 +58,7 @@ export function animate(
 ) {
   const style = (el as HTMLElement).style;
   for (const [k, v] of Object.entries(keyframes)) style.setProperty(k, String(v.at(-1)));
-  const easing = options.easing?.replace(/^var\((--[\w-]+)\)$/, (_, name: string) => {
-    if (!easings.has(name))
-      easings.set(name, getComputedStyle(document.documentElement).getPropertyValue(name).trim());
-    return easings.get(name)!;
-  });
+  const easing = options.easing && easingOf(options.easing);
   return el.animate(keyframes, { duration: options.duration * motionScale(), easing });
 }
 
@@ -209,3 +211,66 @@ export const glide = () =>
       resized.disconnect();
     };
   });
+
+/** What moved a box that stands on its foot: it unfolded or folded, or what it holds was swapped above a foot that stays. */
+export type Stood = "fold" | "swap" | undefined;
+
+/**
+ * Eases a box that stands on its foot, as the composer's dock does, to each new height by transforms
+ * alone. It lays out at its new height at once: its `surface` stretches there from the height it
+ * showed, its `content` slides with its top edge, and in a swap a `data-rides` row stays on the foot.
+ * `why` says whether a change of height is one to ease; what is typed into it isn't.
+ */
+export function stand(
+  box: HTMLElement,
+  parts: () => { surface: HTMLElement; content: HTMLElement },
+  why: () => Stood,
+) {
+  let height = 0,
+    screen = "",
+    moving: Animation[] = [];
+  const stop = () => {
+    for (const a of moving) a.cancel();
+    moving = [];
+    box.style.clipPath = "";
+  };
+  const observer = new ResizeObserver(() => {
+    const was = height,
+      seen = screen;
+    height = box.offsetHeight;
+    screen = `${innerWidth} ${innerHeight}`;
+    if (was === height) return;
+    // Asked only as the height changes, so a swap whose new height comes a resize later still slides.
+    const by = why();
+    if (!was || !height) return;
+    const { surface, content } = parts();
+    // Caught on its way, it goes on from where it is.
+    const at = moving.length ? new DOMMatrix(getComputedStyle(content).transform).m42 : 0;
+    stop();
+    if (!by || seen !== screen || reducedMotion.matches) return;
+    const from = height - (was - at);
+    if (Math.abs(from) < 1) return;
+    // What slides past the foot is out of sight.
+    box.style.clipPath = "inset(-100vh -100vw 0 -100vw)";
+    const options = { duration: BASE * motionScale(), easing: easingOf(OUT) };
+    const full = surface.offsetHeight;
+    const slide = (el: Element, y: number) =>
+      el.animate({ transform: [`translateY(${y}px)`, "translateY(0)"] }, options);
+    const all = (moving = [
+      slide(content, from),
+      surface.animate({ transform: [`scaleY(${(full - from) / full})`, "scaleY(1)"] }, options),
+      ...(by === "swap"
+        ? [...content.querySelectorAll("[data-rides]")].map((el) => slide(el, -from))
+        : []),
+    ]);
+    void Promise.all(all.map((a) => a.finished)).then(
+      () => moving === all && stop(),
+      () => {},
+    );
+  });
+  observer.observe(box);
+  return () => {
+    observer.disconnect();
+    stop();
+  };
+}
