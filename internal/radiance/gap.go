@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"time"
 )
 
@@ -11,8 +12,12 @@ import (
 var ErrNoGap = errors.New("no gap between Dream's runs is coming")
 
 // gapLimit is the longest a gap stays open, however long those inside take: the embedding model loads in about four
-// seconds and answers in one, and Dream's next run waits meanwhile.
-const gapLimit = 30 * time.Second
+// seconds and answers in one, and Dream's next run waits meanwhile. Nobody joins one after gapJoins, as too little
+// is left of it.
+const (
+	gapLimit = 30 * time.Second
+	gapJoins = 15 * time.Second
+)
 
 // gap is one gap between two of Dream's runs, shared by all whose work waits for it. b.mu guards it.
 type gap struct {
@@ -47,6 +52,10 @@ func (b *Background) InGap(ctx context.Context, work func(context.Context) error
 	}
 	b.mu.Lock()
 	g := b.gap
+	if g != nil && g.open && time.Until(g.ends) < gapLimit-gapJoins {
+		b.mu.Unlock()
+		return ErrNoGap
+	}
 	if g == nil {
 		// It is for all who join it, so the first's leaving ends it for nobody else.
 		waiting, cancel := context.WithCancel(context.WithoutCancel(ctx))
@@ -123,9 +132,17 @@ func (b *Background) closeGap(g *gap) {
 	}
 }
 
-// doInGap is Do for work in a gap, which waits for nothing of Upkeep's: only for the fleet, as long as ctx lasts.
+// doInGap is Do for work in a gap, which waits for nothing of Upkeep's: only for the fleet, as long as ctx lasts. It
+// is ErrNoGap once any other model is at work, by a reading made afresh, as someone's own job may start in the gap and
+// nothing loads beside it.
 func (b *Background) doInGap(ctx context.Context, work Work, model string, call func(context.Context) error) error {
 	for b.load != nil {
+		if b.Refresh != nil {
+			b.Refresh()
+		}
+		if b.occupied(ctx, model) {
+			return ErrNoGap
+		}
 		wait, why, _ := b.check(ctx, work, model)
 		if wait == 0 {
 			break
@@ -147,4 +164,12 @@ func (b *Background) doInGap(ctx context.Context, work Work, model string, call 
 		b.mu.Unlock()
 	}
 	return call(WithBackground(ctx))
+}
+
+// occupied reports whether a model other than this one has requests on Radiance, or whether that can't be read.
+func (b *Background) occupied(ctx context.Context, model string) bool {
+	fleet, err := b.load(ctx)
+	return err != nil || slices.ContainsFunc(fleet.Models, func(m FleetModel) bool {
+		return !m.Adapter && !m.TextServer && m.ID != model && !slices.Contains(m.Aliases, model) && (m.InFlight > 0 || m.Waiting > 0)
+	})
 }

@@ -269,7 +269,7 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 		}
 		background.SetHours(task, radiance.Window{From: from, To: to, Location: pace.Location})
 	}
-	background.Between, background.Gap = jobs.BetweenDream, jobs.DreamGap
+	background.Between, background.Gap, background.Refresh = jobs.BetweenDream, jobs.DreamGap, client.InvalidateFleet
 	background.SetIdle(time.Duration(pace.IdleMinutes) * time.Minute)
 	jobs.SetOnAttend(background.Touch)
 	for _, event := range []string{"job.done", "job.failed", "job.cancelled"} {
