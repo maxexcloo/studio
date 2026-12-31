@@ -397,7 +397,15 @@ func (c *call) build(ctx context.Context) error {
 // allow them.
 func (c *call) settingsFor(ctx context.Context, model string) (provenance.Settings, error) {
 	card := c.cards[model]
-	settings, dropped, err := c.requestSettings(ctx, c.req, model, card)
+	req, local := c.req, c.Queue.ProviderOf(c.req.Kind, model) != provenance.ProviderCloud
+	if local {
+		called, err := c.calledLoRAs(ctx, c.a, model, req.LoRAs)
+		if err != nil {
+			return provenance.Settings{}, err
+		}
+		req.LoRAs = called
+	}
+	settings, dropped, err := c.requestSettings(ctx, req, model, card)
 	if strength, ok := errors.AsType[Invalid](err); ok && c.refused != nil && strength.Rule == ruleStrength {
 		return settings, Invalid{Rule: ruleTaste + ", " + ruleStrength, Reason: c.refused.Error() + "; " + strength.Reason}
 	}
@@ -412,7 +420,7 @@ func (c *call) settingsFor(ctx context.Context, model string) (provenance.Settin
 		return settings, err
 	}
 	c.dropped = append(c.dropped, dropped...)
-	if c.Queue.ProviderOf(c.req.Kind, model) != provenance.ProviderCloud {
+	if local {
 		err = c.fitLoRAs(ctx, model, settings.LoRAs)
 	}
 	return settings, err

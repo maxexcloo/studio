@@ -18,10 +18,11 @@ import (
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
-// listedLoRA is a LoRA as the assistant chooses from it: its name and the start of its description;
-// info reads the rest.
+// listedLoRA is a LoRA as the assistant chooses from it: its name, the one people see where that says more, and
+// the start of its description; info reads the rest.
 type listedLoRA struct {
 	Name          string    `json:"name"`
+	Title         string    `json:"title,omitempty"`
 	Description   string    `json:"description,omitempty"`
 	Strength      float64   `json:"strength,omitempty"`
 	StrengthRange []float64 `json:"strengthRange,omitempty"`
@@ -55,7 +56,7 @@ func (s *Service) Tools() map[string]plugin.Tool {
 "model":{"type":"string","description":"list and info: the generation model."},
 "models":{"type":"array","items":{"type":"string"},"description":"list: several generation models at once, in place of model. Returns families, each with its models and its LoRAs once (a LoRA only some of them take names those in models), and skipped, the models without LoRAs."},
 "name":{"type":"string","description":"info: the LoRA."}`, `"action"`),
-			Description: "List the LoRAs models can use, or read one. For several models, pass them all as models in one list call, never one call each. Call it before generate, never beside it, as generate takes the names it gives."},
+			Description: "List the LoRAs models can use, or read one. For several models, pass them all as models in one list call, never one call each. Call it before generate, never beside it, as generate takes the names it gives; title is the name people see, where it differs."},
 	}
 }
 
@@ -243,6 +244,7 @@ func (c loraChooser) list(ctx context.Context, a accounts.Account, model string)
 		rec := c.known.Of(id)
 		out = append(out, listedLoRA{
 			Name:          id,
+			Title:         c.title(id),
 			Description:   briefly(metadata.Studio.Description),
 			Strength:      rec.Strength,
 			StrengthRange: rec.StrengthRange,
@@ -250,6 +252,15 @@ func (c loraChooser) list(ctx context.Context, a accounts.Account, model string)
 		})
 	}
 	return out, nil
+}
+
+// title is the name people see a LoRA by, or "" where it says no more than its ID.
+func (c loraChooser) title(id string) string {
+	title := c.known.Name(id)
+	if title == modelnames.FromID(id) || modelnames.Squash(title) == modelnames.Squash(id) {
+		return ""
+	}
+	return title
 }
 
 // mostBrief is how many characters of a LoRA's description a list gives.

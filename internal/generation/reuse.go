@@ -78,7 +78,7 @@ func (s Service) Reuse(ctx context.Context, a accounts.Account, args ReuseReques
 			return nil, nil, err
 		}
 	}
-	named, err := s.NamedLoRAs(ctx, args.Model, args.Settings.LoRAs)
+	named, err := s.NamedLoRAs(ctx, a, args.Model, args.Settings.LoRAs)
 	if err != nil {
 		return nil, nil, err
 	}

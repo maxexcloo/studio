@@ -110,3 +110,13 @@ func CloudID(id string) string {
 // IsCloud reports whether a chat model ID names a cloud model ("cloud/…") rather than a
 // Radiance one.
 func IsCloud(id string) bool { return strings.HasPrefix(id, "cloud/") }
+
+// Squash is a name's letters and digits in lower case.
+func Squash(name string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return unicode.ToLower(r)
+		}
+		return -1
+	}, name)
+}

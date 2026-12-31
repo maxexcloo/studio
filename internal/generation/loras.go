@@ -32,9 +32,15 @@ func (s Service) loraModel(ctx context.Context, a accounts.Account, kind, tier, 
 	case animate:
 		kind = "video"
 	}
+	known, unoffered, err := s.offeredLoRAs(ctx, a)
+	if err != nil {
+		return "", err
+	}
 	takes := func(model string) bool {
 		listed, err := s.Radiance.LoRANames(ctx, model)
-		return err == nil && !slices.ContainsFunc(loras, func(name string) bool { return !slices.Contains(listed, name) })
+		return err == nil && !slices.ContainsFunc(loras, func(name string) bool {
+			return !slices.Contains(listed, name) && len(shownAs(known, unoffered, listed, name)) == 0
+		})
 	}
 	if s.Queue.ProviderOf(kind, chosen) == provenance.ProviderCloud || takes(chosen) {
 		return chosen, nil
@@ -117,6 +123,58 @@ func (s Service) fitLoRAs(ctx context.Context, model string, loras []provenance.
 	return nil
 }
 
+// offeredLoRAs are Library's LoRA records, and the LoRAs the loras tool leaves out for an account.
+func (s Service) offeredLoRAs(ctx context.Context, a accounts.Account) (libraryloras.LoRAs, map[string]bool, error) {
+	known, err := libraryloras.Load(ctx, s.Store)
+	if err != nil {
+		return nil, nil, err
+	}
+	unoffered, err := libraryloras.Unoffered(ctx, s.Store, a)
+	return known, unoffered, err
+}
+
+// shownAs are those of a model's listed LoRAs that Studio shows people by a name, whatever its case.
+func shownAs(known libraryloras.LoRAs, unoffered map[string]bool, listed []string, name string) []string {
+	return slices.DeleteFunc(slices.Clone(listed), func(id string) bool {
+		return unoffered[id] || !strings.EqualFold(known.Name(id), strings.TrimSpace(name))
+	})
+}
+
+// calledLoRAs are asked with each LoRA under the name the model lists it by, where a tool gave the one Studio shows
+// people. A name several of the model's share is refused, naming them; any other is left for fitLoRAs to judge.
+func (s Service) calledLoRAs(ctx context.Context, a accounts.Account, model string, asked []AskedLoRA) ([]AskedLoRA, error) {
+	if model == "" || len(asked) == 0 {
+		return asked, nil
+	}
+	// A model Radiance can't list LoRAs for now is left to it, as in fitLoRAs.
+	listed, err := s.Radiance.LoRANames(ctx, model)
+	if err != nil || !slices.ContainsFunc(asked, func(l AskedLoRA) bool { return !slices.Contains(listed, l.Name) }) {
+		return asked, nil
+	}
+	known, unoffered, err := s.offeredLoRAs(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	out := slices.Clone(asked)
+	var problems []string
+	for i, l := range out {
+		if slices.Contains(listed, l.Name) {
+			continue
+		}
+		switch ids := shownAs(known, unoffered, listed, l.Name); len(ids) {
+		case 0:
+		case 1:
+			out[i].Name = ids[0]
+		default:
+			problems = append(problems, fmt.Sprintf("%s has %d LoRAs called %s; name one of %s", model, len(ids), strings.TrimSpace(l.Name), strings.Join(ids, ", ")))
+		}
+	}
+	if len(problems) > 0 {
+		return nil, invalid(strings.Join(problems, "; "))
+	}
+	return out, nil
+}
+
 // loras are the LoRAs a tool names, each at the strength asked, else its Library record's, else
 // full, as Radiance applies it. Zero leaves one out.
 func loras(known libraryloras.LoRAs, asked []AskedLoRA) ([]provenance.LoRA, error) {
@@ -139,9 +197,13 @@ func loras(known libraryloras.LoRAs, asked []AskedLoRA) ([]provenance.LoRA, erro
 
 // NamedLoRAs are the LoRAs a tool names for a model, refused where it doesn't take them; nil when it
 // named no list, which leaves them as they would be.
-func (s Service) NamedLoRAs(ctx context.Context, model string, asked []AskedLoRA) (*[]provenance.LoRA, error) {
+func (s Service) NamedLoRAs(ctx context.Context, a accounts.Account, model string, asked []AskedLoRA) (*[]provenance.LoRA, error) {
 	if asked == nil {
 		return nil, nil
+	}
+	asked, err := s.calledLoRAs(ctx, a, model, asked)
+	if err != nil {
+		return nil, err
 	}
 	known, err := libraryloras.Load(ctx, s.Store)
 	if err != nil {

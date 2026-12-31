@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/maxexcloo/studio/internal/library/guides"
 	"github.com/maxexcloo/studio/internal/library/modelrecords"
@@ -72,14 +71,14 @@ func modelID(entries []ModelEntry, model string) string {
 	if slices.ContainsFunc(entries, func(e ModelEntry) bool { return e.ID == model }) {
 		return model
 	}
-	want := squash(model)
+	want := modelnames.Squash(model)
 	for _, matches := range []func(name string) bool{
 		func(name string) bool { return name == want },
 		func(name string) bool { return len(want) > 2 && strings.Contains(name, want) },
 	} {
 		var found []ModelEntry
 		for _, entry := range entries {
-			if matches(squash(entry.ID)) || matches(squash(entry.name)) {
+			if matches(modelnames.Squash(entry.ID)) || matches(modelnames.Squash(entry.name)) {
 				found = append(found, entry)
 			}
 		}
@@ -94,16 +93,6 @@ func modelID(entries []ModelEntry, model string) string {
 		}
 	}
 	return model
-}
-
-// squash is a name's letters and digits in lower case.
-func squash(name string) string {
-	return strings.Map(func(r rune) rune {
-		if unicode.IsLetter(r) || unicode.IsDigit(r) {
-			return unicode.ToLower(r)
-		}
-		return -1
-	}, name)
 }
 
 // Model is the ID Radiance serves for a generation model as an assistant named it, or why not,

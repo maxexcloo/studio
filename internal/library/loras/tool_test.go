@@ -1,6 +1,7 @@
 package loras
 
 import (
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library/core"
 	"github.com/maxexcloo/studio/internal/library/librarytest"
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -34,21 +36,32 @@ func TestLoRAsListOncePerFamilyAndSkipModelsWithoutThem(t *testing.T) {
 			if model := r.URL.Query().Get("model"); model == "plain" || strings.HasPrefix(model, "grok") || model == "missing" {
 				t.Errorf("Radiance was asked for the LoRAs of %s", model)
 			}
-			fmt.Fprint(w, `{"data":[{"id":"ink","metadata":{"base_model":"Krea 2","studio":{"description":"Ink wash."}}},{"id":"grain","metadata":{"base_model":"SDXL"}}]}`)
+			fmt.Fprint(w, `{"data":[{"id":"ink","metadata":{"base_model":"Krea 2","studio":{"description":"Ink wash."}}},{"id":"grain","metadata":{"base_model":"SDXL"}},{"id":"soft_focus","metadata":{"base_model":"SDXL"}}]}`)
 		default:
 			http.NotFound(w, r)
 		}
 	}))
 	t.Cleanup(upstream.Close)
+	// A name that says no more than its LoRA's ID is left out.
+	if err := records.Import(ctx, db, []records.Entry{{Kind: "loras", ID: "grain", Name: "Harbour Film", Data: []byte(`{}`)}, {Kind: "loras", ID: "soft_focus", Name: "Soft-Focus", Data: []byte(`{}`)}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `UPDATE library_items SET reviewed_at=1`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
 	s := New(core.New(plugin.Services{Store: db, Radiance: radiance.New(upstream.URL, "")}), nil)
 	a := accounts.Account{Role: accounts.Administrator, Access: accounts.Access{AllModels: true, Features: map[string]bool{"loras": true, "uncensoredModels": true}}}
 	for arguments, want := range map[string]string{
 		`{"action":"list","models":["krea-a","krea-b","krea-a","plain","grok-imagine-image","lone","missing"]}`: `{"families":[` +
-			`{"family":"krea2","models":["krea-a","krea-b"],"loras":[{"name":"ink","description":"Ink wash."},{"name":"grain","models":["krea-b"]}]},` +
-			`{"models":["lone"],"loras":[{"name":"grain"}]}],` +
+			`{"family":"krea2","models":["krea-a","krea-b"],"loras":[{"name":"ink","description":"Ink wash."},{"name":"grain","title":"Harbour Film","models":["krea-b"]},{"name":"soft_focus","models":["krea-b"]}]},` +
+			`{"models":["lone"],"loras":[{"name":"grain","title":"Harbour Film"},{"name":"soft_focus"}]}],` +
 			`"skipped":[{"model":"plain","reason":"does not support LoRAs"},{"model":"grok-imagine-image","reason":"does not support LoRAs"},` +
 			`{"model":"missing","reason":"is not a model Studio lists; use an id from the models tool"}]}`,
 		`{"action":"list","model":"krea-a"}`:                          `[{"name":"ink","description":"Ink wash."}]`,
+		`{"action":"list","model":"lone"}`:                            `[{"name":"grain","title":"Harbour Film"},{"name":"soft_focus"}]`,
 		`{"action":"list","model":"plain"}`:                           `[]`,
 		`{"action":"list","model":"grok-imagine-image"}`:              `[]`,
 		`{"action":"info","model":"grok-imagine-image","name":"ink"}`: `grok-imagine-image does not support LoRAs`,

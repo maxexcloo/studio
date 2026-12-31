@@ -136,7 +136,7 @@ func (s *Service) writingTool(action string) func(context.Context, accounts.Acco
 		if args.Animate > 0 {
 			return Refused(s.Assist(ctx, a, Input{Action: "next-steps", Model: model, MediaID: args.Animate, Mode: rewriting.ActionAnimate}))
 		}
-		loras, err := s.namedLoRAs(ctx, args.GenerationModel, args.LoRAs)
+		loras, err := s.namedLoRAs(ctx, a, args.GenerationModel, args.LoRAs)
 		if err != nil {
 			return Refused(nil, err)
 		}
@@ -157,7 +157,7 @@ func (s *Service) writingTool(action string) func(context.Context, accounts.Acco
 }
 
 // namedLoRAs are the LoRAs a tool's call names for a model, by the names Radiance has them under.
-func (s *Service) namedLoRAs(ctx context.Context, model string, names []string) ([]string, error) {
+func (s *Service) namedLoRAs(ctx context.Context, a accounts.Account, model string, names []string) ([]string, error) {
 	if len(names) == 0 {
 		return nil, nil
 	}
@@ -168,7 +168,7 @@ func (s *Service) namedLoRAs(ctx context.Context, model string, names []string) 
 	for i, name := range names {
 		asked[i].Name = name
 	}
-	found, err := tools.NamedLoRAs(ctx, s.Services, model, asked)
+	found, err := tools.NamedLoRAs(ctx, s.Services, a, model, asked)
 	if err != nil {
 		return nil, err
 	}
@@ -287,7 +287,7 @@ func (s *Service) animateTool(ctx context.Context, a accounts.Account, raw json.
 	if err != nil {
 		return Refused(nil, err)
 	}
-	named, err := tools.NamedLoRAs(ctx, s.Services, args.GenerationModel, args.LoRAs)
+	named, err := tools.NamedLoRAs(ctx, s.Services, a, args.GenerationModel, args.LoRAs)
 	if err != nil {
 		return nil, err
 	}
@@ -357,7 +357,7 @@ func (s *Service) editTool(ctx context.Context, a accounts.Account, raw json.Raw
 			return nil, err
 		}
 	}
-	named, err := tools.NamedLoRAs(ctx, s.Services, args.GenerationModel, args.LoRAs)
+	named, err := tools.NamedLoRAs(ctx, s.Services, a, args.GenerationModel, args.LoRAs)
 	if err != nil {
 		return nil, err
 	}
