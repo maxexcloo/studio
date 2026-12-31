@@ -287,6 +287,7 @@ func TestAFinishedPromptIsAdaptedToTheModelItMovesTo(t *testing.T) {
 		}
 		return job.Enhance
 	}
+	f.account.Access.Features = nil
 	if got := moved("chat", provenance.StepChat, "", nil, "another"); got != "off" {
 		t.Errorf("an account without the prompt assistant moved at %q", got)
 	}
