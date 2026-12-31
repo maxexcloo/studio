@@ -15,10 +15,10 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library/migrations"
 	"github.com/maxexcloo/studio/internal/library/records"
-	"github.com/maxexcloo/studio/internal/library/writer"
 	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/h3"
 	"github.com/maxexcloo/studio/internal/llm/motion"
+	"github.com/maxexcloo/studio/internal/llm/target"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -125,7 +125,7 @@ func TestDirectionAdaptsOnlyDynamicTemplates(t *testing.T) {
 func TestOnlyChangeTemplatesLeadWithTheSubject(t *testing.T) {
 	t.Parallel()
 	db := templateStore(t)
-	lead := writer.Direction(writer.Template{Change: true})
+	lead := target.Direction(target.Template{Change: true})
 	for _, kind := range []string{"animate", "change"} {
 		list, err := List(t.Context(), db, accounts.Account{}, kind)
 		if err != nil || len(list) == 0 {

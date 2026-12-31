@@ -3620,7 +3620,7 @@ export type AssistantArea = { "bottom": number; "left": number; "right": number;
 
 export type AssistantAreaInput = { "bottom": number; "left": number; "right": number; "top": number; };
 
-export type AssistantDraft = { "action"?: RewritingAction; "aspect"?: string; "guide"?: string; "ignored"?: Array<string>; "loras"?: Array<AssistantLoraPick>; "motion"?: Array<AssistantNextStep>; "name"?: string; "negative"?: string; "patch"?: Record<string, JSONValue>; "size"?: string; "steps"?: Array<AssistantNextStep>; "summary"?: string; "text"?: string; "variations"?: Array<string>; "writer"?: string; };
+export type AssistantDraft = { "action"?: RewritingAction; "aspect"?: string; "guide"?: string; "ignored"?: Array<string>; "loras"?: Array<AssistantLoraPick>; "motion"?: Array<SuggestingStep>; "name"?: string; "negative"?: string; "patch"?: Record<string, JSONValue>; "size"?: string; "steps"?: Array<SuggestingStep>; "summary"?: string; "text"?: string; "variations"?: Array<string>; "writer"?: string; };
 
 export type AssistantEditInputInput = { "area"?: AssistantAreaInput | null; "change"?: string; "context"?: string; "count"?: number; "generationModel"?: string; "id": number; "loras"?: Array<StoreLoRAInput> | null; "mode"?: string; "model"?: string; "template"?: string; };
 
@@ -3642,9 +3642,7 @@ export type AssistantMoreInputInput = { "count"?: number; "generationModel"?: st
 
 export type AssistantMotionDraft = { "error"?: string; "id": number; "prompt"?: string; "steps"?: Array<StorePromptStep>; "summary"?: string; "writer"?: string; };
 
-export type AssistantNextStep = { "brief"?: string; "label": string; "request": string; };
-
-export type AssistantNextStepsWritten = { "context"?: string; "error"?: string; "mediaId": number; "mode": string; "motion"?: Array<AssistantNextStep>; "retry"?: boolean; "steps"?: Array<AssistantNextStep>; };
+export type AssistantNextStepsWritten = { "context"?: string; "error"?: string; "mediaId": number; "mode": string; "motion"?: Array<SuggestingStep>; "retry"?: boolean; "steps"?: Array<SuggestingStep>; };
 
 export type AssistantRecreation = { "error"?: string; "loras"?: Array<AssistantLoraPick>; "mediaId": number; "model": string; "negative"?: string; "prompt"?: string; "seconds"?: number; "size"?: string; "writer"?: string; };
 
@@ -4647,6 +4645,8 @@ export type StoryboardSummary = { "brief": string; "cover"?: number; "id": numbe
 export type StoryboardVideoFormInput = { "shots"?: Array<number> | null; };
 
 export type StoryboardWriteFormInput = { "count"?: number; "replace"?: boolean; };
+
+export type SuggestingStep = { "brief"?: string; "label": string; "request": string; };
 
 export type TasteAsk = { "count": number; "id": number; "kind": string; "phrase": string; "suggested"?: boolean; };
 

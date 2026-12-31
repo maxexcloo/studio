@@ -14,6 +14,8 @@ import (
 	"github.com/maxexcloo/studio/internal/llm/h3"
 	"github.com/maxexcloo/studio/internal/llm/motion"
 	"github.com/maxexcloo/studio/internal/llm/rewriting"
+	"github.com/maxexcloo/studio/internal/llm/suggesting"
+	"github.com/maxexcloo/studio/internal/llm/suggesting/suggestingtest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/wording"
@@ -145,11 +147,11 @@ func checkMotion(c motionCase, prompt string) []string {
 
 // checkIdeas names the rules a set of motion ideas breaks: no dialogue where nobody could speak, complete
 // directions, and no two ideas paraphrasing each other.
-func checkIdeas(c motionCase, ideas []motionIdea) []string {
+func checkIdeas(c motionCase, ideas []suggesting.MotionIdea) []string {
 	var failed []string
 	for i, idea := range ideas {
-		request := idea.step().Request
-		if !idea.fits(!c.People) {
+		request := idea.Step().Request
+		if !idea.Fits(!c.People) {
 			failed = append(failed, "unfit: "+idea.Label)
 			continue
 		}
@@ -157,7 +159,7 @@ func checkIdeas(c motionCase, ideas []motionIdea) []string {
 			failed = append(failed, "length: "+idea.Label)
 		}
 		for _, other := range ideas[:i] {
-			if Overlap(request, other.step().Request, nil) >= sameIdea {
+			if suggesting.Alike(request, other.Step().Request) {
 				failed = append(failed, "paraphrase: "+idea.Label)
 			}
 		}
@@ -197,119 +199,22 @@ func TestCheckMotionScoresExamples(t *testing.T) {
 		}
 	}
 	keeper := motionExamples(t)[1].motionCase
-	before := []motionIdea{
+	before := []suggesting.MotionIdea{
 		{Label: "Lantern Raised Slowly", Beats: []string{"The keeper lifts the lantern to his chest and its flame steadies."}},
 		{Label: "Stepping Down the Rocks", Beats: []string{"The keeper braces as a wave breaks and steps down the rocks, spray soaking his yellow coat to the hem."}, Camera: "The camera follows him."},
 	}
 	if failed := checkIdeas(keeper, before); !slices.Equal(failed, []string{"unfit: Lantern Raised Slowly"}) {
 		t.Errorf("an idea without a camera, and one of a single beat, fail %v", failed)
 	}
-	if failed := checkIdeas(keeper, keeperIdeas); failed != nil {
+	if failed := checkIdeas(keeper, suggestingtest.Keeper); failed != nil {
 		t.Errorf("varied ideas fail %v", failed)
-	}
-}
-
-// keeperIdeas are six ideas for a lighthouse keeper's picture, as a writer should
-// return them.
-var keeperIdeas = []motionIdea{
-	{Label: "Lantern Blown Out", Beats: []string{"A gust snuffs the lantern and the rocks go dark.", "The keeper crouches behind a boulder and strikes a match.", "The flame flares up and shows the tide around his boots."}, Camera: "The camera pushes in on the match"},
-	{Label: "Bucket Down the Stairs", Beats: []string{"His elbow knocks a bucket from the wall.", "It clatters down the steps, spilling fish.", "Gulls dive in and strip the stairs bare."}, Camera: "The camera tilts down after the bucket."},
-	{Label: "Late Relief", Beats: []string{"A woman in oilskins climbs up and says, \"You owe me a night's sleep.\"", "He hands her the lantern and says, \"Then don't drop it.\""}, Camera: "The camera arcs around them."},
-	{Label: "Up the Tower", Beats: []string{"The keeper runs for the tower door.", "He takes the spiral stairs two at a time.", "He throws the shutters open on the storm."}, Camera: "The camera follows close behind him."},
-	{Label: "Runaway Cap", Beats: []string{"The wind whips the cap off his head.", "He scrambles down the slope after it.", "He stamps on its brim just short of the surf."}, Camera: "The camera tracks beside his boots."},
-	{Label: "Ship in the Fog", Beats: []string{"Fog swallows the rocks and the beam cuts through it.", "A tall ship looms out of it, sails torn.", "He runs for the bell and swings it hard."}, Camera: "The camera cranes up past the tower."},
-}
-
-func TestMotionIdeasInstructionAsksForScenes(t *testing.T) {
-	t.Parallel()
-	item := items.Media{Kind: "image", Caption: "An older man in a yellow oilskin coat stands on dark rocks below a white lighthouse at dusk, holding a lantern.", Prompt: "lighthouse keeper at dusk"}
-	ideas := nextStepsInstruction(item, "", &motionAsk{seconds: 5}, true, "Dream project: stormy coast")
-	for _, want := range []string{"name 18 ideas for a 5 second video clip", `"beats": up to 3 in time order`, "an adult or an animal who belongs there", "the picture's own register", "one continuous take", "What it shows: An older man", "Dream project: stormy coast", "attached finished image"} {
-		if !strings.Contains(ideas, want) {
-			t.Errorf("next steps lack %q:\n%s", want, ideas)
-		}
-	}
-	clip := nextStepsInstruction(items.Media{Kind: "video", Prompt: "lighthouse keeper at dusk"}, rewriting.ActionAnimate, &motionAsk{seconds: 5, extends: true}, true, "")
-	for _, want := range []string{"The attached picture is the frame it ends on", "carries on from this one's last frame, without repeating"} {
-		if !strings.Contains(clip, want) {
-			t.Errorf("a clip's next steps lack %q:\n%s", want, clip)
-		}
-	}
-	if strings.Contains(clip, "first frame") {
-		t.Errorf("a clip is taken for an image:\n%s", clip)
-	}
-	if strings.Contains(ideas, "14 to 35 words") {
-		t.Errorf("motion ideas are cut to change-sized requests:\n%s", ideas)
-	}
-}
-
-// A menu keeps every idea that works as a clip and repeats no other, a quiet one of a single beat as much
-// as a wild one of three.
-func TestMotionIdeasKeepDistinctOnesQuietOrWild(t *testing.T) {
-	t.Parallel()
-	labels := func(ask *motionAsk, ideas []motionIdea) []string {
-		kept := ask.keep(ideas)
-		out := []string{}
-		for _, step := range kept {
-			out = append(out, step.Label)
-		}
-		return out
-	}
-	if ask := (&motionAsk{seconds: 5, clips: []string{"A gull lands on the lantern."}}).instruction(); strings.Contains(ask, "A gull lands") {
-		t.Errorf("the writer is shown an earlier clip, which it copies:\n%s", ask)
-	}
-	all := labels(&motionAsk{seconds: 5}, keeperIdeas)
-	if len(all) != motionIdeasCount {
-		t.Fatalf("kept %v of six ideas of different kinds", all)
-	}
-	kept := (&motionAsk{seconds: 5}).keep(keeperIdeas)
-	if want := "A gust snuffs the lantern and the rocks go dark. The keeper crouches behind a boulder and strikes a match. The flame flares up and shows the tide around his boots. The camera pushes in on the match."; kept[0].Request != want {
-		t.Errorf("request = %q, want its beats in order and then its camera", kept[0].Request)
-	}
-	hat, gull := keeperIdeas[4], []string{"A gull lands on the lantern.", "The keeper swats at it and slips."}
-	const pans = "The camera pans after it."
-	for name, c := range map[string]struct {
-		ask  motionAsk
-		idea motionIdea
-		kept bool
-	}{
-		"two events":          {motionAsk{}, motionIdea{Label: "Gull", Beats: gull, Camera: pans}, true},
-		"one beat":            {motionAsk{}, motionIdea{Label: "Wave", Beats: []string{"A wave soaks him."}, Camera: pans}, true},
-		"camera only":         {motionAsk{}, motionIdea{Label: "Push In", Beats: []string{"The camera pushes in on him.", "The view tilts up to the beam."}, Camera: pans}, false},
-		"no beat":             {motionAsk{}, motionIdea{Label: "Wave", Beats: []string{" "}, Camera: pans}, false},
-		"crammed":             {motionAsk{}, motionIdea{Label: "Gull", Beats: append([]string{"Rain falls.", "Thunder cracks."}, gull...), Camera: pans}, false},
-		"longer clip":         {motionAsk{seconds: 10}, motionIdea{Label: "Gull", Beats: append([]string{"Rain falls.", "Thunder cracks."}, gull...), Camera: pans}, true},
-		"no camera":           {motionAsk{}, motionIdea{Label: "Gull", Beats: gull}, false},
-		"plain camera":        {motionAsk{}, motionIdea{Label: "Gull", Beats: gull, Camera: "The camera follows him."}, true},
-		"slow":                {motionAsk{}, motionIdea{Label: "Gull", Beats: gull, Camera: "The camera slowly pans."}, true},
-		"only standing":       {motionAsk{}, motionIdea{Label: "Lookout", Beats: []string{"The keeper stands at the rail.", "He turns to the sea and smiles."}, Camera: pans}, true},
-		"one event, one look": {motionAsk{}, motionIdea{Label: "Lookout", Beats: []string{"A wave smashes the rail.", "He looks up, surprised."}, Camera: pans}, true},
-		"a look with events":  {motionAsk{}, motionIdea{Label: "Crank", Beats: []string{"He turns the crank and the lamp flares.", "He looks up as the shutters slam open."}, Camera: pans}, true},
-		"smiles at us":        {motionAsk{}, motionIdea{Label: "Gull", Beats: []string{gull[0], "The keeper swats at it and smiles at the camera."}, Camera: pans}, true},
-		"vlog to us":          {motionAsk{}, motionIdea{Label: "Tour", Beats: []string{"He climbs the stairs, looks at the camera and says, \"Mind the gull.\"", "He throws the shutters open."}, Camera: pans}, true},
-		"speech, no sound":    {motionAsk{silent: true}, keeperIdeas[2], false},
-		"shown before":        {motionAsk{shown: []NextStep{hat.step()}}, motionIdea{Label: "Lost Cap", Beats: hat.Beats, Camera: hat.Camera}, false},
-		"same label":          {motionAsk{shown: []NextStep{{Label: "gull", Request: "A dog barks."}}}, motionIdea{Label: "Gull", Beats: gull, Camera: pans}, false},
-		"made before":         {motionAsk{clips: []string{strings.Join(hat.Beats, " ")}}, hat, false},
-	} {
-		if c.ask.seconds == 0 {
-			c.ask.seconds = 5
-		}
-		if got := len(labels(&c.ask, []motionIdea{c.idea})) == 1; got != c.kept {
-			t.Errorf("%s: kept %v, want %v", name, got, c.kept)
-		}
-	}
-	twin := keeperIdeas[0]
-	twin.Label, twin.Camera = "Dark Rocks", pans
-	if got := labels(&motionAsk{seconds: 5}, []motionIdea{keeperIdeas[0], twin}); len(got) != 1 {
-		t.Errorf("kept a rewording: %v", got)
 	}
 }
 
 // A reply short of usable ideas is asked for more once, keeping those it had.
 func TestMotionIdeasAskOnceMoreWhenTooFewAreLeft(t *testing.T) {
 	t.Parallel()
-	reply := func(ideas ...motionIdea) string {
+	reply := func(ideas ...suggesting.MotionIdea) string {
 		data, _ := json.Marshal(map[string]any{"motion": ideas})
 		return string(data)
 	}
@@ -317,10 +222,10 @@ func TestMotionIdeasAskOnceMoreWhenTooFewAreLeft(t *testing.T) {
 		replies []string
 		want    int
 	}{
-		"enough at once":    {[]string{reply(keeperIdeas...)}, 6},
-		"topped up":         {[]string{reply(keeperIdeas[:2]...), reply(keeperIdeas[2:]...)}, 6},
-		"a failed second":   {[]string{reply(keeperIdeas[:2]...), "Sorry, that is all."}, 2},
-		"still a short set": {[]string{reply(keeperIdeas[0]), reply(keeperIdeas[0])}, 1},
+		"enough at once":    {[]string{reply(suggestingtest.Keeper...)}, 6},
+		"topped up":         {[]string{reply(suggestingtest.Keeper[:2]...), reply(suggestingtest.Keeper[2:]...)}, 6},
+		"a failed second":   {[]string{reply(suggestingtest.Keeper[:2]...), "Sorry, that is all."}, 2},
+		"still a short set": {[]string{reply(suggestingtest.Keeper[0]), reply(suggestingtest.Keeper[0])}, 1},
 	} {
 		s, a, _ := replying(t)
 		asked := 0

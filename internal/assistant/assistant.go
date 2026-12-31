@@ -14,8 +14,8 @@ import (
 	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/ideas"
-	"github.com/maxexcloo/studio/internal/llm/prompts"
 	"github.com/maxexcloo/studio/internal/llm/rewriting"
+	"github.com/maxexcloo/studio/internal/llm/suggesting"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -23,21 +23,6 @@ import (
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
-
-// assistantInstructions are what a project's or draft's writer is asked for.
-var assistantInstructions = map[string]string{
-	"brief": prompts.Lines("Write a short project brief for a visual series with a goal, an art direction and three ideas that belong together.",
-		prompts.JSON(`{"text": "<the brief>"}`)),
-	"style": prompts.Lines("Write the art direction for the supplied visual project in one or two sentences: medium, lighting, color and mood. Keep the intent of any current text.",
-		prompts.JSON(`{"text": "<the art direction>"}`)),
-	"avoid": prompts.Lines("List what the supplied visual project's results should avoid as a short comma-separated list of unwanted subjects, styles and defects, at most 30 words. Never list anything its brief asks for, and keep the entries of any current text.",
-		prompts.JSON(`{"text": "<the list>"}`)),
-	"name": prompts.Lines("Name the visual project the supplied brief describes in two to four words, in Title Case and Australian English spelling.",
-		prompts.JSON(`{"text": "<the name>"}`)),
-	"suggest": prompts.Lines(`Suggest twelve changes the person could apply to the supplied draft prompt; do not apply them. `+specificChanges+` Keep to what the draft settles and go furthest in what it leaves open.`,
-		menuItems+" Each request is one sentence of 14 to 35 words saying what visibly changes.",
-		prompts.JSON(`{"steps": [{"label": "<label>", "brief": "<short brief>", "request": "<the change>"}]}`)),
-}
 
 type Input struct {
 	Action string `json:"action"`
@@ -100,10 +85,10 @@ type Draft struct {
 	Patch    map[string]json.RawMessage `json:"patch,omitempty"`
 	Ignored  []string                   `json:"ignored,omitempty"`
 	// Action is the action ask-change chose for the patch.
-	Action rewriting.Action `json:"action,omitempty"`
-	Steps  []NextStep       `json:"steps,omitempty"`
+	Action rewriting.Action  `json:"action,omitempty"`
+	Steps  []suggesting.Step `json:"steps,omitempty"`
 	// Motion is next-steps' ideas for animating an image.
-	Motion []NextStep `json:"motion,omitempty"`
+	Motion []suggesting.Step `json:"motion,omitempty"`
 	// Variations are the prompts vary wrote, or ask-change for a request to vary.
 	Variations []string `json:"variations,omitempty"`
 	// VariationSteps are the steps each of vary's prompts took from its idea, for Prompt History.
@@ -355,68 +340,60 @@ func (s *Service) rewriter(a accounts.Account, model string) rewriting.Writer {
 	return rewriting.Writer{Texts: s.Texts(), Account: a, Model: model}
 }
 
-// drafted writes a project's words, or suggests changes to a draft.
+// drafted gathers what the writer of a project's words, or of changes to a draft, should know, and has it write.
 func (s *Service) drafted(ctx context.Context, a accounts.Account, input Input, models []radiance.Model, writer choosing.Choice) (Draft, error) {
-	instruction := assistantInstructions[input.Action]
-	if instruction == "" {
+	changes := input.Action == "suggest"
+	if !changes && !suggesting.OfProject(input.Action) {
 		return Draft{}, plugin.ErrToolArguments
 	}
 	area := "writing"
-	if input.Action == "suggest" {
+	if changes {
 		area = "suggestions"
 	}
-	steering, unwanted, err := s.Writing(ctx, a.ID, area, input.Prompt, input.Context)
+	draft := suggesting.Draft{Text: input.Prompt, LoRAs: input.LoRAs, References: len(input.references())}
+	var err error
 	if input.Action == "avoid" {
-		steering, unwanted, err = s.avoiding(ctx, a.ID, input.Prompt, input.Context)
+		draft.Steering, draft.Unwanted, err = s.avoiding(ctx, a.ID, input.Prompt, input.Context)
+	} else {
+		draft.Steering, draft.Unwanted, err = s.Writing(ctx, a.ID, area, input.Prompt, input.Context)
 	}
 	if err != nil {
 		return Draft{}, err
 	}
-	if input.Action == "suggest" {
+	if changes {
 		input.Context = s.sourceContext(ctx, a.ID, input)
-		instruction += prompts.Offered(input.Offered)
+		draft.Offered = input.Offered
 		if input.GenerationModel != "" {
 			if c, err := s.Generation(ctx, models, input.GenerationModel); err == nil {
-				instruction += "\n" + prompts.Output(c.Kind)
+				draft.Kind = c.Kind
 			}
 		}
 	}
-	messages := prompts.Written(a, instruction+prompts.Beside(input.LoRAs, len(input.references()), input.Context)+steering, input.Prompt)
+	draft.Context = input.Context
 	if writer.Capabilities.ImageInput {
-		if messages[1].Images, err = s.ImageURLs(ctx, a.ID, input.references()); err != nil {
+		if draft.Images, err = s.ImageURLs(ctx, a.ID, input.references()); err != nil {
 			return Draft{}, err
 		}
 	}
-	var draft Draft
-	reply, err := choosing.WriteAs(ctx, s.Texts(), a, input.Model, messages, func(reply *struct {
-		Text  string
-		Steps []NextStep
-	}) string {
-		if input.Action == "suggest" {
-			if draft.Steps = steps(reply.Steps, unwanted); len(draft.Steps) == 0 {
-				return "Your reply held no usable changes."
-			}
-		} else if strings.TrimSpace(reply.Text) == "" {
-			return `Your reply had no "text".`
-		} else if input.Action == "brief" || input.Action == "style" {
-			// Every picture of the project is written from these. A list of what to avoid is there to name it.
-			return unwanted(reply.Text)
-		}
-		return ""
-	})
+	if !changes {
+		text, err := s.suggester(a, input.Model).Project(ctx, input.Action, draft)
+		return Draft{Text: text}, err
+	}
+	list, err := s.suggester(a, input.Model).Changes(ctx, draft)
 	if err != nil {
-		return draft, err
+		return Draft{}, err
 	}
-	if input.Action != "suggest" {
-		draft.Text = strings.TrimSpace(reply.Text)
-		return draft, nil
-	}
-	offered := make([]NextStep, len(input.Offered))
+	offered := make([]suggesting.Step, len(input.Offered))
 	for i, label := range input.Offered {
 		offered[i].Label = label
 	}
-	draft.Steps, err = s.spread(ctx, a, area, "", input.Prompt, draft.Steps, offered, nextStepsCount, false)
-	return draft, err
+	list, err = s.spread(ctx, a, area, "", input.Prompt, list, offered, suggesting.Shown, false)
+	return Draft{Steps: list}, err
+}
+
+// suggester is the text model as it suggests what to do next for the account.
+func (s *Service) suggester(a accounts.Account, model string) suggesting.Writer {
+	return suggesting.Writer{Texts: s.Texts(), Account: a, Model: model}
 }
 
 func (s *Service) ServeAssist(ctx context.Context, a accounts.Account, in Input) (Draft, error) {

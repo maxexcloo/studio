@@ -16,7 +16,7 @@ const module = "github.com/maxexcloo/studio/internal/"
 
 // parts are the packages all language-model work belongs in, in the order they may import one another, each only
 // those before it.
-var parts = []string{"asking", "choosing", "h3", "prompts", "target", "taste", "ideas", "motion", "rewriting", "seeing", "naming"}
+var parts = []string{"asking", "choosing", "h3", "prompts", "target", "taste", "ideas", "motion", "rewriting", "seeing", "suggesting", "naming"}
 
 // below is all else of Studio a part may import. So none knows a plugin, a queue, a route or a tool, and what
 // one needs of those it is handed.
@@ -27,17 +27,11 @@ var below = []string{"modelnames", "radiance", "remote", "store/accounts", "stor
 // taken off, as a file listed for nothing fails the test.
 var outside = map[string]string{
 	"assistant/animate.go":               "a clip's prompt from its picture, for motion",
-	"assistant/assistant.go":             "a project's words and changes to a draft, for suggesting and naming",
 	"assistant/character.go":             "a character, for ideas",
-	"assistant/loras.go":                 "which LoRAs suit a prompt, for suggesting",
-	"assistant/next_steps.go":            "what to make next from an item, for suggesting",
 	"assistant/parts.go":                 "a long clip's parts, for motion",
 	"assistant/shots.go":                 "a storyboard, for motion",
-	"gallery/gallery.go":                 "an outline, for naming",
-	"library/templates/choice.go":        "which template suits a picture, for suggesting",
 	"plugins/chat/answering/answer.go":   "a chat's reply, for conversing",
 	"plugins/chat/briefing/brief.go":     "a chat's instructions, for conversing",
-	"plugins/chat/writer/next.go":        "what a person may say next, for suggesting",
 	"plugins/chat/writer/repeats.go":     "a run's prompts told apart, for ideas",
 	"plugins/chat/writer/summary.go":     "what a chat's older messages said, for conversing",
 	"plugins/dream/proposals/drafts.go":  "a project's brief, for suggesting",

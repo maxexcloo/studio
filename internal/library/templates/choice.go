@@ -5,10 +5,8 @@ import (
 	"context"
 	"math/rand/v2"
 	"slices"
-	"strings"
 
-	"github.com/maxexcloo/studio/internal/library/writer"
-	"github.com/maxexcloo/studio/internal/llm/asking"
+	"github.com/maxexcloo/studio/internal/llm/suggesting"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -58,24 +56,13 @@ func (c Choice) Make(ctx context.Context, shown string, images []string, ask fun
 	case 1:
 		return c.Among[0], nil
 	}
-	approaches := make([]writer.Approach, len(c.Among))
+	approaches := make([]suggesting.Approach, len(c.Among))
 	for i, t := range c.Among {
-		approaches[i] = writer.Approach{Name: t.Name, Is: cmp.Or(t.Description, t.Instruction)}
+		approaches[i] = suggesting.Approach{Name: t.Name, Is: cmp.Or(t.Description, t.Instruction)}
 	}
-	var picked Template
-	_, err := asking.Write(asking.WithJob(ctx, "template-pick"),
-		[]radiance.ChatMessage{{Role: "system", Content: writer.Choose(c.Asks, approaches)}, {Role: "user", Content: shown, Images: images}}, ask,
-		func(reply *struct{ Choice string }) string {
-			// Some answer with the whole line.
-			name, _, _ := strings.Cut(reply.Choice, ":")
-			i := slices.IndexFunc(c.Among, func(t Template) bool {
-				return strings.EqualFold(t.Name, strings.TrimSpace(reply.Choice)) || strings.EqualFold(t.Name, strings.TrimSpace(name))
-			})
-			if i < 0 {
-				return `Your reply's "choice" is none of the names given.`
-			}
-			picked = c.Among[i]
-			return ""
-		})
-	return picked, err
+	picked, err := suggesting.Choose(ctx, c.Asks, approaches, shown, images, ask)
+	if err != nil {
+		return Template{}, err
+	}
+	return c.Among[picked], nil
 }

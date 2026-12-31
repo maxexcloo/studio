@@ -21,6 +21,7 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
+	"github.com/maxexcloo/studio/internal/llm/naming"
 	"github.com/maxexcloo/studio/internal/llm/seeing"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/modelnames"
@@ -32,7 +33,6 @@ import (
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/settings"
 	"github.com/maxexcloo/studio/internal/upkeep"
-	"github.com/maxexcloo/studio/internal/wording"
 )
 
 type Radiance interface {
@@ -76,12 +76,6 @@ type Service struct {
 // captionVersion is raised only when every caption is worth writing again: rewording the
 // instructions keeps those already written.
 const captionVersion = 1
-
-const outlineInstruction = `You title and describe a finished picture or video for a searchable media library from the prompt it was made from (the user message). Reply with JSON only, in this shape: {"title": "...", "caption": "...", "tags": ["..."]}.
-` + seeing.TitleField + `
-caption: one or two plain sentences on what it shows: subject, setting, composition, lighting and style.
-tags: up to 15 short lowercase tags of one or two words each, for what it shows.
-Leave out weights, model names and generation settings. Use American English spelling.`
 
 // New returns nil when no background gallery work can run: neither vision nor embedding model is
 // set, captions are off, and prompt-based titles are off or have no assistant. A pass switched off runs
@@ -439,23 +433,12 @@ func (s *Service) outline(ctx context.Context, job jobs.Job) error {
 // caption and tags from prompt, or a chat model already open on Radiance while a cloud one is out;
 // ok is false when none was ready, Radiance was busy or the reply was unusable twice.
 func (s *Service) write(ctx context.Context, account int64, prompt string) (d items.Description, ok bool, err error) {
-	messages := []radiance.ChatMessage{{Role: "system", Content: outlineInstruction}, {Role: "user", Content: wording.Truncate(prompt, 1000)}}
 	ctx = radiance.WithBackground(ctx)
 	ctx = s.prefer(ctx, account)
-	_, err = asking.Write(ctx, messages, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
-		model, _ := s.assistant.For(ctx)
-		reply, ok, err := s.assistant.AskCloud(asking.Fit(ctx, radiance.Model{ID: model}), messages)
-		if !ok && err == nil {
-			reply, err = s.resident(ctx, account, messages)
-		}
-		return reply, err
-	}, func(raw *seeing.Outline) string {
-		if d, ok = raw.Description(); !ok {
-			return `Your reply had no "caption".`
-		}
-		return ""
+	d, err = naming.Item(ctx, prompt, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
+		return s.assistant.CloudOrOpen(ctx, s.radiance, func(ctx context.Context) ([]radiance.Model, error) { return s.writers(ctx, account) }, s.turn, messages)
 	})
-	if errors.Is(err, errNoWriter) || errors.Is(err, asking.ErrUnusable) || radiance.Busy(err) || ctx.Err() != nil {
+	if errors.Is(err, choosing.ErrNoneOpen) || errors.Is(err, asking.ErrUnusable) || radiance.Busy(err) || ctx.Err() != nil {
 		return d, false, nil
 	}
 	return d, err == nil, err
@@ -475,35 +458,27 @@ func (s *Service) prefer(ctx context.Context, account int64) context.Context {
 	return choosing.WithPreferred(ctx, model)
 }
 
-// errNoWriter is no chat model open on Radiance to outline with.
-var errNoWriter = errors.New("no text model is open")
-
-// resident answers messages with a chat model already open on Radiance, fitted to its card;
-// errNoWriter without one.
-func (s *Service) resident(ctx context.Context, account int64, messages []radiance.ChatMessage) (reply string, err error) {
+// writers are the models the account may write with that aren't the vision model.
+func (s *Service) writers(ctx context.Context, account int64) ([]radiance.Model, error) {
 	a, err := s.db.Accounts.EnabledAccount(ctx, account)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	models, err := s.radiance.Catalogue(ctx, s.db.Models, a)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	vision := s.vision()
-	model, ok := s.assistant.Local(ctx, slices.DeleteFunc(models, func(m radiance.Model) bool { return m.ID == vision }), "", false)
-	if !ok {
-		return "", errNoWriter
-	}
-	err = s.background.Do(ctx, upkeep.Text, model, func(ctx context.Context) error {
+	return slices.DeleteFunc(models, func(m radiance.Model) bool { return m.ID == vision }), nil
+}
+
+// turn has write wait for the background's turn at model, and gives it a minute.
+func (s *Service) turn(ctx context.Context, model string, write func(context.Context) error) error {
+	return s.background.Do(ctx, upkeep.Text, model, func(ctx context.Context) error {
 		ctx, cancel := context.WithTimeout(ctx, time.Minute)
 		defer cancel()
-		reply, err = s.assistant.AsPreset(ctx, model, messages, func(ctx context.Context) (string, error) {
-			message, err := asking.Ask(asking.FitTo(ctx, models, model), s.radiance, model, messages, nil, nil)
-			return message.Content, err
-		})
-		return err
+		return write(ctx)
 	})
-	return reply, err
 }
 
 // embed embeds items in one request, and one at a time when the model's server rejects the batch, so one

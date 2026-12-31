@@ -16,14 +16,15 @@ import (
 	"github.com/maxexcloo/studio/internal/domains/domainstest"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/rewriting"
+	"github.com/maxexcloo/studio/internal/llm/suggesting"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
 )
 
-// suggesting is a service whose writer answers with write, a picture to suggest for, and the
+// menuWriter is a service whose writer answers with write, a picture to suggest for, and the
 // next-steps events it published.
-func suggesting(t *testing.T, write func(context.Context) (string, error)) (*Service, accounts.Account, items.Media, chan nextStepsWritten) {
+func menuWriter(t *testing.T, write func(context.Context) (string, error)) (*Service, accounts.Account, items.Media, chan nextStepsWritten) {
 	t.Helper()
 	s, a, _ := replying(t)
 	a.Access.Features["promptAssistant"] = true
@@ -74,7 +75,7 @@ func TestSuggestionsOutliveARestartAndGoWithTheirItem(t *testing.T) {
 	t.Parallel()
 	var asked atomic.Int32
 	reply := fogReply
-	s, a, item, events := suggesting(t, func(context.Context) (string, error) {
+	s, a, item, events := menuWriter(t, func(context.Context) (string, error) {
 		asked.Add(1)
 		return reply, nil
 	})
@@ -134,7 +135,7 @@ func TestARefreshFinishesAfterItsCallerLeaves(t *testing.T) {
 	t.Parallel()
 	started, release := make(chan struct{}), make(chan struct{})
 	var asked atomic.Int32
-	s, a, item, events := suggesting(t, func(ctx context.Context) (string, error) {
+	s, a, item, events := menuWriter(t, func(ctx context.Context) (string, error) {
 		asked.Add(1)
 		close(started)
 		select {
@@ -172,7 +173,7 @@ func TestARefreshFinishesAfterItsCallerLeaves(t *testing.T) {
 func TestAFailedRefreshKeepsWhatWasSaved(t *testing.T) {
 	t.Parallel()
 	var broken atomic.Bool
-	s, a, item, events := suggesting(t, func(context.Context) (string, error) {
+	s, a, item, events := menuWriter(t, func(context.Context) (string, error) {
 		if broken.Load() {
 			return "", errors.New("broken")
 		}
@@ -197,12 +198,12 @@ func TestAFailedRefreshKeepsWhatWasSaved(t *testing.T) {
 // An older write that ends late neither saves over a refresh nor takes its waiting menus.
 func TestARefreshOvertakesAnOlderWrite(t *testing.T) {
 	t.Parallel()
-	s, a, item, _ := suggesting(t, func(context.Context) (string, error) { return fogReply, nil })
+	s, a, item, _ := menuWriter(t, func(context.Context) (string, error) { return fogReply, nil })
 	key := savedKey{account: a.ID, media: item.ID, mode: rewriting.ActionEdit}
 	older, _ := s.saved.start(key)
 	newer := s.saved.restart(key)
-	s.keep(t.Context(), key, Draft{Steps: []NextStep{{Label: "New"}}}, newer, 1)
-	s.keep(t.Context(), key, Draft{Steps: []NextStep{{Label: "Old"}}}, older, 1)
+	s.keep(t.Context(), key, Draft{Steps: []suggesting.Step{{Label: "New"}}}, newer, 1)
+	s.keep(t.Context(), key, Draft{Steps: []suggesting.Step{{Label: "Old"}}}, older, 1)
 	if latest, wanted := s.saved.finish(key, older); latest || wanted {
 		t.Errorf("the older write counted: latest %t, wanted %t", latest, wanted)
 	}

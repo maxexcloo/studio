@@ -3,14 +3,10 @@ package assistant
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"slices"
-	"strings"
 
 	"github.com/maxexcloo/studio/internal/library/loras"
-	"github.com/maxexcloo/studio/internal/llm/choosing"
-	"github.com/maxexcloo/studio/internal/llm/prompts"
-	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/llm/suggesting"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
@@ -61,56 +57,27 @@ func (s *Service) suggestLoRAs(ctx context.Context, a accounts.Account, input In
 	}
 	available = slices.DeleteFunc(available, func(name string) bool { return restricted[name] })
 	names := []string{}
-	type candidate struct {
-		Name        string   `json:"name"`
-		Role        string   `json:"role"`
-		Description string   `json:"description,omitempty"`
-		Triggers    []string `json:"triggers,omitempty"`
-	}
-	var listed []candidate
+	var candidates []suggesting.LoRA
 	for _, name := range available {
 		lora := k.Of(name)
 		// An edit LoRA suits only a draft that edits its reference.
 		if lora.Role != loras.RoleEdit || len(input.ReferenceIDs) > 0 {
-			triggers := lora.Triggers()
-			listed = append(listed, candidate{Name: name, Role: string(lora.Role), Description: prompts.MenuText(lora.Description, 200),
-				Triggers: triggers[:min(5, len(triggers))]})
+			candidates = append(candidates, suggesting.LoRA{Name: name, Role: string(lora.Role), Description: lora.Description, Triggers: lora.Triggers()})
+			names = append(names, name)
 		}
-	}
-	// The writer reads 200 at most: of a larger catalogue, those sharing most words with the prompt.
-	if len(listed) > 200 {
-		words := strings.Fields(strings.ToLower(input.Prompt))
-		shared := func(c candidate) int {
-			text, n := strings.ToLower(c.Name+" "+c.Description+" "+strings.Join(c.Triggers, " ")), 0
-			for _, word := range words {
-				if len(word) > 3 && strings.Contains(text, strings.Trim(word, ".,;:!?")) {
-					n++
-				}
-			}
-			return n
-		}
-		slices.SortStableFunc(listed, func(x, y candidate) int { return shared(y) - shared(x) })
-		listed = listed[:200]
-	}
-	for _, c := range listed {
-		names = append(names, c.Name)
 	}
 	if len(names) == 0 {
 		return Draft{}, nil
 	}
-	candidates, _ := json.Marshal(listed)
-	loraInstruction := prompts.Lines(`You choose LoRAs (style and subject adapters) for the model `+input.GenerationModel+`.
-From the candidates only, pick at most three that clearly help the prompt, best first, at strengths from 0.6 to 1; none is fine. Give each a short reason in Australian English.`,
-		prompts.JSON(`{"loras": [{"name": "<name>", "strength": 0.8, "reason": "<short reason>"}]}`), prompts.Data("the candidates"),
-		"Candidates: "+string(candidates))
-	if input.Context != "" {
-		loraInstruction += prompts.ContextLead + input.Context
-	}
-	picked, err := choosing.WriteAs(ctx, s.Texts(), a, input.Model, []radiance.ChatMessage{{Role: "system", Content: loraInstruction}, {Role: "user", Content: input.Prompt}}, func(*struct{ LoRAs []LoraPick }) string { return "" })
+	picked, err := s.suggester(a, input.Model).LoRAs(ctx, input.GenerationModel, input.Prompt, input.Context, candidates)
 	if err != nil {
 		return Draft{}, err
 	}
-	draft := Draft{LoRAs: loraPicks(names, picked.LoRAs, k.Of)}
+	reply := make([]LoraPick, len(picked))
+	for i, pick := range picked {
+		reply[i] = LoraPick{Name: pick.Name, Strength: pick.Strength, Reason: pick.Reason}
+	}
+	draft := Draft{LoRAs: loraPicks(names, reply, k.Of)}
 	var chosen []string
 	for i, pick := range draft.LoRAs {
 		draft.LoRAs[i].Title = k.Name(pick.Name)

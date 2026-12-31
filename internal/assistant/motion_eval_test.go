@@ -11,6 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/llm/h3"
 	"github.com/maxexcloo/studio/internal/llm/motion"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
+	"github.com/maxexcloo/studio/internal/llm/suggesting"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
@@ -117,21 +118,21 @@ func TestMotionEval(t *testing.T) {
 		if len(failed) == 0 {
 			passed++
 		}
-		var parsed struct{ Motion []motionIdea }
-		ask := &motionAsk{seconds: c.Seconds}
-		reply := chat(nextStepsInstruction(item, "", ask, false, "")+"\n"+prompts.AmericanEnglish, c.Prompt)
+		var parsed struct{ Motion []suggesting.MotionIdea }
+		ask := &suggesting.Motion{Seconds: c.Seconds}
+		reply := chat(suggesting.Menu{Item: item, Motion: ask}.Instruction(false)+"\n"+prompts.AmericanEnglish, c.Prompt)
 		if err := asking.ReplyJSON(reply, &parsed); err != nil || len(parsed.Motion) == 0 {
 			t.Errorf("%s: unreadable ideas %v: %s", c.Name, err, reply)
 		}
 		ideasFailed := checkIdeas(c, parsed.Motion)
-		kept := ask.keep(parsed.Motion)
+		kept := ask.Keep(parsed.Motion)
 		if len(ideasFailed) == 0 {
 			ideasPassed++
 		}
 		t.Logf("%s (%s, %gs, %s): failed %v\n%s\nideas: %d written, %d kept, failed %v", c.Name, c.Format, c.Seconds, c.Theme, failed, prompt,
 			len(parsed.Motion), len(kept), ideasFailed)
 		for _, idea := range parsed.Motion {
-			t.Logf("  %s: %s", idea.Label, idea.step().Request)
+			t.Logf("  %s: %s", idea.Label, idea.Step().Request)
 		}
 	}
 	t.Logf("prompts passing every check: %d of %d; idea sets passing: %d of %d", passed, len(evalCases), ideasPassed, len(evalCases))
