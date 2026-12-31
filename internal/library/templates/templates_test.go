@@ -167,8 +167,8 @@ func TestPickForMeOffersItsWholeFolder(t *testing.T) {
 			picks++
 			// What a picture already shows always suits it, so a change says to choose something else. A clip may
 			// well go on with what its picture shows.
-			if strings.Contains(pick.Instruction, "isn't what it already shows") != (kind == "change") {
-				t.Errorf("%s asks for %q", pick.ID, pick.Instruction)
+			if choice, err := pick.Choice(t.Context(), db, accounts.Account{}, "", rand.New(rand.NewPCG(1, 0))); err != nil || choice.Change != (kind == "change") {
+				t.Errorf("%s chooses a change: %v, %v", pick.ID, choice.Change, err)
 			}
 			actions := []string{"edit", "recreate"}
 			if kind == "animate" {
@@ -213,7 +213,7 @@ func TestPickForMeOffersItsWholeFolder(t *testing.T) {
 	}
 	// A name that isn't there is asked for once more, then fails rather than standing for another.
 	asks := 0
-	_, err := Choice{"Choose.", []Template{{Name: "One"}, {Name: "Two"}}}.Make(t.Context(), "", nil, func(context.Context, []radiance.ChatMessage) (string, error) {
+	_, err := Choice{Asks: "Choose.", Among: []Template{{Name: "One"}, {Name: "Two"}}}.Make(t.Context(), "", nil, func(context.Context, []radiance.ChatMessage) (string, error) {
 		asks++
 		return `{"choice":"Three"}`, nil
 	})
