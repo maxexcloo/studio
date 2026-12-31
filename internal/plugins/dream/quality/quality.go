@@ -58,12 +58,11 @@ const qualityReply = `"whole": true or false, "fault": "<what is wrong with a bo
 
 // qualityCheck asks for an image's marks against the prompt that made it, and—in the same vision
 // call when requested—also scores project-brief adherence and writes the gallery title, caption
-// and tags so each Dream image needs one vision pass instead of up to three. changes is what the
-// picture a change was made from showed, whose people the change's own prompt leaves out.
-func qualityCheck(prompt, changes string, projectBrief *wire.Brief, wantCaption bool) string {
+// and tags so each Dream image needs one vision pass instead of up to three.
+func qualityCheck(prompt string, projectBrief *wire.Brief, wantCaption bool) string {
 	lines := []string{
 		"Check this AI-generated image for faults. Mark each of these from 1 (ruined) to 10 (faultless), judging only what is visible:",
-		"- whole: not a mark but true or false. It is false only for " + prompts.Malformed + ", or where someone the prompt has once is there a second time, other than reflected or in a picture within it. Nothing the prompt asks for or its style draws on purpose is an error. " + prompts.NoFault + " " + prompts.Unsure,
+		"- whole: false only where a body is plainly malformed, or someone the prompt has once is there twice. What the prompt or style means, and what is hidden, cropped, touching or reflected, is no fault. In doubt, true.",
 		"- artifacts: noise, smears, banding, grid or dot patterns, melted detail, waxy or plastic-looking surfaces.",
 		"- anatomy: faces, hands, limbs and proportions are right; 10 when it shows no people or animals.",
 		"- placement: each person sits, lies, leans and stands on, in and beside things as a real body could, with their weight on something that can carry it, nothing passing through furniture, walls or another body, and a posture one could hold; 10 when it shows no people or animals.",
@@ -84,9 +83,6 @@ func qualityCheck(prompt, changes string, projectBrief *wire.Brief, wantCaption 
 	}
 	lines = append(lines, prompts.JSON("{"+shape+"}"), prompts.Data("the prompt and brief below"))
 	out := prompts.Lines(lines...) + "\nPrompt: " + prompt
-	if changes != "" {
-		out += "\nThe prompt changes an earlier picture, and keeps what it doesn't name. That picture's prompt: " + changes
-	}
 	if projectBrief != nil {
 		out += "\n" + strings.Join(projectBrief.Lines(), "\n")
 	}
@@ -114,9 +110,11 @@ func cleanDescription(title, caption string, tags []string) (items.Description, 
 const briefless = `(c.project_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM dream_members m WHERE m.card_id=c.id AND m.media_id=x.id AND m.ai_score IS NOT NULL))`
 
 // Unchecked selects from the images still waiting for their marks or brief score at time ?1, as c (card) and x (media).
+// A character's are looked at as they are made, and the prompt of a change, which Dream no longer makes, says
+// only what it changed.
 var Unchecked = ` FROM dream_cards c JOIN dream_jobs d ON d.card_id=c.id AND d.active
 	JOIN jobs j ON j.id=d.job_id JOIN media x ON x.job_id=j.id AND x.deleted_at IS NULL
-	WHERE c.kind='image' AND c.source!='character' AND c.status IN ('ready','decided') AND x.kind='image'
+	WHERE c.kind='image' AND c.source NOT IN ('character','change') AND c.status IN ('ready','decided') AND x.kind='image'
 	AND NOT EXISTS(SELECT 1 FROM dream_quality q WHERE q.media_id=x.id
 		AND (q.scored_at IS NOT NULL AND NOT ` + briefless + ` OR q.attempts>=` + strconv.Itoa(reviewAttempts) + ` OR q.due>?1))`
 
@@ -158,8 +156,7 @@ func (s *Service) Step(ctx context.Context, account int64) error {
 	now := time.Now()
 	day := now.UTC().Truncate(24 * time.Hour)
 	var mediaID, cardID int64
-	var prompt, changes string
-	var change bool
+	var prompt string
 	var b wire.Brief
 	var raw []byte
 	var projectImage bool
@@ -177,14 +174,13 @@ func (s *Service) Step(ctx context.Context, account int64) error {
 		}
 		// The prompt is the one Radiance ran, where trigger words or a rewrite changed what was typed.
 		err := tx.QueryRowContext(ctx, `SELECT x.id,c.id,coalesce(nullif(x.settings->>'sent',''),x.prompt),
-			c.source='change',coalesce((SELECT coalesce(nullif(s.settings->>'sent',''),s.prompt) FROM media s WHERE s.id=c.source_id),''),
 			coalesce((SELECT p.description FROM dream_projects p WHERE p.id=c.project_id),''),
 			coalesce((SELECT p.styles FROM dream_projects p WHERE p.id=c.project_id),''),
 			coalesce((SELECT p.avoid FROM dream_projects p WHERE p.id=c.project_id),''),
 			coalesce((SELECT p.options FROM dream_projects p WHERE p.id=c.project_id),'{}'),
 			`+briefless+Unchecked+
 			` AND c.account_id=?2 AND x.created_at>=?3 ORDER BY x.id DESC LIMIT 1`, now.UnixMilli(), account, oldest).
-			Scan(&mediaID, &cardID, &prompt, &change, &changes, &b.Description, &b.Styles, &b.Avoid, &raw, &projectImage)
+			Scan(&mediaID, &cardID, &prompt, &b.Description, &b.Styles, &b.Avoid, &raw, &projectImage)
 		if err == nil && projectImage {
 			b.Cast, err = projects.OptionLines(ctx, tx, account, raw)
 		}
@@ -210,9 +206,6 @@ func (s *Service) Step(ctx context.Context, account int64) error {
 		}
 		return nil
 	}
-	if !change {
-		changes = ""
-	}
 	item, err := s.Store.Items.Media(ctx, account, mediaID)
 	if err != nil {
 		return err
@@ -235,7 +228,7 @@ func (s *Service) Step(ctx context.Context, account int64) error {
 					release = done
 				}
 			}
-			text, err = s.Radiance.VisionReply(radiance.WithJSONObject(ctx), vision, qualityCheck(core.TrimPrompt(prompt), core.TrimPrompt(changes), projectBrief, wantCaption), []string{image})
+			text, err = s.Radiance.VisionReply(radiance.WithJSONObject(ctx), vision, qualityCheck(core.TrimPrompt(prompt), projectBrief, wantCaption), []string{image})
 			return err
 		})
 	}
@@ -261,9 +254,9 @@ func (s *Service) Step(ctx context.Context, account int64) error {
 	reply.Artefacts = cmp.Or(reply.Artefacts, reply.Artifacts)
 	// A reply with marks but no brief score keeps its marks and is asked again for the score.
 	marked := err == nil && reply.Valid()
-	// A no counts only with what is wrong, and on a change only where it is known whom the picture showed.
+	// A no counts only with what is wrong.
 	malformed := ""
-	if marked && !(change && strings.TrimSpace(changes) == "") && reply.Whole != nil && !*reply.Whole {
+	if marked && reply.Whole != nil && !*reply.Whole {
 		malformed = wording.Truncate(cleanNone(reply.Fault), 200)
 	}
 	reviewed := marked && projectImage && reply.BriefScore >= 1 && reply.BriefScore <= 10
@@ -280,12 +273,20 @@ func (s *Service) Step(ctx context.Context, account int64) error {
 	} else {
 		briefNote := wording.Truncate(strings.TrimSpace(reply.BriefNote), 300)
 		err = s.Store.Write(ctx, func(tx *sql.Tx) error {
-			if err := saveMarks(ctx, tx, mediaID, reply.Marks, reply.PlacementFault, now); err != nil {
+			// Asked again for its brief score, a picture set aside keeps the marks that say why.
+			var stands bool
+			if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM dream_quality q JOIN dream_cards c ON c.id=?2
+				WHERE q.media_id=?1 AND q.scored_at IS NOT NULL AND c.decided_by='dream' AND c.pass_reason='glitch')`, mediaID, cardID).Scan(&stands); err != nil {
 				return err
 			}
-			if _, err := tx.ExecContext(ctx, "UPDATE dream_quality SET whole=iif(?1!='',0,iif(?2,1,NULL)),fault=?1 WHERE media_id=?3",
-				malformed, reply.Whole != nil && *reply.Whole, mediaID); err != nil {
-				return err
+			if !stands {
+				if err := saveMarks(ctx, tx, mediaID, reply.Marks, reply.PlacementFault, now); err != nil {
+					return err
+				}
+				if _, err := tx.ExecContext(ctx, "UPDATE dream_quality SET whole=iif(?1!='',0,iif(?2,1,NULL)),fault=?1 WHERE media_id=?3",
+					malformed, reply.Whole != nil && *reply.Whole, mediaID); err != nil {
+					return err
+				}
 			}
 			if reviewed {
 				_, err = tx.ExecContext(ctx, `INSERT INTO dream_members(card_id,media_id,ai_score,ai_note) VALUES (?,?,?,?)
@@ -337,7 +338,7 @@ func saveMarks(ctx context.Context, tx *sql.Tx, media int64, m wire.Marks, fault
 
 func cleanNone(text string) string {
 	text = strings.TrimSpace(text)
-	if strings.EqualFold(text, "none") || strings.EqualFold(text, "n/a") {
+	if bare := strings.TrimSuffix(text, "."); strings.EqualFold(bare, "none") || strings.EqualFold(bare, "n/a") {
 		return ""
 	}
 	return text

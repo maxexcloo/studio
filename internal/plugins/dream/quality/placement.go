@@ -21,7 +21,7 @@ import (
 const placementRemake = 4
 
 // remakable are the sources of the single-image cards Dream remakes with a rewritten prompt; a
-// comparison, a series or a change of a liked picture asks about something that would lose.
+// comparison or a series asks about something that would lose.
 var remakable = []string{"explore", "taste", "steer", "project", "revisit"}
 
 // wrong is what a check found plainly wrong with a picture: someone placed as no body could be, and
@@ -33,9 +33,8 @@ type wrong struct {
 
 // remake sets a card with a plain fault aside and, unless it is a remake itself, queues its idea again
 // once, whatever the faults: with a misplaced person put right in its prompt by the writer, or as it
-// was where someone is only malformed, which another seed may mend. So it does for a change of a liked
-// picture too, which a rewritten prompt would lose. A card already judged, or one the writer can't put
-// right, stays.
+// was where someone is only malformed, which another seed may mend. A card already judged, or one the
+// writer can't put right, stays.
 func (s *Service) remake(ctx context.Context, account, id int64, model string, fault wrong) error {
 	var c struct {
 		status, format, source, prompt string
@@ -47,16 +46,14 @@ func (s *Service) remake(ctx context.Context, account, id int64, model string, f
 			EXISTS(SELECT 1 FROM dream_cards p WHERE p.id=c.parent_card AND p.decided_by='dream' AND p.pass_reason='glitch')
 			FROM dream_cards c WHERE c.id=? AND c.account_id=?`, id, account).Scan(&c.status, &c.format, &c.source, &c.prompt, &c.members, &c.remade)
 	})
-	rewrites := fault.misplaced && slices.Contains(remakable, c.source)
-	again := rewrites || fault.malformed != "" && (c.source == "change" || slices.Contains(remakable, c.source))
-	if errors.Is(err, sql.ErrNoRows) || err == nil && (c.status != "ready" || c.format != "single" || c.members != 1 || !again) {
+	if errors.Is(err, sql.ErrNoRows) || err == nil && (c.status != "ready" || c.format != "single" || c.members != 1 || !slices.Contains(remakable, c.source)) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
 	prompt := c.prompt
-	if rewrites && !c.remade {
+	if fault.misplaced && !c.remade {
 		a, err := s.Store.Accounts.EnabledAccount(ctx, account)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
@@ -96,7 +93,7 @@ func (s *Service) remake(ctx context.Context, account, id int64, model string, f
 		}
 		return tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,members,source,question,axis,subject,kind,status,prompt,reason,
 			source_id,parent_card,created_at,project_id,provider,inputs)
-			SELECT account_id,format,members,source,question,axis,subject,kind,'pending',?,reason,source_id,id,?,project_id,provider,json_remove(inputs,'$.params.seed')
+			SELECT account_id,format,members,source,question,axis,subject,kind,'pending',?,reason,source_id,id,?,project_id,provider,inputs
 			FROM dream_cards WHERE id=? RETURNING id`, prompt, time.Now().UnixMilli(), id).Scan(&next)
 	})
 	if errors.Is(err, core.ErrConflict) {

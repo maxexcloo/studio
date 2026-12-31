@@ -241,17 +241,17 @@ func TestAMalformedPersonIsMadeAgainOnce(t *testing.T) {
 		}
 		return today, judged
 	}
-	first := card("single", "change", `{"model":"soft","mode":"recreate","params":{"seed":7,"size":"1024x1024"}}`, nil)
+	first := card("single", "explore", `{"model":"soft"}`, nil)
 	if err := s.remake(ctx, a.ID, first, "soft", wrong{malformed: "three arms"}); err != nil {
 		t.Fatal(err)
 	}
-	if status, prompt, inputs := next(first); status != "decided" || prompt != "A woman on a bench." || inputs != `{"model":"soft","mode":"recreate","params":{"size":"1024x1024"}}` {
-		t.Fatalf("the change should be made again as it was, without its seed: %s %q %s", status, prompt, inputs)
+	if status, prompt, inputs := next(first); status != "decided" || prompt != "A woman on a bench." || inputs != `{"model":"soft"}` {
+		t.Fatalf("the idea should be made again as it was: %s %q %s", status, prompt, inputs)
 	}
 	if today, judged := counts(); today != 0 || judged != 0 {
 		t.Errorf("a picture made again counts %d towards the day and %d against its model", today, judged)
 	}
-	again := card("single", "change", `{"model":"soft"}`, first)
+	again := card("single", "explore", `{"model":"soft"}`, first)
 	if err := s.remake(ctx, a.ID, again, "soft", wrong{malformed: "three arms"}); err != nil {
 		t.Fatal(err)
 	}
@@ -261,13 +261,14 @@ func TestAMalformedPersonIsMadeAgainOnce(t *testing.T) {
 	if today, judged := counts(); today != 1 || judged != 1 {
 		t.Errorf("both pictures count %d towards the day and %d against their model, want 1 and 1", today, judged)
 	}
-	// A pair is judged side by side, so neither is made alone.
-	pair := card("pair", "love", `{}`, nil)
-	if err := s.remake(ctx, a.ID, pair, "soft", wrong{malformed: "three arms"}); err != nil {
-		t.Fatal(err)
-	}
-	if status, _, _ := next(pair); status != "ready" {
-		t.Errorf("a pair with a fault is %s", status)
+	// A pair is judged side by side, and a change's prompt says only what it changed, so neither is made again.
+	for _, id := range []int64{card("pair", "comparison", `{}`, nil), card("single", "change", `{}`, nil)} {
+		if err := s.remake(ctx, a.ID, id, "soft", wrong{malformed: "three arms"}); err != nil {
+			t.Fatal(err)
+		}
+		if status, _, _ := next(id); status != "ready" {
+			t.Errorf("card %d with a fault is %s", id, status)
+		}
 	}
 }
 
@@ -281,7 +282,7 @@ func TestSaveMarksNormalizesNoneFaults(t *testing.T) {
 			VALUES (?,'image','x',1024,1024,0,'image/png','a bench','soft',?) RETURNING id`, a.ID, time.Now().UnixMilli()).Scan(&media); err != nil {
 			return err
 		}
-		return saveMarks(ctx, tx, media, wire.Marks{Artefacts: 7, Anatomy: 7, Placement: 4, Lettering: 10, Sharpness: 7, Composition: 7, Adherence: 7}, "N/A", time.Now())
+		return saveMarks(ctx, tx, media, wire.Marks{Artefacts: 7, Anatomy: 7, Placement: 4, Lettering: 10, Sharpness: 7, Composition: 7, Adherence: 7}, "None.", time.Now())
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -473,13 +474,10 @@ func TestQualityStepCombinesQualityBriefReviewAndCaptionInOneVisionCall(t *testi
 	if n, err := s.Unreviewed(ctx); err != nil || n != 0 {
 		t.Fatalf("%d pictures wait once scored: %v", n, err)
 	}
-	// A change whose picture is gone is marked, but not judged for a body its own prompt says nothing of.
-	reply.Store(`{"artifacts":9,"anatomy":10,"placement":9,"lettering":10,"sharpness":8,"composition":9,"adherence":9,"brief_score":8,"brief_note":"x","whole":false,"fault":"One arm"}`)
+	// Asked again for its score alone, a picture set aside keeps its reason; a leftover change isn't checked.
+	reply.Store(strings.Replace(scored, `"whole":false,"fault":"A third arm"`, `"whole":true,"fault":"None."`, 1))
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, "UPDATE dream_cards SET source='change'"); err != nil {
-			return err
-		}
-		_, err := tx.ExecContext(ctx, "DELETE FROM dream_quality")
+		_, err := tx.ExecContext(ctx, "UPDATE dream_cards SET status='decided',decided_by='dream',pass_reason='glitch'; UPDATE dream_members SET ai_score=NULL; UPDATE dream_quality SET attempts=1,due=0")
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -487,13 +485,17 @@ func TestQualityStepCombinesQualityBriefReviewAndCaptionInOneVisionCall(t *testi
 	if err := s.Step(ctx, a.ID); err != nil {
 		t.Fatal(err)
 	}
-	var unjudged bool
-	if err := db.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, "SELECT whole IS NULL AND scored_at IS NOT NULL FROM dream_quality").Scan(&unjudged)
-	}); err != nil || !unjudged {
-		t.Errorf("a change was judged without knowing whom it shows: %v", err)
+	var kept string
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, "SELECT whole||fault||(SELECT ai_score FROM dream_members) FROM dream_quality").Scan(&kept); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, "DELETE FROM dream_quality; UPDATE dream_cards SET source='change'")
+		return err
+	}); err != nil || kept != "0A third arm8" {
+		t.Errorf("a picture set aside keeps %q: %v", kept, err)
 	}
-	if asked := qualityCheck("make it night", "a man with one arm", nil, false); !strings.Contains(asked, "make it night") || !strings.Contains(asked, "a man with one arm") {
-		t.Errorf("a change's check should say whom it shows: %s", asked)
+	if n, err := s.Unreviewed(ctx); err != nil || n != 0 {
+		t.Errorf("%d changes wait for a check: %v", n, err)
 	}
 }
