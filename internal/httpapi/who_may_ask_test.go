@@ -598,6 +598,17 @@ func TestWhoMayAskEachRoute(t *testing.T) {
 		t.Helper()
 		path, body := f.ask(t, route)
 		before := f.state(t)
+		// What the route before set going may still change something, which must not count for this one.
+		if who[route] == administrators && !strings.HasPrefix(route, "GET ") {
+			for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); {
+				time.Sleep(5 * time.Millisecond)
+				now := f.state(t)
+				if now == before {
+					break
+				}
+				before = now
+			}
+		}
 		status, got := ask(route, caller, path, body)
 		if got != served {
 			t.Errorf("%s is for %s; asked by %s, it answered as to %s", route, who[route], caller, got)

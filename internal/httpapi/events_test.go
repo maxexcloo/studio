@@ -2,10 +2,113 @@ package httpapi_test
 
 import (
 	"bufio"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
+	"github.com/maxexcloo/studio/internal/auth"
+	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/httpapi"
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
+	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
+
+// An open page's events stop with its session: at once where it signs out or another page signs it out, and
+// by the next heartbeat where the session ended any other way. Another session's go on.
+func TestAStreamEndsWithItsSession(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		db, err := apitest.OpenDB(t.Context(), filepath.Join(t.TempDir(), "studio.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		local, err := auth.New(t.Context(), db, config.Auth{Mode: "local"}, "http://localhost")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := auth.CreateAdmin(t.Context(), db, "ada", "correct horse"); err != nil {
+			t.Fatal(err)
+		}
+		studio := httpapi.API{Auth: local, DB: db, Events: events.New(), Radiance: radiance.New("http://127.0.0.1:1", ""), PublicURL: "http://localhost"}.Handler()
+		ask := func(method, path, body, cookie string) *httptest.ResponseRecorder {
+			r := httptest.NewRequestWithContext(t.Context(), method, path, strings.NewReader(body))
+			r.Header.Set("Cookie", cookie)
+			w := httptest.NewRecorder()
+			studio.ServeHTTP(w, r)
+			return w
+		}
+		signIn := func() string {
+			t.Helper()
+			res := ask("POST", "/api/sign-in", `{"username":"ada","password":"correct horse"}`, "").Result()
+			if res.StatusCode != http.StatusNoContent {
+				t.Fatalf("signing in answered %d", res.StatusCode)
+			}
+			return res.Cookies()[0].Name + "=" + res.Cookies()[0].Value
+		}
+		// open is a page following its events; its channel closes when they end.
+		open := func(cookie string) <-chan struct{} {
+			ended := make(chan struct{})
+			go func() { defer close(ended); ask("GET", "/api/events", "", cookie) }()
+			synctest.Wait()
+			return ended
+		}
+		over := func(stream <-chan struct{}) bool {
+			synctest.Wait()
+			select {
+			case <-stream:
+				return true
+			default:
+				return false
+			}
+		}
+
+		signedOut, signedOutElsewhere, ended, kept := signIn(), signIn(), signIn(), signIn()
+		streams := map[string]<-chan struct{}{}
+		for _, cookie := range []string{signedOut, signedOutElsewhere, ended, kept} {
+			streams[cookie] = open(cookie)
+		}
+		time.Sleep(time.Minute)
+		for _, stream := range streams {
+			if over(stream) {
+				t.Fatal("a stream ended while its session lasted")
+			}
+		}
+
+		if ask("POST", "/api/auth/logout", "{}", signedOut); !over(streams[signedOut]) {
+			t.Error("a page signed out and its events went on")
+		}
+		if over(streams[signedOutElsewhere]) || over(streams[ended]) || over(streams[kept]) {
+			t.Error("a page signed out and another's events stopped")
+		}
+
+		if err := db.Accounts.DeleteSession(t.Context(), accounts.TokenHash(ended[strings.Index(ended, "=")+1:])); err != nil {
+			t.Fatal(err)
+		}
+		if time.Sleep(20 * time.Second); !over(streams[ended]) {
+			t.Error("a session ended and its page's events went on past a heartbeat")
+		}
+		if over(streams[signedOutElsewhere]) || over(streams[kept]) {
+			t.Error("a session ended and another's events stopped")
+		}
+
+		if ask("DELETE", "/api/sessions", "", kept); !over(streams[signedOutElsewhere]) {
+			t.Error("a page signed the others out and their events went on")
+		}
+		if over(streams[kept]) {
+			t.Error("a page signed the others out and its own events stopped")
+		}
+		if ask("POST", "/api/auth/logout", "{}", kept); !over(streams[kept]) {
+			t.Error("the last page signed out and its events went on")
+		}
+	})
+}
 
 func TestAccountStreamResumesFromOpeningHeartbeatAndReset(t *testing.T) {
 	t.Parallel()

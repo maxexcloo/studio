@@ -236,10 +236,14 @@ func newSomethingToChange(t *testing.T) *somethingToChange {
 	}
 	apitest.Exec(t, f, "INSERT INTO account_groups(id,name) VALUES ('goes','Goes'),('stays','Stays')")
 	apitest.Exec(t, f, "INSERT INTO service_holds VALUES ('video')")
-	apitest.Exec(t, f, "INSERT INTO mcp_servers(id,account_id,name,address,created_at) VALUES ('server',?,'Server','https://example.com',1)", s.ada.ID)
+	apitest.Exec(t, f, "INSERT INTO mcp_servers(id,account_id,name,address,created_at) VALUES ('server',?,'Server','https://127.0.0.1:1',1)", s.ada.ID)
 	apitest.Exec(t, f, `INSERT INTO taste_notes(account_id,text,created_at) VALUES (?,'Harbours',1)`, stays)
 	for _, id := range []string{"goes", "reviewed", "merged", "merges"} {
 		apitest.Exec(t, f, "INSERT INTO library_items(owner_id,kind,id,name,description,data,uncensored,version) VALUES (0,'models',?1,?1,'','{}',0,1)", id)
+	}
+	// With an address saved, the setup steps don't look for a Radiance on this computer.
+	if err := f.DB.Settings.SaveSetting(ctx, s.ada.ID, "radiance.url", files.URL, nil); err != nil {
+		t.Fatal(err)
 	}
 	if err := f.DB.Settings.SaveSetting(ctx, s.ada.ID, settingsstore.PresetsKey, []settingsstore.ChatPreset{{Name: "Goes"}}, nil); err != nil {
 		t.Fatal(err)
