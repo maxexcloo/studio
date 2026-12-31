@@ -70,3 +70,12 @@ func TestRulesAloneAreNotFramedAsTaste(t *testing.T) {
 		t.Error("no rules should say nothing")
 	}
 }
+
+// What is asked of a body must show, whoever writes the prompt, and clothes that are named stay.
+func TestCraftShowsWhatIsAskedOfABody(t *testing.T) {
+	for _, part := range []string{"something about a body is asked for", "say how it looks on this person", "Clothes that are named stay"} {
+		if !strings.Contains(Craft, part) {
+			t.Errorf("how a prompt is written leaves out %q", part)
+		}
+	}
+}
