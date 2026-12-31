@@ -158,6 +158,10 @@ func setup(size string, cards int) string {
 
 // score has the vision model score each output into its run.
 func (r *Runner) score(ctx context.Context, vision string, video bool, runs []benchRun, outputs []output, criteria []criterion) error {
+	card, err := r.radiance.Card(ctx, vision)
+	if err != nil {
+		return err
+	}
 	for i, made := range outputs {
 		images, err := stills(ctx, video, made)
 		if err != nil {
@@ -177,7 +181,7 @@ func (r *Runner) score(ctx context.Context, vision string, video bool, runs []be
 		scores, err := asking.Write(asking.Because(asking.WithJob(ctx, "benchmark"), vision, statistics.ReasonVision),
 			[]radiance.ChatMessage{{Role: "user", Content: instruction, Images: images}},
 			func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
-				reply, err := asking.Ask(asking.WithReasoningEffort(ctx, "none"), r.radiance, vision, messages, nil, nil)
+				reply, err := asking.Ask(asking.WithReasoningEffort(asking.Fit(ctx, card), "none"), r.radiance, vision, messages, nil, nil)
 				return reply.Content, err
 			}, func(scores *map[string]float64) string {
 				for _, c := range criteria {
