@@ -112,7 +112,7 @@ func (q *Queue) releaseWaiting(ctx context.Context, account int64, list func(con
 		// One still being rewritten waits whatever the database says of it.
 		q.mu.Lock()
 		var preparing *hold
-		if q.rewriting(job.ID) {
+		if q.rewriter.Rewriting(job.ID) {
 			preparing = q.waitsAlone(job)
 		}
 		q.mu.Unlock()
@@ -150,7 +150,7 @@ func (q *Queue) releaseWaiting(ctx context.Context, account int64, list func(con
 				} else if h != (hold{}) {
 					passed[h] = append(passed[h], current)
 				}
-				if q.expanding(current.ID) {
+				if q.rewriter.Rewriting(current.ID) {
 					rewriting[its] = append(rewriting[its], current.ID)
 				} else if h.why != WaitingForIdle {
 					// How long a job waits for that is its own (QuietUntil).
@@ -669,7 +669,7 @@ func (q *Queue) cancelWaiting(account int64, list []jobs.Job) (map[int64]jobs.Jo
 	q.mu.Lock()
 	for _, job := range listed {
 		cancelled[job.ID] = job
-		q.stopRewrite(job.ID)
+		q.rewriter.Drop(job.ID)
 		delete(q.deferred, job.ID)
 		delete(q.runWaits, job.ID)
 	}

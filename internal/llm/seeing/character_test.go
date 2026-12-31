@@ -1,4 +1,4 @@
-package gallery
+package seeing
 
 import (
 	"encoding/json"
@@ -39,7 +39,7 @@ func TestALookSaysYesOrNoWithAReason(t *testing.T) {
 				io.WriteString(w, "data: "+string(chunk)+"\n\ndata: [DONE]\n\n")
 			}))
 			defer srv.Close()
-			got, err := LookAtCharacter(t.Context(), radiance.New(srv.URL, ""), "vis", test.role, "a sailor", "data:image/png;base64,AA==")
+			got, err := Eye{Server: radiance.New(srv.URL, ""), Model: "vis"}.Character(t.Context(), test.role, "a sailor", "data:image/png;base64,AA==")
 			if got != test.want || (err != nil) != test.unanswered {
 				t.Errorf("saw %+v, %v; want %+v", got, err, test.want)
 			}

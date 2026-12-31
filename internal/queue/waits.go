@@ -128,16 +128,13 @@ func (q *Queue) waitsAlone(job jobs.Job) *hold {
 		}
 		return nil
 	}
-	fresh := q.expandHook != nil && q.expansions[job.ID] == nil
-	if fresh {
-		q.expandAhead(job)
-	}
-	if fresh || q.rewriting(job.ID) {
+	fresh := q.rewriter.Ahead(job)
+	if s, _ := q.rewriter.State(job.ID); fresh || s.Rewriting {
 		if q.inFlight(job.Model) {
 			return &hold{model: job.Model}
 		}
-		if e := q.expansions[job.ID]; e.loading != "" {
-			return &hold{model: e.loading, loads: true, why: e.why}
+		if s.Loading != "" {
+			return &hold{model: s.Loading, loads: true, why: s.Why}
 		}
 		return &hold{why: PreparingPrompt}
 	}
@@ -152,7 +149,7 @@ func (q *Queue) waitsFor(job jobs.Job, others company, ahead []int64) *hold {
 		return h
 	}
 	for _, id := range ahead {
-		if q.expansions[id] != nil && !q.rewriting(id) {
+		if s, ok := q.rewriter.State(id); ok && !s.Rewriting {
 			return &hold{soon: true}
 		}
 	}

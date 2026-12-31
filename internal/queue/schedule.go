@@ -8,6 +8,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/queue/rewrites"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
@@ -74,14 +75,13 @@ func (q *Queue) try(job jobs.Job, kept *companies, ahead []int64) (*run, hold) {
 			return nil, *h
 		}
 	}
-	expanded := q.expansions[job.ID]
-	delete(q.expansions, job.ID)
 	ctx := radiance.WithTrace(q.ctx)
-	if expanded != nil {
-		ctx = expanded.trace
+	var rewritten *rewrites.Rewritten
+	if ahead, ok := q.rewriter.Take(job.ID); ok {
+		rewritten, ctx = &ahead, ahead.Trace
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	active := &run{paced: paced(job), dream: job.Background(), own: ownWork(job), model: job.Model, member: job.Member, route: job.Route(), job: job, expansion: expanded,
+	active := &run{paced: paced(job), dream: job.Background(), own: ownWork(job), model: job.Model, member: job.Member, route: job.Route(), job: job, rewritten: rewritten,
 		cancel: cancel, done: make(chan struct{}), submitted: make(chan struct{})}
 	if active.paced {
 		q.lastModel = active.model

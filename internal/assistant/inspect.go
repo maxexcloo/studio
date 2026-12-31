@@ -3,15 +3,13 @@ package assistant
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/gallery"
-	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
+	"github.com/maxexcloo/studio/internal/llm/seeing"
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -51,7 +49,7 @@ func (s *Service) Inspect(ctx context.Context, a accounts.Account, in InspectReq
 	}
 	fault := strings.TrimSpace(in.Fault)
 	card, known := prompts.CardOf(in.Role)
-	if in.MediaID < 1 || len([]rune(fault)) > MaxFault || in.Role != "" && (!known || fault != "") || len([]rune(in.Appearance)) > maxAppearance {
+	if in.MediaID < 1 || len([]rune(fault)) > seeing.MaxFault || in.Role != "" && (!known || fault != "") || len([]rune(in.Appearance)) > maxAppearance {
 		return Inspection{}, ErrInput
 	}
 	if safety.Refused(fault) {
@@ -66,7 +64,7 @@ func (s *Service) Inspect(ctx context.Context, a accounts.Account, in InspectReq
 	}
 	var image string
 	if fault != "" {
-		image, err = s.Media.PictureJPEG(ctx, item, placeEdge)
+		image, err = s.Media.PictureJPEG(ctx, item, seeing.PlaceEdge)
 	} else {
 		image, err = s.Media.ThumbnailURL(item, 1<<20)
 	}
@@ -88,53 +86,36 @@ const maxAppearance = 2000
 
 // inspectCharacter checks that a character's picture shows them as its card asks.
 func (s *Service) inspectCharacter(ctx context.Context, a accounts.Account, card prompts.Card, appearance, image string) Inspection {
-	reply, err := s.look(asking.WithJSONObject(ctx), a, "character-check", prompts.CheckCharacter(card, appearance), image)
-	if errors.Is(err, choosing.ErrNoVision) {
-		return Inspection{Status: "unavailable", Reason: "No model can read images right now"}
-	}
-	var seen gallery.Seen
-	if err == nil {
-		seen, err = gallery.ReadLook(card, reply)
-	}
-	switch {
-	case err != nil:
+	seen, err := s.reader(a).Character(ctx, card, appearance, image)
+	if err != nil && !errors.Is(err, choosing.ErrNoVision) {
 		slog.Warn("Inspect Image got no inspection of a character's picture", "role", card.Role, "error", err)
-		return Inspection{Status: "unavailable", Reason: "Studio could not inspect this image right now"}
-	case seen.Whole:
-		return Inspection{Status: "clear", Reason: "No clear problem found"}
 	}
-	return Inspection{Status: "issue", Issue: seen.Fault}
-}
-
-// look asks about an image, as the job named, in the way chat's image reads do (choosing.Writers.Look).
-func (s *Service) look(ctx context.Context, a accounts.Account, job, instruction, image string) (string, error) {
-	ctx, done := asking.WithCall(asking.WithJob(choosing.WithAccount(ctx, a), job))
-	defer done()
-	return s.Texts().Look(ctx, a, instruction, []string{image})
+	return inspected(seen.Fault, err)
 }
 
 // inspectImage looks for a clear defect, or a miss of the prompt, in an image.
 func (s *Service) inspectImage(ctx context.Context, a accounts.Account, prompt, image string) Inspection {
-	input := []rune(prompt)
-	summary, _ := json.Marshal(string(input[:min(4096, len(input))]))
-	reply, err := s.look(ctx, a, "inspect", prompts.Lines("Look for a significant visual defect or mismatch with the generation prompt, and name it in one short line in Australian English; an empty string when there is no clear problem.",
-		prompts.Data("the quoted prompt"), prompts.JSON(`{"issue": "<the problem, or empty>"}`), "Original generation prompt: "+string(summary)), image)
-	if errors.Is(err, choosing.ErrNoVision) {
-		return Inspection{Status: "unavailable", Reason: "No model can read images right now"}
-	}
-	var outcome struct {
-		Issue *string `json:"issue"`
-	}
-	if err == nil {
-		err = asking.ReplyJSON(reply, &outcome)
-	}
-	if err != nil || outcome.Issue == nil {
+	issue, err := s.reader(a).Fault(ctx, prompt, image)
+	if err != nil && !errors.Is(err, choosing.ErrNoVision) {
 		slog.Warn("Inspect Image got no inspection", "error", err)
-		return Inspection{Status: "unavailable", Reason: "Studio could not inspect this image right now"}
 	}
-	issue := []rune(strings.TrimSpace(*outcome.Issue))
-	if len(issue) == 0 {
+	return inspected(issue, err)
+}
+
+// inspected is a look's answer as people read it, its fault empty for none.
+func inspected(fault string, err error) Inspection {
+	switch {
+	case errors.Is(err, choosing.ErrNoVision):
+		return Inspection{Status: "unavailable", Reason: "No model can read images right now"}
+	case err != nil:
+		return Inspection{Status: "unavailable", Reason: "Studio could not inspect this image right now"}
+	case fault == "":
 		return Inspection{Status: "clear", Reason: "No clear problem found"}
 	}
-	return Inspection{Status: "issue", Issue: string(issue[:min(200, len(issue))])}
+	return Inspection{Status: "issue", Issue: fault}
+}
+
+// reader asks about pictures for an account.
+func (s *Service) reader(a accounts.Account) seeing.Reader {
+	return seeing.Reader{Texts: s.Texts(), Account: a}
 }

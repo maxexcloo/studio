@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/queue/prompthistory"
@@ -35,6 +36,17 @@ type CheckProvider interface {
 type Prepare func(ctx context.Context, a accounts.Account, job *jobs.Job, params map[string]json.RawMessage) error
 
 func (q *Queue) SetPrepare(hooks ...Prepare) { q.prepareHook = chain(hooks) }
+
+// SetExpand sets the hooks that rewrite a job's request just before it runs, in order, such as
+// Chat enhancing the prompt and Library adding LoRA triggers and negatives. The stored
+// request keeps what the person typed.
+func (q *Queue) SetExpand(hooks ...Prepare) { q.rewriter.Rewrite = chain(hooks) }
+
+// SetRewriters sets what says how many of an account's prompts its text model may rewrite at once
+// for one run.
+func (q *Queue) SetRewriters(limit func(context.Context, accounts.Account) int) {
+	q.rewriter.Limit = limit
+}
 
 // chain runs the hooks that are set in order, stopping at the first error.
 func chain(hooks []Prepare) Prepare {
@@ -296,7 +308,7 @@ func (q *Queue) prepare(ctx context.Context, a accounts.Account, job jobs.Job, b
 	_, sized := params["size"]
 	if q.prepareHook != nil {
 		prompt, negative := prompthistory.Words(params)
-		if err := q.prepareHook(forWork(ctx), a, &job, params); err != nil {
+		if err := q.prepareHook(asking.ForWork(ctx), a, &job, params); err != nil {
 			return job, err
 		}
 		if !sized {

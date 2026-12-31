@@ -27,7 +27,7 @@ func (q *Queue) cancel(ctx context.Context, account, id int64, waitingOnly bool)
 			}
 			if err == nil && job.Status == "queued" {
 				q.mu.Lock()
-				q.stopRewrite(id)
+				q.rewriter.Drop(id)
 				delete(q.deferred, id)
 				q.mu.Unlock()
 				job.Status = "cancelled"

@@ -73,17 +73,6 @@ var Cards = CharacterCards{
 	},
 }
 
-// CheckCharacter asks a vision model whether a finished picture shows what its card should, with no
-// fault in how the character of this appearance is formed.
-func CheckCharacter(card Card, appearance string) string {
-	return Lines("This picture of a character should show "+card.Shows+".",
-		`"count" is how many times they appear. Someone beside them as their equal counts too; passers-by and reflections don't.`,
-		`"whole" is false only where a body is plainly malformed, or shows far more or less of them than it should. What the description says of their body, and what is hidden, cropped, touching or reflected, is no fault. In doubt, true.`,
-		`"fault" is what is wrong in a few words, or empty.`,
-		Data("the description"), JSON(`{"count": <number>, "whole": true or false, "fault": "<what is wrong>"}`)) +
-		"\nDescription: " + appearance
-}
-
 // WriteCharacter asks for a character's name and appearance from what is known of them.
 var WriteCharacter = Lines(`Write a character: a reusable description from the words, pictures, or both (where they disagree, the words win).`,
 	`"appearance" is one concrete line of 30 to 70 words with everything lasting about how they look, from apparent age to what they usually wear, and nothing that belongs to one picture alone.`,

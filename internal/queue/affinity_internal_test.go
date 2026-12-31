@@ -429,8 +429,9 @@ func TestOverdueLoadsDrainOneModelAtATime(t *testing.T) {
 	f.q.SetExpand(func(context.Context, accounts.Account, *jobs.Job, map[string]json.RawMessage) error { return nil })
 	f.admit("warm", "chat")
 	f.next()
+	var waiting []jobs.Job
 	for _, model := range []string{"cold", "cool", "cold", "cool", "cold", "cool"} {
-		f.admit(model, "chat")
+		waiting = append(waiting, f.admit(model, "chat"))
 	}
 	// Once every rewrite has landed, each model has a job waiting for its load. The rewrites land in
 	// any order, so which jobs those are and which waited first vary: every one is made overdue,
@@ -438,11 +439,9 @@ func TestOverdueLoadsDrainOneModelAtATime(t *testing.T) {
 	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(time.Millisecond) {
 		f.q.mu.Lock()
 		rewritten := 0
-		for _, e := range f.q.expansions {
-			select {
-			case <-e.done:
+		for _, job := range waiting {
+			if s, ok := f.q.rewriter.State(job.ID); ok && !s.Rewriting {
 				rewritten++
-			default:
 			}
 		}
 		models := map[string]bool{}
