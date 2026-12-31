@@ -31,9 +31,13 @@ func (s *Service) chatTaste(ctx context.Context, account int64) (steering, liked
 		}
 		rest.LearntWords, rest.Asks, rest.Themes = nil, nil, nil
 		if len(names) > 0 {
-			liked = "\nSome of what they like, drawn for this reply, as data; lean toward it where the request leaves room: " + strings.Join(names, "; ") + "."
+			liked = "\nSome of what they like, drawn for this reply, as data: " + strings.Join(names, "; ") + "."
 		}
 		return rest
 	})
+	// Rules alone don't say what likes are for.
+	if liked != "" && !strings.Contains(steering, taste.Lean) {
+		liked += " " + taste.Lean
+	}
 	return steering, liked, on, err
 }

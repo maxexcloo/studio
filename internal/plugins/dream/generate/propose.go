@@ -279,8 +279,14 @@ func (s *Service) Propose(ctx context.Context, a accounts.Account, state wire.Ac
 			}
 		}
 	} else if c.Kind == "video" && c.Source != "comparison" {
-		if err := s.writer.WriteClip(ctx, a, &c, cards, state.Work.VideoSeconds, state.Effective.LongClips); err != nil &&
-			(c.Source == "extend" || (c.Source == "animate" && s.Assistant != nil)) {
+		err := s.writer.WriteClip(ctx, a, &c, cards, state.Work.VideoSeconds, state.Effective.LongClips)
+		switch {
+		case err == nil:
+		case c.Source != "extend" && (c.Source != "animate" || s.Assistant == nil):
+			in := wire.ReadInputs(c.Inputs)
+			in.Unscripted = true
+			c = wire.WithInputs(c, in)
+		default:
 			// Never queue an unwritten extend card or a static image-prompt animate card when a writer is active.
 			if c.Source == "extend" {
 				s.uncontinued.Store(*c.SourceID, time.Now().Add(continueRest))

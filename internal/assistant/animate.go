@@ -544,9 +544,12 @@ func (s *Service) Animate(ctx context.Context, a accounts.Account, input Animate
 				var picked animateBrief
 				if picked, err = s.picking(ctx, a, models, input, itemBrief); err == nil {
 					ctx, itemBrief = s.openOn(clean, a, picked, item)
+					// What they typed is named beside what was chosen for it.
+					typed := detail
 					if input.Instruction == "" {
-						detail = said(picked.picked, guide)
+						typed = guide
 					}
+					detail = said(picked.picked, typed)
 				}
 			}
 			mu.Lock()

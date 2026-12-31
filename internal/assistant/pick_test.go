@@ -60,3 +60,18 @@ func TestPickForMeRunsWhatItChose(t *testing.T) {
 		})
 	}
 }
+
+// With an instruction typed too, Prompt History names both it and what was chosen for it.
+func TestPickForMeIsNamedBesideAnInstruction(t *testing.T) {
+	t.Parallel()
+	s, a, item, _ := openStudio(t, `{"choice":"Push In"}`, `{"prompt":"An old sailor mends a net by lamplight","summary":"slow hands"}`)
+	res, err := s.Animate(t.Context(), a, AnimateInput{IDs: []int64{item.ID}, Model: "cloud/talker", GenerationModel: radiancefake.VideoModel,
+		Theme: "animate:pick-camera", Instruction: "He looks up", Seconds: 5}, false)
+	if err != nil || res.Prompts[0].Error != "" {
+		t.Fatalf("%+v %v", res, err)
+	}
+	steps := res.Prompts[0].Steps
+	if got := steps[len(steps)-1].Detail; !strings.HasPrefix(got, "Push In · He looks up") {
+		t.Errorf("Prompt History says %q", got)
+	}
+}

@@ -95,7 +95,18 @@ func chatSchema(schema json.RawMessage) json.RawMessage {
 		properties[own.name] = property
 		names = append(slices.DeleteFunc(names, func(name string) bool { return name == own.name }), own.name)
 	}
+	s["properties"] = object(names, properties)
+	out, err := json.Marshal(s)
+	if err != nil {
+		return schema
+	}
+	return out
+}
+
+// object is a JSON object of the values named, in that order.
+func object(names []string, values map[string]json.RawMessage) json.RawMessage {
 	var b bytes.Buffer
+	b.WriteByte('{')
 	for i, name := range names {
 		if i > 0 {
 			b.WriteByte(',')
@@ -103,14 +114,10 @@ func chatSchema(schema json.RawMessage) json.RawMessage {
 		key, _ := json.Marshal(name)
 		b.Write(key)
 		b.WriteByte(':')
-		b.Write(properties[name])
+		b.Write(values[name])
 	}
-	s["properties"] = json.RawMessage("{" + b.String() + "}")
-	out, err := json.Marshal(s)
-	if err != nil {
-		return schema
-	}
-	return out
+	b.WriteByte('}')
+	return b.Bytes()
 }
 
 // ordered reads a JSON object's values with its names in the order written, or nil for anything else.

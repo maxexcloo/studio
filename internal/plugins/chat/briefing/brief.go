@@ -71,10 +71,10 @@ func (s *Service) Compose(ctx context.Context, account int64, c wire.Conversatio
 		return ctx, b, err
 	}
 	ctx = generation.WithGuides(ctx, guides...)
-	// A chat about video writes its prompts by the motion writer's rules, whatever model makes them.
+	// A chat about video writes the prompts of the clips it starts from words alone, whatever model makes them.
 	filming := ""
 	if video {
-		filming = "\n" + motion.Natural
+		filming = "\n" + motion.Alive
 	}
 	// The person's own instructions come before Studio's.
 	own := ""

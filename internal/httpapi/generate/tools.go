@@ -24,7 +24,7 @@ const enhanceSchema = `"enhance":{"type":"string","description":"%s; guides only
 "enhance_add_ons":{"type":"array","items":{"type":"string"},"description":"Enhance add-ons (run alone when enhance is off): guides (default), negative, or an improve add-on style ID from library."}`
 
 // asideSchema is the set_aside argument of the tools that take a finished prompt.
-const asideSchema = `"set_aside":{"type":"array","items":{"type":"string"},"maxItems":20,"description":"Words the user's taste always includes that what they ask for now goes against, as where they ask for that very thing to vary, each exactly as their taste gives it. The prompts may then leave them out. Never words can't be set aside."}`
+const asideSchema = `"set_aside":{"type":"array","items":{"type":"string"},"maxItems":20,"description":"Words the user's taste always includes that this request goes against, each exactly as their taste gives it, so the prompts may leave them out. Never words can't be set aside."}`
 
 // recipeSchema is the recipe argument of the tools that run one.
 const recipeSchema = `"recipe":{"type":"string","description":"A saved recipe's name from recipes, only when asked: its model, LoRAs and settings, instead of naming a model; one without a model is LoRAs for the model named or the usual one; other arguments change it."},

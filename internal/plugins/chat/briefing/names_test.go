@@ -6,9 +6,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/domains"
+	"github.com/maxexcloo/studio/internal/domains/domainstest"
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/library/records"
+	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/plugins/chat/chattest"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -66,6 +69,40 @@ func TestChatIsToldWhatItStartsOnWithNoDefault(t *testing.T) {
 	}
 	if told, given, err = s.GenerationModels(t.Context(), a.ID, true); err != nil || !strings.Contains(told, "Write beats.") || len(given) != 2 {
 		t.Fatalf("a chat about video is told %q, given %q, %v", told, given, err)
+	}
+}
+
+// A default the person's Taste never uses would have generate refuse Chat's first call, so Chat is told of, and a call
+// that names no model runs on, one it allows, of a class where the call asks for one.
+func TestChatStartsOnAModelTasteAllows(t *testing.T) {
+	t.Parallel()
+	shared, a := chattest.New(t, nil, func(string, any) {})
+	s := New(shared)
+	offerLoRA(t, s)
+	s.Queue = queue.New(t.Context(), s.Store, nil, events.New(), nil)
+	s.Store.Models.SetRoles(models.Roles{ImageFast: radiancefake.ImageModel})
+	account, err := s.Store.Accounts.EnabledAccount(t.Context(), a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	starts := func(never ...taste.Ref) (model string) {
+		t.Helper()
+		s.Core = domains.New(domains.Offers{Taste: domainstest.Taste{Steers: taste.Steering{Never: taste.Side{Refs: never}}}})
+		model, err := tools.GenerateModel(t.Context(), s.Services, account, []byte(`{"prompt":"a gum tree"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if told, _, err := s.GenerationModels(t.Context(), a.ID, false); err != nil || !strings.Contains(told, "(model ID "+model+")") {
+			t.Fatalf("a call runs on %s, told %q, %v", model, told, err)
+		}
+		return model
+	}
+	if model := starts(); model != radiancefake.ImageModel {
+		t.Fatalf("starts on %s, not the default", model)
+	}
+	never := taste.Ref{Kind: "models", ID: radiancefake.ImageModel, Never: true}
+	if model := starts(never); model == "" || model == radiancefake.ImageModel {
+		t.Fatalf("with the default marked never, starts on %q", model)
 	}
 }
 

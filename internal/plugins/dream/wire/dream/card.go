@@ -53,19 +53,29 @@ func (c Card) History(in Inputs, member int, source items.Media, made provenance
 	for i := range led {
 		led[i].Negative = strings.TrimSpace(negative)
 	}
+	skipped := func(led provenance.PromptHistory) provenance.PromptHistory {
+		for _, skip := range []struct {
+			it     bool
+			detail string
+		}{
+			{in.Unadapted, "Not adapted to the model, as no text model could rewrite it"},
+			{in.Unscripted, "Runs its prompt as it is, as no text model could write how it moves"},
+		} {
+			if skip.it {
+				led = led.With(provenance.PromptStep{Step: provenance.StepSkipped, Detail: skip.detail, Prompt: prompt, Negative: negative})
+			}
+		}
+		return led
+	}
 	if !rewritten {
-		return append(idea, led...)
+		return skipped(append(idea, led...))
 	}
 	led = append(led, idea...)
 	kind := provenance.StepVaried
 	if c.Source == "remaster" || c.Axis == "model" {
 		kind = provenance.StepAdapted
 	}
-	led = led.With(provenance.PromptStep{Step: kind, Model: in.Writer, Detail: detail(""), Prompt: prompt, Negative: negative})
-	if in.Unadapted {
-		led = led.With(provenance.PromptStep{Step: provenance.StepSkipped, Detail: "Not adapted to the model, as no text model could rewrite it", Prompt: prompt, Negative: negative})
-	}
-	return led
+	return skipped(led.With(provenance.PromptStep{Step: kind, Model: in.Writer, Detail: detail(""), Prompt: prompt, Negative: negative}))
 }
 
 // Pictureless reports whether the card is a clip written without a picture only as there was none to open

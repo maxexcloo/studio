@@ -2,8 +2,15 @@ package calls
 
 import (
 	"encoding/json"
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
+
+	"github.com/maxexcloo/studio/internal/assistant"
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 func TestAssistantArgumentsKeepNamedModelsAndMakeOne(t *testing.T) {
@@ -52,5 +59,46 @@ func TestACallNamingAnArgumentTwiceIsRefused(t *testing.T) {
 		if got := Unclear(args); got != want {
 			t.Errorf("unclear(%s) = %v", args, got)
 		}
+	}
+}
+
+// Each reply sends every tool offered, so the longest go without the arguments few requests need, which they name,
+// until the model finds the tool.
+func TestRareArgumentsAreOfferedOnceFound(t *testing.T) {
+	t.Parallel()
+	tools := map[string]plugin.Tool{"generate": {Description: "Queue generation.", InputSchema: plugin.Schema(`"prompt":{"type":"string"},"steps":{"type":"integer"},"song":{"type":"integer"}`, "")}}
+	for i := range fewTools {
+		tools[fmt.Sprintf("extra_%d", i)] = plugin.Tool{Description: "Extra.", InputSchema: plugin.Schema("", "")}
+	}
+	s := New(&assistant.Service{Services: plugin.Services{Tools: tools}}, nil)
+	offered := func(found ...string) (tool radiance.ToolDefinition, searchable map[string]plugin.Tool) {
+		t.Helper()
+		step := s.Offer(accounts.Account{}, radiance.Capabilities{Tools: true}, true, nil, found, true)
+		seen := 0
+		for _, o := range step.Offered {
+			if o.Function.Name == "generate" {
+				tool, seen = o.Function, seen+1
+			}
+		}
+		if seen != 1 || step.Usable["generate"].Description != "Queue generation." || slices.Contains(step.DeferredBuiltins, "generate") {
+			t.Fatalf("generate is offered %d times: %+v", seen, step.DeferredBuiltins)
+		}
+		return tool, step.Searchable
+	}
+	tool, searchable := offered()
+	if names := string(tool.Parameters); strings.Contains(names, `"steps"`) || strings.Contains(names, `"song"`) || !strings.Contains(names, `"prompt"`) ||
+		!strings.Contains(tool.Description, "It also takes song, steps:") {
+		t.Errorf("offered %q with %s", tool.Description, names)
+	}
+	var found []string
+	for _, query := range []string{"generate", "sampling steps"} {
+		found = nil
+		args, _ := json.Marshal(map[string]string{"query": query})
+		if find(searchable, string(args), &found); !slices.Equal(found, []string{"generate"}) {
+			t.Errorf("%q found %q", query, found)
+		}
+	}
+	if tool, _ = offered(found...); !strings.Contains(string(tool.Parameters), `"steps"`) || tool.Description != "Queue generation." {
+		t.Errorf("found, it is offered as %q with %s", tool.Description, tool.Parameters)
 	}
 }

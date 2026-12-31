@@ -10,8 +10,8 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
-// Chat writes video prompts by the motion writer's rules, with tools or without, and a chat about
-// anything else goes without them.
+// Chat is told what a clip's movement is to be, with tools or without, but not the motion writer's own rules, and a
+// chat about anything else goes without.
 func TestChatAboutVideoKeepsMovementNatural(t *testing.T) {
 	t.Parallel()
 	for words, want := range map[string]bool{
@@ -39,7 +39,7 @@ func TestChatAboutVideoKeepsMovementNatural(t *testing.T) {
 				t.Fatalf("%q ended %+v", words, turn)
 			}
 			// The reply's own request comes before those that name the chat and suggest what is next.
-			if system := <-systems; strings.Contains(system, motion.Natural) != want || strings.Contains(system, "can't use Studio's tools") == tools {
+			if system := <-systems; strings.Contains(system, motion.Alive) != want || strings.Contains(system, motion.Natural) || strings.Contains(system, "can't use Studio's tools") == tools {
 				t.Errorf("%q with tools %v, want the rules %v:\n%s", words, tools, want, system)
 			}
 		}

@@ -622,11 +622,11 @@ func (s Service) unnamedModel(ctx context.Context, a accounts.Account, args Requ
 	if kind == "image" && (len(args.References) > 0 || pictured) {
 		kind = "edit"
 	}
-	model, moved, err := s.resolveTier(ctx, a, kind, args.Tier)
+	model, moved, err := s.Unnamed(ctx, a, kind, args.Tier)
 	// Without a model that takes their pictures, characters keep to their appearance in words.
 	if err != nil && kind == "edit" && len(args.References) == 0 {
 		kind = "image"
-		model, moved, err = s.resolveTier(ctx, a, kind, args.Tier)
+		model, moved, err = s.Unnamed(ctx, a, kind, args.Tier)
 	}
 	var names []string
 	for _, l := range args.LoRAs {

@@ -32,7 +32,7 @@ import (
 
 // everything loads all that is compiled into Studio, each plugin on, over a fresh store and asking url as
 // Radiance. It starts no background task.
-func everything(t *testing.T, url string) (*store.Store, map[string]plugin.Contribution) {
+func everything(t *testing.T, url string) (db *store.Store, loaded map[string]plugin.Contribution, tools map[string]plugin.Tool) {
 	t.Helper()
 	t.Setenv("STUDIO_TEST_KEY", strings.Repeat("fixture-", 8))
 	registered := maps.Clone(plugins.All)
@@ -42,19 +42,24 @@ func everything(t *testing.T, url string) (*store.Store, map[string]plugin.Contr
 	for id := range plugins.All {
 		configs[id] = config.Plugin{Enabled: true, Settings: needed[id]}
 	}
-	db, hub := testsqlite.OpenStore(t), events.New()
+	hub := events.New()
+	db = testsqlite.OpenStore(t)
 	dir := t.TempDir()
 	files, err := media.New(filepath.Join(dir, "studio"), db, hub)
 	if err != nil {
 		t.Fatal(err)
 	}
 	client := radiance.New(url, "")
-	loaded, err := plugin.Load(t.Context(), registered, configs, plugin.Services{Store: db, Radiance: client, Media: files, DataDir: dir, Queue: queue.New(t.Context(), db, files, hub, nil), PublicURL: "http://studio.invalid",
-		Background: upkeep.New(client.FleetLoad, upkeep.Window{}, 6000), Assistant: &choosing.Assistant{}, Models: config.Models{Embedding: "fixture"}, Admin: &plugin.Admin{}}, hub, httpapi.Tools)
+	loaded, err = plugin.Load(t.Context(), registered, configs, plugin.Services{Store: db, Radiance: client, Media: files, DataDir: dir, Queue: queue.New(t.Context(), db, files, hub, nil), PublicURL: "http://studio.invalid",
+		Background: upkeep.New(client.FleetLoad, upkeep.Window{}, 6000), Assistant: &choosing.Assistant{}, Models: config.Models{Embedding: "fixture"}, Admin: &plugin.Admin{}}, hub, func(s plugin.Services) map[string]plugin.Tool {
+		// Every part adds its own to these.
+		tools = httpapi.Tools(s)
+		return tools
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return db, loaded
+	return db, loaded, tools
 }
 
 // before are rows the ones in named are put in or beside.
@@ -149,7 +154,7 @@ func TestEveryPlaceThatNamesAModelIsDeclared(t *testing.T) {
 		fmt.Fprintf(w, `{"data":[%s]}`, strings.Join(cards, ","))
 	}))
 	defer upstream.Close()
-	db, loaded := everything(t, upstream.URL)
+	db, loaded, _ := everything(t, upstream.URL)
 	if _, err := db.Accounts.SignIn(t.Context(), "fixture", "Fixture", true); err != nil {
 		t.Fatal(err)
 	}
@@ -233,7 +238,7 @@ var kept = map[string]string{
 
 // A new column for a model or LoRAs is either changed when they are renamed or says here why not.
 func TestNoColumnForAModelIsForgotten(t *testing.T) {
-	db, _ := everything(t, "http://radiance.invalid")
+	db, _, _ := everything(t, "http://radiance.invalid")
 	places := map[string]bool{}
 	for _, place := range named {
 		for _, at := range strings.Fields(place.at) {

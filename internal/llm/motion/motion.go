@@ -27,6 +27,10 @@ import (
 // quiet or as wild as the scene, for every writer of a video prompt.
 const Natural = `Movement is physically real unless the request asks otherwise: walking or running, each foot lands in its turn and holds as the weight shifts onto it, an animal's in its own gait; each action takes one clear path a body can follow, the camera keeps to its subject's pace, and bodies, clothing, held props and where things stand stay whole and consistent. The picture is alive from its first frame to its last, as quiet or as wild as the scene: someone who holds still still breathes, and the world around them goes on. Say this as the movement seen.`
 
+// Alive is Natural's aims alone, for Chat's model: Studio's own writer, told Natural, writes the clip wherever one
+// grows out of a picture or another clip.
+const Alive = `A video's movement is physically real unless the request asks otherwise, and its picture alive from first frame to last, as quiet or as wild as the scene. Say this as the movement seen.`
+
 // Speaking says when someone speaks in a clip whose model has sound, for whoever decides what happens in it.
 // It leaves the answer to the scene: neither who is there nor how many decides it, and silence is as good.
 const Speaking = `The clip has sound, so the moment may turn on what someone says, a person on their own included, where it gives them a reason to say it aloud. Where words would only tell what is already seen, nobody speaks, and that is just as good.`
