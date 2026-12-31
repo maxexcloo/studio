@@ -82,7 +82,7 @@ test("Chat search finds a chat by what its reply said @shared", async ({ page, r
 
   await open(page, "/chat");
   const chats = page.getByRole("navigation", { name: "Chats", exact: true });
-  const search = page.getByRole("textbox", { name: "Search Chats", exact: true });
+  const search = page.getByRole("textbox", { name: "Search Chat", exact: true });
   await search.fill(word.toLowerCase());
   await expect(chats.getByText(found.title, { exact: true })).toBeVisible();
   // A row shows its chat's last line.
@@ -101,7 +101,7 @@ test("The chat list stays beside the thread on desktop and opens it over the lis
   if (page.viewportSize()!.width < 600) {
     // The list waits beside the open chat, off screen.
     await expect(chats).not.toBeInViewport();
-    await page.getByRole("button", { name: "Chats", exact: true }).click();
+    await page.getByRole("button", { name: "Chat", exact: true }).click();
     await expect(page).toHaveURL(/\/chat$/);
     await expect(chats).toBeInViewport();
   } else {
@@ -402,7 +402,7 @@ test("Selecting chats deletes them together, and chats with no messages aren't l
     chats
       .getByRole("link", { name: new RegExp(`^${title} `) })
       .or(chats.getByRole("button", { name: new RegExp(`^${title} `) }));
-  await page.getByRole("textbox", { name: "Search Chats", exact: true }).fill("Bulk");
+  await page.getByRole("textbox", { name: "Search Chat", exact: true }).fill("Bulk");
   await expect(row(kept.title)).toBeVisible();
   await expect(row(empty.title)).toHaveCount(0);
   // A row's menu opens on a right-click, or a hold on a phone.
@@ -472,7 +472,7 @@ test("Deleted chats leave the list before Studio answers, and one refused comes 
 test("A chat row's Select starts selecting with that chat picked", async ({ page, request }) => {
   const { title } = await chatWithReply(request, "Pick Me", "Listed.");
   await open(page, "/chat");
-  await page.getByRole("textbox", { name: "Search Chats", exact: true }).fill(title);
+  await page.getByRole("textbox", { name: "Search Chat", exact: true }).fill(title);
   await page
     .getByRole("navigation", { name: "Chats", exact: true })
     .getByRole("link", { name: new RegExp(`^${title} `) })

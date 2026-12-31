@@ -167,7 +167,7 @@ test("A chat that couldn't load leaves a phone its way back to the list @shared"
   ]) {
     await open(page, `/chat/${id}`);
     await expect(page.getByText(says!, { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Chats", exact: true }).click();
+    await page.getByRole("button", { name: "Chat", exact: true }).click();
     await expect(page).toHaveURL(/\/chat$/);
     await expect(page.getByRole("link", { name: new RegExp(`^${chat.title} `) })).toBeVisible();
   }

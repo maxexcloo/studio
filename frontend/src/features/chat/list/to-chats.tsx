@@ -6,7 +6,7 @@ import { leave } from "../../../lib/history/back";
 import { Button } from "../../../ui/buttons/button";
 import { Icon } from "../../../ui/marks/icon";
 
-/** Goes back to the list from what is open, as Chats and a phone's left swipe do. */
+/** Goes back to the list from what is open, as its Back and a phone's left swipe do. */
 export function useToChats() {
   const navigate = useNavigate();
   return () => {
@@ -15,13 +15,13 @@ export function useToChats() {
   };
 }
 
-/** Back to the list from an open chat, where the list doesn't show beside it. */
+/** Back to the list, by the page's name, from an open chat or session, where the list doesn't show beside it. */
 export function ToChats() {
   const toChats = useToChats();
   return (
     <Button variant="ghost" class="-ml-3 shrink-0 lg:hidden" onClick={toChats}>
       <Icon of={ArrowLeft} />
-      Chats
+      Chat
     </Button>
   );
 }

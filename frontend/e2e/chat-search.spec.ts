@@ -24,7 +24,7 @@ test("A chat search shows the line that matched and opens the chat at it", async
       .toBe(2 * (i + 1));
   }
   await open(page, "/chat");
-  await page.getByRole("textbox", { name: "Search Chats", exact: true }).fill(word);
+  await page.getByRole("textbox", { name: "Search Chat", exact: true }).fill(word);
   const row = page
     .getByRole("navigation", { name: "Chats", exact: true })
     .getByRole("link", { name: new RegExp(`^${chat.title} `) });
@@ -57,7 +57,7 @@ test("A search result from an earlier version opens the chat showing it", async 
   });
   await expect.poll(async () => (await messages()).at(-1)?.content).toBe("Something else.");
   await open(page, "/chat");
-  await page.getByRole("textbox", { name: "Search Chats", exact: true }).fill(word);
+  await page.getByRole("textbox", { name: "Search Chat", exact: true }).fill(word);
   const row = page
     .getByRole("navigation", { name: "Chats", exact: true })
     .getByRole("link", { name: new RegExp(`^${chat.title} `) });

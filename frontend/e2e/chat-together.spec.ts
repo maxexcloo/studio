@@ -31,7 +31,7 @@ test("Chats and Iterate sessions share a list, each says which it is, and either
       .click()
       .then(() => pick(page, to));
   await show("Iterate", "All");
-  await list.getByRole("textbox", { name: "Search Chats", exact: true }).fill(tag);
+  await list.getByRole("textbox", { name: "Search Chat", exact: true }).fill(tag);
   const chats = list.locator("[data-chat]"),
     sessions = list.locator("[data-trail]");
   await expect(chats).toHaveCount(1);
@@ -57,7 +57,7 @@ test("Chats and Iterate sessions share a list, each says which it is, and either
   await expect(pictures(page, session)).toHaveCount(1);
   if (isPhone(page)) await backToTrails(page);
   // The list keeps the search that found the session, which leaves the chat out.
-  await list.getByRole("textbox", { name: "Search Chats", exact: true }).fill(tag);
+  await list.getByRole("textbox", { name: "Search Chat", exact: true }).fill(tag);
   await chats.getByRole("link").click();
   await expect(page).toHaveURL(new RegExp(`/chat/${chat.id}$`));
   await expect(messageBox(page)).toBeVisible();
@@ -76,7 +76,7 @@ test("A chat and a session ticked together are deleted together", async ({ page,
   const list = trailList(page);
   await list.getByRole("button", { name: "Iterate", exact: true }).click();
   await pick(page, "All");
-  await list.getByRole("textbox", { name: "Search Chats", exact: true }).fill(tag);
+  await list.getByRole("textbox", { name: "Search Chat", exact: true }).fill(tag);
   // The search is in, so what is ticked next is this spec's own.
   await expect(list.locator("[data-chat]")).toHaveCount(1);
   await rowMenu(page, session);
@@ -85,7 +85,7 @@ test("A chat and a session ticked together are deleted together", async ({ page,
   const both = list.getByText("2 Selected", { exact: true });
   await expect(both).toBeVisible();
   // One a search leaves out isn't counted, as Delete would leave it alone, and is ticked still after.
-  const search = list.getByRole("textbox", { name: "Search Chats", exact: true });
+  const search = list.getByRole("textbox", { name: "Search Chat", exact: true });
   await search.fill(session);
   await expect(list.getByText("1 Selected", { exact: true })).toBeVisible();
   await search.fill(tag);

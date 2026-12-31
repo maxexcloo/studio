@@ -30,6 +30,7 @@ import {
 import { useItemActions } from "../items/menus/actions";
 import { useDiscard } from "./discard";
 import type { Step } from "./join";
+import { loadOlder } from "./older";
 import { ABOUT, StepView } from "./step-view";
 import type { useSteps } from "./steps";
 import { NewTrail, useOpenTrail, useTrailMenu } from "./trail-menu";
@@ -236,22 +237,10 @@ export function Session(props: { of: ReturnType<typeof useSteps>; back: JSX.Elem
       settle();
     },
   );
-  // Older steps load as the start of the trail comes near; watched anew after each page, as a short
-  // one can leave it in view.
-  createEffect(
-    () => (list.isSuccess ? list.data.pages.length : 0),
-    () => {
-      const near = new IntersectionObserver(
-        ([e]) =>
-          e?.isIntersecting &&
-          list.hasNextPage &&
-          !list.isFetchingNextPage &&
-          void list.fetchNextPage(),
-        { root: scroller, rootMargin: "800px 0px 0px 0px" },
-      );
-      near.observe(top);
-      return () => near.disconnect();
-    },
+  loadOlder(
+    list,
+    () => top,
+    () => scroller,
   );
   // Desktops type in the dock held open here; phones get the composer's drawer, with room for a whole prompt.
   const compose = () => {

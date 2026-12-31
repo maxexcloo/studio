@@ -182,7 +182,7 @@ const SCREENS: Screen[] = [
   ["videos-empty", (c) => emptyWall(c.page, "/videos")],
   ["audio", (c) => at(c.page, "/videos?output=audio", (p) => p.getByText(/tour shanty/i))],
   ["audio-empty", (c) => emptyWall(c.page, "/videos?output=audio")],
-  ["chat", (c) => at(c.page, "/chat", (p) => p.getByRole("textbox", { name: "Search Chats" }))],
+  ["chat", (c) => at(c.page, "/chat", (p) => p.getByRole("textbox", { name: "Search Chat" }))],
   [
     "chat-open",
     (c) =>
@@ -231,8 +231,11 @@ const SCREENS: Screen[] = [
       await expect(pictures(c.page, "A tour kettle on a bench, steaming").first()).toBeVisible();
       // The list beside it, where there is room for one, hears of a step after the trail does.
       const beside = trailList(c.page);
-      if (await beside.isVisible())
-        await expect(beside.locator("[data-trail]:has([aria-current])")).toContainText("2 Steps");
+      if (await beside.isVisible()) {
+        const row = beside.locator("[data-trail]:has([aria-current])");
+        await expect(row).toContainText("2 Steps");
+        await expect(row.locator("img")).toHaveCSS("opacity", "1");
+      }
     },
   ],
   [

@@ -229,7 +229,7 @@ test("A question's choices fill the chat box without submitting, and stay gone o
   await expect(log(page).getByRole("button", { name: "Square", exact: true })).toBeHidden();
   // A phone's layout builds the chat anew, whose box stays empty.
   await page.setViewportSize({ width: 390, height: 800 });
-  await expect(page.getByRole("button", { name: "Chats", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Chat", exact: true })).toBeVisible();
   await expect(log(page).getByText("Portrait", { exact: true })).toBeVisible();
   await expect(box).toHaveValue("");
 });
