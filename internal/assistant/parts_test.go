@@ -57,8 +57,9 @@ func TestLongClipPartsAreWrittenInTurn(t *testing.T) {
 	}
 }
 
-// The parts of a clip that doesn't follow its model's guide are written without it.
-func TestLongClipPartsFollowGuidesOnlyWhereTheirClipDoes(t *testing.T) {
+// A clip that doesn't follow its model's guide has its parts written without it, and so is a prompt in
+// sections written again for a model that takes prose.
+func TestAClipsWritersFollowGuidesOnlyWhereItDoes(t *testing.T) {
 	t.Parallel()
 	for name, test := range map[string]struct {
 		addOns []string
@@ -83,7 +84,15 @@ func TestLongClipPartsFollowGuidesOnlyWhereTheirClipDoes(t *testing.T) {
 				t.Fatalf("asked %q: %v", asked, err)
 			}
 			if got := strings.Contains(asked, "Write beats."); got != test.want {
-				t.Errorf("the writer was given the guide: %v, want %v", got, test.want)
+				t.Errorf("the parts' writer was given the guide: %v, want %v", got, test.want)
+			}
+			asked = ""
+			params = map[string]json.RawMessage{"prompt": json.RawMessage(`"integrated_multimodal_description: [Shot 1] A gull lands."`)}
+			if err := s.expand(t.Context(), a, &job, params); err != nil || asked == "" {
+				t.Fatalf("asked %q: %v", asked, err)
+			}
+			if got := strings.Contains(asked, "Write beats."); got != test.want {
+				t.Errorf("the writer of a prompt in sections was given the guide: %v, want %v", got, test.want)
 			}
 		})
 	}
