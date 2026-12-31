@@ -87,14 +87,12 @@ func (m *motionAsk) instruction() string {
 		sound, speech = "", "The clip has no sound, so nobody speaks."
 	}
 	return strings.Join([]string{
-		fmt.Sprintf(`Under "motion", name %d ideas for a %s second video clip%s that opens on this image as its first frame; Studio shows the person the %d that differ most. First read the picture's own register, from quiet and tender to wild, and play every idea at it. Each is a small scene in which something happens:`,
+		fmt.Sprintf(`Under "motion", name %d ideas for a %s second video clip%s that opens on this image as its first frame; Studio shows the person the %d that differ most. Each is a small scene in which something happens, played at the picture's own register, from quiet to wild:`,
 			motionIdeasAsked, strconv.FormatFloat(m.seconds, 'f', -1, 64), sound, motionIdeasCount),
-		`- "beats": ` + m.count() + ` in time order, each one present-tense sentence of 8 to 16 words showing one clear event. The first starts something, each next one happens because of it, and the last leaves things visibly different from the opening. An event takes 2 to 3 seconds to see, so never pack two into a beat.`,
-		"- Use the place and its props, let people and animals deal with one another, and let the world act back, as gently or as forcefully as the picture suggests. A glance, a smile or a shift of weight can be a beat where it means something here; a camera move alone never is.",
-		"- Keep everyone's identity, build and outfit, and the place, style and light. Whatever comes in must belong there. Never add a child. " + speech,
+		`- "beats": ` + m.count() + ` in time order, each one present-tense sentence of 8 to 16 words showing one clear event, which takes 2 to 3 seconds to see. Each happens because of the one before, and the last leaves things visibly different from the opening. A glance can be one where it means something here; a camera move alone never is.`,
+		"- Everyone's look and outfit, the place, style and light stay. Whoever comes in is an adult or an animal who belongs there. " + speech,
 		`- "camera": one sentence starting "The camera" that says how it follows this action. ` + take,
-		"- Everything moves in real time, as gentle or as brisk as the scene really is.",
-		"- Make the ideas differ in what sets them off, who or what acts, how it turns out and how the camera tells it, not only in detail.",
+		"- Make the ideas differ in what happens and how it is told, not only in detail.",
 	}, "\n")
 }
 

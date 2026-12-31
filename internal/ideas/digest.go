@@ -23,12 +23,12 @@ const (
 	happenedGist = 640
 )
 
-var digestInstruction = prompts.Lines(`Below are a person's latest generation prompts, newest first. Name what they overuse, so the next ones can go elsewhere: up to 8 short phrases, most repeated first, each a setting, action, prop, light, framing, mood, look or way of opening that at least three of them share. Name only what is really there, by what it is rather than by quoting, and none where nothing recurs.`,
+var digestInstruction = prompts.Lines(`Below are a person's latest generation prompts, newest first. Name what they overuse, so the next ones can go elsewhere: up to 8 short phrases, most repeated first, each something that at least three of them share. Name only what is really there, by what it is rather than by quoting, and none where nothing recurs.`,
 	prompts.Data("the prompts"), prompts.JSON(`{"overused": ["<phrase>"]}`))
 
 // happenedInstruction sums up clips for ideas that start from a picture or another clip, which settle who
 // is there, how they look and where: only what happens can differ, so only that is named.
-var happenedInstruction = prompts.Lines(`Below is what happens in a person's latest clips, newest first. Name what keeps happening in them, so that something else happens in the next one: up to 8 short phrases, most repeated first, each something that at least three of them share in what sets the moment off, what is done or said, how it turns out or how it is filmed. Make each so particular that the next clip could easily do otherwise, and leave out anything so broad that keeping clear of it would rule out much of what could happen. Leave out who is there, how they look and where they are. Name only what is really there, by what it is rather than by quoting, and none where nothing recurs.`,
+var happenedInstruction = prompts.Lines(`Below is what happens in a person's latest clips, newest first. Name what keeps happening in them, so that something else happens in the next one: up to 8 short phrases, most repeated first, each something that at least three of them share in what happens or how it is filmed, and particular enough that the next clip could easily do otherwise. Leave out who is there, how they look and where they are. Name only what is really there, by what it is rather than by quoting, and none where nothing recurs.`,
 	prompts.Data("the clips"), prompts.JSON(`{"overused": ["<phrase>"]}`))
 
 // digest is what an account's recent work of one kind overuses, as of its newest prompt.

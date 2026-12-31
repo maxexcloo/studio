@@ -184,8 +184,15 @@ func (b builder) animating(bases []learn.Base, from string) (wire.Card, error) {
 		if p != nil {
 			c.ProjectID = &p.ID
 		}
-		c.Clip = wire.ClipWriting{Opening: source.ID, Theme: theme.Instruction}
-		c.Clip.Decided, c.Clip.Talk = theme.Decides()
+		c.Clip = wire.ClipWriting{Opening: source.ID}
+		if theme.Pick {
+			if c.Clip.Choice, err = theme.Choice(b.ctx, b.s.Store, b.account, "", b.rng); err != nil {
+				return wire.Card{}, err
+			}
+		} else {
+			c.Clip.Theme = theme.Instruction
+			c.Clip.Decided, c.Clip.Talk = theme.Decides()
+		}
 		in := wire.Inputs{SourceID: source.ID, Model: b.mix.Model(b.drafts(models), b.learnt.Scores, b.rng), References: []int64{source.ID}}
 		if b.exploring {
 			if other := b.mix.Explore(models, in.Model, b.settings.Exploration, b.rng); other != "" {

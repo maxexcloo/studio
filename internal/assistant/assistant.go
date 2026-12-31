@@ -23,16 +23,16 @@ import (
 )
 
 // rewriteTask is what Enhance asks of its writer, of one prompt or of several together.
-const rewriteTask = "Rewrite the visual generation prompt so the model renders it well. Keep every subject, detail, style, mood, framing and quoted text the person asked for, translating any other language into English."
+const rewriteTask = "Rewrite the visual generation prompt so the model renders it well, with everything the person asked for kept, in English but for quoted text."
 
 var assistantInstructions = map[string]string{
 	"rewrite": prompts.Lines(rewriteTask,
 		prompts.Craft, prompts.JSON(`{"text": "<the rewritten prompt>"}`)),
-	"adapt": prompts.Lines("Adapt a finished visual generation prompt (the user message) to the form the model it runs on responds to best, as the prompting guide below says. Keep exactly the same scene: every subject and how many there are, each one's age, appearance, clothing and action, the place, props, light, mood, style, camera, framing and quoted text stay as specific as they are, translated into English where they aren't quoted. Add nothing, drop nothing and change no fact, even where the guide suggests more to describe. Never invent an age, outfit, prop, location, room or background the prompt doesn't state; leave a setting it doesn't name unnamed. Change only the form: syntax, structure, order, length, formatting and emphasis, leaving behind any labels, tags or weights meant for another model. Where the guide wants a shorter prompt, tighten the wording and never the content. A prompt that already has the guide's form comes back as it is.",
+	"adapt": prompts.Lines("Adapt a finished visual generation prompt (the user message) to the form the model it runs on responds to best, as the prompting guide below says. Change only the form, leaving behind labels, tags or weights meant for another model: every fact stays as specific as it is, in English but for quoted text, and nothing is dropped or added, even where the guide suggests more to describe. What the prompt leaves unsaid stays unsaid. A prompt that already has the guide's form comes back as it is.",
 		prompts.JSON(`{"text": "<the adapted prompt>"}`)),
 	"negative": prompts.Lines("Write a negative prompt for the supplied visual generation prompt: "+prompts.NegativeTraits+". Never list anything the prompt asks for.",
 		prompts.JSON(`{"text": "<the negative prompt>"}`)),
-	"fix": prompts.Lines("Rewrite the original visual generation prompt so its result no longer shows the reported problem: rewrite the words that caused it in place. Preserve the subject, composition and style unless they caused the problem.",
+	"fix": prompts.Lines("Rewrite the original visual generation prompt so its result no longer shows the reported problem: rewrite the words that caused it in place, and keep the rest.",
 		prompts.Craft, prompts.JSON(`{"text": "<the revised prompt>"}`)),
 	"brief": prompts.Lines("Write a short project brief for a visual series with a goal, an art direction and three ideas that belong together.",
 		prompts.JSON(`{"text": "<the brief>"}`)),
@@ -42,8 +42,8 @@ var assistantInstructions = map[string]string{
 		prompts.JSON(`{"text": "<the list>"}`)),
 	"name": prompts.Lines("Name the visual project the supplied brief describes in two to four words, in Title Case and Australian English spelling.",
 		prompts.JSON(`{"text": "<the name>"}`)),
-	"suggest": prompts.Lines(`Suggest twelve concrete changes the person could apply to the supplied draft prompt; do not apply them. `+specificChanges+` Respect every explicit constraint in the draft and go furthest in what it leaves open.`,
-		menuItems+" Write each request as one sentence of 14 to 35 words naming what is done, with what, and what visibly changes.",
+	"suggest": prompts.Lines(`Suggest twelve changes the person could apply to the supplied draft prompt; do not apply them. `+specificChanges+` Keep to what the draft settles and go furthest in what it leaves open.`,
+		menuItems+" Each request is one sentence of 14 to 35 words saying what visibly changes.",
 		prompts.JSON(`{"steps": [{"label": "<label>", "brief": "<short brief>", "request": "<the change>"}]}`)),
 }
 
@@ -86,8 +86,9 @@ type Input struct {
 	asked    string
 	// Offered are the labels suggest already showed, which a refresh moves away from.
 	Offered []string `json:"offered,omitempty"`
-	// template is the change template Change came from.
+	// template is the change template Change came from, and picked its name where Pick for Me chose it.
 	template templates.Template
+	picked   string
 	// Variants is how many prompts vary writes, and lets ask-change answer a request to vary with that many.
 	Variants int `json:"variants,omitempty"`
 }
@@ -178,10 +179,13 @@ func (s *Service) Assist(ctx context.Context, a accounts.Account, input Input) (
 			return Draft{}, templates.ErrUnknown
 		}
 		if kind == "change" {
-			if input.Change, err = template.Direction(ctx, s.Store, a, string(input.Mode), Seeded()); err != nil {
-				return Draft{}, err
+			if template.Pick {
+				if template, err = s.pickChange(ctx, a, input, template); err != nil {
+					return Draft{}, err
+				}
+				input.picked = template.Name
 			}
-			input.template = template
+			input.Change, input.template = template.Direction(), template
 		} else {
 			extra = "\nStyle: " + template.Instruction
 		}
@@ -227,7 +231,7 @@ func (s *Service) Assist(ctx context.Context, a accounts.Account, input Input) (
 	} else if !levelOff && input.Action == "rewrite" && extra != "" {
 		extra = "\nThen apply the style below." + extra
 	} else if !levelOff && input.Action == "rewrite" {
-		extra = "\nMatch the effort to the input: expand a short prompt without inventing unrelated subjects, and only tidy a detailed one."
+		extra = "\nExpand a short prompt from its own subject, and only tidy a detailed one."
 	}
 	if input.Action == "next-steps" {
 		return s.nextSteps(ctx, a, input)
@@ -366,7 +370,7 @@ func (s *Service) Assist(ctx context.Context, a accounts.Account, input Input) (
 		}
 		var overused []string
 		if overused, lost = s.IdeasBy(ctx, a, input.Model).Overused(ctx, brief); len(overused) > 0 {
-			steering += "\nThe person's recent work overuses these, so choose other details wherever their prompt leaves them open, without mentioning them: " + strings.Join(overused, "; ") + "."
+			steering += "\nTheir recent work overuses these, so go elsewhere wherever their prompt leaves it open, without mentioning them: " + strings.Join(overused, "; ") + "."
 		}
 	}
 	switch {

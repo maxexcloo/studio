@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"maps"
+	"errors"
 	"math/rand/v2"
 	"path/filepath"
 	"reflect"
@@ -19,6 +19,7 @@ import (
 	"github.com/maxexcloo/studio/internal/library/writer"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/queue/capability"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
@@ -107,16 +108,14 @@ func TestBuiltInsSitInAtMostFiveFolders(t *testing.T) {
 
 func TestDirectionAdaptsOnlyDynamicTemplates(t *testing.T) {
 	t.Parallel()
-	db := templateStore(t)
 	fixed := Template{Instruction: "Light it from one window."}
-	if text, err := fixed.Direction(t.Context(), db, accounts.Account{}, "edit", nil); err != nil || text != fixed.Instruction {
-		t.Fatalf("a fixed template should go as written: %q %v", text, err)
+	if text := fixed.Direction(); text != fixed.Instruction {
+		t.Fatalf("a fixed template should go as written: %q", text)
 	}
 	dynamic := fixed
 	dynamic.Dynamic = true
-	text, err := dynamic.Direction(t.Context(), db, accounts.Account{}, "edit", nil)
-	if err != nil || !strings.HasPrefix(text, fixed.Instruction) || text == fixed.Instruction {
-		t.Fatalf("a dynamic template should be a direction to adapt: %q %v", text, err)
+	if text := dynamic.Direction(); !strings.HasPrefix(text, fixed.Instruction) || text == fixed.Instruction {
+		t.Fatalf("a dynamic template should be a direction to adapt: %q", text)
 	}
 }
 
@@ -132,10 +131,7 @@ func TestOnlyChangeTemplatesLeadWithTheSubject(t *testing.T) {
 			t.Fatalf("%d %s templates: %v", len(list), kind, err)
 		}
 		for _, template := range list {
-			text, err := template.Direction(t.Context(), db, accounts.Account{}, "", rand.New(rand.NewPCG(1, 0)))
-			if err != nil {
-				t.Fatal(err)
-			}
+			text := template.Direction()
 			want := 0
 			if kind == "change" {
 				want = 1
@@ -151,60 +147,72 @@ func TestOnlyChangeTemplatesLeadWithTheSubject(t *testing.T) {
 	}
 }
 
-// Pick for Me offers a few of its folder's approaches at a time, and in turn all that the action takes.
-func TestPickForMeDrawsAFewApproaches(t *testing.T) {
+// Pick for Me offers every template of its folder that the action takes, none always first, and what is chosen is
+// that very template, which then runs as though it had been picked.
+func TestPickForMeOffersItsWholeFolder(t *testing.T) {
 	t.Parallel()
 	db := templateStore(t)
-	var templates []Template
+	named := regexp.MustCompile(`(?m)^- ([^:]+): `)
+	picks := 0
 	for _, kind := range []string{"animate", "change"} {
 		list, err := List(t.Context(), db, accounts.Account{}, kind)
 		if err != nil {
 			t.Fatal(err)
 		}
-		templates = append(templates, list...)
-	}
-	named := regexp.MustCompile(`(?m)^- ([^:]+): `)
-	picks := 0
-	for _, pick := range templates {
-		if !pick.Pick {
-			continue
-		}
-		picks++
-		actions := []string{"edit", "recreate"}
-		if pick.Kind == "animate" {
-			actions = []string{""}
-		}
-		for _, action := range actions {
-			if action != "" && !pick.Allows(action) {
+		for _, pick := range list {
+			if !pick.Pick {
 				continue
 			}
-			want, offered, first := map[string]bool{}, map[string]bool{}, map[string]bool{}
-			for _, other := range templates {
-				if other.Kind == pick.Kind && other.Group == pick.Group && other.Dynamic && !other.Pick && !other.Modifier && !other.Uncensored && (action == "" || other.Allows(action)) {
-					want[other.Name] = true
-				}
+			picks++
+			actions := []string{"edit", "recreate"}
+			if kind == "animate" {
+				actions = []string{""}
 			}
-			for seed := range uint64(100) {
-				text, err := pick.Direction(t.Context(), db, accounts.Account{}, action, rand.New(rand.NewPCG(seed, 0)))
-				if err != nil {
-					t.Fatal(err)
+			for _, action := range actions {
+				if action != "" && !pick.Allows(action) {
+					continue
 				}
-				found, once := named.FindAllStringSubmatch(text, -1), map[string]bool{}
-				for _, name := range found {
-					once[name[1]], offered[name[1]] = true, true
+				want, first := map[string]Template{}, map[string]bool{}
+				for _, other := range list {
+					if other.Group == pick.Group && other.Dynamic && !other.Pick && !other.Modifier && !other.Uncensored && (action == "" || other.Allows(action)) {
+						want[other.Name] = other
+					}
 				}
-				if len(found) != pickedFrom || len(once) != pickedFrom {
-					t.Fatalf("%s %s offered %q", pick.ID, action, found)
+				for seed := range uint64(100) {
+					choice, err := pick.Choice(t.Context(), db, accounts.Account{}, action, rand.New(rand.NewPCG(seed, 0)))
+					if err != nil {
+						t.Fatal(err)
+					}
+					var chose string
+					got, err := choice.Make(t.Context(), "A quiet pier", nil, func(_ context.Context, messages []radiance.ChatMessage) (string, error) {
+						found := named.FindAllStringSubmatch(messages[0].Content, -1)
+						if len(found) != len(want) || strings.Contains(messages[0].Content, want[found[0][1]].Instruction) {
+							t.Fatalf("%s %s offered %q, want %d by name and description", pick.ID, action, found, len(want))
+						}
+						first[found[0][1]], chose = true, found[int(seed)%len(found)][1]
+						return `{"choice":"` + strings.ToUpper(chose) + `: and why"}`, nil
+					})
+					if err != nil || !reflect.DeepEqual(got, want[chose]) || got.Direction() != want[chose].Direction() || got.Pick {
+						t.Fatalf("%s %s chose %q and got %+v, %v", pick.ID, action, chose, got, err)
+					}
 				}
-				first[found[0][1]] = true
-			}
-			if !maps.Equal(offered, want) || !maps.Equal(first, want) {
-				t.Errorf("%s %s offered %v, led with %v, want %v", pick.ID, action, offered, first, want)
+				if len(first) != len(want) {
+					t.Errorf("%s %s led with %v, want each of %d in turn", pick.ID, action, first, len(want))
+				}
 			}
 		}
 	}
 	if picks != 7 {
 		t.Errorf("found %d Pick for Me templates", picks)
+	}
+	// A name that isn't there is asked for once more, then fails rather than standing for another.
+	asks := 0
+	_, err := Choice{"Choose.", []Template{{Name: "One"}, {Name: "Two"}}}.Make(t.Context(), "", nil, func(context.Context, []radiance.ChatMessage) (string, error) {
+		asks++
+		return `{"choice":"Three"}`, nil
+	})
+	if !errors.Is(err, radiance.ErrUnusable) || asks != 2 {
+		t.Errorf("a name not offered gave %v after %d asks", err, asks)
 	}
 }
 
@@ -382,10 +390,8 @@ func TestBestFitAndSurpriseMeLeadTheirMenus(t *testing.T) {
 		if words := strings.Fields(got.Description); len(words) < 2 || len(words) > 5 || len([]rune(got.Description)) > 32 || !strings.HasSuffix(got.Description, ".") {
 			t.Errorf("%s has an unfit description: %q", id, got.Description)
 		}
-		// No approaches of other templates are drawn into it, so nothing draws from rng.
-		text, err := got.Direction(t.Context(), db, accounts.Account{}, "", nil)
-		if err != nil || !strings.HasSuffix(text, got.Instruction) || strings.Contains(text, "\n- ") {
-			t.Errorf("%s should direct in its own words alone: %q %v", id, text, err)
+		if text := got.Direction(); !strings.HasSuffix(text, got.Instruction) || strings.Contains(text, "\n- ") {
+			t.Errorf("%s should direct in its own words alone: %q", id, text)
 		}
 	}
 	// An administrator may switch one off, but nothing else goes without a folder.

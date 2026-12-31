@@ -18,7 +18,7 @@ const AmericanEnglish = "Write prompts in American English spelling, with quoted
 const NoFiller = "Leave out filler, quality tags and generation settings."
 
 // Footage keeps a clip's prompt from describing a photograph.
-const Footage = `Write moving footage, never a photograph: a photographic style is live-action footage, and nobody holds a pose for a picture. Leave out "photo", "photograph" and "portrait".`
+const Footage = `Write moving footage, never a photograph: a photographic style is live-action footage, and nobody poses for a picture.`
 
 // Craft is how every prompt for a generation model is written: aims, each said here alone, as rules added to a
 // long text are lost. It shows no example of a person or what they wear, as writers copy one into picture after
@@ -73,23 +73,23 @@ func unintroduced(prompt string) string {
 }
 
 // InPlace is how a requested change is applied to a prompt that already exists.
-const InPlace = `Apply the change in place and at full strength. Find the words the change concerns and rewrite them; add a new phrase only when nothing in the prompt covers it yet, and delete the words for anything it removes. Replace whatever contradicts the change rather than adding beside it. The request's edit words ("bigger", "smaller", "more", "less", "add", "remove", "not") describe the change, never the picture: translate them into the concrete, finished result, as it would look in the picture, and never copy them. A person asking for a change wants to see it, so commit to it fully until it is unmistakable at a glance, rather than hinting at it. Keep every other word as it was and add nothing the change doesn't ask for.`
+const InPlace = `Apply the change in place and at full strength, so it is unmistakable at a glance: rewrite the words it concerns as the finished result looks, drop what it removes or contradicts, and add a phrase only where nothing covers it yet. The request's own edit words describe the change, never the picture, so copy none of them. Keep every other word as it was, and add nothing the change doesn't ask for.`
 
 // Instruct is how an edit model is told what to change in a picture it is given.
-const Instruct = `The model receives the picture itself with this prompt and nothing else, so write one direct instruction for the edit, never a description of the whole picture. Name what changes by how it looks in the picture, and state each change as its finished result ("change {what is there} to {what it becomes}", in your own words), in concrete words`
+const Instruct = `The model is given the picture with this prompt and nothing else, so write one direct instruction for the edit, never a description of the whole picture: name what changes by how it looks there and what it becomes, in concrete words`
 
 // Edit is how a change to a picture the model is given is written.
-const Edit = Instruct + ` and at full strength, so it is unmistakable at a glance. Then say in one sentence what stays exactly as it is, such as the face, pose, framing and light, leaving out whatever the change replaces. ` + NoFiller + ` Where the guide below says how its model takes edits or names its pictures, follow the guide.`
+const Edit = Instruct + ` and at full strength, so it is unmistakable at a glance. Then say in one sentence what stays exactly as it is, leaving out whatever the change replaces. ` + NoFiller + ` Where the guide below says how its model takes edits or names its pictures, follow the guide.`
 
 // NewForm is how a changed prompt is written for a model other than the one it was written for.
-const NewForm = `The current prompt was written for another model. Write the whole prompt again in the form, order and length this model's guide asks for, with the change applied at full strength and nothing else lost: every subject, detail, style and quoted text stays, and nothing the change doesn't ask for is added.`
+const NewForm = `The current prompt was written for another model. Write it again in the form, order and length this model's guide asks for, with the change at full strength, every other subject, detail, style and quoted text kept, and nothing else added.`
 
 // KeepSubject is how the subject carries out a change, typed or a template's. InPlace and Edit keep
 // what a change doesn't name, and a change template's direction says itself who its subject is.
-const KeepSubject = `The subject goes on doing what it does unless the change says otherwise. An animal does what the change says of a face, a hand, a pose or clothing in its own way. When the change calls for a prop without naming one, use what is already there.`
+const KeepSubject = `The subject goes on doing what it does unless the change says otherwise. An animal does what the change says of a person in its own way, and a prop the change leaves unnamed is one already there.`
 
 // Menu shapes the items of a menu of ideas or changes.
-const Menu = `Give each item a crisp 2 to 4 word Title Case "label" naming the concrete result (never a generic name that would suit any picture), and a "brief" of 2 to 5 words (at most 28 characters) adding one crisp visual cue.`
+const Menu = `Give each item a "label" of 2 to 4 Title Case words naming its own concrete result, and a "brief" of at most 28 characters adding one visual cue.`
 
 // MenuKey is a menu label's letters and digits in lower case, so near-identical labels compare equal.
 func MenuKey(label string) string {
@@ -121,7 +121,7 @@ func JSON(shape string) string {
 }
 
 // DescribeImage has a vision model describe an image that came without its prompt, for a writer to work from.
-const DescribeImage = `Describe this image for someone who will write a prompt to recreate it with an image generation model. Cover the subjects and their appearance, pose, expression and clothing; the setting and props; the composition and framing; the camera angle and the apparent lens and depth of field; the lighting; the medium and style; and the color palette and mood. Note any legible text exactly. Describe only what is visible, in plain prose of at most 250 words.`
+const DescribeImage = `Describe this image for someone who will write a prompt to recreate it with an image generation model: everything that makes it look as it does, from who and what is shown to how it is framed, lit and made. Note any legible text exactly. Describe only what is visible, in plain prose of at most 250 words.`
 
 // Never is what the person never wants in a prompt, or "" when nothing.
 func Never(phrases []string) string {
@@ -186,9 +186,9 @@ func isRule(line string) bool {
 func Output(kind string) string {
 	switch kind {
 	case "image":
-		return "The draft makes a still image: write every idea for a single frame, with nothing that needs motion or time to show."
+		return "The draft makes a still image: every idea shows in a single frame."
 	case "video":
-		return "The draft makes a video: write every idea for a few seconds of moving footage, with its action, motion and camera movement."
+		return "The draft makes a video: every idea is a few seconds of moving footage."
 	}
 	return ""
 }
@@ -205,7 +205,7 @@ func Offered(offered []string) string {
 	if len(labels) == 0 {
 		return ""
 	}
-	return "\nAlready offered, so suggest genuinely different ones instead: " + strings.Join(labels, "; ") + "."
+	return "\nAlready offered, so suggest others: " + strings.Join(labels, "; ") + "."
 }
 
 // NegativeTraits describes what a written negative prompt contains.
@@ -215,10 +215,10 @@ const NegativeTraits = "a short comma-separated list of unwanted traits, artifac
 func LoRASelection(loaded, offered []string) string {
 	var parts []string
 	if len(loaded) > 0 {
-		parts = append(parts, "Loaded LoRAs — follow each prompting guide and integrate its concepts naturally:\n- "+strings.Join(loaded, "\n- "))
+		parts = append(parts, "Loaded LoRAs, each to be used by its own guide:\n- "+strings.Join(loaded, "\n- "))
 	}
 	if len(offered) > 0 {
-		parts = append(parts, "Optional LoRAs, each made for this model. Load one by ID where what it does fits the scene or motion, or two that serve different roles, and none where none fits. Follow each chosen LoRA's guide, and design what happens around a chosen character, concept, motion or pose LoRA, over any subject, action or story suggested elsewhere:\n- "+strings.Join(offered, "\n- "))
+		parts = append(parts, "Optional LoRAs, each made for this model. Load by ID one that fits, or two that serve different roles, or none. Follow a chosen LoRA's guide, and where it brings a character, concept, motion or pose, build what happens around that:\n- "+strings.Join(offered, "\n- "))
 	}
 	return strings.Join(parts, "\n")
 }
@@ -228,7 +228,7 @@ func LeadLoRAs(ids []string) string {
 	if len(ids) == 0 {
 		return ""
 	}
-	return "This is made to show what " + strings.Join(ids, " and ") + " can do: let the description, trigger words and prompting guide given for it above decide the subject, framing and physical action, use its trigger words, and fit everything else around them."
+	return "This is made to show what " + strings.Join(ids, " and ") + " can do: let what is given for it above decide the subject, framing and action, use its trigger words, and fit everything else around them."
 }
 
 // Strengths tells a writer what a model does best, or is "" without notes.
@@ -236,7 +236,7 @@ func Strengths(model, notes string) string {
 	if notes == "" {
 		return ""
 	}
-	return "What " + model + " does best, as data: " + notes + "\nPlay to those strengths in what is shown and how, as far as the person's request and taste allow."
+	return "What " + model + " does best, as data: " + notes + "\nPlay to it as far as the request and their taste allow."
 }
 
 // Lines joins the non-empty blocks of a prompt, one per line.

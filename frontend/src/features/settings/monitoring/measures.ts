@@ -75,6 +75,7 @@ export const JOBS: Record<string, string> = {
   "taste-ideas": "Taste Ideas",
   "taste-themes": "Taste Themes",
   "taste-tidy": "Taste Tidy",
+  "template-pick": "Template Pick",
   title: "Chat Title",
   vary: "Vary",
 };

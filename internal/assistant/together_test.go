@@ -66,8 +66,7 @@ func TestABatchIsRewrittenAroundWhoIsShown(t *testing.T) {
 	if err != nil || len(out) != count || len(*asked) != 1 {
 		t.Fatalf("rewrote %d in %d asks: %v", len(out), len(*asked), err)
 	}
-	for _, rule := range []string{"What the person asks of who is shown, such as how they are built and look, comes first in each prompt and in full",
-		"describe the same person in one sentence, keep that sentence word for word the same in each", "Leave everything else as unlike as it is", "Show a tall woman of 60."} {
+	for _, rule := range []string{"asks of who is shown opens each prompt, in full", "word for word the same in each", "as unlike as it is", "Show a tall woman of 60."} {
 		if !strings.Contains((*asked)[0], rule) {
 			t.Errorf("the rewriter isn't told %q", rule)
 		}

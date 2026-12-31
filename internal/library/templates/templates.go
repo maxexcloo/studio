@@ -10,7 +10,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"math/rand/v2"
 	"net/http"
 	"slices"
 
@@ -52,7 +51,7 @@ type Template struct {
 	Uncensored bool          `json:"uncensored,omitempty"`
 	// Dynamic makes the instruction a direction the writer adapts to each picture, not a script.
 	Dynamic bool `json:"dynamic,omitempty"`
-	// Pick has the writer choose among its folder's dynamic templates.
+	// Pick has a text model choose among its folder's dynamic templates (Choice).
 	Pick bool `json:"pick,omitempty"`
 	// Needs is what a modifier takes of a video model, and Opposes the modifier it can't join, by ID.
 	Needs   Need   `json:"needs,omitempty"`
@@ -181,27 +180,10 @@ func (t Template) Shape(c capability.Set, provider provenance.Provider) (s prove
 	return s, writer.Shape(t.Aspect, ratio)
 }
 
-// pickedFrom is how many approaches Pick for Me's writer chooses among: few enough that it doesn't
-// settle on one favourite for every picture, enough that one suits.
-const pickedFrom = 4
-
-// Direction is what a template tells its writer (writer.Direction). Pick for Me's approaches are drawn by rng
-// in random order, of those in its folder that action (edit, recreate, or neither) may use.
-func (t Template) Direction(ctx context.Context, db *store.Store, a accounts.Account, action string, rng *rand.Rand) (string, error) {
-	says := writer.Template{Instruction: t.Instruction, Pick: t.Pick, Change: t.Kind == "change", Adapt: t.Dynamic && !t.Open}
-	if t.Pick {
-		list, err := List(ctx, db, a, t.Kind)
-		if err != nil {
-			return "", err
-		}
-		list = slices.DeleteFunc(list, func(other Template) bool {
-			return other.Group != t.Group || !other.Dynamic || other.Pick || other.Modifier || other.Uncensored || other.Unreviewed || action != "" && !other.Allows(action)
-		})
-		for _, i := range rng.Perm(len(list))[:min(pickedFrom, len(list))] {
-			says.Approaches = append(says.Approaches, writer.Approach{Name: list[i].Name, Instruction: list[i].Instruction})
-		}
-	}
-	return writer.Direction(says), nil
+// Direction is what a template tells its writer (writer.Direction). Pick for Me's writer is told what it chose
+// instead (Choice).
+func (t Template) Direction() string {
+	return writer.Direction(writer.Template{Instruction: t.Instruction, Change: t.Kind == "change", Adapt: t.Dynamic && !t.Open})
 }
 
 // ErrUnknown says no template of that kind and ID is there for the account.

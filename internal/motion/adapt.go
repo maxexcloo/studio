@@ -49,7 +49,7 @@ func Plain(prompt string, opening, closing bool) string {
 // one's own form with the same events. The reply is checked with CheckAdapted.
 func (b *Brief) Adapt(prompt string) []radiance.ChatMessage {
 	b.Theme, b.ManyShots = prompt, strings.Contains(prompt, "[Shot 2]") || proseCut.MatchString(prompt)
-	goal := "Rewrite this video prompt for the video model " + b.Model + " in its own form. Keep exactly the same people, events and their order, mood, camera move, spoken words and sounds; change the length, order, detail and format to what this model responds to best."
+	goal := "Rewrite this video prompt in the form the video model " + b.Model + " responds to best. The people, the events and their order, the mood, the camera move, the spoken words and the sounds stay exactly as they are; only length, detail and format change."
 	if Structured(b.Prompting) {
 		opening := "starting with [Shot 1]"
 		if b.Opening != nil {
@@ -60,7 +60,7 @@ func (b *Brief) Adapt(prompt string) []radiance.ChatMessage {
 		}
 		goal += "\nUse MiniMax H3's three sections in order: integrated_multimodal_description: (" + opening + "), overall_soundscape:, and non_diegetic_music: (N/A unless the prompt has music). Studio adds H3's first-frame line itself, so don't write it."
 	} else {
-		goal += "\nWrite one clean present-tense paragraph without H3 section labels, [Shot] markers, <Picture 1> tags, or <d> dialogue tags."
+		goal += "\nWrite one present-tense paragraph of plain prose, without section labels, shot markers or tags."
 	}
 	system := prompts.Lines(goal, Natural, prompts.Data("the prompt"), prompts.Content(b.Explicit), prompts.AmericanEnglish,
 		prompts.JSON(`{"prompt": "<the prompt>"}`), b.guide())

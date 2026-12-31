@@ -20,6 +20,7 @@ import (
 	"github.com/maxexcloo/studio/internal/ideas/ideastest"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/library/loras"
+	"github.com/maxexcloo/studio/internal/library/templates"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -59,7 +60,7 @@ func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
 		t.Errorf("the instruction should set no scene of its own:\n%s", system)
 	}
 	for _, want := range []string{"What they like: boats", "This idea explores a new concept.", "Project brief (Harbours):", "- Avoid: cars", "Liked prompts:",
-		"the brief comes first", "go well outside", "Loaded LoRAs — follow each prompting guide and integrate its concepts naturally:\n- ink", "Frame and dress the shot so what each loaded LoRA changes stays clearly visible."} {
+		"its brief comes first", "go well outside", "Loaded LoRAs, each to be used by its own guide:\n- ink", "What each loaded LoRA changes stays clearly visible."} {
 		if !strings.Contains(user, want) {
 			t.Errorf("the writer should be given %q:\n%s", want, user)
 		}
@@ -71,7 +72,7 @@ func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
 	}
 	// Whoever names the idea is asked for the same, and it is chosen apart from what they passed on.
 	named := w.brief(ideas.Brief{}, "guide")
-	for _, want := range []string{"This idea explores a new concept.", "the brief comes first", "go well outside"} {
+	for _, want := range []string{"This idea explores a new concept.", "its brief comes first", "go well outside"} {
 		if !strings.Contains(named.Goal, want) {
 			t.Errorf("the idea should be asked for %q: %s", want, named.Goal)
 		}
@@ -101,7 +102,7 @@ func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
 	}
 	w.Basis, w.Kind = "", "video"
 	if video := w.Messages(accounts.Account{}, "guide")[0].Content; !strings.Contains(video, "the medium and look their taste favors") || !strings.Contains(video, "never a photograph") ||
-		strings.HasSuffix(video, "\nguide") {
+		!strings.Contains(video, "only for what it can show and move") {
 		t.Errorf("a video idea's opening scene should follow their taste, without the model's format:\n%s", video)
 	}
 	if n := strings.Count(user, "- a quiet harbour"); n != 1 {
@@ -404,6 +405,24 @@ func TestWriteClipWritesTheMotionPromptForTheModel(t *testing.T) {
 		t.Fatalf("the card should keep the length the writer paced: %+v", in.Params)
 	}
 
+	// Pick for Me as the theme chooses for the picture in a call of its own, then runs what it chose.
+	picking := templates.Choice{Asks: "Choose one.", Among: []templates.Template{{Name: "Chase", Description: "After it.", Kind: "animate", Instruction: "Run after it."},
+		{Name: "Pause", Description: "A breath.", Kind: "animate", Instruction: "Catch a breath."}}}
+	services, a2, chosen := dreamtest.FakeChat(t, "resident", `{"choice":"Pause"}`, dreamtest.H3Reply)
+	p := New(&core.Service{Services: services})
+	var pier int64
+	if err := p.Store.Write(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,caption)
+			VALUES (?,'image','x',832,1248,0,'image/png','a pier','m',0,'A quiet pier.') RETURNING id`, a2.ID).Scan(&pier)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	c = wire.Card{Kind: "video", Source: "animate", Prompt: "a pier", Inputs: json.RawMessage(`{"model":"h3"}`), Clip: wire.ClipWriting{Opening: pier, Choice: picking}}
+	if err := p.WriteClip(ctx, a2, &c, cards, 8, "sometimes"); err != nil || len(*chosen) != 2 || !strings.Contains((*chosen)[0], "A quiet pier.") ||
+		!strings.Contains((*chosen)[1], "Theme: Catch a breath.") || strings.Contains((*chosen)[1], "Chase") {
+		t.Fatalf("Pick for Me should run what it chose for the picture: %v %v", err, *chosen)
+	}
+
 	// Without a theme an animate card whose writer fails returns false rather than falling back to
 	// a static still-image prompt.
 	c = wire.Card{Kind: "video", Source: "animate", Prompt: "photo of a woman running on a boardwalk", Inputs: json.RawMessage(`{"model":"h3"}`), Clip: wire.ClipWriting{Opening: image, Excluded: []string{"gulls"}}}
@@ -504,7 +523,7 @@ func TestWriterChoosesAnOfferedLoRAOnlyWhereItFits(t *testing.T) {
 		if got, _ := json.Marshal(in.Params["loras"]); string(got) != want {
 			t.Errorf("%s: loras %s, want %s", reply, got, want)
 		}
-		if !strings.Contains((*sent)[0], "ink (Ink: line drawing;") || !strings.Contains((*sent)[0], "none where none fits") {
+		if !strings.Contains((*sent)[0], "ink (Ink: line drawing;") || !strings.Contains((*sent)[0], "or two that serve different roles, or none") {
 			t.Errorf("the writer should be offered the LoRAs with what they do: %s", (*sent)[0])
 		}
 	}
@@ -542,7 +561,7 @@ func TestTasteIdeasMakeUpNewPeople(t *testing.T) {
 	w := Writing{Template: "A new idea from a liked prompt.", Kind: "image", Model: "m", Basis: "A potter", Saved: []string{"a tall man with a beard"}}
 	messages := w.Messages(accounts.Account{}, "")
 	asked := messages[0].Content + messages[1].Content
-	for _, want := range []string{"make up someone new", "a tall man with a beard"} {
+	for _, want := range []string{"Anyone shown is someone new", "a tall man with a beard"} {
 		if !strings.Contains(asked, want) {
 			t.Errorf("the writer should be told %q: %s", want, asked)
 		}

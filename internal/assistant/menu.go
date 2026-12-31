@@ -7,7 +7,7 @@ import (
 )
 
 // specificChanges grounds suggested changes in the picture.
-const specificChanges = `Ground every suggestion in what is depicted here and any context below. Make each change clearly visible at a glance in concrete visual nouns—never minor polish or vague mood words—and have each change something different in kind, not only in detail: ideas anyone would be given for any picture are the ones to leave out. Studio shows the person the four that differ most.`
+const specificChanges = `Each is grounded in what is depicted here, plain to see at a glance, and different in kind from the others; leave out what anyone would be given for any picture. Studio shows the person the four that differ most.`
 
 // menuItems shapes the menus of suggestions and next steps.
 var menuItems = prompts.Data("the supplied text") + " " + prompts.Menu

@@ -213,6 +213,12 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 	} else if strings.Contains(system, `{"overused": `) {
 		parts = []string{`{"overused":[]}`}
 	}
+	// Pick for Me gets the first of the approaches it lists.
+	if _, listed, ok := strings.Cut(system, "\n- "); ok && strings.Contains(system, `{"choice": `) {
+		name, _, _ := strings.Cut(listed, ": ")
+		reply, _ := json.Marshal(map[string]string{"choice": name})
+		parts = []string{string(reply)}
+	}
 	// A test chooses the reply by sending it after this prefix.
 	if reply, ok := strings.CutPrefix(content, "fixture:reply "); ok {
 		parts = []string{reply}

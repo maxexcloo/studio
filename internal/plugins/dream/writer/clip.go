@@ -11,12 +11,14 @@ import (
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/ideas"
 	"github.com/maxexcloo/studio/internal/library/guides"
+	"github.com/maxexcloo/studio/internal/library/templates"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	"github.com/maxexcloo/studio/internal/plugins/dream/requests"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
+	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -39,7 +41,7 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 	canWrite := s.Assistant != nil && s.Radiance != nil && in.Model != ""
 	// One of Dream's own clips is sometimes a long scene; a theme or a continuation
 	// decides its clip's length itself. Never roll long without a writer to script its beats.
-	if canWrite && w.Theme == "" && c.Source != "extend" {
+	if canWrite && w.Theme == "" && !w.Choice.Open() && c.Source != "extend" {
 		requests.LongClip(in.Params, cards[in.Model], longClips)
 	}
 	// The writer paces the clip to the length its jobs then keep.
@@ -123,6 +125,16 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 		return err
 	}
 	brief.Fresh = true
+	if w.Choice.Open() && brief.Opening != nil {
+		theme, err := s.pickTheme(ctx, a, models, w.Choice, brief, pictures)
+		if err != nil {
+			slog.Warn("Dream could not choose what suits the clip's picture", "error", err)
+			resetLong()
+			return err
+		}
+		brief.Theme = theme.Direction()
+		brief.Settle(theme.Decides())
+	}
 	// A slow vision model leaves the text writer part of the wait, and once it fails the text writer
 	// takes the rest of the calls, so the clip still gets its motion.
 	if len(in.Ideas) == 0 {
@@ -291,6 +303,24 @@ func (s *Service) clipIdea(ctx context.Context, a accounts.Account, models []rad
 		steps[0].Detail = strings.TrimPrefix(steps[0].Detail+" · Written from the picture's description, not from looking at it", " · ")
 	}
 	return steps, nil, err
+}
+
+// pickTheme makes a project's Pick for Me choice for the picture a clip opens on, with a model that sees it, else
+// from what is written of it.
+func (s *Service) pickTheme(ctx context.Context, a accounts.Account, models []radiance.Model, choice templates.Choice, brief motion.Brief, pictures []string) (templates.Template, error) {
+	return choice.Make(ctx, prompts.Lines(brief.Source(), brief.Context, prompts.Taste(brief.Taste)), pictures, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
+		if len(pictures) > 0 {
+			looking, cancel := context.WithTimeout(ctx, WriterWait/3)
+			reply, err := s.seeingReply(s.Writing(looking, a), models, messages)
+			cancel()
+			if err == nil || radiance.Declined("", err) || ctx.Err() != nil {
+				return reply, err
+			}
+			messages = slices.Clone(messages)
+			messages[1].Images = nil
+		}
+		return s.WriterReply(ctx, a, models, messages)
+	})
 }
 
 // framePicture is the picture a clip opens on, for a model that reads images: an image's
