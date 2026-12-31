@@ -63,6 +63,8 @@ type Inputs struct {
 	Character *CharacterInput `json:"character,omitempty"`
 	// Saved is the outside item a saved card is made from.
 	Saved *SavedInput `json:"saved,omitempty"`
+	// Offered are the LoRAs its writer could load, which each took a turn by it.
+	Offered []string `json:"offeredLoras,omitempty"`
 	// Ideas are those chosen for the card, as steps of Prompt History: one, or one for each of Prompts.
 	Ideas []provenance.PromptStep `json:"ideas,omitempty"`
 	// Guides name the prompting guides its prompt was written to, or each of Prompts.
@@ -99,16 +101,13 @@ func WithInputs(c Card, in Inputs) Card {
 	return c
 }
 
-// ClipWriting is what a video card's motion writer is given: the pictures its clip opens and ends
-// on (an image, or a clip it continues), none for a new idea, which opens on the card's prompt; the
+// ClipWriting is what a video card's motion writer is given: the picture its clip opens on (an image, or a
+// clip it continues), none for a new idea, which opens on the card's prompt; the
 // project's Animate theme; their taste lines, exclusions and disliked phrases; and any candidate
 // LoRAs offered for the motion writer to select only where they fit.
 type ClipWriting struct {
-	Opening, Closing int64
-	// Alone is the card's reason where the clip opens on its first picture and ends as it likes, as
-	// nothing would happen on the way to the second; "" for two that stay joined whatever they show.
-	Alone string
-	Theme string
+	Opening int64
+	Theme   string
 	// Decided are the parts of the clip the theme and modifier settle, and talk says they ask for
 	// people to speak.
 	Decided motion.Parts

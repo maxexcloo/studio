@@ -33,7 +33,7 @@ import { noop } from "../../../queries/client/client";
 import { useMediaModels } from "../../../queries/models/models";
 import { useCompareRun } from "../../../queries/plugins/compare";
 import { askText, chooseRows } from "../../../ui/dialogs/dialogs";
-import { Icon } from "../../../ui/marks/icon";
+import { Icon, icon } from "../../../ui/marks/icon";
 import type { MenuItem } from "../../../ui/menus/menu";
 import { type Batch, byLabel, choice, each, forSeveral, group } from "../../../ui/menus/menu-items";
 import { MAX_LORAS } from "../../composer/draft/draft";
@@ -134,7 +134,6 @@ export function useRecreateMenu(ctx: {
   // The model whose LoRAs the open Try Recipe goes by, "" for one that takes none.
   const [trying, setTrying] = createSignal("", { ownedWrite: true });
   const recipes = useRecipeRows(trying);
-  const icon = (of: Parameters<typeof Icon>[0]["of"]) => <Icon of={of} />;
   const comparing = (m: StoreMedia) =>
     hasPlugin(me, "compare") && m.kind !== "audio" && !m.hidden && !!m.model;
   /** Runs the item with each change on its own seed, in one comparison beside it. */

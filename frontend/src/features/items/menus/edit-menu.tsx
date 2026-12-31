@@ -23,7 +23,7 @@ import { noop, ready } from "../../../queries/client/client";
 import { useReadsImages } from "../../../queries/models/assistant";
 import { offered, useMediaModels, useModelName } from "../../../queries/models/models";
 import { askText } from "../../../ui/dialogs/dialogs";
-import { Icon } from "../../../ui/marks/icon";
+import { Icon, icon } from "../../../ui/marks/icon";
 import type { MenuItem } from "../../../ui/menus/menu";
 import {
   byHeading,
@@ -110,7 +110,6 @@ export function useEditMenu(ctx: {
     saveFrame = useSaveFrame(),
     takesReferences = useTakesReferences(),
     reads = useReadsImages();
-  const icon = (of: Parameters<typeof Icon>[0]["of"]) => <Icon of={of} />;
   // The change templates for an action, run by the assistant, and Custom…; none without it.
   const changes = (m: StoreMedia, ideas: ReturnType<typeof ctx.suggestions.items>) =>
     ideaSections(

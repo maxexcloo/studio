@@ -31,7 +31,7 @@ func TestLikedBasesDrawFromTheWholeHistory(t *testing.T) {
 		if err := tx.QueryRowContext(ctx, "SELECT min(id)+200 FROM media WHERE account_id=?", a.ID).Scan(&oldest); err != nil {
 			return err
 		}
-		bases, err := LikedBases(ctx, tx, a.ID, "image", "revisit", 20, true)
+		bases, err := LikedBases(ctx, tx, a.ID, "image", "comparison", 20, true)
 		if err != nil {
 			return err
 		}

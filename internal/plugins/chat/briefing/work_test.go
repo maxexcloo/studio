@@ -15,7 +15,7 @@ func TestChatWorkNote(t *testing.T) {
 	shared, a := chattest.New(t, nil, func(string, any) {})
 	s := New(shared)
 	c := wire.Conversation{ID: "c"}
-	if note, err := s.work(t.Context(), a.ID, c); err != nil || note != "" {
+	if note, _, err := s.work(t.Context(), a.ID, c); err != nil || note != "" {
 		t.Fatalf("a chat that queued nothing got %q, %v", note, err)
 	}
 	err := s.Store.Write(t.Context(), func(tx *sql.Tx) error {
@@ -33,7 +33,7 @@ func TestChatWorkNote(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	note, err := s.work(t.Context(), a.ID, c)
+	note, _, err := s.work(t.Context(), a.ID, c)
 	if err != nil || !strings.HasPrefix(note, "\n") || !strings.Contains(note, "1 still queued") || !strings.Contains(note, "1 failed (Out of memory)") || strings.Contains(note, "Model refused") {
 		t.Fatalf("note %q, %v", note, err)
 	}

@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"log/slog"
 	"math"
-	"math/rand/v2"
 	"slices"
 	"strconv"
 
@@ -154,18 +153,9 @@ func FitLoRAs(params map[string]any, k loras.LoRAs, prompt, family string, fits 
 	}
 }
 
-// loraShare is how often a learnt idea loads a LoRA the account's comparisons or Taste favour.
-const loraShare = .4
-
-// Prefer steers a new idea's request by what comparisons taught: for loraShare of ideas a LoRA drawn
-// (DrawLoRA) from the catalogue at its favoured strength, and the model's favoured guidance.
-func Prefer(params map[string]any, model string, catalogue []string, k Learnt, roll float64, m Mix, rng *rand.Rand) {
-	if _, set := params["loras"]; !set && roll < loraShare {
-		if name := m.DrawLoRA(catalogue, func(name string) float64 { return k.Suits(name, model) }, rng); name != "" {
-			params["loras"] = []wire.LoRA{k.Favoured(name)}
-		}
-	}
-	// A distilled model keeps the guidance it was trained for, whatever comparisons taught.
+// Prefer gives a new idea's request the guidance comparisons favour on its model. A distilled model keeps
+// what it was trained for.
+func Prefer(params map[string]any, model string, k Learnt) {
 	if k.Distilled[model] {
 		return
 	}

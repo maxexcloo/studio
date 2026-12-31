@@ -1,13 +1,4 @@
-import {
-  Columns2,
-  Download,
-  Ellipsis,
-  LayoutDashboard,
-  type IconNode,
-  SquareCheckBig,
-  Trash2,
-  X,
-} from "lucide";
+import { Columns2, Download, Ellipsis, LayoutDashboard, SquareCheckBig, Trash2, X } from "lucide";
 import { createMemo, For, onCleanup, Show } from "solid-js";
 
 import type { StoreMedia } from "../../../api/types.gen";
@@ -25,7 +16,7 @@ import { useMe } from "../../../queries/account/settings";
 import { useShownItems } from "../../../queries/media/media";
 import { ActionButton, BarDivider, NamedAction } from "../../../ui/bars/action-bar";
 import { SelectionBar as Bar } from "../../../ui/bars/selection-bar";
-import { DISLIKE, LIKE, Icon } from "../../../ui/marks/icon";
+import { DISLIKE, LIKE, Icon, icon } from "../../../ui/marks/icon";
 import { Menu, type MenuItem } from "../../../ui/menus/menu";
 import { group, menuSection } from "../../../ui/menus/menu-items";
 import { openMoodboard } from "../../items/dialogs/dialogs";
@@ -45,9 +36,7 @@ import {
 import { BOARD, galleryToAdd, useAddToProject } from "../../items/send/add-to-project";
 import { downloadAll, shareItem } from "../../items/send/share";
 import { useBulkRun } from "./bulk-run";
-import { selectAll } from "./keys";
-
-const icon = (of: IconNode) => <Icon of={of} />;
+import { selectAll, selectingAll } from "./keys";
 
 /**
  * The selection bar: the count, quick selects and only the bulk actions that apply. A finished
@@ -219,6 +208,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
   const selectEvery = (): MenuItem => ({
     label: "Select All",
     icon: icon(SquareCheckBig),
+    disabled: selectingAll(props.kind),
     onSelect: () => void selectAll(props.kind),
   });
   const tight = () => !desktop() && selection(props.kind).size > 0;
@@ -241,6 +231,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
       busy={busy()}
       onExit={() => setSelecting(props.kind, false)}
       onAll={() => void selectAll(props.kind)}
+      all={selectingAll(props.kind)}
       tight={tight()}
     >
       {/* As tall as the bar's actions, so choosing the first item never changes its height. */}

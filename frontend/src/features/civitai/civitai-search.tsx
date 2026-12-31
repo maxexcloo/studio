@@ -1,4 +1,4 @@
-import { createEffect, createSignal, untrack } from "solid-js";
+import { createEffect, createSignal, onCleanup, untrack } from "solid-js";
 
 import { civitaiLink, type CivitaiLink } from "../../app/browse/civitai-link";
 import { desktop } from "../../lib/screen/viewport";
@@ -28,10 +28,13 @@ export function SearchField(props: {
     if (value.trim() !== now())
       setView({ q: value.trim(), ...(view.tab === "models" && { model: undefined }) });
   };
-  // A tab or a saved search brings its own words.
+  // A tab or a saved search brings its own words, over any typed and not yet searched for.
   createEffect(now, (q) => {
-    if (untrack(text).trim() !== q) setText(q);
+    if (untrack(text).trim() === q) return;
+    clearTimeout(timer);
+    setText(q);
   });
+  onCleanup(() => clearTimeout(timer));
   return (
     <form
       onSubmit={(e) => {

@@ -34,7 +34,7 @@ func TestChatIsOfferedOnlyPromptsItWrites(t *testing.T) {
 	if err := json.Unmarshal(offered, &schema); err != nil {
 		t.Fatal(err)
 	}
-	if names, _ := ordered(schema.Properties); !slices.Equal(names, []string{"models", "repeat", "prompt", "total", "prompts"}) {
+	if names, _ := ordered(schema.Properties); !slices.Equal(names, []string{"models", "repeat", "same_person", "prompt", "total", "prompts"}) {
 		t.Errorf("offered %q", names)
 	}
 }

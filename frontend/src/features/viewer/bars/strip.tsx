@@ -1,3 +1,4 @@
+import { useLocation } from "@solidjs/router";
 import { useInfiniteQuery } from "@tanstack/solid-query";
 import { CircleAlert, Columns2, GitBranch, Layers, LayoutGrid } from "lucide";
 import { createEffect, createMemo, For, Show } from "solid-js";
@@ -6,7 +7,7 @@ import { mediaLabel, placeholderOf, thumbUrl } from "../../../api/media";
 import type { StoreJob, StoreMedia } from "../../../api/types.gen";
 import type { Kind } from "../../../app/gallery/gallery-state";
 import { StripRow, StripThumb, THUMB } from "../../../app/viewer/strip-row";
-import { useOpenViewer } from "../../../app/viewer/viewer-link";
+import { comparisonAt, useOpenViewer, viewerScope } from "../../../app/viewer/viewer-link";
 import { queries, queueStatuses } from "../../../data/cache/queries";
 import { persisted } from "../../../lib/saved/persisted";
 import { duration } from "../../../lib/values/format";
@@ -37,10 +38,17 @@ const [strip, saveStrip] = persisted("viewer-strip", {
   source: "results" as Source,
 });
 
-/** Whether an item's comparison is on offer: it has one and the Compare plugin is on. */
+/**
+ * Whether an item's comparison is on offer: it has one, the Compare plugin is on and the viewer isn't
+ * over a comparison already, which shows its sides together itself.
+ */
 export function useCompared() {
   const me = useMe();
-  return (m?: StoreMedia) => !!m?.comparisonId && hasPlugin(me, "compare");
+  const location = useLocation();
+  return (m?: StoreMedia) =>
+    !!m?.comparisonId &&
+    hasPlugin(me, "compare") &&
+    !comparisonAt(viewerScope(location.search)?.from);
 }
 /** Whether the viewer shows the item's comparison instead of its media. */
 export function useComparing() {

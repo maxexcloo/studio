@@ -120,7 +120,7 @@ func remoteThumbnail(ctx context.Context, input, output string) error {
 
 // webp writes a WebP of input's first frame, its long edge at most edge.
 // More holds ffmpeg's arguments for another output of the same input, made before it. It names ffmpeg's last
-// complaint when it fails.
+// complaint when it fails. The frame goes to WebP as RGB, as a grabbed one does (frame), so a clip's poster has its colours.
 func webp(ctx context.Context, input, output string, edge, quality int, more ...string) error {
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
@@ -129,7 +129,7 @@ func webp(ctx context.Context, input, output string, edge, quality int, more ...
 		"-protocol_whitelist", "file", "-threads", "1", "-i", input}, more...)
 	args = append(args, "-map", "0:v:0", "-map_metadata", "-1", "-frames:v", "1", "-filter_threads", "1", "-vf",
 		fmt.Sprintf("scale=w='min(%d,iw)':h='min(%[1]d,ih)':force_original_aspect_ratio=decrease", edge),
-		"-c:v", "libwebp", "-quality", fmt.Sprint(quality), "-threads", "1", "-f", "webp", output)
+		"-c:v", "libwebp", "-pix_fmt", "bgra", "-quality", fmt.Sprint(quality), "-threads", "1", "-f", "webp", output)
 	cmd := exec.CommandContext(ctx, "ffmpeg", args...)
 	cmd.Stderr = &stderr
 	err := cmd.Run()

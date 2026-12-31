@@ -13,7 +13,6 @@ import (
 	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
-	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/characters"
@@ -164,27 +163,14 @@ func sourceNote(p wire.Project, f wire.SourceInput) (string, *wire.ProjectInput)
 // tryStrengths are the two strengths a LoRA added to a project is first tried at.
 var tryStrengths = []float64{.6, 1}
 
-// tryAdded queues the first cards that try what was added to a project, as its own: a picture
-// made again from its recipe, and a LoRA at two strengths and against the project's first LoRA.
+// tryAdded queues the first cards that try a LoRA added to a project, as its own: at two strengths and against
+// the project's first LoRA. A picture added is only what the project's ideas start from, never made again.
 // The worker builds them as it does any pending card, so they wait for people's work and count
 // within Dream's daily limits; verdicts on the comparisons teach the LoRA's strength as any do. A
 // LoRA without its Library record yet is still downloading, so it waits to be tried.
 func tryAdded(ctx context.Context, tx *sql.Tx, account int64, p wire.Project, f wire.SourceInput) (waiting bool, err error) {
 	var tries []wire.Card
 	switch f.Kind {
-	case "image", "post":
-		for _, id := range f.Media {
-			b, err := learn.BaseOf(ctx, tx, account, id, "image")
-			if err != nil {
-				return false, err
-			}
-			if strings.TrimSpace(b.Prompt) == "" {
-				continue
-			}
-			tries = append(tries, wire.WithInputs(wire.Card{Source: "revisit", SourceID: &b.ID, Reason: "Trying what was added to the project",
-				Prompt: core.TrimPrompt(b.Prompt)}, wire.Inputs{SourceID: b.ID, Model: b.Model, Likes: []string{b.Prompt}, Params: learn.Carried(b.Params)}))
-			break
-		}
 	case "lora":
 		if f.Name == "" || p.Constraints.NoLoRAs || !slices.Contains(p.Brief.LoRAs, f.Name) {
 			return false, nil

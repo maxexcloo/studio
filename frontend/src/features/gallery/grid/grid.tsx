@@ -25,7 +25,7 @@ import { dayLabel } from "../../../lib/values/format";
 import { useRating } from "../../../queries/media/media";
 import type { Model } from "../../../queries/models/models";
 import { scaled, tileGap } from "../../../theme/presets";
-import { Icon } from "../../../ui/marks/icon";
+import { icon } from "../../../ui/marks/icon";
 import type { Layout as TileLayout, TileShow } from "../../../ui/media/tile-view";
 import { ContextMenu } from "../../../ui/menus/context-menu";
 import { openRename } from "../../items/dialogs/dialogs";
@@ -109,8 +109,6 @@ type GridProps = {
   /** A dealt-out pile's last tile loaded, and what loads its next page once that tile is drawn. */
   dealtEnd?: { id: number; load: () => void };
 };
-
-const icon = (of: Parameters<typeof Icon>[0]["of"]) => <Icon of={of} />;
 
 export type GridApi = {
   hasDay: (day: string) => boolean;

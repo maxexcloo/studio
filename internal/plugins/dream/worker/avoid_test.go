@@ -29,7 +29,7 @@ func TestDreamWithdrawsAWaitingCardTheyNowAvoid(t *testing.T) {
 	cards := map[string]int64{"A sailor in a wide hat": 0, "A sailor on that chat show": 0}
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO dream_accounts(account_id,paused,status,error,settings)
-			VALUES (?,0,'learning','','{"mixNew":0,"mixExisting":0,"mixComparisons":1}')`, a.ID); err != nil {
+			VALUES (?,0,'learning','','{"mixComparisons":100}')`, a.ID); err != nil {
 			return err
 		}
 		for _, prompt := range []string{"A sailor in a wide hat", "A sailor on that chat show"} {

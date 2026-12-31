@@ -53,8 +53,6 @@ test("Dream's menu opens its settings beside its records, and closing them retur
     "Pause After Unseen: Images",
     "Pause After Unseen: Videos",
     "Comparisons",
-    "From Your Gallery",
-    "New Ideas",
   ])
     await expect(page.getByRole("slider", { name, exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Close", exact: true }).click();

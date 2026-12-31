@@ -205,6 +205,22 @@ func TestTidyRunsForAnAccountWithNoEntries(t *testing.T) {
 	}
 }
 
+// An account that can't sign in is never due a look, so nothing is asked of a model for it.
+func TestTidyLeavesDisabledAndDeletedAccountsAlone(t *testing.T) {
+	t.Parallel()
+	for _, state := range []string{"disabled", "deleted"} {
+		s, a := service(t)
+		hear(t, s, a.ID, "chat:a", "no hats")
+		tastetest.Write(t, s.Store, func(tx *sql.Tx) error {
+			_, err := tx.Exec("UPDATE accounts SET "+state+"=1 WHERE id=?", a.ID)
+			return err
+		})
+		if looked, _, err := s.Next(t.Context()); looked || err != nil {
+			t.Errorf("a %s account was looked at: %t, %v", state, looked, err)
+		}
+	}
+}
+
 func TestGoneModelsAndLoRAsGoByTheirLibraryNames(t *testing.T) {
 	t.Parallel()
 	s, a := service(t)

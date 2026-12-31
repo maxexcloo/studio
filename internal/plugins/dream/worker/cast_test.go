@@ -2,11 +2,13 @@ package worker
 
 import (
 	"database/sql"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // A character Dream can't make is dropped, but one from Taste's old cast is tried on three days.
@@ -78,6 +80,32 @@ func TestACharacterStatesAnAdultsAge(t *testing.T) {
 	} {
 		if got := adult(appearance); got != want {
 			t.Errorf("%q is an adult: %v", appearance, got)
+		}
+	}
+}
+
+// Without a choice of the account's, every model may make a character, whatever its class or Studio's own for one.
+func TestACharactersModelFollowsOnlyTheAccountsChoice(t *testing.T) {
+	t.Parallel()
+	models := []string{"quick", "slow", "slower"}
+	speed := func(id string) string {
+		if id == "quick" {
+			return settings.SpeedFast
+		}
+		return settings.SpeedQuality
+	}
+	for name, test := range map[string]struct {
+		work   settings.WorkDefaults
+		chosen string
+		among  []string
+	}{
+		"nothing chosen":              {settings.WorkDefaults{ImageModelFast: "quick"}, "", models},
+		"a model":                     {settings.WorkDefaults{ImageModel: "slow"}, "slow", models},
+		"a class":                     {settings.WorkDefaults{ImageModel: settings.SpeedQuality}, "", models[1:]},
+		"a class with Studio's model": {settings.WorkDefaults{ImageModel: settings.SpeedQuality, ImageModelQuality: "slower"}, "slower", models},
+	} {
+		if chosen, among := characterModels(test.work, models, speed); chosen != test.chosen || !slices.Equal(among, test.among) {
+			t.Errorf("%s: %q among %v, want %q among %v", name, chosen, among, test.chosen, test.among)
 		}
 	}
 }

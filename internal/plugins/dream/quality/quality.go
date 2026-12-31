@@ -186,7 +186,8 @@ func (s *Service) Step(ctx context.Context, account int64) error {
 		}
 		// Wake for the earliest retry, or for tomorrow's catching up.
 		if err := tx.QueryRowContext(ctx, `SELECT min(q.due) FROM dream_quality q JOIN media x ON x.id=q.media_id
-			WHERE x.account_id=? AND q.attempts<? AND q.due>?`, account, reviewAttempts, now.UnixMilli()).Scan(&next); err != nil {
+			WHERE x.account_id=? AND q.attempts<? AND q.due>? AND NOT EXISTS(SELECT 1 FROM dream_jobs d JOIN dream_cards c ON c.id=d.card_id
+				WHERE d.job_id=x.job_id AND c.source='character')`, account, reviewAttempts, now.UnixMilli()).Scan(&next); err != nil {
 			return err
 		}
 		return tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1`+Unchecked+` AND c.account_id=?2)`, now.UnixMilli(), account).Scan(&waiting)

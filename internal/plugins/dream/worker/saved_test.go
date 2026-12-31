@@ -10,7 +10,6 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
-	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/models"
 )
@@ -138,41 +137,5 @@ func TestStaleSavedCardsAreWithdrawn(t *testing.T) {
 	}
 	if got := f.cards("pending"); len(got) != 1 || got[0][:len("image 3")] != "image 3" {
 		t.Fatalf("still waiting: %q", got)
-	}
-}
-
-// Love and saved cards share one lane, by turns, and leave the rest to the mix.
-func TestSavedCardsTakeTurnsWithLove(t *testing.T) {
-	t.Parallel()
-	f := newSavedFixture(t, "{}", 0)
-	made := func(source string) {
-		card := f.Card("image", source, "ready", nil)
-		job := f.Add("jobs", map[string]any{"kind": "image", "model": "m", "request": "{}", "status": "done", "created_at": 0, "updated_at": 0})
-		f.Exec("INSERT INTO dream_jobs(card_id,job_id) VALUES (?,?)", card, job)
-	}
-	for range 25 {
-		f.Card("image", "saved", "pending", map[string]any{"inputs": `{"saved":{"site":"civitai","key":"1","kind":"image"}}`})
-	}
-	f.Card("image", "love", "pending", nil)
-	f.Card("image", "taste", "pending", nil)
-	read := func() snapshot {
-		t.Helper()
-		v, err := f.s.read(t.Context(), f.a)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return v
-	}
-	v := read()
-	if v.pending[0].Source != "love" || !slices.ContainsFunc(v.pending, func(c wire.Card) bool { return c.Source == "taste" }) || v.loved["image"] {
-		t.Fatalf("love first, beside the mix: %+v", v.pending[0])
-	}
-	made("love")
-	if v = read(); v.pending[0].Source != "saved" || !v.loved["image"] {
-		t.Fatalf("after love a saved card is next, held: %q, %v", v.pending[0].Source, v.loved)
-	}
-	made("saved")
-	if v = read(); v.pending[0].Source != "love" || !v.loved["image"] {
-		t.Fatalf("after saved, love: %q, %v", v.pending[0].Source, v.loved)
 	}
 }

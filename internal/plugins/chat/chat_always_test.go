@@ -83,3 +83,44 @@ func TestScenesIncludeWhatTasteAlwaysDoes(t *testing.T) {
 		})
 	}
 }
+
+// A word Taste always includes that the request goes against stays out of a batch's prompts, a reworded one's
+// too, and is still asked of one that doesn't say so.
+func TestABatchLeavesOutWhatItsRequestGoesAgainst(t *testing.T) {
+	t.Parallel()
+	const phrase = "eye-level camera"
+	for name, test := range map[string]struct {
+		aside []string
+		want  []string
+	}{
+		"set aside": {[]string{phrase}, []string{pictures[0], pictures[2]}},
+		"kept":      {nil, []string{pictures[2] + ", " + phrase}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := &script{
+				reword: func(string, <-chan struct{}) string { return pictures[2] },
+				reply: func(round int, _ []said, st *stream) {
+					if round > 0 {
+						st.text("Queued.")
+						return
+					}
+					st.call("one", generateArgs(map[string]any{"set_aside": test.aside, "prompts": []string{pictures[0], pictures[0]}}))
+					st.end()
+				},
+			}
+			f := apitest.PluginStudioIn(t, t.TempDir(), s.serve(t), map[string]plugin.Plugin{"chat": chat.Plugin{}, "library": library.Plugin{}, "taste": taste.Plugin{}},
+				map[string]config.Plugin{"chat": {Enabled: true}, "taste": {Enabled: true}})
+			apitest.Exec(t, f, `INSERT INTO taste_profiles VALUES (1,'{"likes":{"text":"","refs":[{"kind":"words","id":"`+phrase+`","always":true}]},"dislikes":{"text":"","refs":[]},"areas":["dream"]}')`)
+			settled(t, f, ask(t, f))
+			got := slices.Sorted(slices.Values(promptsOf(jobsOf(t, f))))
+			want := slices.Sorted(slices.Values(test.want))
+			for i, prompt := range want {
+				want[i] = strings.Replace(prompt, ".,", ",", 1)
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("queued %q, want %q", got, want)
+			}
+		})
+	}
+}

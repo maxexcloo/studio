@@ -160,7 +160,7 @@ func (s *Service) Origin(ctx context.Context, account int64, item, origin items.
 	var parts []string
 	if item.Origin == "dream" {
 		var reason, question string
-		_ = s.Store.Read(ctx, func(tx *sql.Tx) error {
+		err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 			return tx.QueryRowContext(ctx,
 				`SELECT reason, question FROM dream_cards WHERE account_id=?1 AND id IN (
 				 SELECT d.card_id FROM dream_jobs d JOIN media m ON m.job_id=d.job_id WHERE m.id=?2
@@ -168,6 +168,9 @@ func (s *Service) Origin(ctx context.Context, account int64, item, origin items.
 				account, item.ID,
 			).Scan(&reason, &question)
 		})
+		if err != nil && !errors.Is(err, sql.ErrNoRows) && ctx.Err() == nil {
+			slog.Warn("read why Dream showed an item", "item", item.ID, "error", err)
+		}
 		for _, line := range [][2]string{{"Why shown", reason}, {"Question", question}} {
 			if text := strings.Join(strings.Fields(line[1]), " "); text != "" {
 				parts = append(parts, line[0]+": "+text)
@@ -178,12 +181,15 @@ func (s *Service) Origin(ctx context.Context, account int64, item, origin items.
 		return parts
 	}
 	var name, description, styles, avoid string
-	_ = s.Store.Read(ctx, func(tx *sql.Tx) error {
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx,
 			`SELECT name, description, styles, avoid FROM dream_projects WHERE account_id=? AND id=?`,
 			account, origin.OriginRef,
 		).Scan(&name, &description, &styles, &avoid)
 	})
+	if err != nil && !errors.Is(err, sql.ErrNoRows) && ctx.Err() == nil {
+		slog.Warn("read an item's Dream project", "item", item.ID, "project", origin.OriginRef, "error", err)
+	}
 	if name = strings.TrimSpace(name); name != "" {
 		parts = append(parts, "Dream project: "+name)
 	} else if origin.OriginDetail != "" {

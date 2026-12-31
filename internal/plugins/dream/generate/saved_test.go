@@ -170,6 +170,23 @@ func TestVisionLooksOnceAtASaveNothingDescribes(t *testing.T) {
 	}
 }
 
+// Recreating a saved item loads its LoRA whenever that was last used; one only drawn on leaves it to rest.
+func TestOnlyARecreationBringsALoRAThatRests(t *testing.T) {
+	t.Parallel()
+	w := savedWorldOf(t, plugin.Saved{})
+	w.Card("image", "explore", "decided", map[string]any{"inputs": `{"params":{"loras":[{"name":"ink","weight":1}]}}`})
+	models := SavedModels{Models: []string{"inked"}, Catalogue: map[string][]string{"inked": {"ink"}}}
+	for _, recreate := range []bool{true, false} {
+		w.Read(func(ctx context.Context, tx *sql.Tx) error {
+			_, offered, _, err := w.s.savedModel(ctx, tx, w.a, "image", []string{"ink"}, recreate, models, learn.Leaning{}, dreamtest.Seeded())
+			if (len(offered) == 1) != recreate {
+				t.Errorf("recreating %v offers %v", recreate, offered)
+			}
+			return err
+		})
+	}
+}
+
 func TestASaveFallsBackToItsTitleOrIsGone(t *testing.T) {
 	t.Parallel()
 	w := savedWorldOf(t, plugin.Saved{Kind: "image", Title: "Heron at dawn"}, dreamtest.Written("A new bird."))
@@ -191,19 +208,20 @@ func TestASaveFallsBackToItsTitleOrIsGone(t *testing.T) {
 	}
 }
 
-// An import from a site Dream learns from starts an animation without a like.
+// An import from a site Dream learns from starts an animation without a like, once: not when a card was
+// already made from it.
 func TestImportsStartWorkWhereDreamLearnsFromTheirSite(t *testing.T) {
 	t.Parallel()
 	g := dreamtest.NewShelf(t)
 	id := g.Image("", map[string]any{"origin": "reddit", "caption": "a heron"})
-	g.Card("image", "saved", "ready", map[string]any{"source_id": id})
+	g.Card("image", "saved", "ready", map[string]any{"source_id": g.Image("", map[string]any{"origin": "reddit", "caption": "a used heron"})})
 	for _, c := range []struct {
 		sites []string
 		want  int
 	}{{nil, 0}, {[]string{"civitai"}, 0}, {[]string{"reddit"}, 1}} {
 		g.Read(func(ctx context.Context, tx *sql.Tx) error {
 			bases, err := learn.LikedBases(ctx, tx, g.A.ID, "image", "animate", 20, true, c.sites...)
-			if len(bases) != c.want || c.want > 0 && (bases[0].Standing != "saved" || bases[0].Prompt != "a heron") {
+			if len(bases) != c.want || c.want > 0 && (bases[0].Standing != "saved" || bases[0].ID != id) {
 				t.Errorf("from %v: %+v", c.sites, bases)
 			}
 			return err

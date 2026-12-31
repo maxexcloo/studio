@@ -97,6 +97,9 @@ type Brief struct {
 	// Recent are the prompts of their latest work, newest first, and Beside other texts ideas keep
 	// apart from, such as those a menu already showed.
 	Recent, Beside []string
+	// Clips are the prompts of the clips among that work. Ideas of what happens in a clip are kept apart
+	// from what happened in those (motion.Brief.Ideas), as a picture tells no event.
+	Clips []string
 	// Images are pictures the ideas start from, for a model that reads them.
 	Images []string
 	// Explicit lets ideas be as explicit as what is asked for.
@@ -306,7 +309,11 @@ func (b Brief) messages(asked int, overused []string) []radiance.ChatMessage {
 		user = append(user, text)
 	}
 	add("Work they liked, as evidence of their taste and never a scene to repeat:", b.Likes, shownLikes)
-	add("Their recent work overuses these, so go elsewhere wherever the request leaves it open, without mentioning them:", overused, mostOverused)
+	habits := "Their recent work overuses these, so go elsewhere wherever the request leaves it open, without mentioning them:"
+	if b.Opens != "" {
+		habits = "These keep happening in their recent clips, so have something else happen wherever the request leaves it open, without mentioning them:"
+	}
+	add(habits, overused, mostOverused)
 	user = append(user, b.given()...)
 	user = append(user, "The request: "+cmp.Or(strings.TrimSpace(b.Request), "(none: "+yours+")"))
 	return []radiance.ChatMessage{{Role: "system", Content: system}, {Role: "user", Content: strings.Join(user, "\n"), Images: b.Images}}

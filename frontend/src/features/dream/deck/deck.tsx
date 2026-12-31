@@ -5,6 +5,7 @@ import { createEffect, createMemo, createSignal, For, onSettled, Show } from "so
 import { displayUrl } from "../../../api/media";
 import type { StoreMedia } from "../../../api/types.gen";
 import { openReport } from "../../../app/openers/report";
+import { useOverViewer } from "../../../app/viewer/over";
 import { useOpenViewer } from "../../../app/viewer/viewer-link";
 import { useRating } from "../../../queries/media/media";
 import { CardFace, Still } from "../../../ui/deck/deck-card";
@@ -22,8 +23,9 @@ import type { Reason, Verdict } from "./verdict";
 
 type Mix = { label: string; icon: IconNode };
 const GALLERY: Mix = { label: "From Your Gallery", icon: Images };
-/** The sources outside New Ideas, grouped as Dream's Mix settings do; a Like's follow-up is its own. */
+/** The sources outside New Ideas: a picture or clip of theirs, a comparison, a character or a save. */
 const MIXES: Record<string, Mix> = {
+  animate: GALLERY,
   change: GALLERY,
   character: { label: "Character", icon: UserRound },
   comparison: { label: "Comparison", icon: Columns2 },
@@ -33,6 +35,7 @@ const MIXES: Record<string, Mix> = {
   revisit: GALLERY,
   saved: { label: "From a Save", icon: Bookmark },
   series: GALLERY,
+  steer: GALLERY,
 };
 
 /** A card's mix group at its media's top left: an icon, which a comparison and a character name too. It opens how and why the card was made. */
@@ -83,6 +86,8 @@ export type DeckCard = {
   sides?: Sides;
   /** A character's pictures, which it shows together in place of one result. */
   pictures?: Picture[];
+  /** Every item its card holds, in the card's order, which a viewer over it pages through. */
+  ids?: number[];
 };
 
 type DeckDetails = (p: {
@@ -134,6 +139,7 @@ export function Deck(props: {
   }) => void;
 }) {
   const openViewer = useOpenViewer();
+  const overViewer = useOverViewer();
   const rating = useRating();
   const card = () => props.cards[0];
   const media = () => card()?.media;
@@ -157,9 +163,18 @@ export function Deck(props: {
     else rating.hide(p);
   };
 
+  /** Opens an item of the top card in the viewer, over the deck, among all its card holds. */
+  const view = (m: StoreMedia) => {
+    const ids = card()?.ids;
+    openViewer(m, ids?.includes(m.id) ? ids : undefined);
+  };
+  /** The top card's result, while it is one of several sides. */
+  const shownSide = () => (card()?.sides && !showingOriginal() ? media() : undefined);
+
   const deck = createDeck<DeckCard>({
     cards: () => props.cards,
     active: () => props.active,
+    fullScreen: { has: () => !!shownSide(), open: () => zoom() },
     onDoubleTap: (): boolean | undefined => {
       if (!showingOriginal()) return deck.toggleLiked();
       const p = liveParent()!;
@@ -176,7 +191,8 @@ export function Deck(props: {
   const judge = (action: Verdict, reason?: Reason) => {
     const c = card();
     if (!c || showingOriginal()) return;
-    if (props.hold) return deck.settle();
+    // A card beneath a viewer is never judged, whatever asks.
+    if (props.hold || overViewer()) return deck.settle();
     const liked = deck.fly(FLINGS[action]);
     props.onJudge(c, action, { liked, reason });
   };
@@ -195,10 +211,11 @@ export function Deck(props: {
         like,
       }),
   );
-  /** A picture zooms in the viewer, which opens over the deck. */
+  /** A picture zooms in the viewer; a clip opens there to be told from the others beside it. */
+  const zoomable = () => shownSide() ?? (shownMedia()?.kind === "image" ? shownMedia() : undefined);
   const zoom = () => {
-    const m = shownMedia();
-    if (m?.kind === "image") openViewer(m);
+    const m = zoomable();
+    if (m) view(m);
   };
   /** Shows the card's unjudged side before or after the one shown, stopping at the ends. */
   const side = (by: number) => {
@@ -242,7 +259,7 @@ export function Deck(props: {
         media={shown()}
       >
         <Show when={c().pictures}>
-          {(pictures) => <Pictures of={pictures()} active={top()} onOpen={(m) => openViewer(m)} />}
+          {(pictures) => <Pictures of={pictures()} active={top()} onOpen={view} />}
         </Show>
         {/* The original stays decoded over the result, so Original shows it at once; video originals play only while shown. */}
         <Show when={parentShown()}>
@@ -292,7 +309,7 @@ export function Deck(props: {
       face={face}
       onFling={(to) => judge(VERDICTS[to])}
       review={props.review}
-      covered={showingOriginal()}
+      covered={showingOriginal() || overViewer()}
       hasDetails={!!props.details}
       sheet={
         <Show when={card() && props.details}>
@@ -353,14 +370,14 @@ export function Deck(props: {
           if (m) props.menus?.(m)?.upscaleNow?.();
         },
         side,
-        canZoom: () => shownMedia()?.kind === "image",
+        canZoom: () => !!zoomable(),
       }}
     />
   );
 }
 
 /** One of a character's pictures; `whole` shows all of it rather than filling its place, which would cut off a head or feet. */
-type Picture = { label: string; whole: boolean; media: StoreMedia };
+export type Picture = { label: string; whole: boolean; media: StoreMedia };
 
 /** A character's pictures over their card, each opening in the viewer. */
 const Pictures = (props: {

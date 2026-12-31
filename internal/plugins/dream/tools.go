@@ -23,7 +23,7 @@ import (
 )
 
 // The actions of Dream's tools.
-var readActions = []string{"status", "cards", "morning_picks", "inbox", "discards", "estimate"}
+var readActions = []string{"status", "cards", "morning_picks", "inbox", "discards", "estimate", "source_rates"}
 var judgeActions = []string{"keep", "like", "dislike", "tie", "neither", "winner", "rate", "more", "undo", "pause", "resume", "accept", "dismiss", "clear_inbox", "settings", "suggest", "allocation", "reset_limit", "withdraw_failed", "keep_discard"}
 var projectReads = []string{"list", "get", "results", "sources"}
 var projectEdits = []string{"create", "update", "undo", "add_source", "remove_source"}
@@ -110,7 +110,9 @@ func (s *service) tools() map[string]plugin.Tool {
 	}
 	return map[string]plugin.Tool{
 		"dream": {Title: "Dream", Call: s.dreamTool(readActions...), InputSchema: plugin.Schema(`
-"action":{`+plugin.Enum(readActions...)+`,"description":"Read Dream's state, the deck's cards, Morning Picks (the best new cards since the last ones, what Dream learnt and models that earned no likes), the suggestions waiting (inbox) or the discarded results (with the reason where Dream set one aside itself), or, for administrators, about how many items fit in Dream's daily hours."},
+"action":{`+plugin.Enum(readActions...)+`,"description":"Read Dream's state, the deck's cards, Morning Picks (the best new cards since the last ones, what Dream learnt and models that earned no likes), the suggestions waiting (inbox) or the discarded results (with the reason where Dream set one aside itself), or, for administrators, about how many items fit in Dream's daily hours, or how each source of its cards is received (source_rates: liked, accepted, disliked and set aside, with explore, taste and the rest apart)."},
+"since":{"type":"string","description":"source_rates: the first day or time of the cards' making; 30 days before until when left out."},
+"until":{"type":"string","description":"source_rates: the day or time to stop before; now when left out."},
 "window":{"type":"string","description":"estimate: hours to try, such as 22:00-06:00; Dream's own when left out."},
 "kind":{"enum":["image","video"],"description":"cards or discards: only this kind; cards defaults to both, discards to image."},
 "source":{`+plugin.Enum(sources...)+`,"description":"`+sourceDesc+`"},
@@ -171,6 +173,8 @@ func (s *service) dreamAction(ctx context.Context, a accounts.Account, raw json.
 		Sort              string                     `json:"sort"`
 		Cursor            string                     `json:"cursor"`
 		Window            string                     `json:"window"`
+		Since             string                     `json:"since"`
+		Until             string                     `json:"until"`
 		Card              int64                      `json:"card"`
 		Winner            int64                      `json:"winner"`
 		Ratings           map[int64]float64          `json:"ratings"`
@@ -205,6 +209,8 @@ func (s *service) dreamAction(ctx context.Context, a accounts.Account, raw json.
 			query.Project = strconv.FormatInt(args.Project, 10)
 		}
 		return guard(s.deck.Cards)(ctx, a, query)
+	case "source_rates":
+		return guard(s.deck.SourceRates)(ctx, a, deck.SourceRatesQuery{Since: args.Since, Until: args.Until})
 	case "morning_picks":
 		return guard(s.deck.Morning)(ctx, a, plugin.None{})
 	case "keep", "like", "dislike", "tie", "neither", "winner", "rate":

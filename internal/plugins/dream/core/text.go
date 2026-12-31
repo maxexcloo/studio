@@ -66,7 +66,7 @@ func Sentence(text string) string {
 }
 
 // Apart counts only actual comparisons apart from the feed's other ready cards, against
-// ComparisonUnseen, so multi-result love pairs and series sets never starve comparisons.
+// ComparisonUnseen, which stop at a limit of their own.
 const Apart = `(c.source='comparison')`
 
 // ParseAspect parses an aspect ratio such as "2:3", "16:9", "portrait", "landscape" or "square".

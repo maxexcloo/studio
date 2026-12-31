@@ -2,7 +2,7 @@
 // Switching between Image, Video and Audio keeps each output's own draft; each survives a reload.
 import { createSignal, createStore, snapshot } from "solid-js";
 
-import { api } from "../../../api/client";
+import { api, StudioError } from "../../../api/client";
 import { aspectOf } from "../../../api/media";
 import type {
   AssistantRecreation,
@@ -145,7 +145,8 @@ export const [composer, setComposer] = createStore<{ kind: Kind } & Record<Kind,
   video: filled("video", saved.video),
   audio: filled("audio", saved.audio),
 });
-shareDrafts(composer, filled, (theirs) => {
+/** Notes a draft's prompt as typed in this tab, or sent from it (`saved-draft.ts`). */
+export const { typed: noteTyped, sent: noteSent } = shareDrafts(composer, filled, (theirs) => {
   setComposer((c) => {
     Object.assign(c, theirs);
   });
@@ -624,7 +625,10 @@ export async function composeVoices(voices: number[], said: string[], patch: Par
         ? said[i]
         : await fetchItem(id).then(
             (m) => m.prompt,
-            () => "",
+            (e: unknown) => {
+              if (e instanceof StudioError && e.status === 404) return "";
+              throw e;
+            },
           ),
     })),
   );

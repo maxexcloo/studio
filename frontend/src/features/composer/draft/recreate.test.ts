@@ -94,3 +94,16 @@ test("a chat's audio call opens as an audio draft, a voice it gave no words taki
   expect(draft()).toMatchObject({ prompt: "new words", voice: "Ash", voices: [51, 52, 53] });
   expect(draft().transcripts).toEqual({ 51: "As asked.", 52: "Made here." });
 });
+
+test("a chat's audio call doesn't open with a voice's words missing because they couldn't be read", async () => {
+  updateDraft({ prompt: "still here" });
+  flush();
+  vi.stubGlobal("fetch", async () =>
+    Response.json({ error: "The voice can't be read" }, { status: 400 }),
+  );
+  await expect(composeVoices([61], [], { prompt: "new words" })).rejects.toThrow(
+    "The voice can't be read",
+  );
+  flush();
+  expect(draft().prompt).toBe("still here");
+});

@@ -164,6 +164,9 @@ type Background struct {
 	// Gap waits for the gap between two of Dream's runs and holds the next until release (queue.DreamGap), for InGap;
 	// nil has none.
 	Gap func(ctx context.Context) (release func(), ok bool)
+	// Refresh has the next reading of the fleet made afresh (Client.InvalidateFleet), as one may be two seconds old;
+	// nil trusts the last.
+	Refresh func()
 	// gap is the one awaited or open now, nil without.
 	gap *gap
 	// hours are the tasks' own windows; a task without one keeps window.
@@ -687,7 +690,7 @@ func (b *Background) check(ctx context.Context, work Work, model string) (wait t
 				why += " for " + m.WaitingFor
 			}
 			return b.poll, why, false
-		case work == Vision && m.InFlight > 0 && m.ID != embedder && !slices.Contains(m.Aliases, embedder):
+		case (work == Vision || target.State != "resident") && m.InFlight > 0 && m.ID != embedder && !slices.Contains(m.Aliases, embedder):
 			return b.poll, m.ID + " is running", false
 		}
 	}

@@ -34,8 +34,8 @@ func TestAChatLeadsItsClips(t *testing.T) {
 	}
 }
 
-// A clip that joins two images of a chat reads the chat up to the second.
-func TestAJoinedClipReadsTheChatUpToItsEnd(t *testing.T) {
+// A clip of a chat's image reads the chat up to that image.
+func TestAClipReadsTheChatUpToItsImage(t *testing.T) {
 	t.Parallel()
 	services, a, sent := dreamtest.FakeChat(t, "resident", dreamtest.H3Reply)
 	s := New(&core.Service{Services: services})
@@ -44,10 +44,11 @@ func TestAJoinedClipReadsTheChatUpToItsEnd(t *testing.T) {
 	}
 	s.Core = dreamtest.ChatOrigin()
 	g := dreamtest.Shelf{T: t, DB: s.Store, A: a}
-	first, second := g.Image("the stair", dreamtest.InChat("c", nil)), g.Image("the lamp", dreamtest.InChat("c", nil))
-	c := wire.WithInputs(wire.Card{Kind: "video", Source: "animate", Prompt: "the lamp", Clip: wire.ClipWriting{Opening: first, Closing: second}}, wire.Inputs{Model: "h3"})
+	g.Image("the stair", dreamtest.InChat("c", nil))
+	opening := g.Image("the lamp", dreamtest.InChat("c", nil))
+	c := wire.WithInputs(wire.Card{Kind: "video", Source: "animate", Prompt: "the lamp", Clip: wire.ClipWriting{Opening: opening}}, wire.Inputs{Model: "h3"})
 	_ = s.WriteClip(t.Context(), a, &c, map[string]capability.Set{"h3": {Kind: "video"}}, 5, "off")
 	if len(*sent) == 0 || !strings.Contains((*sent)[0], "breaks over the lamp") {
-		t.Fatalf("the writer wasn't given the chat that led to the closing image: %v", *sent)
+		t.Fatalf("the writer wasn't given the chat that led to its image: %v", *sent)
 	}
 }

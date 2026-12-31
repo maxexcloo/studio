@@ -270,9 +270,9 @@ func (p provider) video(ctx context.Context, j jobs.Job, args request, m items.M
 	// own retry would buy another.
 	pollCtx, cancel := context.WithTimeout(ctx, videoWait)
 	defer cancel()
-	ticker := time.NewTicker(videoPoll)
-	defer ticker.Stop()
+	failing := false
 	for {
+		wait := videoPoll
 		var response struct {
 			Status    string
 			Progress  int
@@ -283,13 +283,22 @@ func (p provider) video(ctx context.Context, j jobs.Job, args request, m items.M
 		}
 		err := p.client.JSON(pollCtx, "GET", "/v1/videos/"+url.PathEscape(id), nil, &response)
 		if err != nil {
-			if upstream, ok := errors.AsType[*remote.Error](err); ok && upstream.Status < 500 && upstream.Status != 429 {
+			upstream, answered := errors.AsType[*remote.Error](err)
+			if answered && upstream.Status < 500 && upstream.Status != 429 {
 				if refusal(err) == queue.FallbackRefused {
 					return p.rerunReason(ctx, j, r, queue.FallbackRefused, err)
 				}
 				return failures.Permanent{Err: userError(err)}
 			}
+			if answered {
+				wait = max(wait, min(upstream.RetryAfter, shortRetryAfter))
+			}
+			if !failing && pollCtx.Err() == nil {
+				slog.Warn("Cloud video can't be followed for now", "job", j.ID, "model", args.Model, "error", err)
+			}
+			failing = true
 		} else {
+			failing = false
 			switch response.Status {
 			case "done", "completed", "succeeded":
 				asset := response.Video.URL
@@ -333,7 +342,7 @@ func (p provider) video(ctx context.Context, j jobs.Job, args request, m items.M
 				return err
 			}
 			return failures.Permanent{Err: failures.Reason{Text: "The cloud provider took too long to finish this video"}}
-		case <-ticker.C:
+		case <-time.After(wait):
 		}
 	}
 }

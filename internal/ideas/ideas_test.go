@@ -395,3 +395,50 @@ func TestIdeasNamedNowAreChosenLater(t *testing.T) {
 		t.Errorf("chose %q, then %q", first.Ideas, again.Ideas)
 	}
 }
+
+// Clips that start from a picture can differ only in what happens, so that alone is summed up for them,
+// apart from the digest of an account's other work.
+func TestClipsAreSteeredByWhatHappensInThem(t *testing.T) {
+	t.Parallel()
+	w := &writer{overused: `{"overused":["mending nets"]}`}
+	var summed []string
+	compiler := Compiler{Memory: NewMemory(), Ask: func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
+		if strings.Contains(messages[0].Content, `{"overused": `) {
+			summed = append(summed, messages[0].Content)
+		}
+		return w.ask(ctx, messages)
+	}}
+	for _, opens := range []string{"", "A keeper on the pier", "Another keeper", ""} {
+		if _, err := compiler.Choose(t.Context(), Brief{Kind: "video", Opens: opens, Recent: recent(20)}, 1); err != nil {
+			t.Fatal(err)
+		}
+		if happen := strings.Contains(w.asked[1].Content, "These keep happening in their recent clips"); happen != (opens != "") || !strings.Contains(w.asked[1].Content, "- mending nets") {
+			t.Errorf("opening on %q was steered by: %s", opens, w.asked[1].Content)
+		}
+	}
+	ending := strings.Repeat("she waits and waits ", 25) + "then the lamp goes out"
+	var told string
+	asking := Compiler{Ask: func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
+		if strings.Contains(messages[0].Content, `{"overused": `) {
+			told = messages[1].Content
+		}
+		return w.ask(ctx, messages)
+	}}
+	if _, err := asking.Choose(t.Context(), Brief{Kind: "video", Opens: "A keeper", Recent: append([]string{ending}, recent(10)...)}, 1); err != nil || !strings.Contains(told, "then the lamp goes out") {
+		t.Errorf("the digest wasn't told how a clip ends: %q, %v", told, err)
+	}
+	if len(summed) != 2 || strings.Contains(summed[0], "Leave out who is there") || !strings.Contains(summed[1], "Leave out who is there, how they look and where they are") {
+		t.Errorf("summed up %d times: %q", len(summed), summed)
+	}
+}
+
+// Ideas that start from a picture keep apart from how a long clip ends, too.
+func TestIdeasKeepApartFromHowAClipEnds(t *testing.T) {
+	t.Parallel()
+	recent := []string{strings.Repeat("she waits and waits ", 28) + "then walks to the harbor"}
+	compiler := Compiler{Embed: meaning, Embedder: "embed", Memory: NewMemory()}
+	picked, _, lost := compiler.Select(t.Context(), Brief{Kind: "video", Opens: "A keeper", Recent: recent}, []string{"she runs to the harbor", "she runs to the woods"}, 1)
+	if lost != "" || !slices.Equal(picked, []int{1}) {
+		t.Errorf("picked %v, %q", picked, lost)
+	}
+}
