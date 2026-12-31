@@ -82,8 +82,10 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
     const done = (failed: number[] = []) => finished(props.kind, asked, failed);
     return { picked: items, actions, done };
   };
+  /** Whether sound is among the selection, which nothing for pictures and videos takes. */
+  const heard = () => picked().some((m) => m.kind === "audio");
   const chatItems = (): MenuItem[] =>
-    picked().length <= HANDED ? chatAboutThese(props.kind, picked) : [];
+    picked().length <= HANDED && !heard() ? chatAboutThese(picked) : [];
   const boardItems = (): MenuItem[] =>
     props.kind === "image" &&
     picked().length >= BOARD.min &&
@@ -113,8 +115,8 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
     },
   });
   const create = (): MenuItem[] => {
-    // Uploaded clips have no text to run again.
-    if (props.kind === "audio") return picked().some((m) => m.prompt) ? [recreate()] : [];
+    // Sound is only made again, where it has text to run; an upload has none.
+    if (heard()) return picked().some((m) => m.prompt) ? [recreate()] : [];
     const clips = picked().every((m) => m.kind === "video");
     return [
       // A selection of clips extends them; one with pictures in it animates.
@@ -188,7 +190,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
       collectionItems(chosen(props.kind), props.kind),
       ...(loaded() ? chatItems() : []),
       ...(loaded() ? boardItems() : []),
-      ...(loaded() && props.kind !== "audio" ? toProject(galleryToAdd(picked())) : []),
+      ...(loaded() && !heard() ? toProject(galleryToAdd(picked())) : []),
     ]),
     delete: [
       {

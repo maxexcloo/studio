@@ -66,7 +66,7 @@ test("Run Again's label sings a song again on its own model, though another coul
     body.data.push({ ...music, id: "fixture-music-two", name: "Fixture Music Two" });
     await route.fulfill({ response, json: body });
   });
-  await open(page, `/audio/${clip}`);
+  await open(page, `/videos/${clip}`);
   await viewerReady(page);
   await action(page, "Recreate").click();
   // The other model is Try Model's, and a song records no seed to keep.

@@ -5,7 +5,7 @@ import { Show } from "solid-js";
 import type { StoreMedia } from "../../../api/types.gen";
 import { usePageHere } from "../../../app/browse/browse-entries";
 import { isLora, matchInstalledLora } from "../../../app/browse/browse-prompt";
-import { GALLERIES, showFacet, showFiltered, type Kind } from "../../../app/gallery/gallery-state";
+import { GALLERIES, galleryOf, showFacet, showFiltered } from "../../../app/gallery/gallery-state";
 import { openCharacter } from "../../../app/openers/characters";
 import { named } from "../../../data/models/models";
 import { collate } from "../../../lib/lists/sort";
@@ -131,7 +131,7 @@ export function Details(props: { item: StoreMedia }) {
   // A list's copy of the item lacks its file size and timing, which only its own read carries.
   const detail = useDetail(() => props.item.id);
   const full = (): StoreMedia => ({ ...props.item, ...ready(detail) });
-  const kind = () => props.item.kind as Kind;
+  const kind = () => galleryOf(props.item.kind);
   const searchTag = (tag: string) => showFiltered(navigate, kind(), { q: tag });
   // An import's embedded generation metadata: its tool and model name (the prompt and seed are its own).
   const source = () => {

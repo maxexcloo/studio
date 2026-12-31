@@ -1,5 +1,5 @@
 import { expect, generate, open, test, unique } from "./fixtures";
-import { action, pick, tile, viewerReady } from "./helpers";
+import { action, chooseView, pick, tab, tile, viewButton, viewerReady } from "./helpers";
 
 test("An audio tile and the viewer say what the clip is and play it @shared", async ({
   page,
@@ -17,7 +17,7 @@ test("An audio tile and the viewer say what the clip is and play it @shared", as
       },
     )
   ).results;
-  await open(page, "/audio");
+  await open(page, "/videos?output=audio");
   await page.getByRole("textbox", { name: "Search Audio", exact: true }).fill(lyrics);
   const t = tile(page, clip!);
   // Its first words name it, its kind and length follow, and it plays in place.
@@ -45,7 +45,7 @@ test("An audio tile and the viewer say what the clip is and play it @shared", as
   await t.getByRole("button", { name: "Pause", exact: true }).click();
   // The viewer shows the words it was made from on a stage of its own, with no Mute.
   await t.click({ position: { x: 8, y: 60 } });
-  await expect(page).toHaveURL(new RegExp(`/audio/${clip}$`));
+  await expect(page).toHaveURL(new RegExp(`/videos/${clip}$`));
   await expect(page.getByRole("heading", { name: "Lyrics", exact: true })).toBeVisible();
   await expect(
     page.getByText(`${lyrics}, we sail till dawn`, { exact: true }).first(),
@@ -61,7 +61,7 @@ test("An audio tile and the viewer say what the clip is and play it @shared", as
   await position.focus();
   await page.keyboard.press("ArrowRight");
   await expect(position).toHaveAttribute("aria-valuenow", "1");
-  await expect(page).toHaveURL(new RegExp(`/audio/${clip}$`));
+  await expect(page).toHaveURL(new RegExp(`/videos/${clip}$`));
   await position.click({ position: { x: 4, y: 8 } });
   await expect(position).not.toHaveAttribute("aria-valuenow", "1");
 });
@@ -77,7 +77,7 @@ test("An audio clip's Recreate runs it again and opens it in the composer over t
       model: "fixture-music",
     })
   ).results;
-  await open(page, `/audio/${clip}`);
+  await open(page, `/videos/${clip}`);
   await viewerReady(page);
   // It has no picture, so none of the other create menus.
   await expect(action(page, "Animate")).toHaveCount(0);
@@ -110,7 +110,7 @@ test("A song opens the video composer as its soundtrack, on a model that takes o
       model: "fixture-music",
     })
   ).results;
-  await open(page, `/audio/${song}`);
+  await open(page, `/videos/${song}`);
   await viewerReady(page);
   await action(page, "More").click();
   await pick(page, "Reference in Composer");
@@ -119,4 +119,50 @@ test("A song opens the video composer as its soundtrack, on a model that takes o
     composer.getByRole("button", { name: "Preview Song", exact: true }).first(),
   ).toBeVisible();
   await expect(composer.getByRole("button", { name: /Fixture Video Frames/ })).toBeVisible();
+});
+
+test("Videos lists videos and audio together or either alone, and remembers which @shared", async ({
+  page,
+  request,
+}) => {
+  const words = unique("Tidal Bells");
+  const [song] = (
+    await generate(request, { prompt: words, instructions: "Folk" }, "done", {
+      kind: "audio",
+      model: "fixture-music",
+    })
+  ).results;
+  const [clip] = (
+    await generate(request, { prompt: words }, "done", { kind: "video", model: "fixture-video" })
+  ).results;
+  await open(page, "/videos");
+  await page.getByRole("textbox", { name: "Search Videos", exact: true }).fill(words);
+  await expect(tile(page, song!)).toBeVisible();
+  await expect(tile(page, clip!)).toBeVisible();
+  // Another output keeps the search.
+  await chooseView(page, "Audio", "Videos");
+  await expect(tile(page, clip!)).toHaveCount(0);
+  await expect(tile(page, song!)).toBeVisible();
+  await chooseView(page, "Videos", "Videos");
+  await expect(tile(page, song!)).toHaveCount(0);
+  await expect(tile(page, clip!)).toBeVisible();
+  await page.reload();
+  await expect(tile(page, clip!)).toBeVisible();
+  await expect(tile(page, song!)).toHaveCount(0);
+});
+
+test("Audio's old addresses open the same places on Videos @shared", async ({ page, request }) => {
+  const [song] = (
+    await generate(request, { prompt: unique("Old Address"), instructions: "Folk" }, "done", {
+      kind: "audio",
+      model: "fixture-music",
+    })
+  ).results;
+  await open(page, `/audio/${song}`);
+  await expect(page).toHaveURL(new RegExp(`/videos/${song}$`));
+  await viewerReady(page);
+  await open(page, "/audio");
+  await expect(page).toHaveURL(/\/videos$/);
+  await expect(tab(page, "Videos")).toHaveAttribute("aria-current", "page");
+  await expect(viewButton(page, "Videos")).toContainText("Audio");
 });

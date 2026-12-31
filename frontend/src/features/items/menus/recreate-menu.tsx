@@ -21,7 +21,6 @@ import {
   type StoreMedia,
   type StoreRecipe,
 } from "../../../api/types.gen";
-import type { Kind } from "../../../app/gallery/gallery-state";
 import { useItemChoices } from "../../../app/items/item-choices";
 import { useReviewFirst } from "../../../app/items/review-first";
 import { allows, templateGroups } from "../../../app/library/template-menu";
@@ -44,7 +43,7 @@ import {
   group,
   menuSection,
 } from "../../../ui/menus/menu-items";
-import { MAX_LORAS } from "../../composer/draft/draft";
+import { type Kind, MAX_LORAS } from "../../composer/draft/draft";
 import { useRecreateWithAI } from "../../composer/prompt/write-recreation";
 import { useRecipeRows } from "../../composer/settings/recipes";
 import { type ChangeAsk } from "../runs/change";

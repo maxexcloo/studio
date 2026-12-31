@@ -29,7 +29,7 @@ func TestMediaLinksAppPaths(t *testing.T) {
 	for kind, want := range map[string]string{
 		"image": "/images/7",
 		"video": "/videos/7",
-		"audio": "/audio/7",
+		"audio": "/videos/7",
 	} {
 		if got := MediaLinks(items.Media{ID: 7, Kind: kind})["app"]; got != want {
 			t.Errorf("MediaLinks(%s).app = %v, want %q", kind, got, want)

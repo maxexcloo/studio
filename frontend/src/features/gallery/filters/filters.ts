@@ -9,7 +9,9 @@ import {
   choices,
   choose,
   FACETS,
+  galleryOf,
   narrowedWithEntry,
+  outputOf,
   setTransient,
   showAll,
   SORTS,
@@ -22,7 +24,7 @@ import {
   type Scope,
   type Transient,
 } from "../../../app/gallery/gallery-state";
-import type { MediaFilter } from "../../../data/cache/queries";
+import { type MediaFilter, VIDEO_AUDIO } from "../../../data/cache/queries";
 import { chatOf, comparisonOf, ofChats } from "../../items/facts/stands-for";
 import { viewIsOrigin, viewIsRating } from "./defaults";
 
@@ -74,7 +76,14 @@ const seedOf = (c: Choices) =>
 /** The choices as list query parameters, as the data layer builds them. */
 export function filterOf(scope: Scope, c: Choices, t: Transient = {}): MediaFilter {
   const discards = scope === "discards";
-  const kind = !discards ? scope : c.view === "all" ? undefined : c.view;
+  const kind = discards
+    ? c.view === "all"
+      ? undefined
+      : c.view
+    : scope === "video"
+      ? outputOf(c, t) || VIDEO_AUDIO
+      : scope;
+  const timed = discards ? kind === "video" : scope === "video";
   // Review narrowed to what a view listed keeps to that view.
   const view = t.within?.view ?? c.view;
   const collection = view.startsWith("collection:") ? view.slice(11) : undefined;
@@ -110,8 +119,8 @@ export function filterOf(scope: Scope, c: Choices, t: Transient = {}): MediaFilt
         : c.date
           ? String(since(c.date))
           : undefined,
-    "min-duration": kind === "video" ? span(c.length).min?.toString() : undefined,
-    "max-duration": kind === "video" ? span(c.length).max?.toString() : undefined,
+    "min-duration": timed ? span(c.length).min?.toString() : undefined,
+    "max-duration": timed ? span(c.length).max?.toString() : undefined,
     set: t.set ? String(t.set.id) : undefined,
     similar: t.similar?.ids.map(String),
     strictness: t.similar && c.similar !== "similar" ? c.similar : undefined,
@@ -129,14 +138,14 @@ export const listFilter = (kind: Scope) => filterOf(kind, choices(kind), transie
 
 /** The items a folded run, chat or comparison deals out, filtered and sorted as the gallery is. */
 export const pileFilter = (m: StoreMedia) => {
-  const kind = m.kind as Kind;
+  const kind = galleryOf(m.kind);
   const all = { ...choices(kind), view: "all" };
-  if (comparisonOf(m)) return { ...filterOf(kind, all), "comparison-id": String(m.comparisonId) };
-  return filterOf(
-    kind,
-    all,
-    ofChats(m) ? { thread: chatOf(m) } : { set: { id: m.setId!, title: "" } },
-  );
+  // A tile stands for the items of its own kind.
+  const own = { kind: m.kind };
+  if (comparisonOf(m))
+    return { ...filterOf(kind, all), ...own, "comparison-id": String(m.comparisonId) };
+  const narrowing = ofChats(m) ? { thread: chatOf(m) } : { set: { id: m.setId!, title: "" } };
+  return { ...filterOf(kind, all, narrowing), ...own };
 };
 
 /** The Rating filter in force: none in View › Liked or Disliked, which are ratings already. */
@@ -158,7 +167,7 @@ export const narrowed = (kind: Scope) =>
 
 /** The current view, filters and sort in a saved view's stored form; Review, a deck, is never saved. */
 export const viewFilters = (kind: Kind, c: Choices): StoreGalleryFilterInput => ({
-  kind,
+  kind: kind === "video" ? c.output || VIDEO_AUDIO : kind,
   collection: c.view.startsWith("collection:") ? c.view.slice(11) : undefined,
   review: c.view === "archived" ? "archived" : undefined,
   chats: c.view === "chats" || undefined,
@@ -194,6 +203,7 @@ export function openView(kind: Kind, view: StoreView) {
   showAll(kind);
   choose(kind, {
     view: viewOf(f),
+    output: kind === "video" && (f.kind === "video" || f.kind === "audio") ? f.kind : "",
     saved: view.id,
     sort: SORTS.flat().find((s) => s.value === f.sort)?.value ?? "newest",
     q: f.q ?? "",

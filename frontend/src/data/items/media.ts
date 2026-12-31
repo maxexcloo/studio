@@ -16,7 +16,7 @@ import {
   replace,
   type Pages,
 } from "../cache/lists.ts";
-import { keys, type MediaFilter } from "../cache/queries.ts";
+import { holdsKind, keys, type MediaFilter } from "../cache/queries.ts";
 import { equal } from "../cache/share.ts";
 
 /** What the Imported view lists (the server's rule): every item brought in from outside Studio. */
@@ -91,7 +91,7 @@ function matches(filter: MediaFilter, item: StoreMedia): boolean | undefined {
             filter["comparison-id"],
           ) ||
           !imported(item),
-    !filter.kind || item.kind === filter.kind,
+    holdsKind(filter.kind, item.kind),
     // Disliked items list only under the Hidden filter, or any verdict, or chosen.
     filter.verdict === "any" ||
       (filter.verdict ? item.verdict === filter.verdict : chosen || item.verdict !== "hide"),

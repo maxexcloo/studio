@@ -192,7 +192,7 @@ func queued(ctx context.Context, report *generation.Report) map[string]any {
 		case "video":
 			gallery = "/videos"
 		case "audio":
-			gallery = "/audio"
+			gallery = "/videos?output=audio"
 		}
 		jobs = append(jobs, queuedJob{ID: job.ID, Kind: job.Kind, Model: job.Model, Status: job.Status, Prompt: job.Prompt, Fallback: job.Fallback})
 	}

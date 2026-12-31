@@ -22,7 +22,7 @@ import {
   galleryPage,
 } from "../../app/gallery/gallery-state";
 import { selecting } from "../../app/gallery/selected";
-import { landed, page, TABS } from "../../app/pages/pages";
+import { landed, page } from "../../app/pages/pages";
 import { Review } from "../../app/pages/slots";
 import { queries } from "../../data/cache/queries";
 import { useBack } from "../../lib/history/back";
@@ -48,6 +48,7 @@ import { CLOSE, type Cell } from "./layout/layout";
 import { pile, setPile } from "./layout/pile";
 import { differences, lineOf } from "./tile/differences";
 import { galleryShow } from "./views/display-rows";
+import { galleryName } from "./views/outputs";
 
 // The scrubber shows only on long lists by date, so its code waits for one.
 const Scrubber = lazy(() => import("./grid/scrubber").then((m) => ({ default: m.Scrubber })));
@@ -104,7 +105,7 @@ export function Results(props: {
   const listed = useItems(ids);
   const jumped = () => transient(props.kind).jump;
   const review = () => c().view === "review";
-  const label = () => TABS[galleryPage(props.kind)].label;
+  const label = () => galleryName(props.kind);
   const collections = useCollections();
   const collectionGone = () =>
     c().view.startsWith("collection:") &&

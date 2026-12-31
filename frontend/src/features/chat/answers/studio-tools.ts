@@ -402,7 +402,7 @@ function assistantInfo(name: string, value: unknown, resolve: ToolResolvers) {
 const mostly = (kinds: unknown) => {
   const n = (kind: string) => Number(isRecord(kinds) && kinds[kind]) || 0;
   const [first] = ["image", "video", "audio"].sort((a, b) => n(b) - n(a));
-  return first === "video" ? "/videos" : first === "audio" ? "/audio" : "/images";
+  return first === "image" ? "/images" : "/videos";
 };
 
 const queue: ToolReader = {

@@ -2,21 +2,21 @@ import type { Page } from "@playwright/test";
 
 import type { StoryboardStoryboard } from "../src/api/types.gen";
 import { expect, open, test, unique } from "./fixtures";
-import { pick, viewButton } from "./helpers";
+import { pick, tab } from "./helpers";
 
 const API = "/api/plugins/storyboard/storyboards";
 const screen = (page: Page, name = "Storyboard") => page.getByRole("dialog", { name, exact: true });
 
-test("A storyboard starts from Videos, and its shots are written, edited and kept through a reload", async ({
+const list = (page: Page) => page.getByRole("region", { name: "Storyboards", exact: true });
+
+test("A storyboard starts from its own page, and its shots are written, edited and kept through a reload", async ({
   page,
 }) => {
   const title = unique("Ferry");
-  await open(page, "/videos");
-  await viewButton(page, "Videos").click();
-  await pick(page, "Storyboards");
-  await screen(page, "Storyboards")
-    .getByRole("button", { name: "New Storyboard", exact: true })
-    .click();
+  await open(page, "/images");
+  await tab(page, "Storyboards").click();
+  await expect(page).toHaveURL(/\/storyboard$/);
+  await list(page).getByRole("button", { name: "New Storyboard", exact: true }).click();
   const form = page.getByRole("dialog", { name: "New Storyboard", exact: true });
   await form.getByRole("textbox", { name: "Title", exact: true }).fill(title);
   await form.getByRole("textbox", { name: "Brief", exact: true }).fill("A ferry leaves at dawn");
@@ -51,12 +51,10 @@ test("A storyboard starts from Videos, and its shots are written, edited and kep
   await page.reload();
   await expect(rows).toHaveCount(5);
   await expect(rows.nth(1)).toContainText("Gulls lift off the pier");
-  // Close steps back to the list it was opened from, then to Videos.
+  // Close steps back to the page it was opened from.
   await board.getByRole("button", { name: "Close", exact: true }).click();
-  const list = screen(page, "Storyboards");
-  await expect(list.getByRole("button", { name: new RegExp(`^${title}`) })).toBeVisible();
-  await list.getByRole("button", { name: "Close", exact: true }).click();
-  await expect(page).toHaveURL(/\/videos$/);
+  await expect(page).toHaveURL(/\/storyboard$/);
+  await expect(list(page).getByRole("button", { name: new RegExp(`^${title}`) })).toBeVisible();
 });
 
 test("Shots are rearranged and deleted, leaving the others as they were @shared", async ({

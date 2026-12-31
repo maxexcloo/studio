@@ -8,11 +8,10 @@ import { Button } from "../../ui/buttons/button";
 import { closeScreen, Screen } from "../../ui/layers/screen";
 import { Empty, LoadingState } from "../../ui/marks/empty";
 import { Board } from "./board";
-import { Storyboards } from "./list";
 import { useStoryboard } from "./queries";
 import { Review } from "./review";
 
-/** The account's storyboards, or the one its address names, over the page it was opened from. */
+/** The storyboard its address names, over the page it was opened from. */
 export default function Storyboard() {
   const params = useParams();
   const navigate = useNavigate();
@@ -21,22 +20,12 @@ export default function Storyboard() {
   const back = () => closeScreen(exit);
   return (
     <Screen
-      label={params.id ? "Storyboard" : "Storyboards"}
+      label="Storyboard"
       routed
-      place={[params.id ?? "all", params.view].filter(Boolean).join("/")}
+      place={[params.id, params.view].filter(Boolean).join("/")}
       onClose={exit}
     >
-      <Show
-        when={params.id}
-        keyed
-        fallback={
-          <Guard what="your storyboards">
-            <Loading fallback={<LoadingState label="Loading Storyboards" />}>
-              <Storyboards back={back} />
-            </Loading>
-          </Guard>
-        }
-      >
+      <Show when={params.id} keyed>
         {(id) => (
           <Opened
             id={Number(id)}

@@ -4,7 +4,7 @@ import { Show } from "solid-js";
 
 import { thumbUrl } from "../../../api/media";
 import type { StoreMedia } from "../../../api/types.gen";
-import type { Kind } from "../../../app/gallery/gallery-state";
+import { galleryOf } from "../../../app/gallery/gallery-state";
 import { queries } from "../../../data/cache/queries";
 import { count } from "../../../lib/values/format";
 import { queryClient } from "../../../queries/client/client";
@@ -22,7 +22,7 @@ export const PILE =
 
 /** Deals a folded run, chat or comparison out in place in the grid, or folds it again when it is the one open. */
 export function togglePile(m: StoreMedia) {
-  const kind = m.kind as Kind;
+  const kind = galleryOf(m.kind);
   setPile(kind, pile(kind)?.id === m.id ? undefined : m);
 }
 

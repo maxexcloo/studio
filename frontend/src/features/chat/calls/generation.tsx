@@ -142,7 +142,7 @@ export function Generation(props: {
       .join(" · ");
   const open = () =>
     navigate(
-      `/${made().every((r) => r.kind === "video") ? "videos" : made().every((r) => r.kind === "audio") ? "audio" : "images"}?ids=${made()
+      `/${made().some((r) => r.kind === "image") ? "images" : "videos"}?ids=${made()
         .map((r) => r.id)
         .join(",")}`,
     );
