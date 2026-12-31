@@ -31,7 +31,7 @@ import { pluginList } from "../../app/pages/plugins";
 import { openShortcuts } from "../../app/pages/sheets";
 import { whenIdle } from "../../app/pages/warm";
 import { pagePath } from "../../app/viewer/viewer-link";
-import { departs, returnsWith } from "../../lib/history/back";
+import { departs, returning, returns, returnsWith } from "../../lib/history/back";
 import { STUDIO_KEYS, useShortcuts } from "../../lib/keys/shortcuts";
 import { desktop, inApp } from "../../lib/screen/viewport";
 import { hasPlugin, useMe } from "../../queries/account/settings";
@@ -134,10 +134,17 @@ function Shell(props: { children: JSX.Element }) {
   const navigate = useNavigate();
   returnsWith((to, state) => navigate(to, { replace: true, state }));
   useBeforeLeave(departs);
+  let back = false;
   createEffect(
-    // A viewer opened away from its gallery page keeps that page underneath.
-    () => pagePath(location),
+    () => {
+      // Read as the address changes: code the page waits for, such as the composer's, can hold the
+      // rest past the paint that ends a return.
+      back = returning();
+      // A viewer opened away from its gallery page keeps that page underneath.
+      return pagePath(location);
+    },
     (path) => {
+      if (back) returns();
       const name = path.split("/")[1] ?? "";
       if (isPage(name)) {
         setPage(name);

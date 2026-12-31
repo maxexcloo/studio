@@ -60,7 +60,8 @@ export { departing };
 let returned = false;
 /** Whether what shows now is being gone back to, so it is drawn whole at once rather than coming in. */
 export const returning = () => returned;
-const returns = () => {
+/** Has what shows until the next paint count as gone back to. */
+export const returns = () => {
   returned = true;
   afterPaint(() => (returned = false));
 };
