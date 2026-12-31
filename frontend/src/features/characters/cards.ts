@@ -10,7 +10,7 @@ import { reportError } from "../../queries/client/client";
 import { useJobs } from "../../queries/jobs/job-batch";
 import { useMediaModels, type MediaModel } from "../../queries/models/models";
 import { useWorkDefaults } from "../../queries/models/work";
-import { change, fault, making, nextUp, place, track, type Making } from "./making";
+import { change, fault, making, nextUp, place, track, type Making, without } from "./making";
 import { faultOf, makePicture } from "./queries";
 
 const takesPictures = (m: MediaModel) => !!m.caps.edit || (m.caps.references ?? 0) > 0;
@@ -49,8 +49,8 @@ export function useCards(looks: () => boolean) {
     return picked && takesPictures(picked) ? picked : (fromPicture() ?? written);
   };
   const make = (role: Role) => {
-    const m = making()!,
-      model = modelFor(m)!;
+    const m = without(making()!, role),
+      model = modelFor(m) ?? modelFor(making()!)!;
     track(m.run, role, 0);
     void makePicture({
       id: m.id,

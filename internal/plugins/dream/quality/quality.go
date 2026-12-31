@@ -58,11 +58,12 @@ const qualityReply = `"whole": true or false, "fault": "<what is wrong with a bo
 
 // qualityCheck asks for an image's marks against the prompt that made it, and—in the same vision
 // call when requested—also scores project-brief adherence and writes the gallery title, caption
-// and tags so each Dream image needs one vision pass instead of up to three.
-func qualityCheck(prompt string, projectBrief *wire.Brief, wantCaption bool) string {
+// and tags so each Dream image needs one vision pass instead of up to three. changes is what the
+// picture a change was made from showed, whose people the change's own prompt leaves out.
+func qualityCheck(prompt, changes string, projectBrief *wire.Brief, wantCaption bool) string {
 	lines := []string{
 		"Check this AI-generated image for faults. Mark each of these from 1 (ruined) to 10 (faultless), judging only what is visible:",
-		"- whole: not a mark but true or false. It is false only for " + prompts.Malformed + ", or where someone the prompt has once is there a second time. " + prompts.NoFault + " Nor is anything the prompt asks for or its style draws on purpose.",
+		"- whole: not a mark but true or false. It is false only for " + prompts.Malformed + ", or where someone the prompt has once is there a second time, other than reflected or in a picture within it. Nothing the prompt asks for or its style draws on purpose is an error. " + prompts.NoFault + " " + prompts.Unsure,
 		"- artifacts: noise, smears, banding, grid or dot patterns, melted detail, waxy or plastic-looking surfaces.",
 		"- anatomy: faces, hands, limbs and proportions are right; 10 when it shows no people or animals.",
 		"- placement: each person sits, lies, leans and stands on, in and beside things as a real body could, with their weight on something that can carry it, nothing passing through furniture, walls or another body, and a posture one could hold; 10 when it shows no people or animals.",
@@ -83,6 +84,9 @@ func qualityCheck(prompt string, projectBrief *wire.Brief, wantCaption bool) str
 	}
 	lines = append(lines, prompts.JSON("{"+shape+"}"), prompts.Data("the prompt and brief below"))
 	out := prompts.Lines(lines...) + "\nPrompt: " + prompt
+	if changes != "" {
+		out += "\nThe prompt changes an earlier picture, and keeps what it doesn't name. That picture's prompt: " + changes
+	}
 	if projectBrief != nil {
 		out += "\n" + strings.Join(projectBrief.Lines(), "\n")
 	}
@@ -154,7 +158,8 @@ func (s *Service) Step(ctx context.Context, account int64) error {
 	now := time.Now()
 	day := now.UTC().Truncate(24 * time.Hour)
 	var mediaID, cardID int64
-	var prompt string
+	var prompt, changes string
+	var change bool
 	var b wire.Brief
 	var raw []byte
 	var projectImage bool
@@ -172,13 +177,14 @@ func (s *Service) Step(ctx context.Context, account int64) error {
 		}
 		// The prompt is the one Radiance ran, where trigger words or a rewrite changed what was typed.
 		err := tx.QueryRowContext(ctx, `SELECT x.id,c.id,coalesce(nullif(x.settings->>'sent',''),x.prompt),
+			c.source='change',coalesce((SELECT coalesce(nullif(s.settings->>'sent',''),s.prompt) FROM media s WHERE s.id=c.source_id),''),
 			coalesce((SELECT p.description FROM dream_projects p WHERE p.id=c.project_id),''),
 			coalesce((SELECT p.styles FROM dream_projects p WHERE p.id=c.project_id),''),
 			coalesce((SELECT p.avoid FROM dream_projects p WHERE p.id=c.project_id),''),
 			coalesce((SELECT p.options FROM dream_projects p WHERE p.id=c.project_id),'{}'),
 			`+briefless+Unchecked+
 			` AND c.account_id=?2 AND x.created_at>=?3 ORDER BY x.id DESC LIMIT 1`, now.UnixMilli(), account, oldest).
-			Scan(&mediaID, &cardID, &prompt, &b.Description, &b.Styles, &b.Avoid, &raw, &projectImage)
+			Scan(&mediaID, &cardID, &prompt, &change, &changes, &b.Description, &b.Styles, &b.Avoid, &raw, &projectImage)
 		if err == nil && projectImage {
 			b.Cast, err = projects.OptionLines(ctx, tx, account, raw)
 		}
@@ -204,6 +210,9 @@ func (s *Service) Step(ctx context.Context, account int64) error {
 		}
 		return nil
 	}
+	if !change {
+		changes = ""
+	}
 	item, err := s.Store.Items.Media(ctx, account, mediaID)
 	if err != nil {
 		return err
@@ -226,7 +235,7 @@ func (s *Service) Step(ctx context.Context, account int64) error {
 					release = done
 				}
 			}
-			text, err = s.Radiance.VisionReply(radiance.WithJSONObject(ctx), vision, qualityCheck(core.TrimPrompt(prompt), projectBrief, wantCaption), []string{image})
+			text, err = s.Radiance.VisionReply(radiance.WithJSONObject(ctx), vision, qualityCheck(core.TrimPrompt(prompt), core.TrimPrompt(changes), projectBrief, wantCaption), []string{image})
 			return err
 		})
 	}
@@ -252,9 +261,9 @@ func (s *Service) Step(ctx context.Context, account int64) error {
 	reply.Artefacts = cmp.Or(reply.Artefacts, reply.Artifacts)
 	// A reply with marks but no brief score keeps its marks and is asked again for the score.
 	marked := err == nil && reply.Valid()
-	// A no counts only with what is wrong.
+	// A no counts only with what is wrong, and on a change only where it is known whom the picture showed.
 	malformed := ""
-	if marked && reply.Whole != nil && !*reply.Whole {
+	if marked && !(change && strings.TrimSpace(changes) == "") && reply.Whole != nil && !*reply.Whole {
 		malformed = wording.Truncate(cleanNone(reply.Fault), 200)
 	}
 	reviewed := marked && projectImage && reply.BriefScore >= 1 && reply.BriefScore <= 10

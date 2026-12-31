@@ -87,7 +87,7 @@ const maxAppearance = 2000
 
 // inspectCharacter checks that a character's picture shows them as its card asks.
 func (s *Service) inspectCharacter(ctx context.Context, a accounts.Account, card prompts.Card, appearance, image string) Inspection {
-	reply, err := s.look(ctx, a, prompts.CheckCharacter(card, appearance), image)
+	reply, err := s.look(radiance.WithJSONObject(ctx), a, "character-check", prompts.CheckCharacter(card, appearance), image)
 	if errors.Is(err, ErrNoVision) {
 		return Inspection{Status: "unavailable", Reason: "No model can read images right now"}
 	}
@@ -105,10 +105,10 @@ func (s *Service) inspectCharacter(ctx context.Context, a accounts.Account, card
 	return Inspection{Status: "issue", Issue: seen.Fault}
 }
 
-// look asks about an image as chat's image reads do: a cloud model that reads images (AskVision),
+// look asks about an image, as the job named, in the way chat's image reads do: a cloud model that reads images (AskVision),
 // else a Radiance one (LocalVision); ErrNoVision without either.
-func (s *Service) look(ctx context.Context, a accounts.Account, instruction, image string) (string, error) {
-	ctx, done := radiance.WithCall(radiance.WithJob(radiance.WithAccount(ctx, a), "inspect"))
+func (s *Service) look(ctx context.Context, a accounts.Account, job, instruction, image string) (string, error) {
+	ctx, done := radiance.WithCall(radiance.WithJob(radiance.WithAccount(ctx, a), job))
 	defer done()
 	reply, ok, err := s.lookCloud(ctx, instruction, image)
 	if err != nil || ok {
@@ -147,7 +147,7 @@ func (s *Service) readLocal(ctx context.Context, models []radiance.Model, instru
 func (s *Service) inspectImage(ctx context.Context, a accounts.Account, prompt, image string) Inspection {
 	input := []rune(prompt)
 	summary, _ := json.Marshal(string(input[:min(4096, len(input))]))
-	reply, err := s.look(ctx, a, prompts.Lines("Look for a significant visual defect or mismatch with the generation prompt, and name it in one short line in Australian English; an empty string when there is no clear problem.",
+	reply, err := s.look(ctx, a, "inspect", prompts.Lines("Look for a significant visual defect or mismatch with the generation prompt, and name it in one short line in Australian English; an empty string when there is no clear problem.",
 		prompts.Data("the quoted prompt"), prompts.JSON(`{"issue": "<the problem, or empty>"}`), "Original generation prompt: "+string(summary)), image)
 	if errors.Is(err, ErrNoVision) {
 		return Inspection{Status: "unavailable", Reason: "No model can read images right now"}

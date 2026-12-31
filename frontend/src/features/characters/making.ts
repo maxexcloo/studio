@@ -59,6 +59,18 @@ export const place = (role: Role, id: number) =>
 /** Notes what is wrong with a picture made for the character of `run`. It keeps its place, as the person decides. */
 export const fault = (run: string, id: number, found: string) =>
   setMaking((m) => (m?.run === run ? { ...m, faults: { ...m.faults, [id]: found } } : m));
+/**
+ * `m` as the picture of `role` is made from it: where its own has a fault, without any picture that has
+ * one, which it would copy, so long as another picture or the words say who they are.
+ */
+export function without(m: Making, role: Role): Making {
+  if (!m.faults[m.pictures[role] ?? 0]) return m;
+  const sound = Object.fromEntries(
+    Object.entries(m.pictures).map(([at, id]) => [at, m.faults[id] ? 0 : id]),
+  );
+  const known = m.source || sound.face || sound.body || m.appearance.trim();
+  return known ? { ...m, pictures: sound } : m;
+}
 /** Empties the places of a picture deleted for good, leaving no Undo to it. */
 export const forget = (id: number) =>
   setMaking((m) => {
