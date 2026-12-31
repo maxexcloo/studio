@@ -82,7 +82,9 @@ export function Discards() {
       new Map([
         ...(was ?? []),
         ...(items() ?? []).flatMap((m) =>
-          m.discard ? [[m.id, REASONS[m.discard as Reason]] as const] : [],
+          m.discard
+            ? [[m.id, [REASONS[m.discard as Reason], m.fault].filter(Boolean).join(" · ")] as const]
+            : [],
         ),
       ]),
   );

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 )
@@ -34,6 +35,17 @@ func TestInspectUsesTheAssistantsVisionModel(t *testing.T) {
 	got := s.inspectImage(t.Context(), accounts.Account{}, "a hand", "data:image/webp;base64,AA==")
 	if asked != "cloud/sighted" || got.Status != "issue" || got.Issue != "An extra finger on the left hand" {
 		t.Fatalf("inspected with %q: %+v", asked, got)
+	}
+	card, _ := prompts.CardOf("body")
+	for answer, want := range map[string]Inspection{
+		`{"count":1,"whole":true,"fault":""}`:             {Status: "clear", Reason: "No clear problem found"},
+		`{"count":1,"whole":false,"fault":"A third leg"}`: {Status: "issue", Issue: "A third leg"},
+		`{"issue":""}`: {Status: "unavailable", Reason: "Studio could not inspect this image right now"},
+	} {
+		reply = answer
+		if got := s.inspectCharacter(t.Context(), accounts.Account{}, card, "a sailor", "data:image/webp;base64,AA=="); got != want {
+			t.Errorf("%s of a character's picture gave %+v, want %+v", answer, got, want)
+		}
 	}
 	failure = errors.New("upstream said 400: invalid image_url")
 	got = s.inspectImage(t.Context(), accounts.Account{}, "a hand", "data:image/webp;base64,AA==")

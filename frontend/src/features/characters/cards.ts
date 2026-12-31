@@ -10,14 +10,22 @@ import { reportError } from "../../queries/client/client";
 import { useJobs } from "../../queries/jobs/job-batch";
 import { useMediaModels, type MediaModel } from "../../queries/models/models";
 import { useWorkDefaults } from "../../queries/models/work";
-import { change, making, nextUp, place, track, type Making } from "./making";
-import { makePicture } from "./queries";
+import { change, fault, making, nextUp, place, track, type Making, without } from "./making";
+import { faultOf, makePicture } from "./queries";
 
 const takesPictures = (m: MediaModel) => !!m.caps.edit || (m.caps.references ?? 0) > 0;
 /** Whether there is a picture of them to make the others from. */
 const pictured = (m: Making) => !!(m.source || m.pictures.face || m.pictures.body);
 
-export function useCards() {
+/** Looks at a picture just made. Without an answer nothing is said of it. */
+const look = ({ run, appearance }: Making, role: Role, id: number) =>
+  void faultOf(id, role, appearance).then(
+    (found) => found && fault(run, id, found),
+    () => {},
+  );
+
+/** `looks` is whether the person may have a model look at what is made. */
+export function useCards(looks: () => boolean) {
   const models = useMediaModels(),
     choices = useItemChoices(),
     work = useWorkDefaults();
@@ -41,8 +49,8 @@ export function useCards() {
     return picked && takesPictures(picked) ? picked : (fromPicture() ?? written);
   };
   const make = (role: Role) => {
-    const m = making()!,
-      model = modelFor(m)!;
+    const m = without(making()!, role),
+      model = modelFor(m) ?? modelFor(making()!)!;
     track(m.run, role, 0);
     void makePicture({
       id: m.id,
@@ -78,8 +86,10 @@ export function useCards() {
       }),
     (over) => {
       for (const { role, id } of over) {
-        if (id) place(role, id);
-        else track(making()!.run, role);
+        if (id) {
+          place(role, id);
+          if (looks()) look(making()!, role, id);
+        } else track(making()!.run, role);
       }
     },
   );

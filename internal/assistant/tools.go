@@ -9,6 +9,7 @@ import (
 	"strconv"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
@@ -35,7 +36,9 @@ func (s *Service) tools() map[string]plugin.Tool {
 			Description: "Draft a prompting guide for a generation model that has none, such as one just installed. Returns the draft as a Library guides record; saves nothing."},
 		"inspect_image": {Title: "Inspect Image", Call: s.inspectTool, InputSchema: plugin.Schema(
 			`"id":{"type":"integer","description":"The gallery image."},
-"fault":{"type":"string","maxLength":`+strconv.Itoa(MaxFault)+`,"description":"What the user says is wrong, in their words, to find where it is instead. Name the thing by where it is or what it does, as the vision model can't tell a person's left from their right."}`, `"id"`),
+"fault":{"type":"string","maxLength":`+strconv.Itoa(MaxFault)+`,"description":"What the user says is wrong, in their words, to find where it is instead. Name the thing by where it is or what it does, as the vision model can't tell a person's left from their right."},
+"role":{`+plugin.Enum(prompts.CardRoles()...)+`,"description":"Which of a character's reference pictures (from characters) the image is, to check that it shows them the right number of times with nothing missing or extra. Leave out fault."},
+"appearance":{"type":"string","maxLength":`+strconv.Itoa(maxAppearance)+`,"description":"With role: the character's appearance, so what it says of their body is no fault."}`, `"id"`),
 			Description: "Have the assistant's vision model check a gallery image for a clear defect or a mismatch with its prompt, and return the issue, if any. With fault it finds that instead, to fix only that part: it returns the area (in percent) and the repair, an instruction that has the edit model put it right. Tell the user where the area is, as it can be wrong, then pass both to edit as area and change, the repair as it is unless the user wants something else."},
 		"moodboard": {Title: "Moodboard", Call: s.MoodboardTool, InputSchema: plugin.Schema(
 			`"ids":{"type":"array","items":{"type":"integer"},"minItems":3,"maxItems":10,"description":"Gallery image IDs."}`, `"ids"`),
@@ -120,13 +123,15 @@ func (s *Service) writingTool(action string) func(context.Context, accounts.Acco
 
 func (s *Service) inspectTool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
-		ID    int64  `json:"id"`
-		Fault string `json:"fault"`
+		ID         int64  `json:"id"`
+		Fault      string `json:"fault"`
+		Role       string `json:"role"`
+		Appearance string `json:"appearance"`
 	}
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
-	return Refused(s.Inspect(ctx, a, args.ID, args.Fault))
+	return Refused(s.Inspect(ctx, a, InspectRequest{MediaID: args.ID, Fault: args.Fault, Role: args.Role, Appearance: args.Appearance}))
 }
 
 func (s *Service) animateTool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {

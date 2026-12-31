@@ -28,6 +28,15 @@ func CardOf(role string) (Card, bool) {
 	return Cards.Cards[i], true
 }
 
+// CardRoles are the roles of every card, in order.
+func CardRoles() []string {
+	roles := make([]string, len(Cards.Cards))
+	for i, card := range Cards.Cards {
+		roles[i] = card.Role
+	}
+	return roles
+}
+
 // CharacterCards are a character's set of reference pictures. Each prompt goes before the character's
 // appearance, and Keep where a picture of them goes with it as a reference.
 type CharacterCards struct {
@@ -64,23 +73,13 @@ var Cards = CharacterCards{
 	},
 }
 
-// Malformed is what a vision model calls a plain error in how a person is formed, NoFault what it
-// doesn't, and Unsure what it answers in doubt, which goes last.
-const (
-	Malformed = "a plain error in a body: a head, arm, hand or leg that would be in view is missing or stops short, or there is one too many, or a face is doubled, or bodies or limbs are fused into one another"
-	NoFault   = "No body that is unusual by design, such as one lacking a limb or with an artificial one, no people who touch, hold or overlap each other, no reflection in a mirror, glass or water, no shadow, nothing hidden by clothes, a pocket, a thing, the pose or a side view, and no limb cut off by the edge of the picture, is an error."
-	Unsure    = `Where you can't be sure, "whole" is true.`
-)
-
 // CheckCharacter asks a vision model whether a finished picture shows what its card should, with no
 // fault in how the character of this appearance is formed.
 func CheckCharacter(card Card, appearance string) string {
-	return Lines("This AI-generated reference picture of a character should show "+card.Shows+".",
-		`Read the description first: whatever it says of the character's body is meant and never a fault.`,
-		`"count" is how many times the character appears, whole or in part. Count someone else only where they stand beside the character as their equal in the picture, never passers-by, a crowd, a shadow or a reflection in a mirror, glass or water.`,
-		`"whole" is false only for `+Malformed+`, or where the picture shows far more or far less of the person than it should.`,
-		NoFault+" "+Unsure,
-		`"fault" says in a few plain words what is wrong, or is empty where nothing is.`,
+	return Lines("This picture of a character should show "+card.Shows+".",
+		`"count" is how many times they appear. Someone beside them as their equal counts too; passers-by and reflections don't.`,
+		`"whole" is false only where a body is plainly malformed, or shows far more or less of them than it should. What the description says of their body, and what is hidden, cropped, touching or reflected, is no fault. In doubt, true.`,
+		`"fault" is what is wrong in a few words, or empty.`,
 		Data("the description"), JSON(`{"count": <number>, "whole": true or false, "fault": "<what is wrong>"}`)) +
 		"\nDescription: " + appearance
 }
