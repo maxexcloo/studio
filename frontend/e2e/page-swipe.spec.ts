@@ -73,12 +73,13 @@ test("Swiping crosses Chat and Iterate cleanly without opening their list", asyn
   await expect(page).toHaveURL(/\/images$/);
   await right(page, 300);
   await expect(page).toHaveURL(new RegExp(`/chat/${id}$`));
-  // Iterate is on Chat's page, so it swipes to Images and back too.
+  // Iterate is on Chat's page, whose list a phone opens on its sessions, so it swipes to Images and back too.
   await open(page, "/iterate");
+  await expect(page).toHaveURL(/\/chat$/);
   await left(page, 300);
   await expect(page).toHaveURL(/\/images$/);
   await right(page, 300);
-  await expect(page).toHaveURL(/\/iterate$/);
+  await expect(page).toHaveURL(/\/chat$/);
   await clean(page);
 });
 
