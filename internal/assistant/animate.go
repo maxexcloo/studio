@@ -22,6 +22,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
@@ -304,24 +305,25 @@ func (s *Service) combineContext(ctx context.Context, account int64, item items.
 // and Surprise Me keep apart from.
 func (s *Service) recentMotions(ctx context.Context, account int64) []string {
 	var out []string
-	_ = s.Store.Read(ctx, func(tx *sql.Tx) error {
+	if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx,
 			`SELECT prompt FROM media WHERE account_id=? AND kind='video' AND deleted_at IS NULL AND trim(prompt)<>''
 			 ORDER BY id DESC LIMIT ?`, account, recentMotionCount)
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
-		for rows.Next() {
+		_, err = database.Collect(rows, func(rows *sql.Rows) (none struct{}, err error) {
 			var prompt string
-			if rows.Scan(&prompt) == nil {
-				if preview := motion.ActionPreview(prompt); preview != "" {
-					out = append(out, preview)
-				}
+			err = rows.Scan(&prompt)
+			if preview := motion.ActionPreview(prompt); preview != "" {
+				out = append(out, preview)
 			}
-		}
-		return rows.Err()
-	})
+			return none, err
+		})
+		return err
+	}); err != nil && ctx.Err() == nil {
+		slog.Warn("read the latest videos' motions", "account", account, "error", err)
+	}
 	return out
 }
 
