@@ -12,7 +12,6 @@ import (
 
 	"github.com/maxexcloo/studio/internal/llm/ideas"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
-	"github.com/maxexcloo/studio/internal/llm/target"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -96,15 +95,11 @@ func (s *Service) vary(ctx context.Context, a accounts.Account, input Input, mod
 	}
 	brief.Rules = "Rewrite the prompt to vary so that it carries the idea out, keeping everything the idea doesn't change."
 	brief.Images = images
-	run := target.GuideRun{Kind: capabilities.Kind}
 	if input.Mode == ActionEdit {
 		// Edits say alike what stays, so they don't compare as rewrites of the picture's prompt.
 		brief.Source, brief.Context = "", strings.TrimSpace(input.Context+"\nThe prompt that made the picture: "+input.Prompt)
 		brief.Goal = "Each idea is one distinct, concrete change to the picture they have, for what the person names, never the same choice in other words. Everything they don't name stays as it is."
 		brief.Rules = "The prompt is the instruction for the edit that carries the idea out. " + prompts.Edit
-		if capabilities.Kind == "image" {
-			run.Kind = "edit"
-		}
 	}
 	brief.Check = ideas.Checks(brief.Unwanted, func(prompt string) string {
 		if phrase := cmp.Or(copiedComparative(change, input.Prompt, prompt), copiedMeta(input.Prompt, prompt)); phrase != "" {
@@ -112,7 +107,7 @@ func (s *Service) vary(ctx context.Context, a accounts.Account, input Input, mod
 		}
 		return ""
 	})
-	guide, err := s.ideasFor(ctx, a, &brief, models, input.GenerationModel, input.LoRAs, run)
+	guide, err := s.ideasFor(ctx, a, &brief, models, input.GenerationModel, input.LoRAs, s.changeRun(ctx, a, input, capabilities.Kind))
 	if err != nil {
 		return Draft{}, err
 	}

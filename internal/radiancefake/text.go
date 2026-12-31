@@ -112,6 +112,36 @@ func (a *adapterCatalogue) change(w http.ResponseWriter, r *http.Request, load b
 	respond(w, http.StatusOK, map[string]string{"action": action, "lora_name": input.Name})
 }
 
+// compiled answers the prompt compiler (package ideas): it names ideas, four colors where a prompt is varied,
+// writes each into its prompt, saying in its label how many pictures it was given, and finds nothing overused.
+func compiled(system, content string, pictures int) (string, bool) {
+	_, base, varied := strings.Cut(content, "The prompt to vary: ")
+	base, _, _ = strings.Cut(base, "\n")
+	if reply, ok := ideastest.Reply(system); ok {
+		if varied {
+			reply = ideastest.Ideas("in red", "in blue", "in green", "in gold")
+		}
+		// A test names the ideas by asking for them after this prefix.
+		if _, named, ok := strings.Cut(content, "The request: fixture:reply "); ok && strings.Contains(named, `"ideas"`) {
+			reply = named
+		}
+		return reply, true
+	}
+	if _, idea, ok := strings.Cut(content, "The idea: "); ok && strings.HasPrefix(system, "Write the finished generation prompt") {
+		prompt := strings.TrimSpace(base + " " + idea)
+		if rest, ok := strings.CutPrefix(idea, "fixture:slow "); ok {
+			prompt = "fixture:slow " + base + " " + rest
+		}
+		label := "Fixture Idea"
+		if pictures > 0 {
+			label += " From " + strconv.Itoa(pictures)
+		}
+		reply, _ := json.Marshal(map[string]string{"label": label, "brief": idea, "prompt": prompt})
+		return string(reply), true
+	}
+	return `{"overused":[]}`, strings.Contains(system, `{"overused": `)
+}
+
 func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 	var input struct {
 		Model         string `json:"model"`
@@ -190,28 +220,8 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 		}
 		parts = []string{`{"prompt":"Fixture idea ` + strconv.FormatInt(n, 10) + `, ` + scenes[int(n-1)%len(scenes)] + `"}`}
 	}
-	// The prompt compiler (package ideas) names ideas, four colors where a prompt is varied, and writes
-	// each into its prompt; it finds nothing overused.
-	_, base, varied := strings.Cut(content, "The prompt to vary: ")
-	base, _, _ = strings.Cut(base, "\n")
-	if reply, ok := ideastest.Reply(system); ok {
-		if varied {
-			reply = ideastest.Ideas("in red", "in blue", "in green", "in gold")
-		}
-		// A test names the ideas by asking for them after this prefix.
-		if _, named, ok := strings.Cut(content, "The request: fixture:reply "); ok && strings.Contains(named, `"ideas"`) {
-			reply = named
-		}
+	if reply, ok := compiled(system, content, 0); ok {
 		parts = []string{reply}
-	} else if _, idea, ok := strings.Cut(content, "The idea: "); ok && strings.HasPrefix(system, "Write the finished generation prompt") {
-		prompt := strings.TrimSpace(base + " " + idea)
-		if rest, ok := strings.CutPrefix(idea, "fixture:slow "); ok {
-			prompt = "fixture:slow " + base + " " + rest
-		}
-		reply, _ := json.Marshal(map[string]string{"label": "Fixture Idea", "brief": idea, "prompt": prompt})
-		parts = []string{string(reply)}
-	} else if strings.Contains(system, `{"overused": `) {
-		parts = []string{`{"overused":[]}`}
 	}
 	// Pick for Me gets the first of the approaches it lists.
 	if _, listed, ok := strings.Cut(system, "\n- "); ok && strings.Contains(system, `{"choice": `) {
@@ -299,6 +309,9 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 				seen = "I see 1 image. "
 			}
 			parts = []string{seen, "A small synthetic landscape with a bright foreground."}
+			if reply, ok := compiled(system, textPart, count); ok {
+				parts = []string{reply}
+			}
 			if strings.Contains(textPart, `{"issue": `) {
 				parts = []string{`{"issue":"The upper branches are cropped."}`}
 			}

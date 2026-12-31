@@ -112,7 +112,7 @@ func (s *Service) adaptMotion(ctx context.Context, a accounts.Account, job *jobs
 	}
 	family := func(id string) string { return radiance.Kin(models, id)[0] }
 	target := family(job.Model)
-	from := []string{s.movedFrom(ctx, models, *job)}
+	from := []string{movedFrom(models, *job)}
 	if job.RetryOf != 0 {
 		if first, err := s.Store.Jobs.Job(ctx, a.ID, job.RetryOf); err == nil {
 			from = append(from, family(first.Model))
@@ -152,19 +152,14 @@ func (s *Service) adaptMotion(ctx context.Context, a accounts.Account, job *jobs
 	return nil
 }
 
-// movedFrom is the family of the model a job last switched from, by the name its Fallback gives it: that
-// name itself, as a cloud model's is, where Radiance lists none so named, and the job's own where a default changed.
-func (s *Service) movedFrom(ctx context.Context, models []radiance.Model, job jobs.Job) string {
-	name, switched := strings.CutPrefix(job.Fallback, "Switched from ")
-	if !switched {
-		return radiance.Kin(models, job.Model)[0]
-	}
-	for _, m := range models {
-		if strings.HasPrefix(name+" ", radiance.NameOfCard(ctx, s.Store.Models, m.ID, m)+" ") {
-			return radiance.Kin(models, m.ID)[0]
+// movedFrom is the family of the model a job last switched from, and its own where a default changed.
+func movedFrom(models []radiance.Model, job jobs.Job) string {
+	for _, step := range slices.Backward(job.History) {
+		if step.Step == provenance.StepSwitched {
+			return radiance.Kin(models, cmp.Or(step.From, job.Model))[0]
 		}
 	}
-	return name
+	return radiance.Kin(models, job.Model)[0]
 }
 
 // adapted is a clip's prompt written again for its model, once for the clips of a run that share all it is

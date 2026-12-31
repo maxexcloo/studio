@@ -36,6 +36,7 @@ func (s *Service) Changed(ctx context.Context, a accounts.Account, w Writing) (s
 		slog.Warn("Dream's writer could not read the model's prompting guide", "model", w.Model, "error", err)
 	}
 	w.Known, w.about = s.hydrateLoRAAbout(ctx, a, w.Known, w.LoRAs)
+	w.strengths = s.strengths(ctx, a, w.Model)
 	written, err := write(ctx, s, a, models, w.ChangeMessages(a, target.GuideIn(w.Model, guides, w.run())), func(written *struct{ Prompt string }) string {
 		written.Prompt = strings.TrimSpace(written.Prompt)
 		switch {

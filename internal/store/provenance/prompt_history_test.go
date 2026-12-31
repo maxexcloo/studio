@@ -20,7 +20,7 @@ func TestPromptHistoryKeepsOnlyStepsThatChangedTheWords(t *testing.T) {
 		With(PromptStep{Step: StepEnhanced, Model: "writer", Prompt: "a fox"}).
 		With(PromptStep{Step: StepEnhanced, Model: "writer", Prompt: "a red fox"}).
 		With(PromptStep{Step: StepNegative, Model: "writer", Prompt: "a red fox", Negative: "blur"}).
-		With(PromptStep{Step: StepSwitched, Model: "other", Detail: "Switched from One after a failure"}).
+		With(PromptStep{Step: StepSwitched, Model: "other", From: "one", Detail: "Switched from One after a failure"}).
 		With(PromptStep{Step: StepTriggers, Detail: "Film", Prompt: "a red fox, film", Negative: "blur", Running: true}).
 		With(PromptStep{Step: StepSkipped, Detail: "Not adapted", Prompt: "a red fox, film", Negative: "blur", Running: true}).
 		With(PromptStep{Step: StepSent, Model: "other", Prompt: "a red fox, film", Negative: "blur", Running: true})

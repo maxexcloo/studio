@@ -1,6 +1,7 @@
 package assistant
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -9,11 +10,13 @@ import (
 	"strings"
 
 	libraryguides "github.com/maxexcloo/studio/internal/library/guides"
+	"github.com/maxexcloo/studio/internal/library/modelrecords"
 	"github.com/maxexcloo/studio/internal/library/templates"
 	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/ideas"
 	"github.com/maxexcloo/studio/internal/llm/motion"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
+	"github.com/maxexcloo/studio/internal/llm/target"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -77,7 +80,7 @@ type Input struct {
 	// writer reads the item's own LoRAs where they are unset.
 	LoRAs        []string `json:"loras,omitempty"`
 	ReferenceIDs []int64  `json:"referenceIds,omitempty"`
-	// roles are a job's references' roles, in ReferenceIDs' order.
+	// roles are a job's references' roles, in ReferenceIDs' order: empty for a job without any, and nil for a draft.
 	roles []string
 	// setAside are the words Taste always includes that a job's request goes against.
 	setAside []string
@@ -275,7 +278,7 @@ func (s *Service) Assist(ctx context.Context, a accounts.Account, input Input) (
 			return s.askChange(ctx, a, input, models, capabilities)
 		default:
 			input.Context = s.sourceContext(ctx, a.ID, input)
-			return s.vary(ctx, a, input, models, capabilities, nil)
+			return s.vary(ctx, a, input, models, capabilities, s.pictureOf(ctx, a, input.Model, cmp.Or(input.MediaID, input.SourceID)))
 		}
 	case "rewrite":
 		writeNegative = writeNegative && input.GenerationModel != ""
@@ -298,6 +301,15 @@ func (s *Service) Assist(ctx context.Context, a accounts.Account, input Input) (
 			if adapting && !c.Negative {
 				input.Negative = ""
 			}
+			if !adapting && !levelOff {
+				strengths, err := modelrecords.Strengths(ctx, s.Store, a, input.GenerationModel)
+				if err != nil {
+					return Draft{}, err
+				}
+				if strengths != "" {
+					extra = "\n" + target.Strengths(input.GenerationModel, strengths) + extra
+				}
+			}
 			if guides {
 				texts, err := s.Guides(ctx, a, models, input.GenerationModel)
 				if err != nil {
@@ -305,7 +317,7 @@ func (s *Service) Assist(ctx context.Context, a accounts.Account, input Input) (
 				}
 				if len(texts) > 0 {
 					followed = true
-					extra = "\n" + input.guideOf(c.Kind, texts) + extra
+					extra = "\n" + target.GuideIn(input.GenerationModel, texts, input.run(c.Kind)) + extra
 				} else if adapting {
 					return Draft{Text: input.Prompt}, nil
 				}
@@ -329,6 +341,21 @@ func (s *Service) Assist(ctx context.Context, a accounts.Account, input Input) (
 		}
 		data, _ := json.Marshal(map[string]string{"originalPrompt": input.Prompt, "reportedIssue": input.Issue})
 		text = string(data)
+		fallthrough
+	case "negative":
+		if input.GenerationModel != "" {
+			c, err := s.Generation(ctx, models, input.GenerationModel)
+			if err != nil {
+				return Draft{}, err
+			}
+			about, err := s.aboutModel(ctx, a, models, input.GenerationModel, input.run(c.Kind))
+			if err != nil {
+				return Draft{}, err
+			}
+			if about != "" {
+				extra += "\n" + about
+			}
+		}
 	}
 	instruction := assistantInstructions[input.Action]
 	if adapting {

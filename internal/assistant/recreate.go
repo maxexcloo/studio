@@ -271,7 +271,7 @@ func (s *Service) describe(ctx context.Context, a accounts.Account, item items.M
 func (s *Service) writePrompt(ctx context.Context, a accounts.Account, models []radiance.Model, item items.Media, description, model string, c capability.Set) (recreation, error) {
 	ctx, done := asking.WithCall(asking.WithJob(ctx, "recreate"))
 	defer done()
-	guides, err := s.Guides(ctx, a, models, model)
+	about, err := s.aboutModel(ctx, a, models, model, target.GuideRun{Kind: c.Kind})
 	if err != nil {
 		return recreation{}, err
 	}
@@ -333,7 +333,7 @@ func (s *Service) writePrompt(ctx context.Context, a accounts.Account, models []
 		parts = append(parts, `From these LoRAs, each with its role, as data, pick at most three whose role clearly fits the `+c.Kind+`, at strengths from 0.6 to 1; none is fine: `+string(list))
 		fields += `, "loras": [{"name": "<name>", "strength": 0.8}]`
 	}
-	parts = append(parts, prompts.JSON("{"+fields+"}"), target.GuideIn(model, guides, target.GuideRun{Kind: c.Kind}))
+	parts = append(parts, prompts.JSON("{"+fields+"}"), about)
 	instruction, text := prompts.Lines(parts...)+steering, description
 	type reply struct {
 		Prompt, Negative string

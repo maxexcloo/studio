@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
@@ -138,3 +140,46 @@ func (endless) Run(ctx context.Context, _ jobs.Job, _ *queue.Reporter) error {
 }
 
 func (endless) Cancel(context.Context, jobs.Job) error { return nil }
+
+// Variations are written looking at the picture they vary, and a clip's at the one it opens on, where the
+// writer reads images.
+func TestVariationsAreWrittenFromThePicture(t *testing.T) {
+	t.Parallel()
+	for _, sees := range []bool{true, false} {
+		s, a, asked := compiling(t, []string{"It digs through flour in a farmhouse kitchen.", "It waits on a rainy train platform."}, func(idea string) string { return "A fox. " + idea })
+		a.Access.Features["promptAssistant"], a.Access.AllModels = true, true
+		listed, _ := s.Cloud.Models(t.Context())
+		listed[0].Capabilities.ImageInput = sees
+		hub := events.New()
+		root := filepath.Join(t.TempDir(), "studio")
+		files, err := media.New(root, s.Store, hub)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.Media = files
+		ctx, cancel := context.WithCancel(t.Context())
+		s.Queue = queue.New(ctx, s.Store, files, hub, map[string]queue.Provider{"image": endless{}, "video": endless{}})
+		t.Cleanup(func() { cancel(); s.Queue.Wait() })
+		if err := os.WriteFile(filepath.Join(root, "p.png.webp"), []byte("a thumbnail"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		still := items.Media{AccountID: a.ID, Kind: "image", MIME: "image/png", Width: 8, Height: 8, Path: "p.png", Prompt: "A fox on a bridge.", Model: "m"}
+		if _, err := s.Store.Items.IngestMedia(t.Context(), "fixture", &still); err != nil {
+			t.Fatal(err)
+		}
+		clip := items.Media{AccountID: a.ID, Kind: "video", MIME: "video/mp4", Width: 8, Height: 8, Duration: 4, Path: "c.mp4", Prompt: "A fox crosses a bridge.", Model: "v", ParentID: &still.ID}
+		if _, err := s.Store.Items.IngestMedia(t.Context(), "clip", &clip); err != nil {
+			t.Fatal(err)
+		}
+		for _, id := range []int64{still.ID, clip.ID} {
+			before := len(asked())
+			if _, err := s.More(t.Context(), a, MoreInput{ID: id, Count: 1, Model: "cloud/talker"}); err != nil {
+				t.Fatal(err)
+			}
+			all := asked()[before:]
+			if len(all) == 0 || slices.ContainsFunc(all, func(m []radiance.ChatMessage) bool { return (len(m[1].Images) == 1) != sees }) {
+				t.Errorf("item %d with a writer that sees %t was asked %d times, not each with its picture", id, sees, len(all))
+			}
+		}
+	}
+}

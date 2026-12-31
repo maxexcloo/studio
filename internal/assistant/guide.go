@@ -76,7 +76,7 @@ func (s *Service) Guides(ctx context.Context, a accounts.Account, models []radia
 }
 
 // aboutModel is what a prompt writer is told of the model it writes for, as the Library has it: what
-// it does best and the parts of its prompting guide that apply to run.
+// it does best and its prompting guide, for run.
 func (s *Service) aboutModel(ctx context.Context, a accounts.Account, models []radiance.Model, model string, run target.GuideRun) (string, error) {
 	if model == "" {
 		return "", nil

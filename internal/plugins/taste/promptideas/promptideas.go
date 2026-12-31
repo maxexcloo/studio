@@ -145,7 +145,7 @@ func (s *Service) Write(ctx context.Context, a accounts.Account, in promptsForm)
 	}
 	brief.Request, brief.Beside = in.Prompt, in.Offered
 	brief.Goal = writer.Goal(in.Prompt, len(references))
-	guide, err := s.ideasGuide(ctx, a, &brief, in.GenerationModel)
+	guide, err := s.ideasGuide(ctx, a, &brief, in.GenerationModel, len(references) > 0)
 	if err != nil {
 		return promptIdeas{}, err
 	}
@@ -171,8 +171,8 @@ func (s *Service) Write(ctx context.Context, a accounts.Account, in promptsForm)
 }
 
 // ideasGuide adds what the Library says of the draft's generation model to a brief, and returns its
-// prompting guide's name and version.
-func (s *Service) ideasGuide(ctx context.Context, a accounts.Account, b *ideas.Brief, model string) (string, error) {
+// prompting guide's name and version. A draft with pictures doesn't say what each is for.
+func (s *Service) ideasGuide(ctx context.Context, a accounts.Account, b *ideas.Brief, model string, pictures bool) (string, error) {
 	if model == "" {
 		return "", nil
 	}
@@ -189,7 +189,11 @@ func (s *Service) ideasGuide(ctx context.Context, a accounts.Account, b *ideas.B
 	if err != nil {
 		return "", err
 	}
-	b.Model, b.About, b.Guide = model, target.Strengths(model, strengths), target.GuideIn(model, guides, target.GuideRun{Kind: b.Kind})
+	run := target.GuideRun{Kind: b.Kind}
+	if pictures {
+		run = target.GuideRun{}
+	}
+	b.Model, b.About, b.Guide = model, target.Strengths(model, strengths), target.GuideIn(model, guides, run)
 	prompting, err := s.Store.Models.Prompting(ctx, kin)
 	if err != nil {
 		return "", err
