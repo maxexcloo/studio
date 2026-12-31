@@ -81,9 +81,8 @@ func (s *Service) ReadState(ctx context.Context, tx *sql.Tx, account accounts.Ac
 	if err := tx.QueryRowContext(ctx, "SELECT "+jobs.DreamHeldSQL).Scan(&a.Held); err != nil {
 		return a, err
 	}
-	// Settings › Models are read outside tx, so only once its snapshot has started; they are then
-	// never older than the Dream settings read with them.
-	if a.Work, _, err = s.Store.Settings.Work(ctx); err != nil {
+	// Read through tx: a second connection could wait on others doing the same.
+	if a.Work, err = s.Store.Settings.WorkIn(ctx, tx); err != nil {
 		return a, err
 	}
 	if a.OwnLimits, err = readAllocation(ctx, tx, account.ID); err != nil {

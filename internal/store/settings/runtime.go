@@ -18,9 +18,16 @@ var ErrStale = errors.New("The setting changed since you read it; read it again"
 // Setting reads an administrator's runtime setting into target, leaving it unchanged when unset,
 // and returns its version, 0 while unset.
 func (s *Store) Setting(ctx context.Context, key string, target any) (int64, error) {
+	return setting(ctx, s.db.ReadDB, key, target)
+}
+
+// setting is Setting read through db, a pool or a transaction.
+func setting(ctx context.Context, db interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, key string, target any) (int64, error) {
 	var raw string
 	var version int64
-	err := s.db.ReadDB.QueryRowContext(ctx, "SELECT value,version FROM studio_settings WHERE key=?", key).Scan(&raw, &version)
+	err := db.QueryRowContext(ctx, "SELECT value,version FROM studio_settings WHERE key=?", key).Scan(&raw, &version)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, nil
 	}
