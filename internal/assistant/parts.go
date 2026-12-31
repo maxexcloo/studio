@@ -4,14 +4,12 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"fmt"
 	"log/slog"
 	"slices"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/library/guides"
 	"github.com/maxexcloo/studio/internal/llm/asking"
-	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/h3"
 	"github.com/maxexcloo/studio/internal/llm/motion"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
@@ -22,7 +20,6 @@ import (
 	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
-	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // prepare settles a job's enhancement, and says whether a text model can write a long clip's parts.
@@ -192,7 +189,7 @@ func (s *Service) adapted(ctx context.Context, a accounts.Account, models []radi
 		clip: clipKey{prompting, b.Audio, b.Seconds, mediaID(b.Opening), mediaID(b.Closing)}}
 	return s.enhanced.once(ctx, key, func() (enhancement, error) {
 		ctx, writers := asking.WithWriters(asking.WithUncensored(asking.WithJob(ctx, "motion"), a.Access.Features["uncensoredModels"]))
-		written, err := choosing.WriteAs(ctx, s.Texts(), a, writer, b.Adapt(prompt), b.CheckAdapted)
+		written, err := b.Rewrite(ctx, prompt, s.Texts().Asking(ctx, a, writer))
 		return enhancement{prompt: written.Prompt, model: writers.Last()}, err
 	})
 }
@@ -241,39 +238,22 @@ func (s *Service) writeParts(ctx context.Context, a accounts.Account, job jobs.J
 	ctx = asking.WithUncensored(asking.WithJob(ctx, "motion"), a.Access.Features["uncensoredModels"])
 	for i := range parts {
 		b := brief
-		b.Seconds, b.Opening, b.Scene = parts[i].Seconds, opening, whole
+		b.Seconds, b.Opening = parts[i].Seconds, opening
+		part := motion.Part{At: i, Of: len(parts), Whole: whole}
 		if i > 0 {
-			b.Opening = &items.Media{Kind: "video", Prompt: parts[i-1].Prompt}
+			part.Before = parts[i-1].Prompt
+			b.Opening = &items.Media{Kind: "video", Prompt: part.Before}
 		}
 		if i == len(parts)-1 {
 			b.Closing = closing
 		}
-		b.Theme = partTheme(whole, i, len(parts))
-		written, err := choosing.WriteAs(ctx, s.Texts(), a, writer, b.Messages(), func(w *motion.Written) string {
-			if problem := b.Check(w); problem != "" {
-				return problem
-			}
-			if i > 0 && wording.Overlap(h3.Descriptive(w.Prompt), h3.Descriptive(parts[i-1].Prompt), "") >= wording.Same {
-				return "Your prompt repeats the part before; carry on from its last frame into what happens next."
-			}
-			return ""
-		})
+		written, err := b.WritePart(ctx, part, s.Texts().Asking(ctx, a, writer))
 		if err != nil {
 			return err
 		}
 		parts[i].Prompt = written.Prompt
 	}
 	return nil
-}
-
-func partTheme(whole string, i, n int) string {
-	share := "Leave everything later for the parts after it, and end mid-action rather than on a finish."
-	if i == n-1 {
-		share = "Everything before it has already happened in the earlier parts: bring the clip to its end."
-	} else if i > 0 {
-		share = "Everything before it has already happened in the earlier parts. " + share
-	}
-	return fmt.Sprintf("This is part %d of %d of one longer clip, made in order and joined without a gap. Share the whole clip below out evenly between the parts, in order, and write only this part's share. %s Keep the people, outfits, voices, place, light, style and way of filming the whole clip has, naming them again in the same words.\nThe whole clip: %s", i+1, n, share, whole)
 }
 
 // partFrames are what a long clip opens and ends on: the clip it extends or its start picture, and

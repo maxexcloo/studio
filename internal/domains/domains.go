@@ -12,6 +12,7 @@ import (
 	"net/http"
 
 	"github.com/maxexcloo/studio/internal/agent"
+	"github.com/maxexcloo/studio/internal/llm/motion"
 	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/characters"
@@ -133,18 +134,10 @@ type ShotBrief struct {
 }
 
 type ShotList struct {
-	Title string `json:"title"`
-	Shots []Shot `json:"shots"`
+	Title string
+	Shots []motion.Shot
 	// Idea is how the story was chosen to be told, as each shot's Prompt History says it.
-	Idea provenance.PromptStep `json:"-"`
-}
-
-// Shot is one shot as the text model wrote it, naming the characters it shows.
-type Shot struct {
-	Prompt     string   `json:"prompt"`
-	Camera     string   `json:"camera"`
-	Seconds    float64  `json:"seconds"`
-	Characters []string `json:"characters"`
+	Idea provenance.PromptStep
 }
 
 // ThreadMessage is a message in a chat's thread and the items it attaches, or lists as made.
