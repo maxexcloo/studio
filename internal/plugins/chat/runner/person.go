@@ -1,7 +1,6 @@
 package runner
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -60,8 +59,12 @@ func onePerson(said bool, args json.RawMessage) bool {
 		len(given.Characters) == 0 && len(given.References) == 0 && len(given.Models) < 2
 }
 
-// sameRun names what a call's pictures are part of, which further calls of one request share, or "" without a title.
+// sameRun names what a call's pictures are part of, which further calls of one request share, or "" without a title
+// or for a call run again, which makes a first picture of its own.
 func (b *Batch) sameRun() string {
+	if b.rerun {
+		return ""
+	}
 	var given struct{ Title string }
 	_ = json.Unmarshal(b.args, &given)
 	if given.Title = strings.ToLower(strings.TrimSpace(given.Title)); given.Title == "" {
