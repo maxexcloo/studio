@@ -48,14 +48,6 @@ export const useServiceAction = () =>
     },
   }));
 
-/** Parks or unloads a Radiance model, or cancels its load; the fleet event refreshes the models. */
-export const useModelAction = () =>
-  useMutation(() => ({
-    mutationFn: (p: { name: string; action: "park" | "unload" }) =>
-      api.request("POST /api/library/radiance/models/{name}/{action}", { params: p }),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: keys.services }),
-  }));
-
 export const usePerformance = (days: () => number) =>
   useQuery(() => settingsQueries.performance(days()));
 

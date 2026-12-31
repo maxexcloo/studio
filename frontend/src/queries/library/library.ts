@@ -5,6 +5,7 @@ import { createEffect, createMemo } from "solid-js";
 
 import { api } from "../../api/client";
 import type { AgentMoveInput, LibraryDownloadFormInput, LibraryEntry } from "../../api/types.gen";
+import { keys } from "../../data/cache/queries";
 import { settingsQueries } from "../../data/cache/settings";
 import { libraryQueries } from "../../data/library/library";
 import { libraryKeys } from "../../data/library/library-keys";
@@ -196,6 +197,16 @@ export const useDownload = () =>
     mutationFn: (body: LibraryDownloadFormInput) =>
       api.request("POST /api/library/files", { body }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: libraryKeys.files }),
+  }));
+/** Loads, parks, unloads or pins a Radiance model, or cancels its load; the fleet's event brings its new state. */
+export const useRadianceAction = () =>
+  useMutation(() => ({
+    mutationFn: (p: { name: string; action: "load" | "park" | "unload" | "pin" | "unpin" }) =>
+      api.request("POST /api/library/radiance/models/{name}/{action}", { params: p }),
+    onSettled: () => {
+      for (const queryKey of [keys.services, libraryKeys.models])
+        void queryClient.invalidateQueries({ queryKey });
+    },
   }));
 /** Moves a model file to another disk, its fleet entry with it; Activity follows it. */
 export const useMoveFile = () =>
