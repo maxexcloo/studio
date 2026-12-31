@@ -45,33 +45,9 @@ func TestOnePersonFollowsTheFirstPicture(t *testing.T) {
 			if got := hears(t, heard); test.told == "" && strings.Contains(got, "samePerson") || !strings.Contains(got, test.told) {
 				t.Errorf("the chat's model heard %s", got)
 			}
-			var made []jobs.Job
-			if err := f.DB.Read(t.Context(), func(tx *sql.Tx) error {
-				rows, err := tx.QueryContext(t.Context(), "SELECT id FROM jobs ORDER BY id")
-				if err != nil {
-					return err
-				}
-				defer rows.Close()
-				for rows.Next() {
-					var id int64
-					if err := rows.Scan(&id); err != nil {
-						return err
-					}
-					made = append(made, jobs.Job{ID: id})
-				}
-				return rows.Err()
-			}); err != nil {
-				t.Fatal(err)
-			}
+			made := finished(t, f)
 			if want := 3 * max(1, len(test.models)); len(made) != want {
 				t.Fatalf("queued %d jobs, want %d", len(made), want)
-			}
-			for i := range made {
-				job, err := f.DB.Jobs.Job(t.Context(), 1, made[i].ID)
-				if err != nil {
-					t.Fatal(err)
-				}
-				made[i] = job
 			}
 			for i, job := range made {
 				references := apitest.ReferencesOf(t, f, job.ID)
@@ -81,5 +57,62 @@ func TestOnePersonFollowsTheFirstPicture(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// finished are all the jobs, in order, each with its results.
+func finished(t *testing.T, f apitest.Fixture) (out []jobs.Job) {
+	t.Helper()
+	var ids []int64
+	if err := f.DB.Read(t.Context(), func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(t.Context(), "SELECT id FROM jobs ORDER BY id")
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id int64
+			if err := rows.Scan(&id); err != nil {
+				return err
+			}
+			ids = append(ids, id)
+		}
+		return rows.Err()
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range ids {
+		job, err := f.DB.Jobs.Job(t.Context(), 1, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, job)
+	}
+	return out
+}
+
+// A request too long for one call goes on in another by its title, whose pictures all follow the first call's
+// first, so both show one person.
+func TestAFurtherCallFollowsTheSamePerson(t *testing.T) {
+	t.Parallel()
+	s := &script{reply: func(round int, _ []said, st *stream) {
+		if round > 1 {
+			st.text("Queued.")
+			return
+		}
+		st.call([]string{"one", "two"}[round], generateArgs(map[string]any{"title": "A Year in the Garden", "models": []string{radiancefake.ImageModel}, "same_person": true,
+			"prompts": pictures[2*round : 2*round+2]}))
+		st.end()
+	}}
+	f := batchStudio(t, t.TempDir(), s.serve(t))
+	settled(t, f, ask(t, f))
+	made := finished(t, f)
+	if len(made) != 4 || len(made[0].ResultIDs) != 1 {
+		t.Fatalf("made %+v", made)
+	}
+	for i, job := range made[1:] {
+		if references := apitest.ReferencesOf(t, f, job.ID); len(references) != 1 || references[0].ID != made[0].ResultIDs[0] {
+			t.Errorf("picture %d followed %+v, want %d", i+2, references, made[0].ResultIDs[0])
+		}
 	}
 }

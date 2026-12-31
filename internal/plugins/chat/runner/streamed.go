@@ -210,7 +210,7 @@ func (b *Batch) Complete(arguments string) bool {
 		b.close()
 		return len(b.shared.Jobs()) > 0
 	}
-	b.s.conversations.Wait(b.a.ID, b.c.ID, writer.WritingPrompts(len(call.Prompts), len(call.Prompts)))
+	b.s.conversations.Wait(b.a.ID, b.c.ID, b.Shows(writer.WritingPrompts(len(call.Prompts), len(call.Prompts))))
 	b.Take(call.Prompts)
 	return true
 }

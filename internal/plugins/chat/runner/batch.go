@@ -72,9 +72,12 @@ type Batch struct {
 	whole  bool
 	copies map[string]int
 	queued []int
-	// told is what the model hears of the picture the rest follow, and led whether they do.
+	// told is what the model hears of the picture the rest follow, led whether they do and tries how many
+	// were to be it. holding says it is being made.
 	told    string
 	led     bool
+	tries   int
+	holding atomic.Bool
 	out     any
 	refused string
 	result  wire.Message
@@ -456,6 +459,8 @@ func (b *Batch) Finish(wrote error) (any, error) {
 		return b.with(turnedDown, b.unfinished(jobs, cutBySteer)), nil
 	case len(jobs) > 0 && late:
 		return b.with(turnedDown, b.unfinished(jobs, fmt.Sprintf(cutByOrder, strings.Join(b.late.afterwards(), ", ")))), nil
+	case len(jobs) > 0 && errors.Is(context.Cause(b.ctx), errFirstStopped):
+		return b.with(turnedDown, b.unfinished(jobs, cutByFirst)), nil
 	case len(jobs) > 0 && wrote != nil:
 		return b.with(turnedDown, b.unfinished(jobs, cutByWriter)), nil
 	case len(jobs) > 0:
