@@ -116,12 +116,13 @@ type ClipWriting struct {
 	Theme   string
 	// Choice is Pick for Me's as the theme, made for the picture as the clip is written.
 	Choice templates.Choice
-	// Decided are the parts of the clip the theme and modifier settle, and talk says they ask for
+	// Modifiers is the choice of a ticked Animate modifier, or none, made for the picture as the clip is written
+	// and folded into its motion.
+	Modifiers templates.Choice
+	// Decided are the parts of the clip the theme settles, and Talk says it asks for
 	// people to speak.
-	Decided motion.Parts
-	Talk    bool
-	// Modifier is an Animate modifier's instruction the clip tries, folded into its motion.
-	Modifier string
+	Decided  motion.Parts
+	Talk     bool
 	Taste    []string
 	Context  string
 	Excluded []string
