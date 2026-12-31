@@ -395,3 +395,28 @@ func TestIdeasNamedNowAreChosenLater(t *testing.T) {
 		t.Errorf("chose %q, then %q", first.Ideas, again.Ideas)
 	}
 }
+
+// Clips that start from a picture can differ only in what happens, so that alone is summed up for them,
+// apart from the digest of an account's other work.
+func TestClipsAreSteeredByWhatHappensInThem(t *testing.T) {
+	t.Parallel()
+	w := &writer{overused: `{"overused":["mending nets"]}`}
+	var summed []string
+	compiler := Compiler{Memory: NewMemory(), Ask: func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
+		if strings.Contains(messages[0].Content, `{"overused": `) {
+			summed = append(summed, messages[0].Content)
+		}
+		return w.ask(ctx, messages)
+	}}
+	for _, opens := range []string{"", "A keeper on the pier", "Another keeper", ""} {
+		if _, err := compiler.Choose(t.Context(), Brief{Kind: "video", Opens: opens, Recent: recent(20)}, 1); err != nil {
+			t.Fatal(err)
+		}
+		if happen := strings.Contains(w.asked[1].Content, "These keep happening in their recent clips"); happen != (opens != "") || !strings.Contains(w.asked[1].Content, "- mending nets") {
+			t.Errorf("opening on %q was steered by: %s", opens, w.asked[1].Content)
+		}
+	}
+	if len(summed) != 2 || strings.Contains(summed[0], "Leave out who is there") || !strings.Contains(summed[1], "Leave out who is there, how they look and where they are") {
+		t.Errorf("summed up %d times: %q", len(summed), summed)
+	}
+}

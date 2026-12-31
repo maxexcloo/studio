@@ -303,7 +303,7 @@ func (s *Service) Assist(ctx context.Context, a accounts.Account, input Input) (
 	if input.Action == "rewrite" && !limited {
 		brief := ideas.Brief{Account: a.ID}
 		if err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
-			brief.Recent, err = jobs.LatestPrompts(ctx, tx, a.ID)
+			brief.Recent, err = jobs.LatestPrompts(ctx, tx, a.ID, "")
 			return err
 		}); err != nil {
 			return Draft{}, err
