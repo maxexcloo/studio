@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/ideas/ideastest"
+	"github.com/maxexcloo/studio/internal/llm/ideas/ideastest"
 )
 
 // A writer that leans on one scene names mostly it, then a few others. What the pipeline keeps must

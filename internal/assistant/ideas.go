@@ -8,13 +8,14 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/ideas"
 	libraryguides "github.com/maxexcloo/studio/internal/library/guides"
 	"github.com/maxexcloo/studio/internal/library/modelrecords"
 	"github.com/maxexcloo/studio/internal/llm/asking"
-	"github.com/maxexcloo/studio/internal/motion"
+	"github.com/maxexcloo/studio/internal/llm/ideas"
+	"github.com/maxexcloo/studio/internal/llm/motion"
+	"github.com/maxexcloo/studio/internal/llm/prompts"
+	"github.com/maxexcloo/studio/internal/llm/target"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -31,7 +32,7 @@ func (s *Service) IdeasBy(ctx context.Context, a accounts.Account, id string) id
 // ideasFor adds what the Library says of the generation model and its LoRAs to a brief: what the model
 // does best and its prompting guide for run, whose name and version it returns for Prompt History. The
 // brief's own check comes first, then the form a video model takes its prompts in.
-func (s *Service) ideasFor(ctx context.Context, a accounts.Account, b *ideas.Brief, models []radiance.Model, model string, loras []string, run prompts.GuideRun) (guide string, err error) {
+func (s *Service) ideasFor(ctx context.Context, a accounts.Account, b *ideas.Brief, models []radiance.Model, model string, loras []string, run target.GuideRun) (guide string, err error) {
 	b.Model = model
 	prompting, err := s.Store.Models.Prompting(ctx, radiance.Kin(models, model))
 	if err != nil {
@@ -42,19 +43,19 @@ func (s *Service) ideasFor(ctx context.Context, a accounts.Account, b *ideas.Bri
 	}
 	about, err := s.aboutLoRAs(ctx, a, loras)
 	if err != nil || model == "" {
-		b.About = prompts.LoRASelection(about, nil)
+		b.About = target.LoRASelection(about, nil)
 		return "", err
 	}
 	strengths, err := modelrecords.Strengths(ctx, s.Store, a, model)
 	if err != nil {
 		return "", err
 	}
-	b.About = prompts.Lines(prompts.LoRASelection(about, nil), prompts.Strengths(model, strengths))
+	b.About = prompts.Lines(target.LoRASelection(about, nil), target.Strengths(model, strengths))
 	guides, err := s.Guides(ctx, a, models, model)
 	if err != nil {
 		return "", err
 	}
-	b.Guide = prompts.GuideIn(model, guides, run)
+	b.Guide = target.GuideIn(model, guides, run)
 	return libraryguides.Name(ctx, s.Store, a, radiance.Kin(models, model))
 }
 
@@ -130,7 +131,7 @@ func (s *Service) ideasTool(ctx context.Context, a accounts.Account, raw json.Ra
 		return nil, err
 	}
 	brief.Request = strings.TrimSpace(args.Prompt)
-	guide, err := s.ideasFor(ctx, a, &brief, models, args.GenerationModel, nil, prompts.GuideRun{Kind: kind})
+	guide, err := s.ideasFor(ctx, a, &brief, models, args.GenerationModel, nil, target.GuideRun{Kind: kind})
 	if err != nil {
 		return nil, err
 	}

@@ -11,11 +11,11 @@ import (
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/llm/prompts"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/queue/provider"
 	"github.com/maxexcloo/studio/internal/radiance"

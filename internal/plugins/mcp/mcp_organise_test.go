@@ -13,12 +13,12 @@ import (
 
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
+	"github.com/maxexcloo/studio/internal/llm/prompts"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat"
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
 	"github.com/maxexcloo/studio/internal/plugins/push"
 	"github.com/maxexcloo/studio/internal/plugins/shares"
-	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/items"

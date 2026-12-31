@@ -62,6 +62,17 @@ onAccountReset(() => {
   setPickedCharacters(undefined);
 });
 
+/** Has New Chat start on a chat's own model and settings, as carrying that chat on does. */
+export const startAs = (c: ChatConversation) => {
+  setSessionModel(c.model);
+  setFreshThinking(c.thinking ?? "");
+  setFreshVariety(c.variety ?? "");
+  setFreshEnhance({ enhance: c.enhance ?? "", enhanceAddOns: c.enhanceAddOns ?? undefined });
+  setFreshExtras(extrasOf(c));
+  setFreshServers(c.servers ?? []);
+  setFreshInstructions(c.instructions ?? "");
+};
+
 /**
  * What the open chat answers with, and changing it: a chat's own as Studio has it, and a new chat's
  * here until it is made. `fresh` says a new chat is open.

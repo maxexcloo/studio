@@ -11,7 +11,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/library/loras"
-	"github.com/maxexcloo/studio/internal/motion"
+	"github.com/maxexcloo/studio/internal/llm/motion"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"

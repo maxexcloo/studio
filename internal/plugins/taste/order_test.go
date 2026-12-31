@@ -22,7 +22,7 @@ var parts = []string{"migrations", "phrases", "writer", "preferences", "learnt",
 var (
 	models = map[string][]string{"phrases": {}, "writer": {"phrases"}}
 	barred = []string{"database/sql", "net/http", module + "/internal/plugin", module + "/internal/queue", module + "/internal/store/database"}
-	spared = []string{module + "/internal/plugin/taste"}
+	spared = []string{module + "/internal/llm/taste"}
 )
 
 const module = "github.com/maxexcloo/studio"

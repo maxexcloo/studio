@@ -10,8 +10,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/ideas"
-	"github.com/maxexcloo/studio/internal/prompts"
+	"github.com/maxexcloo/studio/internal/llm/ideas"
+	"github.com/maxexcloo/studio/internal/llm/prompts"
+	"github.com/maxexcloo/studio/internal/llm/target"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -95,7 +96,7 @@ func (s *Service) vary(ctx context.Context, a accounts.Account, input Input, mod
 	}
 	brief.Rules = "Rewrite the prompt to vary so that it carries the idea out, keeping everything the idea doesn't change."
 	brief.Images = images
-	run := prompts.GuideRun{Kind: capabilities.Kind}
+	run := target.GuideRun{Kind: capabilities.Kind}
 	if input.Mode == ActionEdit {
 		// Edits say alike what stays, so they don't compare as rewrites of the picture's prompt.
 		brief.Source, brief.Context = "", strings.TrimSpace(input.Context+"\nThe prompt that made the picture: "+input.Prompt)

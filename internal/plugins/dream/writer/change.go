@@ -10,9 +10,11 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library/guides"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
+	"github.com/maxexcloo/studio/internal/llm/prompts"
+	"github.com/maxexcloo/studio/internal/llm/target"
+	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 )
@@ -34,7 +36,7 @@ func (s *Service) Changed(ctx context.Context, a accounts.Account, w Writing) (s
 		slog.Warn("Dream's writer could not read the model's prompting guide", "model", w.Model, "error", err)
 	}
 	w.Known, w.about = s.hydrateLoRAAbout(ctx, a, w.Known, w.LoRAs)
-	written, err := write(ctx, s, a, models, w.ChangeMessages(a, prompts.GuideIn(w.Model, guides, w.run())), func(written *struct{ Prompt string }) string {
+	written, err := write(ctx, s, a, models, w.ChangeMessages(a, target.GuideIn(w.Model, guides, w.run())), func(written *struct{ Prompt string }) string {
 		written.Prompt = strings.TrimSpace(written.Prompt)
 		switch {
 		case written.Prompt == "":
@@ -67,8 +69,8 @@ func (s *Service) AdaptPrompt(ctx context.Context, a accounts.Account, models []
 	}
 	goal := "Rewrite the prompt for the image model " + targetModel + " following its prompting guide below. What it shows stays exactly the same, so models are compared fairly; change only its form, and drop wording that conflicts with the guide."
 	system := prompts.Lines(goal, prompts.Data("the prompt"), prompts.Content(a.Access.Features["uncensoredModels"]),
-		prompts.AmericanEnglish, prompts.JSON(`{"prompt": "<the prompt>"}`), prompts.GuideIn(targetModel, guides, prompts.GuideRun{Kind: "image"}))
-	user := prompts.Lines("Prompt: "+sourcePrompt, prompts.Never(never))
+		prompts.AmericanEnglish, prompts.JSON(`{"prompt": "<the prompt>"}`), target.GuideIn(targetModel, guides, target.GuideRun{Kind: "image"}))
+	user := prompts.Lines("Prompt: "+sourcePrompt, taste.Never(never))
 	written, err := write(ctx, s, a, models, []radiance.ChatMessage{{Role: "system", Content: system}, {Role: "user", Content: user}}, func(written *struct{ Prompt string }) string {
 		written.Prompt = strings.TrimSpace(written.Prompt)
 		switch {

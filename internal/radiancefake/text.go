@@ -15,7 +15,7 @@ import (
 	"sync/atomic"
 	"unicode"
 
-	"github.com/maxexcloo/studio/internal/ideas/ideastest"
+	"github.com/maxexcloo/studio/internal/llm/ideas/ideastest"
 )
 
 // ideas counts the ideas the fake wrote for Dream.

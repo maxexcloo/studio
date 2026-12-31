@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/library/records"
-	"github.com/maxexcloo/studio/internal/library/writer"
+	"github.com/maxexcloo/studio/internal/llm/target"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 )
@@ -40,7 +40,7 @@ func Strengths(ctx context.Context, db *store.Store, a accounts.Account, model s
 		return strings.Join(out, ", ")
 	}
 	guidance, _ := data["guidance"].(string)
-	return writer.Strengths(e.Description, words("tags"), words("triggers"), guidance), nil
+	return target.Notes(e.Description, words("tags"), words("triggers"), guidance), nil
 }
 
 // Added is when each model's shared record was first saved or, where later, last turned back

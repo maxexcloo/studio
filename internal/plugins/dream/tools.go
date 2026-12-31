@@ -11,8 +11,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/deck"
 	"github.com/maxexcloo/studio/internal/plugins/dream/projects"

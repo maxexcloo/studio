@@ -1,4 +1,6 @@
-package prompts
+// Package target is what a writer is told of the model it writes for: its prompting guide, what its record says
+// it does best, and the LoRAs loaded or on offer. It is handed the Library's records and reads none itself.
+package target
 
 import (
 	"regexp"
@@ -135,4 +137,21 @@ func guideRule(line string, run GuideRun, refs bool) bool {
 		return !guideRefs.MatchString(line) && !referenceTag.MatchString(line)
 	}
 	return true
+}
+
+// Guide is a generation model's prompting guide, or its family's, or "" without one.
+func Guide(model string, guides []string) string {
+	if len(guides) == 0 {
+		return ""
+	}
+	return "Prompting guide for " + model + ", which decides the prompt's length, format and wording conventions:\n" + strings.Join(guides, "\n")
+}
+
+// GuideIn is Guide with only the sections and rules of the guides that apply to run (GuideFor).
+func GuideIn(model string, guides []string, run GuideRun) string {
+	kept := make([]string, len(guides))
+	for i, guide := range guides {
+		kept[i] = GuideFor(guide, run)
+	}
+	return Guide(model, kept)
 }

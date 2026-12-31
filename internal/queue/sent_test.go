@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/h3"
+	"github.com/maxexcloo/studio/internal/llm/h3"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/queue/provider"

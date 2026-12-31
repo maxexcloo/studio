@@ -9,10 +9,12 @@ import (
 
 	libraryguides "github.com/maxexcloo/studio/internal/library/guides"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
+	"github.com/maxexcloo/studio/internal/llm/prompts"
+	"github.com/maxexcloo/studio/internal/llm/target"
+	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
@@ -48,7 +50,7 @@ func (s *Service) WriteSaved(ctx context.Context, a accounts.Account, c *wire.Ca
 		return err
 	}
 	w.Known, w.about = s.hydrateLoRAAbout(ctx, a, w.Known, learn.Names(w.Offered))
-	written, err := write(ctx, s, a, models, w.savedMessages(a, idea, prompts.GuideIn(w.Model, guides, w.run()), s.strengths(ctx, a, w.Model)), func(written *struct {
+	written, err := write(ctx, s, a, models, w.savedMessages(a, idea, target.GuideIn(w.Model, guides, w.run()), s.strengths(ctx, a, w.Model)), func(written *struct {
 		Prompt string
 		Title  string
 		LoRAs  []string
@@ -98,8 +100,8 @@ func (w Writing) savedMessages(a accounts.Account, idea, guide, strengths string
 	}
 	system := prompts.Lines("A person saved an item they found online. You write a prompt from it for the image model "+w.Model+", following its prompting guide below. "+aim,
 		prompts.Craft, prompts.Data("everything about the item"), prompts.Content(a.Access.Features["uncensoredModels"]), prompts.AmericanEnglish,
-		prompts.JSON(shape+"}"), prompts.Strengths(w.Model, strengths), guide)
-	user := prompts.Lines("The item:\n"+w.Source, prompts.Never(w.Excluded), prompts.LoRASelection(nil, described(learn.Names(w.Offered), w.about)), idea)
+		prompts.JSON(shape+"}"), target.Strengths(w.Model, strengths), guide)
+	user := prompts.Lines("The item:\n"+w.Source, taste.Never(w.Excluded), target.LoRASelection(nil, described(learn.Names(w.Offered), w.about)), idea)
 	return []radiance.ChatMessage{{Role: "system", Content: system}, {Role: "user", Content: user}}
 }
 

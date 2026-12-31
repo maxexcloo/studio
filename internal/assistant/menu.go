@@ -3,7 +3,7 @@ package assistant
 import (
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/prompts"
+	"github.com/maxexcloo/studio/internal/llm/prompts"
 )
 
 // specificChanges grounds suggested changes in the picture.

@@ -17,9 +17,10 @@ import (
 	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
+	"github.com/maxexcloo/studio/internal/llm/prompts"
+	"github.com/maxexcloo/studio/internal/llm/target"
 	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -332,7 +333,7 @@ func (s *Service) writePrompt(ctx context.Context, a accounts.Account, models []
 		parts = append(parts, `From these LoRAs, each with its role, as data, pick at most three whose role clearly fits the `+c.Kind+`, at strengths from 0.6 to 1; none is fine: `+string(list))
 		fields += `, "loras": [{"name": "<name>", "strength": 0.8}]`
 	}
-	parts = append(parts, prompts.JSON("{"+fields+"}"), prompts.GuideIn(model, guides, prompts.GuideRun{Kind: c.Kind}))
+	parts = append(parts, prompts.JSON("{"+fields+"}"), target.GuideIn(model, guides, target.GuideRun{Kind: c.Kind}))
 	instruction, text := prompts.Lines(parts...)+steering, description
 	type reply struct {
 		Prompt, Negative string

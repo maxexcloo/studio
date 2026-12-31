@@ -12,8 +12,9 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/library/templates"
+	"github.com/maxexcloo/studio/internal/llm/prompts"
+	"github.com/maxexcloo/studio/internal/llm/target"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -184,7 +185,7 @@ Only when the person lists several separate changes to make one picture each of,
 		if err != nil {
 			return Draft{}, err
 		}
-		loras = prompts.LoRASelection(about, nil)
+		loras = target.LoRASelection(about, nil)
 	}
 	if input.template.Fresh {
 		latest, err := s.recentChanges(ctx, a.ID, capabilities.Kind, input.MediaID, input.Prompt)
@@ -220,12 +221,12 @@ Only when the person lists several separate changes to make one picture each of,
 	}
 	// The composer's own change may take either form, so its writer sees the whole guide.
 	if input.Mode != "" {
-		run := prompts.GuideRun{Kind: capabilities.Kind}
+		run := target.GuideRun{Kind: capabilities.Kind}
 		if editing && capabilities.Kind == "image" {
 			run.Kind = "edit"
 		}
 		for i := range guides {
-			guides[i] = prompts.GuideFor(guides[i], run)
+			guides[i] = target.GuideFor(guides[i], run)
 		}
 	}
 	shape := ""
@@ -236,7 +237,7 @@ Only when the person lists several separate changes to make one picture each of,
 	}
 	messages := Written(a, prompts.Lines(`You rewrite a `+capabilities.Kind+` generation request for the model `+input.GenerationModel+` after the person asks for a change in their own words (the user message).`,
 		reply+`, from these: `+capabilities.Describe()+`. Leave out every setting the request doesn't ask to change.`,
-		form, prompts.KeepSubject, shape, prompts.Guide(input.GenerationModel, guides), loras, recent)+varying+steering+extraContext+`
+		form, prompts.KeepSubject, shape, target.Guide(input.GenerationModel, guides), loras, recent)+varying+steering+extraContext+`
 Current settings, as data: `+string(current), input.Change)
 	if len(visionImages) > 0 {
 		messages[1].Images = visionImages

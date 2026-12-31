@@ -279,6 +279,14 @@ func TestAChatSaysItsRoomAndTakesACorrectedSummary(t *testing.T) {
 	if got := <-prompts; !strings.Contains(got, corrected) {
 		t.Errorf("the model was told %q", got)
 	}
+	// A new chat carries on from all of it, the correction and what was said since included.
+	whole, err := s.Summarise(t.Context(), a, wire.ConversationPath{ID: "c"})
+	if err != nil || whole.Summary != "They want red herons." {
+		t.Errorf("the whole chat is summarised as %q, %v", whole.Summary, err)
+	}
+	if brief := <-briefs; !strings.Contains(brief, corrected) || !strings.Contains(brief, "User: Go on") {
+		t.Errorf("the whole chat's summary was written from %.200q", brief)
+	}
 	for range 4 {
 		say(t, s, a, turns, long)
 	}

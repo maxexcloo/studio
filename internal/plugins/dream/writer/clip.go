@@ -8,19 +8,20 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/h3"
-	"github.com/maxexcloo/studio/internal/ideas"
 	"github.com/maxexcloo/studio/internal/library/guides"
 	"github.com/maxexcloo/studio/internal/library/templates"
 	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
-	"github.com/maxexcloo/studio/internal/motion"
+	"github.com/maxexcloo/studio/internal/llm/h3"
+	"github.com/maxexcloo/studio/internal/llm/ideas"
+	"github.com/maxexcloo/studio/internal/llm/motion"
+	"github.com/maxexcloo/studio/internal/llm/prompts"
+	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	"github.com/maxexcloo/studio/internal/plugins/dream/requests"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -309,7 +310,7 @@ func (s *Service) clipIdea(ctx context.Context, a accounts.Account, models []rad
 // pickTheme makes a project's Pick for Me choice for the picture a clip opens on, with a model that sees it, else
 // from what is written of it.
 func (s *Service) pickTheme(ctx context.Context, a accounts.Account, models []radiance.Model, choice templates.Choice, brief motion.Brief, pictures []string) (templates.Template, error) {
-	return choice.Make(ctx, prompts.Lines(brief.Source(), brief.Context, prompts.Taste(brief.Taste)), pictures, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
+	return choice.Make(ctx, prompts.Lines(brief.Source(), brief.Context, taste.Taste(brief.Taste)), pictures, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
 		if len(pictures) > 0 {
 			looking, cancel := context.WithTimeout(ctx, WriterWait/3)
 			reply, err := s.seeingReply(s.Writing(looking, a), models, messages)

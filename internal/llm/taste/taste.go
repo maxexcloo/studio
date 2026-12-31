@@ -1,6 +1,6 @@
-// Package taste is what plugins share of a person's taste: the references they like and dislike,
-// the steering a writer receives, and what models and LoRAs are known by. The Taste plugin fills
-// it in; others read it through domains.Taste.
+// Package taste is what a writer is told of the person it writes for, and what Studio's parts share of their
+// taste: the references they like and dislike, the steering a writer receives and how it is worded, and what
+// models and LoRAs are known by. The Taste plugin fills it in; others read it through domains.Taste.
 package taste
 
 import (
@@ -10,9 +10,9 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/maxexcloo/studio/internal/h3"
+	"github.com/maxexcloo/studio/internal/llm/h3"
+	"github.com/maxexcloo/studio/internal/llm/prompts"
 	"github.com/maxexcloo/studio/internal/modelnames"
-	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/store/listing"
 )
 
@@ -339,8 +339,8 @@ func (s Steering) Lines() []string {
 		learnt = strings.TrimSpace("Likes " + strings.Join(words, ", ") + ". " + learnt)
 	}
 	add("Their taste, as Studio learned it: ", learnt)
-	add(prompts.AlwaysLead, s.Always.Phrases()...)
-	add(prompts.NeverLead, s.Phrases()...)
+	add(AlwaysLead, s.Always.Phrases()...)
+	add(NeverLead, s.Phrases()...)
 	add("Never use these models: ", s.Never.IDs("models")...)
 	add("Never use these model families: ", s.Never.IDs("families")...)
 	add("Never use these LoRAs: ", s.Never.IDs("loras")...)

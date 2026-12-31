@@ -15,6 +15,8 @@ import (
 
 	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
+	"github.com/maxexcloo/studio/internal/llm/prompts"
+	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/deck"
@@ -23,7 +25,6 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/projects"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/plugins/dream/writer"
-	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/safety"
@@ -591,7 +592,7 @@ func (s *Service) writeCharacter(ctx context.Context, a accounts.Account, words 
 		}
 	}
 	never := m.lean.Steering.Phrases()
-	user = append(user, prompts.Never(never))
+	user = append(user, taste.Never(never))
 	ctx, cancel := context.WithTimeout(ctx, writer.WriterWait)
 	defer cancel()
 	messages := []radiance.ChatMessage{{Role: "system", Content: prompts.Lines(system...)}, {Role: "user", Content: prompts.Lines(user...)}}

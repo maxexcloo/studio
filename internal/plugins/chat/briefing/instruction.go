@@ -4,8 +4,8 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/llm/asking"
+	"github.com/maxexcloo/studio/internal/llm/prompts"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
-	"github.com/maxexcloo/studio/internal/prompts"
 )
 
 // Chat's model is told aims, each once. What a tool's own description or result says isn't said here again, and a

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/maxexcloo/studio/internal/plugin/taste"
+	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/wording"
 )
 

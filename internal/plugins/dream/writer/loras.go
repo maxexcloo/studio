@@ -10,66 +10,13 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library/guides"
 	"github.com/maxexcloo/studio/internal/library/loras"
+	"github.com/maxexcloo/studio/internal/llm/target"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/store/accounts"
-	"github.com/maxexcloo/studio/internal/wording"
 )
 
-// loraSummary builds the concise LoRA brief passed to Dream writers: name, description, role,
-// slider poles or trigger words, and any prompting guidance from the LoRA record or guides table.
-func loraSummary(id string, known loras.LoRAs, guide string) string {
-	l := known.Of(id)
-	name := known.Name(id)
-	head := strings.TrimSpace(name)
-	if desc := strings.TrimSpace(l.Description); desc != "" {
-		head = strings.TrimSpace(head + ": " + desc)
-	}
-	var parts []string
-	if head != "" {
-		parts = append(parts, head)
-	}
-	if l.Role != "" {
-		parts = append(parts, "role: "+string(l.Role))
-	}
-	if l.SliderPositive != "" || l.SliderNegative != "" {
-		var poles []string
-		if l.SliderPositive != "" {
-			poles = append(poles, `positive "`+l.SliderPositive+`"`)
-		}
-		if l.SliderNegative != "" {
-			poles = append(poles, `negative "`+l.SliderNegative+`"`)
-		}
-		parts = append(parts, "slider: "+strings.Join(poles, ", "))
-	} else {
-		var triggers []string
-		seen := map[string]bool{}
-		for _, t := range l.Triggers() {
-			t = strings.TrimSpace(t)
-			key := strings.ToLower(t)
-			if t != "" && !seen[key] {
-				seen[key] = true
-				triggers = append(triggers, t)
-			}
-		}
-		if len(triggers) > 0 {
-			parts = append(parts, "triggers: "+strings.Join(triggers, ", "))
-		}
-	}
-	var guidance []string
-	if g := strings.TrimSpace(l.Guidance); g != "" {
-		guidance = append(guidance, g)
-	}
-	if g := strings.TrimSpace(guide); g != "" && !slices.Contains(guidance, g) {
-		guidance = append(guidance, g)
-	}
-	if len(guidance) > 0 {
-		parts = append(parts, "prompting guide: "+strings.Join(guidance, " "))
-	}
-	return wording.Line(strings.Join(parts, "; "), loraCharacters)
-}
-
-// hydrateLoRAAbout reads what Library says of each LoRA (loraSummary), with the LoRAs' records where
+// hydrateLoRAAbout reads what Library says of each LoRA (target.LoRA), with the LoRAs' records where
 // known has none. A guide that can't be read leaves its LoRA's record to speak for it.
 func (s *Service) hydrateLoRAAbout(ctx context.Context, a accounts.Account, known loras.LoRAs, ids []string) (loras.LoRAs, map[string]string) {
 	if len(ids) == 0 {
@@ -84,7 +31,10 @@ func (s *Service) hydrateLoRAAbout(ctx context.Context, a accounts.Account, know
 		}
 		for _, id := range ids {
 			guide, failed := guides.Text(ctx, tx, a, id)
-			about[id], err = loraSummary(id, known, guide), errors.Join(err, failed)
+			l := known.Of(id)
+			about[id] = target.LoRA{Name: known.Name(id), Description: l.Description, Role: string(l.Role), SliderPositive: l.SliderPositive, SliderNegative: l.SliderNegative,
+				Triggers: l.Triggers(), Guidance: l.Guidance, Guide: guide}.Summary()
+			err = errors.Join(err, failed)
 		}
 		return err
 	}); err != nil {
