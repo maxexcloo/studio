@@ -78,6 +78,8 @@ type Learnt struct {
 	// Poor reports whether the account likes a model's results too seldom to compare it as often as
 	// others (poorCompared); nil for none.
 	Poor func(model string) bool
+	// Mix is where LoRAs stand in line, so comparisons keep to it; nil for none.
+	Mix *Mix
 }
 
 // ComparisonAxes lists what a comparison from this base can vary, within its project's limits:
@@ -112,6 +114,10 @@ func ComparisonAxes(b Base, models []string, catalogue map[string][]string, p *w
 	if fitting := k.LoRAs.Combine(Names(stack), b.Prompt, nil); len(fitting) < len(stack) {
 		stack = slices.DeleteFunc(stack, func(l wire.LoRA) bool { return !slices.Contains(fitting, l.Name) })
 		params["loras"] = stack
+	}
+	// Every side carries them, so where one rests nothing is compared.
+	if k.Mix != nil && slices.ContainsFunc(stack, func(l wire.LoRA) bool { return k.Mix.Rests(l.Name) }) {
+		return nil
 	}
 	var out []Axis
 	// Another model takes the same LoRAs, so it is compared only where it offers them all.
@@ -177,7 +183,12 @@ func ComparisonAxes(b Base, models []string, catalogue map[string][]string, p *w
 	rank := func(l wire.LoRA) float64 {
 		return k.Subjects["lora:"+l.Name].priority() * k.paired(l.Name, b.Model) / (1 + math.Abs(k.Scores["lora:"+l.Name]))
 	}
-	slices.SortStableFunc(trials, func(x, y wire.LoRA) int { return cmpFloat(rank(y), rank(x)) })
+	slices.SortStableFunc(trials, func(x, y wire.LoRA) int { return cmp.Compare(rank(y), rank(x)) })
+	// They keep to the line every card's LoRAs wait in, so none is compared while it rests.
+	if k.Mix != nil {
+		trials = slices.DeleteFunc(trials, func(l wire.LoRA) bool { return k.Mix.Rests(l.Name) })
+		slices.SortStableFunc(trials, func(x, y wire.LoRA) int { return k.Mix.inTurn(x.Name, y.Name) })
+	}
 	// A LoRA tried on the base must suit its model and prompt; one doing the job of a LoRA in the
 	// stack takes that LoRA's place.
 	trials = slices.DeleteFunc(trials, func(l wire.LoRA) bool {
@@ -234,7 +245,7 @@ func ComparisonAxes(b Base, models []string, catalogue map[string][]string, p *w
 				changed = append(changed, strength)
 			}
 		}
-		slices.SortStableFunc(changed, func(x, y float64) int { return cmpFloat(math.Abs(y-target.Weight), math.Abs(x-target.Weight)) })
+		slices.SortStableFunc(changed, func(x, y float64) int { return cmp.Compare(math.Abs(y-target.Weight), math.Abs(x-target.Weight)) })
 		label := func(w float64) string { return title(target.Name) + " " + strconv.FormatFloat(w, 'f', -1, 64) }
 		at := func(w float64) wire.Side {
 			return same(label(w), b.Model, map[string]any{"loras": mix(nil, wire.LoRA{Name: target.Name, Weight: w})})
@@ -382,16 +393,6 @@ func clampRange(value float64, r wire.Span) float64 {
 	return value
 }
 
-func cmpFloat(a, b float64) int {
-	switch {
-	case a < b:
-		return -1
-	case a > b:
-		return 1
-	}
-	return 0
-}
-
 // DrawAxis picks a comparison by weight and decides its sides, in random order.
 func DrawAxis(axes []Axis, available int) (Axis, []wire.Side) {
 	var total float64
@@ -453,12 +454,6 @@ func (k Learnt) best(prefix string) (name string, top float64) {
 		}
 	}
 	return name, top
-}
-
-// Suits weighs a LoRA on a model by what the account's comparisons taught of it and where its own work
-// loads it (paired).
-func (k Learnt) Suits(name, model string) float64 {
-	return min(max(scoreFloor, 1+k.Scores["lora:"+name]), scoreCeiling) * k.paired(name, model)
 }
 
 // paired weighs a LoRA on a model by the share of the account's own loads of it made on that

@@ -30,6 +30,8 @@ import { loadState, sharpening, zoomed, type zoomShortcuts } from "./stage/slide
 export function ViewerChrome(props: {
   item: StoreMedia;
   list: StoreMedia[];
+  /** What the item's comparison calls it, which stays on screen in Full Screen too. */
+  side?: string;
   /** The item's place in the list, such as "3 / 804". */
   position: string;
   models: Model[] | undefined;
@@ -89,7 +91,8 @@ export function ViewerChrome(props: {
     <ViewerShell
       ui={props.ui && shown()}
       panel={props.wide}
-      heading={<Heading item={it()} models={props.models} />}
+      heading={<Heading item={it()} models={props.models} side={props.side} />}
+      name={props.opened ? props.side : undefined}
       threeLines
       position={runPosition() ?? props.position}
       time={compactDateTime(it().createdAt)}

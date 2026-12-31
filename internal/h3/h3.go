@@ -209,15 +209,19 @@ func Append(prompt, change string) string {
 // is how many come before them. The motion writer already leads a first-frame prompt with its line,
 // which says it calls the start picture 1 and the end one 2, whatever references the clip was given
 // since: those of its description are renumbered with it (renumbered), as are those of a prompt that was
-// sent before and still has its line. Any other prompt keeps the numbers its writer gave.
+// sent before and still has its line. Any other prompt keeps the numbers its writer gave. The end picture
+// is the last shot's, and only the line for both pictures goes without brackets, as the guide has it.
 func Aligned(prompt string, start, end bool, references int, seconds float64) string {
-	first := references + 1
+	first, last := references+1, "1"
+	if shots := shot.FindAllStringSubmatch(alignment.ReplaceAllString(prompt, ""), -1); len(shots) > 0 {
+		last = shots[len(shots)-1][1]
+	}
 	var line string
 	switch {
 	case start && end:
-		line = fmt.Sprintf("How the reference pictures align with the target video \u2014 Picture %d (from Shot 1) aligns with the 0.00-second mark of the target video; Picture %d (from Shot 1) aligns with the %.2f-second mark of the target video.", first, first+1, seconds)
+		line = fmt.Sprintf("How the reference pictures align with the target video \u2014 Picture %d (from Shot 1) aligns with the 0.00-second mark of the target video; Picture %d (from Shot %s) aligns with the %.2f-second mark of the target video.", first, first+1, last, seconds)
 	case end:
-		line = fmt.Sprintf("How the reference pictures align with the target video \u2014 <Picture %d> (from [Shot 1]) aligns with the %.2f-second mark of the target video.", first, seconds)
+		line = fmt.Sprintf("How the reference pictures align with the target video \u2014 <Picture %d> (from [Shot %s]) aligns with the %.2f-second mark of the target video.", first, last, seconds)
 	case start:
 		line = fmt.Sprintf("For the target video, at 0.00 seconds into the target video, <Picture %d> (from [Shot 1]) is fully referenced.", first)
 	default:
@@ -250,6 +254,8 @@ func Aligned(prompt string, start, end bool, references int, seconds float64) st
 	}
 	return line + "\n\n" + strings.TrimSpace(rest)
 }
+
+var shot = regexp.MustCompile(`\[Shot (\d+)\]`)
 
 var numbered = regexp.MustCompile(`<?Picture (\d+)>?`)
 

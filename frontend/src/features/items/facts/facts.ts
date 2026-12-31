@@ -30,6 +30,9 @@ export const mediaLoraNames = (
       return name ? strengthFirst(name, l.strength) : "";
     })
     .filter(Boolean);
+/** Those of `mediaLoraNames` a comparison's side doesn't already name. */
+export const lorasBeside = (side: string | undefined, loras: string[]) =>
+  side ? loras.filter((lora) => !side.includes(lora.replace(/^-?[\d.]+ /, ""))) : loras;
 /**
  * The viewer header's words beside the item's model: `title` heads it, unset where the model does
  * instead (an untitled picture or video), and `meta` is its origin, non-default steps, size and length.

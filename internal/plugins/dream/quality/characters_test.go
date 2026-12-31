@@ -88,3 +88,46 @@ func TestALookWithoutAnAnswerLetsThePictureStand(t *testing.T) {
 		})
 	}
 }
+
+// The model for a character is the one whose pictures of them had a fault least often; one never
+// tried stands between those that mostly pass and those that mostly fail.
+func TestModelsAreKnownByTheirCharacters(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := dreamtest.DreamStore(t)
+	s := New(&core.Service{Services: plugin.Services{Store: db}})
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		now := time.Now().UnixMilli()
+		id := 0
+		for _, c := range []struct {
+			model, source string
+			whole         any
+			n             int
+		}{{"good", "character", 1, 5}, {"good", "character", 0, 1}, {"bad", "character", 1, 2}, {"bad", "character", 0, 4}, {"new", "character", nil, 3}, {"new", "explore", 0, 5}} {
+			for range c.n {
+				id++
+				for _, q := range []struct {
+					sql  string
+					args []any
+				}{
+					{`INSERT INTO dream_cards(id,account_id,format,kind,status,source,prompt,reason,created_at) VALUES (?,?,'single','image','decided',?,'x','x',0)`, []any{id, a.ID, c.source}},
+					{`INSERT INTO jobs(id,account_id,kind,model,request,status,created_at,updated_at) VALUES (?,?,'image',?,'{}','done',0,0)`, []any{id, a.ID, c.model}},
+					{`INSERT INTO media(id,account_id,job_id,kind,path,width,height,duration,mime,prompt,model,created_at) VALUES (?1,?2,?1,'image',?1,1,1,0,'image/png','x',?3,?4)`, []any{id, a.ID, c.model, now}},
+					{`INSERT INTO dream_jobs(card_id,job_id) VALUES (?1,?1)`, []any{id}},
+					{`INSERT INTO dream_quality(media_id,whole) VALUES (?,?)`, []any{id, c.whole}},
+				} {
+					if _, err := tx.ExecContext(ctx, q.sql, q.args...); err != nil {
+						return err
+					}
+				}
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	faults, err := s.CharacterFaults(ctx)
+	if err != nil || !(faults("good") < faults("new") && faults("new") < faults("bad")) {
+		t.Fatalf("good %v, new %v, bad %v: %v", faults("good"), faults("new"), faults("bad"), err)
+	}
+}

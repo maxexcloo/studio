@@ -762,3 +762,13 @@ func TestIdeasStayApartFromWhatClipsShowed(t *testing.T) {
 		t.Errorf("kept beside %q", got.Beside)
 	}
 }
+
+// What happened in a clip tells its ending as well as its start, however long its prompt.
+func TestWhatHappenedKeepsTheEnding(t *testing.T) {
+	t.Parallel()
+	long := "integrated_multimodal_description: [Shot 1] Live-action, the keeper shown in <Picture 1>. He strikes a match in the wind and " + strings.Repeat("the flame gutters and he tries again, ", 40) + "then the lamp floods the bay.\n\noverall_soundscape: Waves."
+	recent := Brief{Opening: &items.Media{Kind: "image"}}.Ideas(ideas.Brief{Clips: []string{long, "She rows."}}).Recent
+	if len(recent) != 2 || !strings.HasPrefix(recent[0], "He strikes a match") || !strings.HasSuffix(recent[0], "the lamp floods the bay.") || len([]rune(recent[0])) > 610 || recent[1] != "She rows." {
+		t.Errorf("told as %q", recent)
+	}
+}

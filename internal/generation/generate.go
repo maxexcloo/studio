@@ -276,7 +276,7 @@ func (c *call) settled(ctx context.Context) error {
 func (c *call) choose(ctx context.Context) error {
 	var err error
 	if len(c.req.Models) == 0 && c.req.Kind == "image" {
-		if c.draft, err = c.drafts(ctx, c.a, c.req, len(c.pictures) > 0); err != nil {
+		if c.draft, err = c.drafts(ctx, c.a, c.req, c.pictured()); err != nil {
 			return err
 		}
 	}
@@ -284,7 +284,7 @@ func (c *call) choose(ctx context.Context) error {
 	if c.batch.Batch != nil && c.batch.models != nil {
 		c.models, c.switched = slices.Clone(c.batch.models), c.batch.switched
 	} else if len(c.models) == 0 {
-		model, moved, err := c.unnamedModel(ctx, c.a, c.req, len(c.pictures) > 0)
+		model, moved, err := c.unnamedModel(ctx, c.a, c.req, c.pictured())
 		if err != nil {
 			return err
 		}
@@ -316,6 +316,12 @@ func (c *call) choose(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// pictured reports whether the call's model is to take pictures of someone: its characters', or the one its
+// batch makes first.
+func (c *call) pictured() bool {
+	return len(c.pictures) > 0 || c.batch.Batch != nil && c.batch.Pictured
 }
 
 // prepare settles how many each prompt makes, the mask and what adapts the prompts.

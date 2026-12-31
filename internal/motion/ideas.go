@@ -7,7 +7,6 @@ import (
 
 	"github.com/maxexcloo/studio/internal/ideas"
 	"github.com/maxexcloo/studio/internal/prompts"
-	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // Ideas is a brief for ideas of what the clip shows, one of which becomes its Concept: base, with what
@@ -73,7 +72,7 @@ func (b Brief) Ideas(base ideas.Brief) ideas.Brief {
 	// their sections and framing hide: a run of clips differs in its events, not only in place or clothes.
 	recent := make([]string, 0, len(base.Clips))
 	for _, prompt := range base.Clips {
-		recent = append(recent, wording.Line(ActionPreview(prompt), 240))
+		recent = append(recent, happened(prompt))
 	}
 	base.Recent, base.Clips = recent, nil
 	base.Explicit = b.Explicit

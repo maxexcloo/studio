@@ -67,7 +67,7 @@ func clean(ctx context.Context, mime, input, output string) error {
 	args := []string{"-nostdin", "-v", "error", "-y", "-protocol_whitelist", "file", "-threads", "1", "-i", input,
 		"-map_metadata", "-1", "-map_metadata:s", "-1", "-map_chapters", "-1", "-fflags", "+bitexact"}
 	if strings.HasPrefix(mime, "image/") {
-		args = append(args, "-frames:v", "1", "-c:v", "libwebp", "-quality", "90", "-threads", "1", "-f", "webp")
+		args = append(args, "-frames:v", "1", "-c:v", "libwebp", "-pix_fmt", "bgra", "-quality", "90", "-threads", "1", "-f", "webp")
 	} else {
 		muxer, ok := muxers[mime]
 		if !ok {

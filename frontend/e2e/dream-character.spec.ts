@@ -1,8 +1,8 @@
 // Dream's character cards: a whole person judged at once, saved by Like or from the wizard.
 import type { APIRequestContext, Page } from "@playwright/test";
 
-import { expect, open, test, unique, upload } from "./fixtures";
-import { pick } from "./helpers";
+import { expect, isPhone, open, test, unique, upload } from "./fixtures";
+import { closeOver, drag, pick, turn, turnTo } from "./helpers";
 
 // The card comes from a route: the test server's daily limit leaves no room for six pictures.
 test.use({ serviceWorkers: "block" });
@@ -58,7 +58,7 @@ async function characterDeck(page: Page, request: APIRequestContext) {
   await expect(
     page.getByRole("group", { name: "Pictures", exact: true }).getByRole("button"),
   ).toHaveCount(6);
-  return { face, name, appearance, verdicts };
+  return { face, ids, name, appearance, verdicts };
 }
 
 test("Liking a character card keeps the whole person @shared", async ({ page, request }) => {
@@ -95,4 +95,36 @@ test("Edit First opens a character card in the wizard, and Create keeps it @shar
   const kept = saved.find((c: { name: string }) => c.name === name);
   expect(kept.appearance).toBe(`${appearance} and a scar`);
   await expect.poll(() => verdicts).toEqual([{ action: "keep", characterId: kept.id }]);
+});
+
+test("A character's pictures swipe one to the next in the viewer, which judges nothing", async ({
+  page,
+  request,
+}) => {
+  const { face, ids, name, verdicts } = await characterDeck(page, request);
+  const shows = (at: number) => expect(page).toHaveURL(new RegExp(`/images/${ids[at]}\\?`));
+  await page
+    .getByRole("group", { name: "Pictures", exact: true })
+    .getByRole("button", { name: "Expressions", exact: true })
+    .click();
+  await shows(4);
+  const place = page.getByRole("status", { name: "Current Result", exact: true });
+  await expect(place).toHaveText("5 / 6");
+  await turnTo(page, true, ids[5]!);
+  // It stops at the last, whichever way it is asked for more.
+  await turn(page, true);
+  const { height, width } = page.viewportSize()!;
+  await drag(page, [width / 2, height / 2], -200, 0);
+  // A sideways trackpad swipe, which WebKit's phone has none of.
+  if (!isPhone(page)) await page.mouse.wheel(300, 0);
+  // Longer than a slide takes to settle.
+  await page.waitForTimeout(500);
+  await shows(5);
+  await expect(place).toHaveText("6 / 6");
+  await turnTo(page, false, ids[4]!);
+  await closeOver(page, /^\/dream$/);
+  // Longer than a card takes to fly off and its verdict to leave.
+  await page.waitForTimeout(500);
+  await expect(face).toContainText(name);
+  expect(verdicts).toEqual([]);
 });

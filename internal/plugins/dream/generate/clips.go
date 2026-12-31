@@ -201,28 +201,20 @@ func (b builder) animating(bases []learn.Base, from string) (wire.Card, error) {
 			c.Clip.Decided, c.Clip.Talk = modifier.Decides()
 		}
 		params := map[string]any{}
+		// What comparisons taught steers the clip only while Dream's taste is on, and an experiment on a less
+		// liked model chooses its own guidance.
 		if b.exploring && b.mix.LessLiked(in.Model) {
 			c.Clip.Approach = lessLikedApproach
+			b.experiment(in.Model, params)
+		} else if b.steering.On {
+			learn.Prefer(params, in.Model, b.learnt)
 		}
-		if b.steering.TraitLean("loras") >= 1 && (p == nil || !p.Constraints.NoLoRAs) {
-			fitting := slices.DeleteFunc(slices.Clone(b.catalogue[in.Model]), func(name string) bool {
+		// LoRAs are offered to the motion writer rather than bolted onto the image blindly.
+		if p == nil || !p.Constraints.NoLoRAs {
+			if offered := b.offer(slices.DeleteFunc(slices.Clone(b.catalogue[in.Model]), func(name string) bool {
 				return p != nil && !p.Constraints.Allows(name) || b.learnt.LoRAs.Conflict(nil, name, prompt) != ""
-			})
-			// LoRAs are offered to the motion writer rather than bolted onto the image blindly. What
-			// comparisons taught steers the clip only while Dream's taste is on, and an experiment on a
-			// less liked model chooses its own.
-			var offered []wire.LoRA
-			if c.Clip.Approach != "" {
-				offered = b.experiment(in.Model, fitting, params)
-			} else {
-				if b.steering.On {
-					learn.Prefer(params, in.Model, fitting, b.learnt, b.rng.Float64(), b.mix, b.rng)
-				}
-				offered = b.offer(in.Model, fitting, learn.StackOf(params["loras"]))
-				delete(params, "loras")
-			}
-			if len(offered) > 0 {
-				c.Clip.Offered, c.Clip.Known = offered, b.learnt.LoRAs
+			})); len(offered) > 0 {
+				c.Clip.Offered, c.Clip.Known, in.Offered = offered, b.learnt.LoRAs, learn.Names(offered)
 			}
 		}
 		if len(params) > 0 {

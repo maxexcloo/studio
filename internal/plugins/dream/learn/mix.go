@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
-	"math"
 	"math/rand/v2"
 	"slices"
 	"strings"
@@ -29,13 +28,6 @@ const (
 	spreadResults = 20
 	// spreadFloor is the least weight a model keeps however much of the latest results it made.
 	spreadFloor = .2
-	// A LoRA's weight falls with each of the latest results that loaded it, down to loraFloor, and to
-	// deckShare of what is left while an unseen card already loads it.
-	loraFloor = .05
-	deckShare = .25
-	// A LoRA is overused once OverusedAfter of the latest results load it, or one fewer beside an
-	// unseen card: a taste idea made as its basis was leaves it off.
-	OverusedAfter = 4
 	// A model is under test until Dream has run it testRuns times over runDays, or twice that where it
 	// joined the Library within newDays (untested). Those under test take testShare of draws, but none
 	// that made testCeiling of the latest results.
@@ -85,16 +77,15 @@ func (t Tally) Poor() bool {
 type Mix struct {
 	Judged map[string]Tally
 	Kind   string
-	// Used counts each model and LoRA among Dream's latest results of the kind (spreadDays), of made.
+	// Used counts each model ("model:<id>") among Dream's latest results of the kind (spreadDays), of made.
 	Used map[string]int
 	Made int
 	// runs counts Dream's jobs on each model over runDays.
 	runs map[string]int
 	// Added is when each model joined the Library or was last turned back on, in Unix milliseconds.
 	Added map[string]int64
-	// InDeck holds LoRAs already loaded on an unseen ready, pending or generating card of this kind,
-	// on any side of a comparison.
-	InDeck map[string]bool
+	// Turns is where the line of LoRAs stands.
+	Turns Turns
 	// Last is the model of Dream's last clip.
 	Last string
 	// Keep is the model of an unfinished Radiance run of the kind.
@@ -143,7 +134,7 @@ func (s *Service) ReadLeaning(ctx context.Context, account int64) (Leaning, erro
 // dislikes of ordinary cards (an accepted result counts for neither): comparisons and series are alike by design. A
 // pass as too similar or a glitch, theirs or Dream's own, counts against the model and LoRAs that keep making them.
 func ReadMix(ctx context.Context, tx *sql.Tx, account int64, kind string) (Mix, error) {
-	m := Mix{Kind: kind, Judged: map[string]Tally{}, Used: map[string]int{}, runs: map[string]int{}, InDeck: map[string]bool{}}
+	m := Mix{Kind: kind, Judged: map[string]Tally{}, Used: map[string]int{}, runs: map[string]int{}}
 	rows, err := tx.QueryContext(ctx, `SELECT x.model,dm.choice='like',(SELECT json_group_array(l.name) FROM media_loras l WHERE l.media_id=x.id)
 		FROM dream_cards c JOIN dream_members dm ON dm.card_id=c.id JOIN media x ON x.id=dm.media_id
 		WHERE c.account_id=?1 AND x.account_id=?1 AND c.kind=?2 AND c.status='decided' AND dm.choice IN ('like','pass')
@@ -173,7 +164,7 @@ func ReadMix(ctx context.Context, tx *sql.Tx, account int64, kind string) (Mix, 
 	}); err != nil {
 		return m, err
 	}
-	rows, err = tx.QueryContext(ctx, `SELECT j.model,j.request FROM dream_cards c JOIN dream_jobs d ON d.card_id=c.id JOIN jobs j ON j.id=d.job_id
+	rows, err = tx.QueryContext(ctx, `SELECT j.model FROM dream_cards c JOIN dream_jobs d ON d.card_id=c.id JOIN jobs j ON j.id=d.job_id
 		WHERE c.account_id=? AND c.kind=? AND c.source!='character' AND j.created_at>=? ORDER BY j.id DESC LIMIT ?`,
 		account, kind, time.Now().AddDate(0, 0, -spreadDays[kind]).UnixMilli(), spreadResults)
 	if err != nil {
@@ -181,17 +172,11 @@ func ReadMix(ctx context.Context, tx *sql.Tx, account int64, kind string) (Mix, 
 	}
 	if _, err := database.Collect(rows, func(rows *sql.Rows) (none struct{}, err error) {
 		var model string
-		var request []byte
-		if err := rows.Scan(&model, &request); err != nil {
+		if err := rows.Scan(&model); err != nil {
 			return none, err
 		}
 		m.Made++
 		m.Used["model:"+model]++
-		var params struct{ LoRAs any }
-		_ = json.Unmarshal(request, &params)
-		for _, l := range StackOf(params.LoRAs) {
-			m.Used["lora:"+l.Name]++
-		}
 		return none, nil
 	}); err != nil {
 		return m, err
@@ -216,47 +201,8 @@ func ReadMix(ctx context.Context, tx *sql.Tx, account int64, kind string) (Mix, 
 	}); err != nil {
 		return m, err
 	}
-	rows, err = tx.QueryContext(ctx, `SELECT j.request FROM dream_cards c JOIN dream_jobs d ON d.card_id=c.id JOIN jobs j ON j.id=d.job_id
-		WHERE c.account_id=?1 AND c.kind=?2 AND c.status IN ('ready','generating') AND d.active=1
-		UNION ALL
-		SELECT coalesce(c.inputs->'$.params','{}') FROM dream_cards c
-		WHERE c.account_id=?1 AND c.kind=?2 AND c.status='pending'
-		UNION ALL
-		SELECT coalesce(s.value->'$.params','{}') FROM dream_cards c, json_each(c.inputs,'$.sides') s
-		WHERE c.account_id=?1 AND c.kind=?2 AND c.status='pending' AND s.type='object'`, account, kind)
-	if err != nil {
+	if m.Turns, err = readTurns(ctx, tx, account, kind); err != nil {
 		return m, err
-	}
-	if _, err := database.Collect(rows, func(rows *sql.Rows) (none struct{}, err error) {
-		var raw []byte
-		if err := rows.Scan(&raw); err != nil {
-			return none, err
-		}
-		var params struct{ LoRAs any }
-		_ = json.Unmarshal(raw, &params)
-		for _, l := range StackOf(params.LoRAs) {
-			if l.Name != "" {
-				m.InDeck[l.Name] = true
-			}
-		}
-		return none, nil
-	}); err != nil {
-		return m, err
-	}
-	rows, err = tx.QueryContext(ctx, `SELECT DISTINCT l.name FROM dream_cards c JOIN dream_jobs d ON d.card_id=c.id
-		JOIN media m ON m.job_id=d.job_id JOIN media_loras l ON l.media_id=m.id
-		WHERE c.account_id=?1 AND c.kind=?2 AND c.status='ready' AND d.active=1 AND m.deleted_at IS NULL`, account, kind)
-	if err != nil {
-		return m, err
-	}
-	names, err := database.Collect(rows, func(rows *sql.Rows) (name string, err error) { return name, rows.Scan(&name) })
-	if err != nil {
-		return m, err
-	}
-	for _, name := range names {
-		if name != "" {
-			m.InDeck[name] = true
-		}
 	}
 	seconds, err := core.ModelSeconds(ctx, tx, kind)
 	if err != nil {
@@ -283,28 +229,13 @@ func paces(seconds map[string]float64) map[string]float64 {
 	return out
 }
 
-// spread is what a model or LoRA keeps of its weight after the latest results: a model loses its
-// share of them, down to spreadFloor, and a LoRA rests harder the more of them loaded it and while
-// an unseen card does.
+// spread is what a model ("model:<id>") keeps of its weight after the latest results: it loses its share of
+// them, down to spreadFloor.
 func (m Mix) spread(key string) float64 {
-	name, isLoRA := strings.CutPrefix(key, "lora:")
-	if !isLoRA {
-		if m.Made == 0 {
-			return 1
-		}
-		return max(spreadFloor, 1-float64(m.Used[key])/float64(m.Made))
+	if m.Made == 0 {
+		return 1
 	}
-	kept := max(loraFloor, 1/float64(1+m.Used[key]))
-	if m.InDeck[name] {
-		kept *= deckShare
-	}
-	return kept
-}
-
-// Overused reports whether the latest results and the deck already show a LoRA enough.
-func (m Mix) Overused(name string) bool {
-	n := m.Used["lora:"+name]
-	return n >= OverusedAfter || m.InDeck[name] && n >= OverusedAfter-1
+	return max(spreadFloor, 1-float64(m.Used[key])/float64(m.Made))
 }
 
 // IsNew reports whether a model joined the Library, or was turned back on, within newDays.
@@ -394,36 +325,10 @@ func (m Mix) LessLiked(model string) bool {
 	return t.Total >= poorAfter/2 && 2*t.Liked < t.Total
 }
 
-// Untried is a LoRA of the catalogue no judged result has loaded yet and no unseen card in the
-// deck already loads, drawn evenly; "" without one.
-func (m Mix) Untried(catalogue []string, rng *rand.Rand) string {
-	fresh := slices.DeleteFunc(slices.Clone(catalogue), func(name string) bool {
-		return m.Judged["lora:"+name].Total > 0 || m.InDeck[name] || !m.Lean.Allows("lora:"+name)
-	})
-	if len(fresh) == 0 {
-		return ""
-	}
-	return fresh[rng.IntN(len(fresh))]
-}
-
 // Offers reports whether Dream may choose a LoRA itself: not one Taste rules out or leans away from,
 // or one liked poorly.
 func (m Mix) Offers(name string) bool {
 	return m.Lean.of("lora:"+name) >= 1 && !m.Judged["lora:"+name].Poor()
-}
-
-// DrawLoRA draws a LoRA of the catalogue Dream may choose (offers). What the person liked of it, their
-// leaning and by, its weight on the model, count by their square root, so a favourite leads without
-// winning every time, and its rest (spread) counts whole; "" without one.
-func (m Mix) DrawLoRA(catalogue []string, by func(string) float64, rng *rand.Rand) string {
-	eligible := slices.DeleteFunc(slices.Clone(catalogue), func(name string) bool { return !m.Offers(name) })
-	if len(eligible) == 0 {
-		return ""
-	}
-	return drawn(rng, eligible, func(name string) float64 {
-		key := "lora:" + name
-		return math.Sqrt(m.Judged[key].rate()*m.Lean.of(key)*by(name)) * m.spread(key)
-	})
 }
 
 // drawn picks one of items by weight; the last where every weight is zero.

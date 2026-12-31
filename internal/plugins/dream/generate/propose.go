@@ -190,6 +190,7 @@ func (s *Service) Propose(ctx context.Context, a accounts.Account, state wire.Ac
 			return err
 		}
 		b.mix.Lean = lean
+		b.learnt.Mix = &b.mix
 		b.learnt.Poor = func(model string) bool { return b.mix.Judged["model:"+model].Poor() }
 		if err = s.quality.SteerByQuality(ctx, tx, a.ID, &b.mix); err != nil {
 			return err
