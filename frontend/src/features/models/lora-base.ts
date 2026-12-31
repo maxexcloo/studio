@@ -80,7 +80,7 @@ function reading(name: string) {
  * What a base model's name says it makes, by the last word that says (Image to Video makes videos);
  * undefined where it doesn't say. H3 makes videos unless its name says images.
  */
-export const baseKind = (base: string) => reading(base).kind;
+const baseKind = (base: string) => reading(base).kind;
 
 /**
  * Whether a LoRA for Civitai's `base` runs on a model that takes `taken`: the same name, or a

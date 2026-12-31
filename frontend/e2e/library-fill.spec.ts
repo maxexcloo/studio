@@ -1,5 +1,5 @@
-import { expect, open, test } from "./fixtures";
-import { openFilters, pickFilter } from "./helpers";
+import { expect, holdFirst, open, test } from "./fixtures";
+import { openFilters, pick, pickFilter } from "./helpers";
 
 test("Fill Details shows its progress and saves only the LoRAs kept @shared", async ({ page }) => {
   await page.route("**/api/settings/deployment", async (route) => {
@@ -139,4 +139,46 @@ test("Check Each opens every LoRA not reviewed in turn, saving it as reviewed or
     review: true,
     uncensored: true,
   });
+});
+
+test("Fill Details that lands late leaves the record opened meanwhile as it is @shared", async ({
+  page,
+}) => {
+  await page.route("**/api/settings/deployment", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), agent: true } });
+  });
+  const lora = (id: string, name: string) => ({
+    id,
+    kind: "loras",
+    name,
+    description: "",
+    installed: true,
+    uncensored: false,
+    version: 0,
+    data: {},
+  });
+  const ink = lora("harbour-ink", "Harbour Ink");
+  await page.route(/\/api\/library\/items\/loras/, (route) =>
+    route.fulfill({ json: { items: [ink, lora("harbour-wash", "Harbour Wash")] } }),
+  );
+  await open(page, "/administration/loras");
+  const more = (name: string) =>
+    page.getByRole("button", { name: `More for ${name}`, exact: true }).click();
+  const filling = await holdFirst(
+    page,
+    (url) => url.pathname === "/api/library/fill/loras/harbour-ink",
+    { entry: { ...ink, data: { triggers: ["harbour ink"] } }, found: ["triggers"], suggested: [] },
+  );
+  await more("Harbour Ink");
+  await pick(page, "Fill Details…");
+  await filling.asked;
+  await more("Harbour Wash");
+  await pick(page, "Edit");
+  const name = page
+    .getByRole("dialog", { name: "Edit LoRA", exact: true })
+    .getByRole("textbox", { name: "Name", exact: true });
+  await name.fill("Harbour Wash, Late");
+  await filling.answer();
+  await expect(name).toHaveValue("Harbour Wash, Late");
 });

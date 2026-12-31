@@ -8,7 +8,7 @@ import type {
   StoreMedia,
   StudioRequest,
 } from "../../../api/types.gen";
-import { fresh, show, trail, trailSteps } from "../../../app/openers/trails";
+import { fresh, keepTrail, show, trail, trailSteps } from "../../../app/openers/trails";
 import { barPage } from "../../../app/pages/pages";
 import type { Pages } from "../../../data/cache/lists";
 import { keys } from "../../../data/cache/queries";
@@ -182,7 +182,7 @@ export async function sendStep(
   const key = Date.now();
   // The step stays on this trail even when another is opened while it's being written.
   const ref = trail();
-  sessionStorage.setItem("iterate", ref);
+  keepTrail(ref);
   const typed = body.request.prompt ?? "";
   const base = mode.varying || latest();
   const writing = !!(mode.varying || (!mode.verbatim && base && writer() && typed.trim()));

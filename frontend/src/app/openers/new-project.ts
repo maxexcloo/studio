@@ -6,7 +6,7 @@ import type { DreamProject, DreamProjectInput } from "../../api/types.gen";
 /** What a brief is written as; its name and styles come with it where what it is read from gives them. */
 export type Written = { description: string; name?: string; styles?: string; loras?: string[] };
 
-export type NewProject = {
+type NewProject = {
   draft: DreamProjectInput;
   /** Writes the brief as the form opens, falling back to the draft's own. */
   write?: () => Promise<Written>;
