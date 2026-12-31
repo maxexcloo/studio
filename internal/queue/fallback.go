@@ -137,6 +137,15 @@ func (q *Queue) adapts(a accounts.Account, job jobs.Job, from string) bool {
 	return radiance.Kin(listed, job.Model)[0] != radiance.Kin(listed, from)[0]
 }
 
+// Moved is a job made on another model than its prompt was written for, saying so and why, its prompt
+// adapted to the new one's guide as one that moves after a failure has.
+func (q *Queue) Moved(a accounts.Account, job jobs.Job, from, why string) jobs.Job {
+	if job.Enhance == "" && q.adapts(a, job, from) {
+		job.Enhance = settings.EnhanceGuides
+	}
+	return q.Switched(job, from, why)
+}
+
 // fits prepares a job moved from another model as admission prepares any job, so the model's Library
 // defaults apply, and reports whether the model can take it.
 func (q *Queue) fits(ctx context.Context, a accounts.Account, job jobs.Job, from string) (jobs.Job, bool) {

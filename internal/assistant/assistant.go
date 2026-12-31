@@ -5,7 +5,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"fmt"
 	"slices"
 	"strings"
 
@@ -15,11 +14,9 @@ import (
 	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/ideas"
-	"github.com/maxexcloo/studio/internal/llm/motion"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
-	"github.com/maxexcloo/studio/internal/llm/target"
+	"github.com/maxexcloo/studio/internal/llm/rewriting"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/jobs"
@@ -27,18 +24,8 @@ import (
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
-// rewriteTask is what Enhance asks of its writer, of one prompt or of several together.
-const rewriteTask = "Rewrite the visual generation prompt so the model renders it well, with everything the person asked for kept, in English but for quoted text."
-
+// assistantInstructions are what a project's or draft's writer is asked for.
 var assistantInstructions = map[string]string{
-	"rewrite": prompts.Lines(rewriteTask,
-		prompts.Craft, prompts.JSON(`{"text": "<the rewritten prompt>"}`)),
-	"adapt": prompts.Lines("Adapt a finished visual generation prompt (the user message) to the form the model it runs on responds to best, as the prompting guide below says. Change only the form, leaving behind labels, tags or weights meant for another model: every fact stays as specific as it is, in English but for quoted text, and nothing is dropped or added, even where the guide suggests more to describe. What the prompt leaves unsaid stays unsaid. A prompt that already has the guide's form comes back as it is.",
-		prompts.JSON(`{"text": "<the adapted prompt>"}`)),
-	"negative": prompts.Lines("Write a negative prompt for the supplied visual generation prompt: "+prompts.NegativeTraits+". Never list anything the prompt asks for.",
-		prompts.JSON(`{"text": "<the negative prompt>"}`)),
-	"fix": prompts.Lines("Rewrite the original visual generation prompt so its result no longer shows the reported problem: rewrite the words that caused it in place, and keep the rest.",
-		prompts.Craft, prompts.JSON(`{"text": "<the revised prompt>"}`)),
 	"brief": prompts.Lines("Write a short project brief for a visual series with a goal, an art direction and three ideas that belong together.",
 		prompts.JSON(`{"text": "<the brief>"}`)),
 	"style": prompts.Lines("Write the art direction for the supplied visual project in one or two sentences: medium, lighting, color and mood. Keep the intent of any current text.",
@@ -71,7 +58,7 @@ type Input struct {
 	AddOns *[]string `json:"addOns,omitempty"`
 	// Mode fixes ask-change's action, or next-steps' image changes to edits or recreations, or to
 	// motion ideas with animate.
-	Mode     ChangeAction               `json:"mode,omitempty"`
+	Mode     rewriting.Action           `json:"mode,omitempty"`
 	Settings map[string]json.RawMessage `json:"settings,omitempty"`
 	// MediaID is the gallery item next-steps suggests changes to.
 	MediaID int64 `json:"mediaId,omitempty"`
@@ -113,8 +100,8 @@ type Draft struct {
 	Patch    map[string]json.RawMessage `json:"patch,omitempty"`
 	Ignored  []string                   `json:"ignored,omitempty"`
 	// Action is the action ask-change chose for the patch.
-	Action ChangeAction `json:"action,omitempty"`
-	Steps  []NextStep   `json:"steps,omitempty"`
+	Action rewriting.Action `json:"action,omitempty"`
+	Steps  []NextStep       `json:"steps,omitempty"`
 	// Motion is next-steps' ideas for animating an image.
 	Motion []NextStep `json:"motion,omitempty"`
 	// Variations are the prompts vary wrote, or ask-change for a request to vary.
@@ -126,21 +113,8 @@ type Draft struct {
 	Writer string `json:"writer,omitempty"`
 	Guide  string `json:"guide,omitempty"`
 	// together are the prompts EnhanceTogether rewrote.
-	together []Enhanced
+	together []rewriting.Written
 }
-
-// assisted is a writer's reply to Assist.
-type assisted struct {
-	Text     string
-	Negative string
-	Steps    []NextStep
-
-	usable bool
-}
-
-// Usable reports whether only the form of a clip's prompt is wrong, so it still serves where the writer
-// can't mend it: a prompt in sections for a model that takes prose is put right as it runs (adaptMotion).
-func (r assisted) Usable() bool { return r.usable }
 
 func (s *Service) Assist(ctx context.Context, a accounts.Account, input Input) (Draft, error) {
 	ctx = asking.WithUncensored(s.Texts().Naming(ctx, a, input.Model), a.Access.Features["uncensoredModels"])
@@ -154,7 +128,6 @@ func (s *Service) Assist(ctx context.Context, a accounts.Account, input Input) (
 	if input.together != nil {
 		ctx = asking.WithJob(ctx, batchJob)
 	}
-	extra := ""
 	adapting := input.Action == "rewrite" && input.TemplateID == settings.EnhanceGuides
 	if adapting {
 		if input.GenerationModel == "" {
@@ -168,12 +141,24 @@ func (s *Service) Assist(ctx context.Context, a accounts.Account, input Input) (
 	if levelOff {
 		input.TemplateID = ""
 	}
+	level := rewriting.Plain
+	switch input.TemplateID {
+	case "":
+		if levelOff {
+			level = rewriting.Off
+		}
+	case tidyStyle:
+		level = rewriting.Tidy
+	default:
+		level = rewriting.Styled
+	}
+	var styles []string
 	if input.AddOns != nil && input.Action != "rewrite" {
 		return Draft{}, plugin.ErrToolArguments
 	}
 	if input.TemplateID != "" {
 		kind := map[string]string{"rewrite": "improve", "ask-change": "change"}[input.Action]
-		if kind == "" || input.Change != "" || input.Mode != "" && (kind != "change" || input.Mode == ActionAnimate) {
+		if kind == "" || input.Change != "" || input.Mode != "" && (kind != "change" || input.Mode == rewriting.ActionAnimate) {
 			return Draft{}, plugin.ErrToolArguments
 		}
 		template, err := s.style(ctx, a, kind, input.TemplateID)
@@ -192,10 +177,10 @@ func (s *Service) Assist(ctx context.Context, a accounts.Account, input Input) (
 			}
 			input.Change, input.template = template.Direction(), template
 		} else {
-			extra = "\nStyle: " + template.Instruction
+			styles = append(styles, template.Instruction)
 		}
 	}
-	guides, writeNegative, followed := true, false, false
+	guides, writeNegative := true, false
 	if input.AddOns != nil {
 		guides = adapting || slices.Contains(*input.AddOns, settings.AddOnGuides)
 		for _, id := range *input.AddOns {
@@ -208,7 +193,7 @@ func (s *Service) Assist(ctx context.Context, a accounts.Account, input Input) (
 				if err != nil {
 					return Draft{}, err
 				}
-				extra += "\nStyle: " + template.Instruction
+				styles = append(styles, template.Instruction)
 			}
 		}
 	}
@@ -216,27 +201,12 @@ func (s *Service) Assist(ctx context.Context, a accounts.Account, input Input) (
 	if adapting || input.AddOns != nil && guides {
 		ctx = libraryguides.Following(ctx, true)
 	}
-	styles := extra
-	switch {
-	case levelOff && extra == "":
+	if levelOff && len(styles) == 0 {
 		// No level or style: the prompt stays as typed, and only a negative may be written.
 		if input.together != nil {
 			return s.negativesOnly(ctx, a, input, writeNegative)
 		}
 		return s.negativeOnly(ctx, a, input, writeNegative)
-	case levelOff:
-		extra = "\nChange only what the styles below ask for, and keep everything else exactly as written." + extra
-	}
-	if adapting {
-		if extra != "" {
-			extra = "\nBeyond the form, change only what the styles below ask for." + extra
-		}
-	} else if !levelOff && input.Action == "rewrite" && strings.Count(extra, "\nStyle: ") > 1 {
-		extra = "\nThen apply each style below." + extra
-	} else if !levelOff && input.Action == "rewrite" && extra != "" {
-		extra = "\nThen apply the style below." + extra
-	} else if !levelOff && input.Action == "rewrite" {
-		extra = "\nExpand a short prompt from its own subject, and only tidy a detailed one."
 	}
 	if input.Action == "next-steps" {
 		return s.nextSteps(ctx, a, input)
@@ -263,9 +233,6 @@ func (s *Service) Assist(ctx context.Context, a accounts.Account, input Input) (
 	if err != nil {
 		return Draft{}, err
 	}
-	// form asks for a rewrite again where it isn't in the form its model takes. A model's sections are asked
-	// for only of a writer that was given its guide.
-	form := func(string) string { return "" }
 	switch input.Action {
 	case "loras", "ask-change", "vary":
 		capabilities, err := s.Generation(ctx, models, input.GenerationModel)
@@ -281,115 +248,83 @@ func (s *Service) Assist(ctx context.Context, a accounts.Account, input Input) (
 			input.Context = s.sourceContext(ctx, a.ID, input)
 			return s.vary(ctx, a, input, models, capabilities, s.pictureOf(ctx, a, input.Model, cmp.Or(input.MediaID, input.SourceID)))
 		}
-	case "rewrite":
-		writeNegative = writeNegative && input.GenerationModel != ""
-		if input.GenerationModel != "" {
-			c, err := s.Generation(ctx, models, input.GenerationModel)
-			if err != nil {
-				return Draft{}, err
-			}
-			writeNegative = writeNegative && c.Negative
-			prompting, err := s.Store.Models.Prompting(ctx, radiance.Kin(models, input.GenerationModel))
-			if err != nil {
-				return Draft{}, err
-			}
-			form = func(prompt string) string {
-				if motion.Structured(prompting) && !followed {
-					return ""
-				}
-				return motion.FormProblem(prompt, prompting)
-			}
-			if adapting && !c.Negative {
-				input.Negative = ""
-			}
-			if !adapting && !levelOff {
-				strengths, err := modelrecords.Strengths(ctx, s.Store, a, input.GenerationModel)
-				if err != nil {
-					return Draft{}, err
-				}
-				if strengths != "" {
-					extra = "\n" + target.Strengths(input.GenerationModel, strengths) + extra
-				}
-			}
-			if guides {
-				texts, err := s.Guides(ctx, a, models, input.GenerationModel)
-				if err != nil {
-					return Draft{}, err
-				}
-				if len(texts) > 0 {
-					followed = true
-					extra = "\n" + target.GuideIn(input.GenerationModel, texts, input.run(c.Kind)) + extra
-				} else if adapting {
-					return Draft{Text: input.Prompt}, nil
-				}
-			}
-			if guides {
-				loras, texts, err := s.loraGuides(ctx, a, input.LoRAs)
-				if err != nil {
-					return Draft{}, err
-				}
-				if len(loras) > 0 {
-					extra += "\nPrompting guides of the LoRAs it runs with; follow them in form only, adding no subject they name:"
-				}
-				for i, name := range loras {
-					extra += "\n- " + MenuText(name, 80) + ": " + texts[i]
-				}
-			}
-		}
-	case "fix":
-		if strings.TrimSpace(input.Issue) == "" || len(input.Issue) > 1000 {
+	case "rewrite", "fix", "negative":
+		if input.Action == "fix" && (strings.TrimSpace(input.Issue) == "" || len(input.Issue) > 1000) {
 			return Draft{}, plugin.ErrToolArguments
 		}
-		data, _ := json.Marshal(map[string]string{"originalPrompt": input.Prompt, "reportedIssue": input.Issue})
-		text = string(data)
-		fallthrough
-	case "negative":
-		if input.GenerationModel != "" {
-			c, err := s.Generation(ctx, models, input.GenerationModel)
+		request := input.request()
+		request.Task = map[string]rewriting.Task{"fix": rewriting.Fix, "negative": rewriting.Negative}[input.Action]
+		if adapting {
+			request.Task = rewriting.Adapt
+		}
+		request.Level, request.Styles, request.WriteNegative = level, styles, writeNegative
+		return s.rewritten(ctx, a, input, request, guides, models, writer)
+	}
+	return s.drafted(ctx, a, input, models, writer)
+}
+
+// rewritten gathers what request's writer should know, and has it write. guides says it follows the prompting
+// guides of the model and its LoRAs.
+func (s *Service) rewritten(ctx context.Context, a accounts.Account, input Input, request rewriting.Request, guides bool, models []radiance.Model, writer choosing.Choice) (Draft, error) {
+	var draft Draft
+	adapting, rewrites := request.Task == rewriting.Adapt, input.Action == "rewrite"
+	request.WriteNegative = request.WriteNegative && input.GenerationModel != ""
+	if input.GenerationModel != "" {
+		c, err := s.Generation(ctx, models, input.GenerationModel)
+		if err != nil {
+			return Draft{}, err
+		}
+		request.WriteNegative = request.WriteNegative && c.Negative
+		if adapting && !c.Negative {
+			request.Negative = ""
+		}
+		request.Target.Model, request.Target.Run = input.GenerationModel, input.run(c.Kind)
+		kin := radiance.Kin(models, input.GenerationModel)
+		if request.Target.Prompting, err = s.Store.Models.Prompting(ctx, kin); err != nil {
+			return Draft{}, err
+		}
+		if !adapting && request.Level != rewriting.Off {
+			if request.Target.Strengths, err = modelrecords.Strengths(ctx, s.Store, a, input.GenerationModel); err != nil {
+				return Draft{}, err
+			}
+		}
+		if guides {
+			if request.Target.Guide, err = s.Guides(ctx, a, models, input.GenerationModel); err != nil {
+				return Draft{}, err
+			}
+			if adapting && len(request.Target.Guide) == 0 {
+				return Draft{Text: input.Prompt}, nil
+			}
+		}
+		if guides && rewrites {
+			loras, texts, err := s.loraGuides(ctx, a, input.LoRAs)
 			if err != nil {
 				return Draft{}, err
 			}
-			about, err := s.aboutModel(ctx, a, models, input.GenerationModel, input.run(c.Kind))
-			if err != nil {
-				return Draft{}, err
+			for i, name := range loras {
+				request.Target.LoRAs = append(request.Target.LoRAs, rewriting.LoRA{Name: name, Guide: texts[i]})
 			}
-			if about != "" {
-				extra += "\n" + about
+		}
+		if rewrites && len(request.Target.Guide) > 0 {
+			if draft.Guide, err = libraryguides.Name(ctx, s.Store, a, kin); err != nil {
+				return Draft{}, err
 			}
 		}
 	}
-	instruction := assistantInstructions[input.Action]
-	if adapting {
-		instruction = assistantInstructions["adapt"]
-	}
-	if instruction == "" || input.Action == "adapt" {
-		return Draft{}, plugin.ErrToolArguments
-	}
-	area := "writing"
-	if input.Action == "suggest" {
-		area = "suggestions"
-	}
-	// A fix, Tidy, a guide's form and add-ons alone leave nothing open for what the person likes to fill.
-	// Nor do a chat's, which its model wrote with that in view: added to each, it would make them alike.
-	limited := input.together != nil || input.Action == "fix" || levelOff || adapting || input.TemplateID == tidyStyle
-	var steering string
-	var unwanted func(prompt string) string
+	var err error
 	switch {
-	case limited:
-		steering, unwanted, err = s.changing(ctx, a.ID, input.Prompt, input.Context, styles)
-	case input.Action == "negative":
-		steering, unwanted, err = s.avoiding(ctx, a.ID, input.Prompt, input.Context)
+	case request.Limited():
+		request.Steering, request.Unwanted, err = s.changing(ctx, a.ID, input.Prompt, input.Context, request.StyleLines())
+	case request.Task == rewriting.Negative:
+		request.Steering, request.Unwanted, err = s.avoiding(ctx, a.ID, input.Prompt, input.Context)
 	default:
-		steering, unwanted, err = s.Writing(ctx, a.ID, area, input.Prompt, input.Context, styles)
+		request.Steering, request.Unwanted, err = s.Writing(ctx, a.ID, "writing", input.Prompt, input.Context, request.StyleLines())
 	}
 	if err != nil {
 		return Draft{}, err
 	}
-	if steering != "" && input.Action == "rewrite" && !limited {
-		steering = "\nWhere the style lets you add details, lean toward the person's taste." + steering
-	}
 	var lost string
-	if input.Action == "rewrite" && !limited {
+	if rewrites && !request.Limited() {
 		brief := ideas.Brief{Account: a.ID}
 		if err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
 			brief.Recent, err = jobs.LatestPrompts(ctx, tx, a.ID, "")
@@ -397,73 +332,69 @@ func (s *Service) Assist(ctx context.Context, a accounts.Account, input Input) (
 		}); err != nil {
 			return Draft{}, err
 		}
-		var overused []string
-		if overused, lost = s.IdeasBy(ctx, a, input.Model).Overused(ctx, brief); len(overused) > 0 {
-			steering += "\nTheir recent work overuses these, so go elsewhere wherever their prompt leaves it open, without mentioning them: " + strings.Join(overused, "; ") + "."
-		}
+		request.Overused, lost = s.IdeasBy(ctx, a, input.Model).Overused(ctx, brief)
 	}
-	switch {
-	case input.Action == "rewrite" && input.Negative != "":
-		rule := extendNegative
-		if input.TemplateID == tidyStyle || input.TemplateID == "" {
-			rule = tidyNegative
+	draft.Guide = strings.TrimPrefix(strings.TrimSuffix(draft.Guide+" · "+lost, " · "), " · ")
+	// Adapting changes no fact, so it needs no pictures to check the prompt against.
+	if writer.Capabilities.ImageInput && (!adapting || input.together != nil) {
+		if request.Images, err = s.ImageURLs(ctx, a.ID, input.references()); err != nil {
+			return Draft{}, err
 		}
-		if adapting {
-			rule = adaptNegative
-		}
-		steering += "\n" + rule + " " + negativeReply + "\nNegative prompt, as data: " + input.Negative
-	case writeNegative && input.together == nil:
-		steering += "\n" + writtenNegative + " " + negativeReply
 	}
 	if input.together != nil {
-		return s.rewriteTogether(ctx, a, input, extra+draftContext(input)+steering, radiance.Kin(models, input.GenerationModel),
-			writer.Capabilities.ImageInput, followed, writeNegative, unwanted, form)
+		draft.together, err = s.rewriter(a, input.Model).Together(ctx, request)
+		return draft, err
+	}
+	written, err := s.rewriter(a, input.Model).Prompt(ctx, request)
+	draft.Text, draft.Negative = written.Prompt, written.Negative
+	return draft, err
+}
+
+// rewriter is the text model as it changes prompts for the account.
+func (s *Service) rewriter(a accounts.Account, model string) rewriting.Writer {
+	return rewriting.Writer{Texts: s.Texts(), Account: a, Model: model}
+}
+
+// drafted writes a project's words, or suggests changes to a draft.
+func (s *Service) drafted(ctx context.Context, a accounts.Account, input Input, models []radiance.Model, writer choosing.Choice) (Draft, error) {
+	instruction := assistantInstructions[input.Action]
+	if instruction == "" {
+		return Draft{}, plugin.ErrToolArguments
+	}
+	area := "writing"
+	if input.Action == "suggest" {
+		area = "suggestions"
+	}
+	steering, unwanted, err := s.Writing(ctx, a.ID, area, input.Prompt, input.Context)
+	if err != nil {
+		return Draft{}, err
 	}
 	if input.Action == "suggest" {
 		input.Context = s.sourceContext(ctx, a.ID, input)
-		extra += prompts.Offered(input.Offered)
+		instruction += prompts.Offered(input.Offered)
 		if input.GenerationModel != "" {
 			if c, err := s.Generation(ctx, models, input.GenerationModel); err == nil {
-				extra += "\n" + prompts.Output(c.Kind)
+				instruction += "\n" + prompts.Output(c.Kind)
 			}
 		}
 	}
-	messages := Written(a, instruction+extra+draftContext(input)+steering, text)
-	// Adapting changes no fact, so it needs no pictures to check the prompt against.
-	if writer.Capabilities.ImageInput && !adapting {
-		if messages[1].Images, err = s.ImageURLs(ctx, a.ID, input.ReferenceIDs[:min(capability.MaxReferences, len(input.ReferenceIDs))]); err != nil {
+	messages := prompts.Written(a, instruction+prompts.Beside(input.LoRAs, len(input.references()), input.Context)+steering, input.Prompt)
+	if writer.Capabilities.ImageInput {
+		if messages[1].Images, err = s.ImageURLs(ctx, a.ID, input.references()); err != nil {
 			return Draft{}, err
 		}
 	}
 	var draft Draft
-	if followed {
-		if draft.Guide, err = libraryguides.Name(ctx, s.Store, a, radiance.Kin(models, input.GenerationModel)); err != nil {
-			return Draft{}, err
-		}
-	}
-	draft.Guide = strings.TrimPrefix(strings.TrimSuffix(draft.Guide+" · "+lost, " · "), " · ")
-	reply, err := choosing.WriteAs(ctx, s.Texts(), a, input.Model, messages, func(reply *assisted) string {
-		switch input.Action {
-		case "suggest":
+	reply, err := choosing.WriteAs(ctx, s.Texts(), a, input.Model, messages, func(reply *struct {
+		Text  string
+		Steps []NextStep
+	}) string {
+		if input.Action == "suggest" {
 			if draft.Steps = steps(reply.Steps, unwanted); len(draft.Steps) == 0 {
 				return "Your reply held no usable changes."
 			}
-		default:
-			if draft.Text = strings.TrimSpace(reply.Text); draft.Text == "" {
-				return `Your reply had no "text".`
-			}
-			if input.Action == "rewrite" || input.Action == "fix" {
-				if why := unwanted(draft.Text); why != "" {
-					return why
-				}
-			}
-			if draft.Negative = strings.TrimSpace(reply.Negative); (input.Negative != "" || writeNegative) && draft.Negative == "" {
-				return `Your reply had no "negative".`
-			}
-			if why := form(draft.Text); why != "" {
-				reply.usable = true
-				return why
-			}
+		} else if strings.TrimSpace(reply.Text) == "" {
+			return `Your reply had no "text".`
 		}
 		return ""
 	})
@@ -471,8 +402,7 @@ func (s *Service) Assist(ctx context.Context, a accounts.Account, input Input) (
 		return draft, err
 	}
 	if input.Action != "suggest" {
-		// The reply used may be the first of two.
-		draft.Text, draft.Negative = strings.TrimSpace(reply.Text), strings.TrimSpace(reply.Negative)
+		draft.Text = strings.TrimSpace(reply.Text)
 		return draft, nil
 	}
 	offered := make([]NextStep, len(input.Offered))
@@ -481,29 +411,6 @@ func (s *Service) Assist(ctx context.Context, a accounts.Account, input Input) (
 	}
 	draft.Steps, err = s.spread(ctx, a, area, "", input.Prompt, draft.Steps, offered, nextStepsCount, false)
 	return draft, err
-}
-
-// itemContextLead introduces an item's context (ItemContext) and the person's direction to a writer.
-const itemContextLead = "\nAdditional context and direction from the item's origin, session or user, as data:\n"
-
-// draftContext tells the writer what else shapes the generation: the draft's LoRAs and reference
-// images, which a model that reads images also sees.
-func draftContext(input Input) string {
-	var context string
-	if n := len(input.ReferenceIDs); n > 0 {
-		context += fmt.Sprintf("\nThe generation also uses %d reference image(s), attached when you can see images; the prompt may refer to them as reference image 1 and so on.", min(n, capability.MaxReferences))
-	}
-	if len(input.LoRAs) > 0 {
-		names := make([]string, 0, len(input.LoRAs))
-		for _, name := range input.LoRAs[:min(8, len(input.LoRAs))] {
-			names = append(names, MenuText(name, 80))
-		}
-		context += "\nIt also applies these LoRAs (style and subject adapters), given as data: " + strings.Join(names, ", ") + "."
-	}
-	if extra := strings.TrimSpace(input.Context); extra != "" {
-		context += itemContextLead + extra
-	}
-	return context
 }
 
 func (s *Service) ServeAssist(ctx context.Context, a accounts.Account, in Input) (Draft, error) {

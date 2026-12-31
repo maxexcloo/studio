@@ -69,7 +69,7 @@ func (s *Service) writeCharacter(ctx context.Context, a accounts.Account, input 
 		never = steering.Allowing(text...).Phrases()
 		instruction = prompts.Lines(instruction, taste.Never(never))
 	}
-	messages := Written(a, instruction, strings.Join(text, "\n"))
+	messages := prompts.Written(a, instruction, strings.Join(text, "\n"))
 	messages[1].Images = images
 	var draft Draft
 	_, err = choosing.WriteAs(ctx, s.Texts(), a, input.Model, messages, func(reply *struct{ Name, Appearance string }) string {

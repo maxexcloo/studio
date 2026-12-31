@@ -252,6 +252,8 @@ const (
 	AfterFailure = "after a failure"
 	AfterRefusal = "after a refusal"
 	AtCloudLimit = "at the cloud limit"
+	// NotAvailable is a model that went between a prompt being written for it and its job being made.
+	NotAvailable = "as it wasn't available"
 )
 
 // HitCloudLimit reports whether a job left the cloud for a local model at the cloud's limit.

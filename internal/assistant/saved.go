@@ -10,6 +10,8 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"github.com/maxexcloo/studio/internal/llm/rewriting"
 )
 
 func storeSteps(list []NextStep) string {
@@ -90,7 +92,7 @@ type savedSteps struct {
 
 type savedKey struct {
 	account, media int64
-	mode           ChangeAction
+	mode           rewriting.Action
 	context        string
 }
 
