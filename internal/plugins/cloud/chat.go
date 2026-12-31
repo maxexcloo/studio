@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -131,7 +132,7 @@ func (g chatGateway) cloud(samples *statistics.Store) (*plugin.Cloud, func(conte
 	}
 	// The gateway streams chat completions as Radiance does.
 	gateway := radiance.NewGateway(g.URL, key)
-	gateway.Samples = radiance.Recording(samples)
+	gateway.Samples = asking.Recording(samples)
 	gateway.ResolveModel = func(model string) string {
 		if all := listed.cached(); len(all) > 0 {
 			return upstreamModel(all, model)
@@ -143,7 +144,7 @@ func (g chatGateway) cloud(samples *statistics.Store) (*plugin.Cloud, func(conte
 	// uncensored is the uncensored version of a censored model, which a refused request may retry
 	// on once; "" when ctx doesn't allow it, a preset has its own fallback or the gateway has none.
 	uncensored := func(ctx context.Context, model string) string {
-		if !radiance.MayUncensor(ctx) || radiance.FallsBack(ctx, model) || models.NamedUncensored(model) {
+		if !asking.MayUncensor(ctx) || asking.FallsBack(ctx, model) || models.NamedUncensored(model) {
 			return ""
 		}
 		all, err := listModels(ctx)
@@ -154,38 +155,38 @@ func (g chatGateway) cloud(samples *statistics.Store) (*plugin.Cloud, func(conte
 	}
 	taken := &efforts{}
 	converse := func(ctx context.Context, model string, messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string)) (radiance.ChatMessage, error) {
-		ctx, done := radiance.Asking(ctx, model)
+		ctx, done := asking.Asking(ctx, model)
 		defer done()
 		send := func(ctx context.Context, target string) (radiance.ChatMessage, error) {
 			if delta != nil {
-				return radiance.Ask(ctx, gateway, resolve(ctx, target), messages, tools, delta)
+				return asking.Ask(ctx, gateway, resolve(ctx, target), messages, tools, delta)
 			}
 			return retryTransient(ctx, func() (radiance.ChatMessage, error) {
-				reply, err := radiance.Ask(ctx, gateway, resolve(ctx, target), messages, tools, nil)
+				reply, err := asking.Ask(ctx, gateway, resolve(ctx, target), messages, tools, nil)
 				return reply, thought(ctx, reply.Reasoned || reply.Content == "", err)
 			})
 		}
 		once := func(ctx context.Context, target string) (radiance.ChatMessage, error) {
-			effort := radiance.ReasoningEffort(ctx)
+			effort := asking.ReasoningEffort(ctx)
 			if effort == "" {
 				return send(ctx, target)
 			}
 			return atEffort(taken, target, effort, mayRefuseEffort, func(effort string) (radiance.ChatMessage, error) {
-				return send(radiance.WithReasoningEffort(ctx, effort), target)
+				return send(asking.WithReasoningEffort(ctx, effort), target)
 			})
 		}
 		run := func(target string) (radiance.ChatMessage, error) {
 			if delta != nil {
 				return once(ctx, target)
 			}
-			return radiance.Whole(ctx, target, func(ctx context.Context) (radiance.ChatMessage, error) { return once(ctx, target) })
+			return asking.Whole(ctx, target, func(ctx context.Context) (radiance.ChatMessage, error) { return once(ctx, target) })
 		}
 		reply, err := run(model)
 		// A streamed reply has been shown as it came, so only one nobody watched retries.
-		if delta == nil && !namesEffort(err) && radiance.Declined(reply.Content, err) {
+		if delta == nil && !namesEffort(err) && asking.Declined(reply.Content, err) {
 			if other := uncensored(ctx, model); other != "" {
-				slog.Info("A refused request retries on the uncensored model", "model", model, "job", radiance.Job(ctx))
-				radiance.NoteRefused(ctx, other)
+				slog.Info("A refused request retries on the uncensored model", "model", model, "job", asking.Job(ctx))
+				asking.NoteRefused(ctx, other)
 				return run(other)
 			}
 		}
@@ -193,13 +194,13 @@ func (g chatGateway) cloud(samples *statistics.Store) (*plugin.Cloud, func(conte
 	}
 	asked := ask(client, listed, samples, taken)
 	chat := func(ctx context.Context, model string, messages []radiance.ChatMessage) (string, error) {
-		ctx, done := radiance.Asking(ctx, model)
+		ctx, done := asking.Asking(ctx, model)
 		defer done()
 		reply, err := asked(ctx, model, messages)
-		if radiance.Declined(reply, err) || refusesContent(err) {
+		if asking.Declined(reply, err) || refusesContent(err) {
 			if other := uncensored(ctx, model); other != "" {
-				slog.Info("A refused request retries on the uncensored model", "model", model, "job", radiance.Job(ctx))
-				radiance.NoteRefused(ctx, other)
+				slog.Info("A refused request retries on the uncensored model", "model", model, "job", asking.Job(ctx))
+				asking.NoteRefused(ctx, other)
 				reply, err = asked(ctx, other, messages)
 			}
 		}
@@ -277,12 +278,12 @@ var (
 
 // errThought is a reply asked for without thinking that was cut short with thinking in it, as its model can't turn
 // that off and its gateway didn't say so.
-var errThought = fmt.Errorf("%w by thinking", radiance.ErrCutShort)
+var errThought = fmt.Errorf("%w by thinking", asking.ErrCutShort)
 
 // thought is err, or errThought where that is what became of the reply asked for with ctx. A reply without a word
 // thought too, whether its gateway shows that or not.
 func thought(ctx context.Context, reasoned bool, err error) error {
-	if radiance.ReasoningEffort(ctx) == "none" && errors.Is(err, radiance.ErrCutShort) && reasoned {
+	if asking.ReasoningEffort(ctx) == "none" && errors.Is(err, asking.ErrCutShort) && reasoned {
 		return errThought
 	}
 	return err
@@ -337,19 +338,19 @@ func ask(client *remote.Client, listed *gatewayModels, samples *statistics.Store
 				break
 			}
 		}
-		ctx = radiance.Fit(ctx, fitted)
-		ctx, messages = radiance.Prepared(ctx, modelnames.CloudID(model), messages)
+		ctx = asking.Fit(ctx, fitted)
+		ctx, messages = asking.Prepared(ctx, modelnames.CloudID(model), messages)
 		// Studio asks the cloud only for short structured replies, which need no reasoning first unless
 		// a preset asks for it.
-		effort := cmp.Or(radiance.ReasoningEffort(ctx), "none")
+		effort := cmp.Or(asking.ReasoningEffort(ctx), "none")
 		request := map[string]any{"model": target, "messages": radiance.Wire(messages)}
-		if format := radiance.ReplyFormat(ctx); format != nil {
+		if format := asking.ReplyFormat(ctx); format != nil {
 			request["response_format"] = format
 		}
-		if t := radiance.Temperature(ctx); t != nil {
+		if t := asking.Temperature(ctx); t != nil {
 			request["temperature"] = *t
 		}
-		if p := radiance.TopP(ctx); p != nil {
+		if p := asking.TopP(ctx); p != nil {
 			request["top_p"] = *p
 		}
 		send := func(ctx context.Context, effort string) (string, error) {
@@ -359,8 +360,8 @@ func ask(client *remote.Client, listed *gatewayModels, samples *statistics.Store
 			}
 			// The cap leaves room for the thinking really asked for. A job without one leaves its reply to the
 			// provider, whose own may be short, until that has cut it.
-			ctx = radiance.WithReasoningEffort(ctx, effort)
-			if tokens := radiance.Room(ctx, radiance.MaxTokens(ctx)); tokens > 0 {
+			ctx = asking.WithReasoningEffort(ctx, effort)
+			if tokens := asking.Room(ctx, asking.MaxTokens(ctx)); tokens > 0 {
 				request["max_tokens"] = tokens
 			}
 			body, err := json.Marshal(request)
@@ -369,14 +370,14 @@ func ask(client *remote.Client, listed *gatewayModels, samples *statistics.Store
 			}
 			return retry(ctx, chatDelay, func() (string, error) { return post(ctx, client, samples, model, body) })
 		}
-		return radiance.Whole(ctx, model, func(ctx context.Context) (string, error) {
+		return asking.Whole(ctx, model, func(ctx context.Context) (string, error) {
 			return atEffort(taken, model, effort, namesEffort, func(effort string) (string, error) { return send(ctx, effort) })
 		})
 	}
 }
 
 // post asks the gateway for a whole reply and records how it ran. One its provider's filter stopped is
-// radiance.ErrRefused, and one that ended unfinished radiance.ErrCutShort with as much as there is.
+// radiance.ErrRefused, and one that ended unfinished asking.ErrCutShort with as much as there is.
 func post(ctx context.Context, client *remote.Client, samples *statistics.Store, model string, body []byte) (string, error) {
 	var reply struct {
 		Choices []struct {
@@ -399,7 +400,7 @@ func post(ctx context.Context, client *remote.Client, samples *statistics.Store,
 	if err == nil && (finish == "content_filter" || finish == "sensitive") {
 		err = radiance.ErrRefused
 	}
-	radiance.Record(ctx, samples, statistics.ModelSample{Model: modelnames.CloudID(model), Provider: provenance.ProviderCloud, Kind: radiance.Job(ctx), Duration: time.Since(start),
+	asking.Record(ctx, samples, statistics.ModelSample{Model: modelnames.CloudID(model), Provider: provenance.ProviderCloud, Kind: asking.Job(ctx), Duration: time.Since(start),
 		PromptTokens: reply.Usage.PromptTokens, OutputTokens: reply.Usage.CompletionTokens, CachedTokens: reply.Usage.Cached(), Succeeded: err == nil})
 	if err != nil {
 		return "", err
@@ -411,7 +412,7 @@ func post(ctx context.Context, client *remote.Client, samples *statistics.Store,
 	if radiance.Unfinished(finish, message.Content) {
 		said := radiance.WithoutThinking(message.Content)
 		reasoned := said == "" || said != strings.TrimSpace(message.Content) || message.ReasoningContent+message.Reasoning != "" || reply.Usage.Output.ReasoningTokens > 0
-		err = thought(ctx, reasoned, radiance.ErrCutShort)
+		err = thought(ctx, reasoned, asking.ErrCutShort)
 	}
 	return message.Content, err
 }

@@ -44,6 +44,7 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/gallery"
 	"github.com/maxexcloo/studio/internal/ideas"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/queue/capability"
@@ -108,7 +109,7 @@ type Services struct {
 	// Ideas keeps what the ideas every surface comes up with are steered and compared by (Compiler).
 	Ideas *ideas.Memory
 	// Assistant chooses the chat model that writes next steps.
-	Assistant *radiance.Assistant
+	Assistant *choosing.Assistant
 	// Gallery describes and compares media; nil without gallery models.
 	Gallery *gallery.Service
 	// Admin is filled in once Studio's server is built.
@@ -130,8 +131,8 @@ func (s Services) StudioModels() models.Roles {
 }
 
 // OwnWriter is the text model the account's writing goes to before Studio's: its own, or an
-// uncensored version it prefers; empty where Studio's writes (radiance.Assistant.Prefers).
-func (s Services) OwnWriter(ctx context.Context, a accounts.Account) radiance.Choice {
+// uncensored version it prefers; empty where Studio's writes (choosing.Assistant.Prefers).
+func (s Services) OwnWriter(ctx context.Context, a accounts.Account) choosing.Choice {
 	return s.Assistant.Prefers(ctx, s.Radiance, s.Store.Settings, s.Store.Models, a)
 }
 
@@ -143,7 +144,7 @@ func (s Services) WriteFor(ctx context.Context, a accounts.Account) context.Cont
 	if err != nil {
 		slog.Warn("Studio could not read its models' uncensored versions", "error", err)
 	}
-	return radiance.WithPreferred(radiance.WithVersions(radiance.WithAccount(ctx, a), versions), s.OwnWriter(ctx, a))
+	return choosing.WithPreferred(choosing.WithVersions(choosing.WithAccount(ctx, a), versions), s.OwnWriter(ctx, a))
 }
 
 // OwnWriterOut reports whether err is an outage of the account's OwnWriter, model, which then rests so

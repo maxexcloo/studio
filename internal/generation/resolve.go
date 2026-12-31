@@ -8,6 +8,7 @@ import (
 	"slices"
 	"sync"
 
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -232,8 +233,8 @@ func (s Service) resolveText(ctx context.Context, a accounts.Account) (Resolutio
 
 // resolveBackground is the model background work writes with, whoever is here.
 func (s Service) resolveBackground(ctx context.Context, a accounts.Account) (Resolution, error) {
-	assistant := cmp.Or(s.Assistant, &radiance.Assistant{})
-	ctx = s.WriteFor(radiance.WithSteadyModel(radiance.WithBackground(ctx)), a)
+	assistant := cmp.Or(s.Assistant, &choosing.Assistant{})
+	ctx = s.WriteFor(choosing.WithSteadyModel(radiance.WithBackground(ctx)), a)
 	if own := assistant.Preferred(ctx); own.ID != "" {
 		return Resolution{Model: own.Named(), Reason: own.Why}, nil
 	}
@@ -254,7 +255,7 @@ func (s Service) resolveVision(ctx context.Context, a accounts.Account) (Resolut
 	if err != nil {
 		return Resolution{}, err
 	}
-	model, why := cmp.Or(s.Assistant, &radiance.Assistant{}).Sees(s.WriteFor(ctx, a), models)
+	model, why := cmp.Or(s.Assistant, &choosing.Assistant{}).Sees(s.WriteFor(ctx, a), models)
 	return Resolution{Model: model, Reason: why}, nil
 }
 

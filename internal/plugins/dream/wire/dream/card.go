@@ -9,14 +9,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // WroteBy keeps on a card the model that wrote its prompt, where one did.
-func (c *Card) WroteBy(writers *radiance.Writers) {
+func (c *Card) WroteBy(writers *asking.Writers) {
 	var in Inputs
 	if writer := writers.Last(); writer != "" && json.Unmarshal(c.Inputs, &in) == nil {
 		in.Writer = writer

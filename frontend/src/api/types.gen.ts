@@ -487,7 +487,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: RadianceAssistantStatus;
+    response: LlmAssistantStatus;
     transport: "json";
   };
   "GET /api/admin/benchmarks": {
@@ -4222,6 +4222,8 @@ export type LibraryTemplateList = { "items": Array<LibraryTemplate> | null; };
 
 export type LibraryTitledDownload = { "directory": string; "error"?: string; "finished"?: number; "from"?: string; "id": string; "modelDir"?: string; "name": string; "page"?: string; "path": string; "rate"?: number; "received": number; "reconnecting"?: boolean; "sha256"?: string; "started": number; "state": string; "title"?: string; "total"?: number; "url": string; "verified": boolean; };
 
+export type LlmAssistantStatus = { "away": boolean; "done": number; "model": string; "name"?: string; };
+
 export type McpChanged = { "id": string; };
 
 export type McpIssuedToken = { "createdAt": number; "id": string; "kept": boolean; "label": string; "token": string; };
@@ -4313,8 +4315,6 @@ export type QueueRetryOutcome = { "error"?: string; "id": number; "job"?: StoreJ
 export type QueueStep = { "id": number; "phase"?: string; "progress": number; };
 
 export type RadianceAdapterAction = { "action": string; "in_flight"?: number; "lora_name": string; };
-
-export type RadianceAssistantStatus = { "away": boolean; "done": number; "model": string; "name"?: string; };
 
 export type RadianceChatCall = { "function": RadianceChatFunction; "id": string; "type": string; };
 

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -160,9 +161,9 @@ func (s Service) pickFrom(ctx context.Context, a accounts.Account, kind, chosen 
 		// A model that failed to load would fail again.
 		models = slices.DeleteFunc(models, func(m ModelEntry) bool { return m.state == "failed" })
 		// Then Studio's own Text model while the cloud answers it, else as the assistant picks
-		// a local model (radiance.Assistant.Local), else any other.
-		assistant := cmp.Or(s.Assistant, &radiance.Assistant{})
-		ctx = radiance.WithAccount(ctx, a)
+		// a local model (choosing.Assistant.Local), else any other.
+		assistant := cmp.Or(s.Assistant, &choosing.Assistant{})
+		ctx = choosing.WithAccount(ctx, a)
 		set, usual := assistant.Default(ctx)
 		if modelnames.IsCloud(usual) && !assistant.CloudOut(ctx) && a.Access.Features["cloudModels"] &&
 			s.Cloud != nil && s.Cloud.Converse != nil {

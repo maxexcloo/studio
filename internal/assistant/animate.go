@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/ideas"
 	"github.com/maxexcloo/studio/internal/library/guides"
 	"github.com/maxexcloo/studio/internal/library/templates"
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
@@ -350,7 +351,7 @@ func (s *Service) recentMotions(ctx context.Context, account int64) []string {
 // openOn is ctx and the brief for a clip that opens on item, with its context and, for a writer that
 // reads images, its picture.
 func (s *Service) openOn(ctx context.Context, a accounts.Account, b animateBrief, item items.Media) (context.Context, animateBrief) {
-	ctx = radiance.WithUncensored(s.named(radiance.WithJob(ctx, "motion"), a, b.writerModel), a.Access.Features["uncensoredModels"])
+	ctx = asking.WithUncensored(s.named(asking.WithJob(ctx, "motion"), a, b.writerModel), a.Access.Features["uncensoredModels"])
 	b.Opening = &item
 	b.Context = s.combineContext(ctx, a.ID, item, b.Context)
 	b.Never = slices.DeleteFunc(slices.Clone(b.Never), func(phrase string) bool {
@@ -574,7 +575,7 @@ func (s *Service) Animate(ctx context.Context, a accounts.Account, input Animate
 				wg.Go(func() {
 					slots <- struct{}{}
 					defer func() { <-slots }()
-					ctx, writers := radiance.WithWriters(ctx)
+					ctx, writers := asking.WithWriters(ctx)
 					written, err := s.writeMotion(ctx, a, takeBrief)
 					if err != nil {
 						failed(draft, err)

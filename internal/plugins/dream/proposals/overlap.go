@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/dream/projects"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/prompts"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/wording"
@@ -37,7 +37,7 @@ const broadly = "Name the idea behind several of them rather than one result's d
 // newProject is the JSON shape a new project's writer replies in.
 const newProject = `"name": "<two or three words>", "description": "<the idea, with room for many different pictures>", "styles": "<how they look>", "scope": "<one line: what stays fixed and what is open>", "examples": ["<at least five clearly different pictures the brief holds>"], "why": "<one short line>"`
 
-// checkNewProject validates a writer's new-project draft so radiance.Write can retry incomplete
+// checkNewProject validates a writer's new-project draft so asking.Write can retry incomplete
 // or duplicate proposals before discarding them.
 func checkNewProject(name, description, styles string, list, existing []string) string {
 	draft := wire.ProjectInput{Name: name, Brief: wire.Brief{Description: description, Styles: styles}, Enabled: true}
@@ -167,7 +167,7 @@ func (s *Service) overlaps(ctx context.Context, a accounts.Account, drafted []wi
 				}
 				return ""
 			})
-		if errors.Is(err, radiance.ErrUnusable) || err == nil && reply.Skip {
+		if errors.Is(err, asking.ErrUnusable) || err == nil && reply.Skip {
 			continue
 		}
 		if err != nil {
@@ -221,7 +221,7 @@ func (s *Service) merging(ctx context.Context, a accounts.Account, known []wire.
 			}
 			return ""
 		})
-	if errors.Is(err, radiance.ErrUnusable) {
+	if errors.Is(err, asking.ErrUnusable) {
 		return wire.Proposal{}, false, nil
 	}
 	if err != nil {

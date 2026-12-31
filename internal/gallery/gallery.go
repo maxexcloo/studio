@@ -21,6 +21,8 @@ import (
 
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/llm/asking"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -36,7 +38,7 @@ import (
 )
 
 type Radiance interface {
-	radiance.Server
+	asking.Server
 	EmbedImages(ctx context.Context, model string, images []string) ([][]float64, error)
 	Catalogue(ctx context.Context, db *models.Store, account accounts.Account) ([]radiance.Model, error)
 }
@@ -54,7 +56,7 @@ type Service struct {
 	// titles is whether finished results are outlined from their prompts.
 	titles bool
 	// assistant chooses the chat model that outlines finished results.
-	assistant *radiance.Assistant
+	assistant *choosing.Assistant
 	// captioning holds the items a pass is writing a caption for (Claim).
 	captioning sync.Map
 	// Unreviewed counts Dream's images that wait for a review; nil while nothing reviews them.
@@ -99,7 +101,7 @@ Leave out weights, model names and generation settings. Use American English spe
 // set, captions are off, and prompt-based titles are off or have no assistant. A pass switched off runs
 // as if its model were unset, and captions wait while no Vision model is chosen.
 func New(db *store.Store, files *media.Files, client Radiance, background *upkeep.Background, hub *events.Hub, models config.Models,
-	switches config.Background, assistant *radiance.Assistant) *Service {
+	switches config.Background, assistant *choosing.Assistant) *Service {
 	if models.Vision == "" && models.Embedding == "" && !switches.Captions && (!switches.Titles || assistant == nil) {
 		return nil
 	}
@@ -365,7 +367,7 @@ func (s *Service) Claim(ctx context.Context, id int64) (done func(), ok bool) {
 }
 
 func (s *Service) describe(ctx context.Context, item items.Media) error {
-	ctx = radiance.WithJob(ctx, "caption")
+	ctx = asking.WithJob(ctx, "caption")
 	image, err := s.files.ThumbnailURL(item, 1<<20)
 	if err != nil {
 		return s.db.Items.RetryLater(ctx, item.ID, "describe")
@@ -386,9 +388,9 @@ func (s *Service) describe(ctx context.Context, item items.Media) error {
 			return nil
 		}
 		release = done
-		ctx, cancel := context.WithTimeout(radiance.WithJSONObject(radiance.Because(ctx, vision, statistics.ReasonVision)), 2*time.Minute)
+		ctx, cancel := context.WithTimeout(asking.WithJSONObject(asking.Because(ctx, vision, statistics.ReasonVision)), 2*time.Minute)
 		defer cancel()
-		reply, err = radiance.See(ctx, s.radiance, vision, prompt, []string{image})
+		reply, err = asking.See(ctx, s.radiance, vision, prompt, []string{image})
 		return err
 	})
 	// A busy Radiance holds the item for Background's next turn.
@@ -413,7 +415,7 @@ func (s *Service) describe(ctx context.Context, item items.Media) error {
 // the assistant model or a chat model already open on Radiance, never the vision model. Without
 // one they wait for the vision pass.
 func (s *Service) outline(ctx context.Context, job jobs.Job) error {
-	ctx = radiance.WithJob(ctx, "gallery-title")
+	ctx = asking.WithJob(ctx, "gallery-title")
 	if !s.titles || s.assistant == nil {
 		return nil
 	}
@@ -452,16 +454,16 @@ func (s *Service) outline(ctx context.Context, job jobs.Job) error {
 	return nil
 }
 
-// write asks the model Studio's other background writing uses (radiance.Assistant.For) for a title,
+// write asks the model Studio's other background writing uses (choosing.Assistant.For) for a title,
 // caption and tags from prompt, or a chat model already open on Radiance while a cloud one is out;
 // ok is false when none was ready, Radiance was busy or the reply was unusable twice.
 func (s *Service) write(ctx context.Context, account int64, prompt string) (d items.Description, ok bool, err error) {
 	messages := []radiance.ChatMessage{{Role: "system", Content: outlineInstruction}, {Role: "user", Content: wording.Truncate(prompt, 1000)}}
 	ctx = radiance.WithBackground(ctx)
 	ctx = s.prefer(ctx, account)
-	_, err = radiance.Write(ctx, messages, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
+	_, err = asking.Write(ctx, messages, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
 		model, _ := s.assistant.For(ctx)
-		reply, ok, err := s.assistant.AskCloud(radiance.Fit(ctx, radiance.Model{ID: model}), messages)
+		reply, ok, err := s.assistant.AskCloud(asking.Fit(ctx, radiance.Model{ID: model}), messages)
 		if !ok && err == nil {
 			reply, err = s.resident(ctx, account, messages)
 		}
@@ -472,7 +474,7 @@ func (s *Service) write(ctx context.Context, account int64, prompt string) (d it
 		}
 		return ""
 	})
-	if errors.Is(err, errNoWriter) || errors.Is(err, radiance.ErrUnusable) || radiance.Busy(err) || ctx.Err() != nil {
+	if errors.Is(err, errNoWriter) || errors.Is(err, asking.ErrUnusable) || radiance.Busy(err) || ctx.Err() != nil {
 		return d, false, nil
 	}
 	return d, err == nil, err
@@ -484,12 +486,12 @@ func (s *Service) prefer(ctx context.Context, account int64) context.Context {
 	if err != nil {
 		return ctx
 	}
-	ctx = radiance.WithAccount(ctx, a)
+	ctx = choosing.WithAccount(ctx, a)
 	model := s.assistant.Prefers(ctx, s.radiance, s.db.Settings, s.db.Models, a)
 	if model.ID == s.vision() {
 		return ctx
 	}
-	return radiance.WithPreferred(ctx, model)
+	return choosing.WithPreferred(ctx, model)
 }
 
 // errNoWriter is no chat model open on Radiance to outline with.
@@ -515,7 +517,7 @@ func (s *Service) resident(ctx context.Context, account int64, messages []radian
 		ctx, cancel := context.WithTimeout(ctx, time.Minute)
 		defer cancel()
 		reply, err = s.assistant.AsPreset(ctx, model, messages, func(ctx context.Context) (string, error) {
-			message, err := radiance.Ask(radiance.FitTo(ctx, models, model), s.radiance, model, messages, nil, nil)
+			message, err := asking.Ask(asking.FitTo(ctx, models, model), s.radiance, model, messages, nil, nil)
 			return message.Content, err
 		})
 		return err
@@ -532,7 +534,7 @@ type outlineReply struct {
 
 func parse(reply string) (items.Description, bool) {
 	var raw outlineReply
-	if radiance.ReplyJSON(reply, &raw) != nil {
+	if asking.ReplyJSON(reply, &raw) != nil {
 		return items.Description{}, false
 	}
 	return raw.description()

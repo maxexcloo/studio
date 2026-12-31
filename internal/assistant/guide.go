@@ -8,6 +8,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library/guides"
 	"github.com/maxexcloo/studio/internal/library/modelrecords"
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
@@ -18,7 +19,7 @@ import (
 // DraftGuideTool drafts a prompting guide for a generation model that has none, as a Library
 // guides record. It saves nothing: a guide shapes everyone's prompts, so a person approves it first.
 func (s *Service) DraftGuideTool(ctx context.Context, a accounts.Account, body json.RawMessage) (any, error) {
-	ctx = radiance.WithJob(ctx, "guide")
+	ctx = asking.WithJob(ctx, "guide")
 	var args struct {
 		Model           string `json:"model"`
 		GenerationModel string `json:"generation_model"`

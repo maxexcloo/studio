@@ -1,4 +1,4 @@
-package radiance
+package asking
 
 import (
 	"encoding/json"
@@ -8,6 +8,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
@@ -25,8 +26,8 @@ func TestThinkingLevelsAreThoseAModelTakes(t *testing.T) {
 		"takes most":    {"m", true, []string{"none", "minimal", "low", "high", "max"}, []string{"off", "low", "high", "max"}},
 		"cloud":         {"cloud/m", true, nil, settings.Thinkings[1:]},
 	} {
-		m := Model{ID: c.id, Capabilities: Capabilities{Reasoning: c.reasoning, ReasoningEfforts: c.efforts}}
-		if got := m.ThinkingLevels(); !slices.Equal(got, c.want) {
+		m := radiance.Model{ID: c.id, Capabilities: radiance.Capabilities{Reasoning: c.reasoning, ReasoningEfforts: c.efforts}}
+		if got := ThinkingLevels(m); !slices.Equal(got, c.want) {
 			t.Errorf("%s: %q, want %q", name, got, c.want)
 		}
 	}
@@ -81,7 +82,7 @@ func TestALevelGoesAsChosenUntilRadianceRefusesIt(t *testing.T) {
 	}))
 	defer server.Close()
 	const level = `{"error":{"code":"unsupported_value","param":"reasoning_effort","message":"'high' is not a level this model's chat template takes. It takes 'low', 'medium' and 'xhigh'"}}`
-	client, messages := New(server.URL, ""), []ChatMessage{{Role: "user", Content: "Hi"}}
+	client, messages := radiance.New(server.URL, ""), []radiance.ChatMessage{{Role: "user", Content: "Hi"}}
 	for name, c := range map[string]struct {
 		effort, refusal string
 		mapped          bool

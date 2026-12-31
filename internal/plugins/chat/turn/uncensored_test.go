@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/assistant"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/plugins/chat/chattest"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
@@ -47,7 +48,7 @@ func TestAnAccountsTextModelGoesBeforeStudios(t *testing.T) {
 		if got, err := s.Writer(t.Context(), a, ""); err != nil || got != "cloud/talker" {
 			t.Errorf("preferring uncensored %v, %q writes: %v", on, got, err)
 		}
-		if _, err := s.Assistant.Answer(s.WriteFor(t.Context(), a), s.Radiance, radiance.Listed(nil), nil, true); err != nil || !slices.Equal(asked(), []string{"cloud/talker"}) {
+		if _, err := s.Assistant.Answer(s.WriteFor(t.Context(), a), s.Radiance, choosing.Listed(nil), nil, true); err != nil || !slices.Equal(asked(), []string{"cloud/talker"}) {
 			t.Errorf("Studio's writing asked %v: %v", asked(), err)
 		}
 	}
@@ -199,7 +200,7 @@ func TestAPresetIsTheAccountsTextModel(t *testing.T) {
 func TestAnAccountsTextModelOnRadiance(t *testing.T) {
 	t.Parallel()
 	s, a, _ := uncensoredChat(t, true, false, nil)
-	s.Assistant = &radiance.Assistant{}
+	s.Assistant = &choosing.Assistant{}
 	if got := s.OwnWriter(t.Context(), a).ID; got != "" {
 		t.Fatalf("no model is chosen, yet %q writes", got)
 	}

@@ -11,6 +11,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/ideas"
 	"github.com/maxexcloo/studio/internal/ideas/ideastest"
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/plugins/chat/chattest"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -83,7 +84,7 @@ func TestScenesKeepToStandingInstructions(t *testing.T) {
 		s.Cloud.Converse = func(ctx context.Context, _ string, messages []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
 			mu.Lock()
 			defer mu.Unlock()
-			job := radiance.Job(ctx)
+			job := asking.Job(ctx)
 			sent[job] = append(sent[job], messages[1].Content)
 			text := `{"prompt":"A woman wades into the surf and laughs"}`
 			if job == "ideas" {
@@ -151,11 +152,11 @@ func TestScenesKeepWhyTheirModelWasChosen(t *testing.T) {
 	s := testWriter(shared)
 	var planned atomic.Int32
 	s.Cloud.Converse = func(ctx context.Context, model string, _ []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
-		ctx, done := radiance.Asking(ctx, model)
+		ctx, done := asking.Asking(ctx, model)
 		defer done()
-		radiance.Record(ctx, s.Store.Statistics, statistics.ModelSample{Model: model, Provider: provenance.ProviderCloud, Kind: radiance.Job(ctx), Succeeded: true})
+		asking.Record(ctx, s.Store.Statistics, statistics.ModelSample{Model: model, Provider: provenance.ProviderCloud, Kind: asking.Job(ctx), Succeeded: true})
 		text := `{"prompt":"a baker at dawn"}`
-		if radiance.Job(ctx) == "ideas" {
+		if asking.Job(ctx) == "ideas" {
 			if text = `{"ideas":["a baker at dawn","a baker at dusk"]}`; planned.Add(1) == 1 {
 				text = "no answer"
 			}

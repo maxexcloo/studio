@@ -11,6 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/ideas"
 	libraryguides "github.com/maxexcloo/studio/internal/library/guides"
 	"github.com/maxexcloo/studio/internal/library/modelrecords"
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
@@ -115,7 +116,7 @@ func (s *Service) ideasTool(ctx context.Context, a accounts.Account, raw json.Ra
 	if err != nil {
 		return Refused(nil, err)
 	}
-	ctx = radiance.WithUncensored(s.named(ctx, a, model), a.Access.Features["uncensoredModels"])
+	ctx = asking.WithUncensored(s.named(ctx, a, model), a.Access.Features["uncensoredModels"])
 	kind, models := cmp.Or(args.Kind, "image"), s.known(ctx, a)
 	if args.GenerationModel != "" {
 		c, err := s.Generation(ctx, models, args.GenerationModel)

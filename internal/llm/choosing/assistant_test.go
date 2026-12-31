@@ -1,14 +1,17 @@
-package radiance
+package choosing
 
 import (
 	"context"
 	"fmt"
 	"io"
 	"net"
+	"net/http/httptest"
 	"syscall"
 	"testing"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/remote"
 )
 
@@ -16,10 +19,10 @@ import (
 // place while a person is here.
 func TestCloudOutageRestsOnlyThatModel(t *testing.T) {
 	t.Parallel()
-	text, vision := Model{ID: "cloud/text"}, Model{ID: "cloud/vision"}
+	text, vision := radiance.Model{ID: "cloud/text"}, radiance.Model{ID: "cloud/vision"}
 	vision.Capabilities.ImageInput = true
-	a := &Assistant{Model: "cloud/text", CloudModels: func(context.Context) ([]Model, error) { return []Model{text, vision}, nil },
-		CloudChat: func(_ context.Context, model string, _ []ChatMessage) (string, error) {
+	a := &Assistant{Model: "cloud/text", CloudModels: func(context.Context) ([]radiance.Model, error) { return []radiance.Model{text, vision}, nil },
+		CloudChat: func(_ context.Context, model string, _ []radiance.ChatMessage) (string, error) {
 			if model == "cloud/text" {
 				return "", &remote.Error{Status: 500}
 			}
@@ -37,7 +40,7 @@ func TestCloudOutageRestsOnlyThatModel(t *testing.T) {
 func TestCloudBlipsRestBrieflyAndLimitsUntilTheirReset(t *testing.T) {
 	t.Parallel()
 	var failure error
-	a := &Assistant{Model: "cloud/text", CloudChat: func(context.Context, string, []ChatMessage) (string, error) {
+	a := &Assistant{Model: "cloud/text", CloudChat: func(context.Context, string, []radiance.ChatMessage) (string, error) {
 		return "", failure
 	}}
 	restFor := func(err error) time.Duration {
@@ -76,17 +79,17 @@ func TestBackgroundWorkSwitchesToTheAwayModelWhileNobodyIsHere(t *testing.T) {
 	away := true
 	var asked []string
 	a := &Assistant{Model: "cloud/text", Away: "local-chat", Unattended: func(context.Context) bool { return away },
-		CloudChat: func(_ context.Context, model string, _ []ChatMessage) (string, error) {
+		CloudChat: func(_ context.Context, model string, _ []radiance.ChatMessage) (string, error) {
 			asked = append(asked, model)
 			return "ok", nil
 		}}
-	cold := Model{ID: "local-chat", State: "cold"}
+	cold := radiance.Model{ID: "local-chat", State: "cold"}
 	cold.Capabilities.Chat = true
-	background := WithBackground(t.Context())
+	background := radiance.WithBackground(t.Context())
 	if _, ok, _ := a.AskCloud(background, nil); ok || len(asked) != 0 {
 		t.Fatalf("background work while away should skip the cloud model, asked %v", asked)
 	}
-	if model, ok := a.Local(background, []Model{cold}, "", false); !ok || model != "local-chat" {
+	if model, ok := a.Local(background, []radiance.Model{cold}, "", false); !ok || model != "local-chat" {
 		t.Fatalf("background work while away should load the away model, got %q", model)
 	}
 	if status := a.Status(t.Context()); !status.Away || status.Model != "local-chat" || status.Done != 1 {
@@ -99,19 +102,19 @@ func TestBackgroundWorkSwitchesToTheAwayModelWhileNobodyIsHere(t *testing.T) {
 	if _, ok, _ := a.AskCloud(background, nil); !ok || len(asked) != 2 {
 		t.Fatal("background work should go back to the attended model once someone is here")
 	}
-	if model, ok := a.Local(background, []Model{cold}, "", false); ok {
+	if model, ok := a.Local(background, []radiance.Model{cold}, "", false); ok {
 		t.Fatalf("background work shouldn't load the away model while someone is here, got %q", model)
 	}
 	// Nor does it use a model Radiance already holds, which is the person's while they are here.
-	warm := Model{ID: "local-vision", State: "resident"}
+	warm := radiance.Model{ID: "local-vision", State: "resident"}
 	warm.Capabilities.Chat, warm.Capabilities.ImageInput = true, true
-	if model, ok := a.Local(background, []Model{warm}, "", false); ok {
+	if model, ok := a.Local(background, []radiance.Model{warm}, "", false); ok {
 		t.Fatalf("background work shouldn't use a resident model while someone is here, got %q", model)
 	}
-	if model, ok := a.LocalVision(background, []Model{warm}, false); ok {
+	if model, ok := a.LocalVision(background, []radiance.Model{warm}, false); ok {
 		t.Fatalf("background work shouldn't read images on a resident model while someone is here, got %q", model)
 	}
-	if model, ok := a.Local(t.Context(), []Model{warm}, "", false); !ok || model != "local-vision" {
+	if model, ok := a.Local(t.Context(), []radiance.Model{warm}, "", false); !ok || model != "local-vision" {
 		t.Fatalf("what a person asks for should use the resident model, got %q", model)
 	}
 	if status := a.Status(t.Context()); status.Away || status.Model != "cloud/text" {
@@ -123,12 +126,12 @@ func TestBackgroundWorkSwitchesToTheAwayModelWhileNobodyIsHere(t *testing.T) {
 func TestAskVisionFallsBackOnGatewayOutage(t *testing.T) {
 	a := &Assistant{
 		Model:       "cloud/text",
-		CloudModels: func(context.Context) ([]Model, error) { return nil, &remote.Error{Status: 503} },
+		CloudModels: func(context.Context) ([]radiance.Model, error) { return nil, &remote.Error{Status: 503} },
 	}
 	if _, ok, err := a.AskVision(t.Context(), nil); ok || err != nil {
 		t.Fatalf("a gateway outage should fall back: %v %v", ok, err)
 	}
-	a.CloudModels = func(context.Context) ([]Model, error) { return nil, &remote.Error{Status: 401} }
+	a.CloudModels = func(context.Context) ([]radiance.Model, error) { return nil, &remote.Error{Status: 401} }
 	if _, ok, err := a.AskVision(t.Context(), nil); ok || err == nil {
 		t.Fatalf("a rejected key should return its error: %v %v", ok, err)
 	}
@@ -136,7 +139,7 @@ func TestAskVisionFallsBackOnGatewayOutage(t *testing.T) {
 
 // A caller whose own time is already spent rests nothing: only CloudWait running out is an outage.
 func TestCloudAskOutOfItsCallersTimeRestsNothing(t *testing.T) {
-	a := &Assistant{Model: "cloud/text", CloudChat: func(ctx context.Context, _ string, _ []ChatMessage) (string, error) {
+	a := &Assistant{Model: "cloud/text", CloudChat: func(ctx context.Context, _ string, _ []radiance.ChatMessage) (string, error) {
 		<-ctx.Done()
 		return "", ctx.Err()
 	}}
@@ -165,13 +168,13 @@ func TestCloudModelWithoutGatewayFallsBack(t *testing.T) {
 // whoever is here, and gives way to the usual model when it fails.
 func TestPreferredModelGoesFirst(t *testing.T) {
 	t.Parallel()
-	usual, open, local := Model{ID: "cloud/text"}, Model{ID: "cloud/text-uncensored"}, Model{ID: "local", State: "resident"}
+	usual, open, local := radiance.Model{ID: "cloud/text"}, radiance.Model{ID: "cloud/text-uncensored"}, radiance.Model{ID: "local", State: "resident"}
 	usual.Capabilities.ImageInput, local.Capabilities.Chat = true, true
 	var fail error
 	here := false
-	a := &Assistant{Model: "cloud/text", CloudModels: func(context.Context) ([]Model, error) { return []Model{usual, open}, nil },
+	a := &Assistant{Model: "cloud/text", CloudModels: func(context.Context) ([]radiance.Model, error) { return []radiance.Model{usual, open}, nil },
 		Unattended: func(context.Context) bool { return !here },
-		CloudChat: func(_ context.Context, model string, _ []ChatMessage) (string, error) {
+		CloudChat: func(_ context.Context, model string, _ []radiance.ChatMessage) (string, error) {
 			if model == open.ID && fail != nil {
 				return "", fail
 			}
@@ -189,13 +192,13 @@ func TestPreferredModelGoesFirst(t *testing.T) {
 	if got, _, _ := a.AskVision(cloud, nil); got != "cloud/text" {
 		t.Errorf("a model that can't read images was shown one: %q", got)
 	}
-	radiance := WithBackground(WithPreferred(t.Context(), Choice{Model: local}))
-	ask(radiance, "", false)
-	if got, ok := a.Local(radiance, []Model{local}, "", false); !ok || got != "local" {
+	own := radiance.WithBackground(WithPreferred(t.Context(), Choice{Model: local}))
+	ask(own, "", false)
+	if got, ok := a.Local(own, []radiance.Model{local}, "", false); !ok || got != "local" {
 		t.Errorf("nobody is here, yet %q %v writes", got, ok)
 	}
 	here = true
-	ask(radiance, "cloud/text", true)
+	ask(own, "cloud/text", true)
 	// A failure that isn't an outage gives way once; an outage rests the model.
 	fail = &remote.Error{Status: 400}
 	ask(cloud, "cloud/text", true)
@@ -206,5 +209,57 @@ func TestPreferredModelGoesFirst(t *testing.T) {
 	ask(cloud, "cloud/text", true)
 	if got := a.Preferred(cloud).ID; got != "" {
 		t.Errorf("an out model is still preferred: %q", got)
+	}
+}
+
+// Dream's writer and the others the assistant answers for leave an account's own Radiance model that
+// has to load for the usual cloud one, without asking Radiance where its card says so, and turn to
+// Radiance only while the cloud is out, found out before or during the call.
+func TestAnswerLeavesALoadingPreferredModel(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		// listed is the state the caller's list gives, and out whether the cloud fails.
+		listed string
+		out    bool
+		asked  int32
+		want   string
+	}{
+		"known cold": {"cold", false, 0, "cloud/text"},
+		"stale":      {"resident", false, 1, "cloud/text"},
+		"cloud out":  {"resident", true, 2, "Ready."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			fake, asked := radiancefake.Counted(radiancefake.Cold(300*time.Millisecond, 10*time.Millisecond))
+			upstream := httptest.NewServer(fake)
+			defer upstream.Close()
+			own := radiance.Model{ID: radiancefake.ChatModel, State: "resident"}
+			own.Capabilities.Chat = true
+			listed := own
+			listed.State = c.listed
+			a := &Assistant{Model: "cloud/text", CloudChat: func(_ context.Context, model string, _ []radiance.ChatMessage) (string, error) {
+				if c.out {
+					return "", &radiance.HTTPError{Status: 503}
+				}
+				return model, nil
+			}}
+			ctx := WithPreferred(radiance.WithBackground(t.Context()), Choice{Model: own})
+			answer := func() {
+				t.Helper()
+				reply, err := a.Answer(ctx, radiance.New(upstream.URL, ""), Listed([]radiance.Model{listed}), []radiance.ChatMessage{{Role: "user", Content: "fixture:reply Ready."}}, false)
+				if err != nil || reply != c.want {
+					t.Fatalf("%q answered, want %q: %v", reply, c.want, err)
+				}
+			}
+			answer()
+			if got := asked.Load(); got != c.asked {
+				t.Errorf("Radiance was asked %d times, want %d", got, c.asked)
+			}
+			if c.out {
+				if answer(); asked.Load() != c.asked+1 {
+					t.Error("a resting cloud didn't leave the reply to Radiance alone")
+				}
+			}
+		})
 	}
 }

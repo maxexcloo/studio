@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/fleet"
@@ -214,8 +215,8 @@ func (s *Service) backgroundTrailStep(a accounts.Account, input TrailStepInput) 
 }
 
 func (s *Service) writeTrailStep(ctx context.Context, a accounts.Account, input TrailStepInput) (trailStepWritten, error) {
-	ctx = radiance.WithJob(ctx, "vary")
-	ctx = radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"])
+	ctx = asking.WithJob(ctx, "vary")
+	ctx = asking.WithUncensored(ctx, a.Access.Features["uncensoredModels"])
 	ask := Input{Action: "vary", Model: input.Model, GenerationModel: input.Job.Model, Prompt: input.BasePrompt,
 		Change: input.Change, Variants: input.Variants, SourceID: input.SourceID}
 	for _, lora := range input.Job.Request.LoRAs {
@@ -254,7 +255,7 @@ func (s *Service) writeTrailStep(ctx context.Context, a accounts.Account, input 
 			ask.Settings = settings
 		}
 	}
-	ctx, writers := radiance.WithWriters(ctx)
+	ctx, writers := asking.WithWriters(ctx)
 	draft, err := s.Assist(ctx, a, ask)
 	if err != nil {
 		return trailStepWritten{}, err

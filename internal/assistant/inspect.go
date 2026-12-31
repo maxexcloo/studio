@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/gallery"
+	"github.com/maxexcloo/studio/internal/llm/asking"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -87,7 +89,7 @@ const maxAppearance = 2000
 
 // inspectCharacter checks that a character's picture shows them as its card asks.
 func (s *Service) inspectCharacter(ctx context.Context, a accounts.Account, card prompts.Card, appearance, image string) Inspection {
-	reply, err := s.look(radiance.WithJSONObject(ctx), a, "character-check", prompts.CheckCharacter(card, appearance), image)
+	reply, err := s.look(asking.WithJSONObject(ctx), a, "character-check", prompts.CheckCharacter(card, appearance), image)
 	if errors.Is(err, ErrNoVision) {
 		return Inspection{Status: "unavailable", Reason: "No model can read images right now"}
 	}
@@ -108,7 +110,7 @@ func (s *Service) inspectCharacter(ctx context.Context, a accounts.Account, card
 // look asks about an image, as the job named, in the way chat's image reads do: a cloud model that reads images (AskVision),
 // else a Radiance one (LocalVision); ErrNoVision without either.
 func (s *Service) look(ctx context.Context, a accounts.Account, job, instruction, image string) (string, error) {
-	ctx, done := radiance.WithCall(radiance.WithJob(radiance.WithAccount(ctx, a), job))
+	ctx, done := asking.WithCall(asking.WithJob(choosing.WithAccount(ctx, a), job))
 	defer done()
 	reply, ok, err := s.lookCloud(ctx, instruction, image)
 	if err != nil || ok {
@@ -139,7 +141,7 @@ func (s *Service) readLocal(ctx context.Context, models []radiance.Model, instru
 		return "", ErrNoVision
 	}
 	return s.Assistant.AsPreset(ctx, model, []radiance.ChatMessage{{Role: "user", Content: instruction, Images: images}}, func(ctx context.Context) (string, error) {
-		return radiance.See(ctx, s.Radiance, model, instruction, images)
+		return asking.See(ctx, s.Radiance, model, instruction, images)
 	})
 }
 
@@ -156,7 +158,7 @@ func (s *Service) inspectImage(ctx context.Context, a accounts.Account, prompt, 
 		Issue *string `json:"issue"`
 	}
 	if err == nil {
-		err = radiance.ReplyJSON(reply, &outcome)
+		err = asking.ReplyJSON(reply, &outcome)
 	}
 	if err != nil || outcome.Issue == nil {
 		slog.Warn("Inspect Image got no inspection", "error", err)

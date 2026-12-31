@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat/answering"
 	"github.com/maxexcloo/studio/internal/plugins/chat/briefing"
@@ -364,7 +365,7 @@ func TestTitleWaitsForMemory(t *testing.T) {
 	}))
 	t.Cleanup(radianceStub.Close)
 	s, a := testChat(t, nil, func(string, any) {})
-	s.Radiance, s.Assistant, a.Access.AllModels = radiance.New(radianceStub.URL, ""), &radiance.Assistant{}, true
+	s.Radiance, s.Assistant, a.Access.AllModels = radiance.New(radianceStub.URL, ""), &choosing.Assistant{}, true
 	if err := s.Store.Write(t.Context(), func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(t.Context(), "UPDATE chat_conversations SET model='qwen', title_auto=1 WHERE id='c'"); err != nil {
 			return err

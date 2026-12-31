@@ -1,3 +1,10 @@
+// Package radiance is the client of Radiance, and of a cloud gateway that takes chat and embeddings as it does: their
+// models and LoRAs, the fleet, media jobs, chat, vision and embedding requests, and what their errors mean. It
+// sends a request as it is given, and tells whoever keeps count how it ran.
+//
+// What a request is for stays out: a text model's job, prompt, preset and reply (llm/asking), which model is asked
+// (llm/choosing), when background work goes (upkeep), and how generation jobs queue. So the client can serve them
+// all, and importing any of them fails a test.
 package radiance
 
 import (
@@ -90,9 +97,9 @@ type Client struct {
 	failedLoads map[string]string
 }
 
-// loadWait bounds a call that Radiance answers only after loading a cold model without streaming
+// LoadWait bounds a call that Radiance answers only after loading a cold model without streaming
 // keepalives, such as listing LoRAs; it matches the fleet's scheduler.load-timeout in kubelab.
-const loadWait = 10 * time.Minute
+const LoadWait = 10 * time.Minute
 
 type patientKey struct{}
 

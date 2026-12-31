@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/maxexcloo/studio/internal/gallery"
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
@@ -153,7 +154,7 @@ func (s *Service) Step(ctx context.Context, account int64) error {
 	if vision == "" {
 		return nil
 	}
-	ctx = radiance.Because(radiance.WithJob(ctx, "quality"), vision, statistics.ReasonVision)
+	ctx = asking.Because(asking.WithJob(ctx, "quality"), vision, statistics.ReasonVision)
 	now := time.Now()
 	day := now.UTC().Truncate(24 * time.Hour)
 	var mediaID, cardID int64
@@ -229,7 +230,7 @@ func (s *Service) Step(ctx context.Context, account int64) error {
 					release = done
 				}
 			}
-			text, err = radiance.See(radiance.WithJSONObject(ctx), s.Radiance, vision, qualityCheck(core.TrimPrompt(prompt), projectBrief, wantCaption), []string{image})
+			text, err = asking.See(asking.WithJSONObject(ctx), s.Radiance, vision, qualityCheck(core.TrimPrompt(prompt), projectBrief, wantCaption), []string{image})
 			return err
 		})
 	}
@@ -250,7 +251,7 @@ func (s *Service) Step(ctx context.Context, account int64) error {
 		Tags           []string `json:"tags"`
 	}
 	if err == nil {
-		err = radiance.ReplyJSON(text, &reply)
+		err = asking.ReplyJSON(text, &reply)
 	}
 	reply.Artefacts = cmp.Or(reply.Artefacts, reply.Artifacts)
 	// A reply with marks but no brief score keeps its marks and is asked again for the score.

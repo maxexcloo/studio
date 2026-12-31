@@ -17,6 +17,8 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/llm/asking"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -87,7 +89,7 @@ func cloudLooks(look func(ctx context.Context, n int) (string, error)) *Service 
 	sighted := radiance.Model{ID: "cloud/sighted"}
 	sighted.Capabilities.ImageInput = true
 	var n atomic.Int32
-	return New(plugin.Services{Assistant: &radiance.Assistant{
+	return New(plugin.Services{Assistant: &choosing.Assistant{
 		Model:       "cloud/sighted",
 		CloudModels: func(context.Context) ([]radiance.Model, error) { return []radiance.Model{sighted}, nil },
 		CloudChat: func(ctx context.Context, _ string, _ []radiance.ChatMessage) (string, error) {
@@ -222,13 +224,13 @@ func TestEachLookIsRecordedAsItsOwnCall(t *testing.T) {
 	s := cloudLooks(nil)
 	var n atomic.Int32
 	s.Assistant.CloudChat = func(ctx context.Context, model string, _ []radiance.ChatMessage) (string, error) {
-		ctx, done := radiance.Asking(ctx, model)
+		ctx, done := asking.Asking(ctx, model)
 		defer done()
 		slow := n.Add(1) == 3
 		if slow {
 			<-ctx.Done()
 		}
-		radiance.Record(ctx, db.Statistics, statistics.ModelSample{Model: model, Provider: provenance.ProviderCloud, Kind: radiance.Job(ctx), Succeeded: !slow})
+		asking.Record(ctx, db.Statistics, statistics.ModelSample{Model: model, Provider: provenance.ProviderCloud, Kind: asking.Job(ctx), Succeeded: !slow})
 		return seenAt(200, 300, 400, 500, "a"), ctx.Err()
 	}
 	if got, err := s.sight(t.Context(), accounts.Account{}, "find it", ""); err != nil || got.Box == nil {
@@ -246,7 +248,7 @@ func TestEachLookIsRecordedAsItsOwnCall(t *testing.T) {
 // A Radiance model looks once, without a cloud or while it is out, as three would queue on its card.
 func TestALocalModelLooksOnce(t *testing.T) {
 	t.Parallel()
-	for name, assistant := range map[string]*radiance.Assistant{
+	for name, assistant := range map[string]*choosing.Assistant{
 		"no cloud":  {},
 		"cloud out": cloudLooks(func(context.Context, int) (string, error) { return "", &remote.Error{Status: 503} }).Assistant,
 	} {

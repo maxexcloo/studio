@@ -12,6 +12,8 @@ import (
 
 	"github.com/maxexcloo/studio/internal/generation"
 	"github.com/maxexcloo/studio/internal/library/loras"
+	"github.com/maxexcloo/studio/internal/llm/asking"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -59,7 +61,7 @@ func (s *Service) ServeMoodboard(ctx context.Context, a accounts.Account, in moo
 		}
 		items = append(items, item)
 	}
-	ctx, done := radiance.WithCall(radiance.WithJob(radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"]), "moodboard"))
+	ctx, done := asking.WithCall(asking.WithJob(asking.WithUncensored(ctx, a.Access.Features["uncensoredModels"]), "moodboard"))
 	defer done()
 	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
 	if err != nil {
@@ -217,10 +219,10 @@ func (s *Service) boardLook(ctx context.Context, a accounts.Account, models []ra
 	blind := Written(a, instruction, string(text))
 	seeing := slices.Clone(blind)
 	seeing[1].Images = images
-	ctx = radiance.WithAccount(ctx, a)
+	ctx = choosing.WithAccount(ctx, a)
 	parsed, err := reply{}, ErrCloudOut
 	if len(images) > 0 {
-		parsed, err = radiance.Write(ctx, seeing, s.askCloudVision, check)
+		parsed, err = asking.Write(ctx, seeing, s.askCloudVision, check)
 		if errors.Is(err, ErrCloudOut) {
 			if model, ok := s.Assistant.LocalVision(ctx, models, true); ok {
 				parsed, err = WriteAs(ctx, s, a, s.Assistant.Named(ctx, model), seeing, check)
@@ -228,7 +230,7 @@ func (s *Service) boardLook(ctx context.Context, a accounts.Account, models []ra
 		}
 	}
 	if errors.Is(err, ErrCloudOut) {
-		parsed, err = radiance.Write(ctx, blind, s.AskCloud, check)
+		parsed, err = asking.Write(ctx, blind, s.AskCloud, check)
 	}
 	if errors.Is(err, ErrCloudOut) {
 		var model string

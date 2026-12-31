@@ -11,6 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/domains/domainstest"
 	"github.com/maxexcloo/studio/internal/library/templates"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue/capability"
@@ -276,7 +277,7 @@ func TestPreloadNextStepsWarmsSavedCacheOnMediaCreated(t *testing.T) {
 	t.Parallel()
 	s, a, _ := replying(t)
 	s.Connected = func(int64) bool { return true }
-	s.Assistant = &radiance.Assistant{
+	s.Assistant = &choosing.Assistant{
 		Model: "cloud/talker",
 		CloudChat: func(_ context.Context, _ string, messages []radiance.ChatMessage) (string, error) {
 			if strings.Contains(messages[0].Content, `"motion"`) {

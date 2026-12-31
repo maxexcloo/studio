@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	libraryguides "github.com/maxexcloo/studio/internal/library/guides"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
@@ -29,7 +30,7 @@ const (
 // given an idea it inspired, that idea. The writer may load up to two of the LoRAs offered.
 func (s *Service) WriteSaved(ctx context.Context, a accounts.Account, c *wire.Card, w Writing, idea string) error {
 	if s.Assistant == nil || s.Radiance == nil {
-		return radiance.ErrNoModel
+		return choosing.ErrNoModel
 	}
 	ctx, cancel := context.WithTimeout(ctx, WriterWait)
 	defer cancel()
@@ -64,7 +65,7 @@ func (s *Service) WriteSaved(ctx context.Context, a accounts.Account, c *wire.Ca
 		return ""
 	})
 	if err != nil {
-		if !errors.Is(err, radiance.ErrNoModel) {
+		if !errors.Is(err, choosing.ErrNoModel) {
 			slog.Warn("Dream's writer failed on a saved item", "error", err)
 		}
 		return err
@@ -106,7 +107,7 @@ func (w Writing) savedMessages(a accounts.Account, idea, guide, strengths string
 // Prompt History.
 func (s *Service) SavedIdea(ctx context.Context, a accounts.Account, w Writing) (provenance.PromptStep, error) {
 	if s.Assistant == nil || s.Radiance == nil {
-		return provenance.PromptStep{}, radiance.ErrNoModel
+		return provenance.PromptStep{}, choosing.ErrNoModel
 	}
 	ctx, cancel := context.WithTimeout(ctx, WriterWait)
 	defer cancel()

@@ -1,4 +1,4 @@
-package radiance
+package asking
 
 import (
 	"context"
@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
@@ -24,10 +25,10 @@ func TestChatRecordsRadianceTimingsAndGatewayModels(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	local, gateway := New(server.URL, ""), NewGateway(server.URL, "")
+	local, gateway := radiance.New(server.URL, ""), radiance.NewGateway(server.URL, "")
 	local.Samples, gateway.Samples = Recording(db.Statistics), Recording(db.Statistics)
 	for _, c := range []struct {
-		client *Client
+		client *radiance.Client
 		model  string
 		job    string
 	}{{local, "talker", ""}, {gateway, "openai/gpt", "title"}} {
@@ -35,7 +36,7 @@ func TestChatRecordsRadianceTimingsAndGatewayModels(t *testing.T) {
 		if c.job != "" {
 			ctx = WithJob(ctx, c.job)
 		}
-		if _, err := Ask(ctx, c.client, c.model, []ChatMessage{{Role: "user", Content: "Hello"}}, nil, nil); err != nil {
+		if _, err := Ask(ctx, c.client, c.model, []radiance.ChatMessage{{Role: "user", Content: "Hello"}}, nil, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -73,9 +74,9 @@ func TestChatRecordsFirstAnswerAfterReasoning(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	client := New(server.URL, "")
+	client := radiance.New(server.URL, "")
 	client.Samples = Recording(db.Statistics)
-	if _, err := Ask(t.Context(), client, "thinker", []ChatMessage{{Role: "user", Content: "Hi"}}, nil, nil); err != nil {
+	if _, err := Ask(t.Context(), client, "thinker", []radiance.ChatMessage{{Role: "user", Content: "Hi"}}, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	ctx, stop := context.WithCancel(t.Context())
@@ -101,9 +102,9 @@ func TestChatRecordsInlineThinkFirstAnswerAndKeepsTTFTWhenLoadedWithoutPromptMs(
 		t.Fatal(err)
 	}
 	defer db.Close()
-	client := New(server.URL, "")
+	client := radiance.New(server.URL, "")
 	client.Samples = Recording(db.Statistics)
-	if _, err := Ask(t.Context(), client, "thinker", []ChatMessage{{Role: "user", Content: "Hi"}}, nil, nil); err != nil {
+	if _, err := Ask(t.Context(), client, "thinker", []radiance.ChatMessage{{Role: "user", Content: "Hi"}}, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	ctx, stop := context.WithCancel(t.Context())

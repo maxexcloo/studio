@@ -63,7 +63,7 @@ func (c *Client) SubjectMask(ctx context.Context, db *models.Store, account acco
 // card states image_mask.
 func (c *Client) Mask(ctx context.Context, model string, picture []byte, mime string) ([]byte, error) {
 	// A cold model loads first, without keepalives.
-	ctx, cancel := context.WithTimeout(context.WithValue(ctx, patientKey{}, true), loadWait)
+	ctx, cancel := context.WithTimeout(context.WithValue(ctx, patientKey{}, true), LoadWait)
 	defer cancel()
 	body, contentType, err := upscaleForm("image", "image", mime, bytes.NewReader(picture), [2]string{"model", model})
 	if err != nil {

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 )
@@ -29,7 +30,7 @@ type Chosen struct {
 	Account accounts.Account
 	Model   string
 	// Preset is what the model was chosen with, nil for the model alone.
-	Preset *radiance.Preset
+	Preset *asking.Preset
 	// Chat asks a cloud model; nil for one on Radiance.
 	Chat func(ctx context.Context, model string, messages []radiance.ChatMessage) (string, error)
 }
@@ -38,7 +39,7 @@ type Chosen struct {
 // references where it can't read them.
 func (s Chosen) asPreset(ctx context.Context, messages []radiance.ChatMessage, call func(context.Context) (string, error)) (string, error) {
 	reply, err := s.Assistant.Try(ctx, s.Preset, messages, call)
-	if s.Preset == nil || len(messages[1].Images) == 0 || err == nil && !radiance.Declined(reply, nil) {
+	if s.Preset == nil || len(messages[1].Images) == 0 || err == nil && !asking.Declined(reply, nil) {
 		return reply, err
 	}
 	blind := slices.Clone(messages)
@@ -68,20 +69,20 @@ func (s Chosen) Ask(ctx context.Context, messages []radiance.ChatMessage) (strin
 	m := radiance.ModelNamed(models, s.Model)
 	local := func(limit time.Duration, leave bool) (string, error) {
 		return s.asPreset(ctx, messages, func(ctx context.Context) (string, error) {
-			reply, err := radiance.Begin(radiance.Fit(ctx, m), m, limit, leave, func(ctx context.Context) (radiance.ChatMessage, error) {
-				return radiance.Ask(ctx, s.Radiance, m.ID, messages, nil, nil)
+			reply, err := asking.Begin(asking.Fit(ctx, m), m, limit, leave, func(ctx context.Context) (radiance.ChatMessage, error) {
+				return asking.Ask(ctx, s.Radiance, m.ID, messages, nil, nil)
 			})
 			return reply.Content, err
 		})
 	}
 	if s.Account.Access.Features["cloudModels"] && !s.Assistant.CloudOut(ctx) {
-		reply, err := local(radiance.LocalWait, true)
-		if err == nil || ctx.Err() != nil || radiance.Declined("", err) {
+		reply, err := local(asking.LocalWait, true)
+		if err == nil || ctx.Err() != nil || asking.Declined("", err) {
 			return reply, err
 		}
 		if reply, err = s.assistantReply(ctx, models, messages); err == nil || !s.Assistant.CloudOut(ctx) {
 			return reply, err
 		}
 	}
-	return local(radiance.LoadLimit, false)
+	return local(asking.LoadLimit, false)
 }

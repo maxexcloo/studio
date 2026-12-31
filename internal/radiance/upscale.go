@@ -67,7 +67,7 @@ func (c *Client) StartVideoUpscale(ctx context.Context, model string, clip io.Re
 // where one was chosen.
 func upscaleFields(ctx context.Context, strength *float64) [][2]string {
 	var fields [][2]string
-	if p := priority(ctx); p != 0 {
+	if p := Priority(ctx); p != 0 {
 		fields = append(fields, [2]string{"priority", strconv.Itoa(p)})
 	}
 	if strength != nil {

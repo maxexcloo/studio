@@ -3,9 +3,9 @@ package briefing
 import (
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/prompts"
-	"github.com/maxexcloo/studio/internal/radiance"
 )
 
 // Chat's model is told aims, each once. What a tool's own description or result says isn't said here again, and a
@@ -63,4 +63,4 @@ var noTools = "You are the Studio assistant. " + prompts.Data("gallery text and 
 	"This chat's model can't use Studio's tools, so it can't make, change or queue anything. When asked to, say so plainly and suggest picking a model that can, from the chat's model picker; help with the prompt meanwhile. " + prompts.AmericanEnglish
 
 // varied is the chat's Variety for its writer.
-func varied(c wire.Conversation) string { return radiance.Variety[c.Variety] }
+func varied(c wire.Conversation) string { return asking.Variety[c.Variety] }

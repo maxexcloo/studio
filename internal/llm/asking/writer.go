@@ -1,4 +1,4 @@
-package radiance
+package asking
 
 import (
 	"context"
@@ -8,20 +8,21 @@ import (
 	"sync"
 
 	"github.com/maxexcloo/studio/internal/modelnames"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/statistics"
 )
 
 // ErrUnusable is a writer's reply that failed its check twice.
 var ErrUnusable = errors.New("The text model returned an unusable reply")
 
-// errDeclined is a refusal as Write returns it: ErrRefused, whose words it has, and ErrUnusable, as
+// errDeclined is a refusal as Write returns it: radiance.ErrRefused, whose words it has, and ErrUnusable, as
 // it leaves its caller with nothing to use either.
 var errDeclined error = declined{}
 
 type declined struct{}
 
-func (declined) Error() string   { return ErrRefused.Error() }
-func (declined) Unwrap() []error { return []error{ErrRefused, ErrUnusable} }
+func (declined) Error() string   { return radiance.ErrRefused.Error() }
+func (declined) Unwrap() []error { return []error{radiance.ErrRefused, ErrUnusable} }
 
 // Usable is an answer whose check can ask for a better one yet leave it good enough to use: Write
 // returns the latest usable one rather than fail once its second try is spent.
@@ -91,8 +92,8 @@ func (w *Writers) All() []string {
 	return slices.Clone(w.models)
 }
 
-// noteWriterModel records the model answering a Write call so ErrUnusable can log it.
-func noteWriterModel(ctx context.Context, id string) {
+// NoteWriter records the model answering a Write call so ErrUnusable can log it.
+func NoteWriter(ctx context.Context, id string) {
 	if trace, ok := ctx.Value(writingKey{}).(*writeTrace); ok && id != "" {
 		trace.model = id
 	}
@@ -100,7 +101,7 @@ func noteWriterModel(ctx context.Context, id string) {
 
 // NoteRefused says that model id, the uncensored version of the one asked, takes on a request it refused.
 func NoteRefused(ctx context.Context, id string) {
-	noteWriterModel(ctx, id)
+	NoteWriter(ctx, id)
 	if c := callOf(ctx); c != nil {
 		c.mu.Lock()
 		c.now = statistics.ReasonRefused
@@ -112,9 +113,9 @@ func NoteRefused(ctx context.Context, id string) {
 // passes it. ask sends messages to a chat model of its choice with the ctx it is given, which it
 // fits to that model (Fit). check may tidy the answer, and returns why it is unusable or "". An
 // unusable reply is asked again once, told why; a second one is ErrUnusable, unless either is still
-// Usable, which one whose second try ran out of time is too. A refusal is ErrRefused at once.
-func Write[T any](ctx context.Context, messages []ChatMessage, ask func(context.Context, []ChatMessage) (string, error), check func(*T) string) (T, error) {
-	ctx, done := WithCall(WithTrace(ctx))
+// Usable, which one whose second try ran out of time is too. A refusal is radiance.ErrRefused at once.
+func Write[T any](ctx context.Context, messages []radiance.ChatMessage, ask func(context.Context, []radiance.ChatMessage) (string, error), check func(*T) string) (T, error) {
+	ctx, done := WithCall(radiance.WithTrace(ctx))
 	defer done()
 	trace := &writeTrace{}
 	ctx = context.WithValue(ctx, writingKey{}, trace)
@@ -126,22 +127,22 @@ func Write[T any](ctx context.Context, messages []ChatMessage, ask func(context.
 	usableFrom := ""
 	for attempt := range 2 {
 		reply, err := ask(ctx, messages)
-		declined := Declined(WithoutThinking(reply), err)
+		declined := Declined(radiance.WithoutThinking(reply), err)
 		if usable != nil && (declined || err != nil) && !errors.Is(ctx.Err(), context.Canceled) {
-			slog.Info("A text model's first reply is used, as its second try failed", "job", Job(ctx), "trace", Trace(ctx), "model", trace.model, "error", err)
+			slog.Info("A text model's first reply is used, as its second try failed", "job", Job(ctx), "trace", radiance.Trace(ctx), "model", trace.model, "error", err)
 			writers.wrote(usableFrom)
 			return *usable, nil
 		}
 		// A cloud model's refusal has already tried its uncensored version (WithUncensored), so one
 		// that reaches here is final.
 		if declined {
-			slog.Warn("A text model refused a request", "job", Job(ctx), "trace", Trace(ctx), "model", trace.model, "error", err)
+			slog.Warn("A text model refused a request", "job", Job(ctx), "trace", radiance.Trace(ctx), "model", trace.model, "error", err)
 			return answer, errDeclined
 		}
 		if err != nil {
 			return answer, err
 		}
-		cleaned := WithoutThinking(reply)
+		cleaned := radiance.WithoutThinking(reply)
 		answer = *new(T)
 		problem := "Your reply held no JSON object."
 		if ReplyJSON(cleaned, &answer) == nil {
@@ -149,7 +150,7 @@ func Write[T any](ctx context.Context, messages []ChatMessage, ask func(context.
 		}
 		if problem == "" {
 			if attempt > 0 {
-				slog.Info("A text model needed a second try", "job", Job(ctx), "trace", Trace(ctx), "model", trace.model)
+				slog.Info("A text model needed a second try", "job", Job(ctx), "trace", radiance.Trace(ctx), "model", trace.model)
 			}
 			writers.wrote(trace.model)
 			return answer, nil
@@ -162,17 +163,17 @@ func Write[T any](ctx context.Context, messages []ChatMessage, ask func(context.
 			}
 		}
 		if attempt == 1 && usable != nil {
-			slog.Info("A text model's reply is used despite its check", "job", Job(ctx), "trace", Trace(ctx), "model", trace.model, "problem", problem)
+			slog.Info("A text model's reply is used despite its check", "job", Job(ctx), "trace", radiance.Trace(ctx), "model", trace.model, "problem", problem)
 			writers.wrote(usableFrom)
 			return *usable, nil
 		}
 		if attempt == 1 {
-			slog.Warn("A text model returned an unusable reply twice", "job", Job(ctx), "trace", Trace(ctx), "model", trace.model, "problem", problem,
+			slog.Warn("A text model returned an unusable reply twice", "job", Job(ctx), "trace", radiance.Trace(ctx), "model", trace.model, "problem", problem,
 				"length", len(reply))
 			return answer, ErrUnusable
 		}
-		messages = append(messages, ChatMessage{Role: "assistant", Content: cleaned},
-			ChatMessage{Role: "user", Content: problem + " Reply again with only the JSON object asked for."})
+		messages = append(messages, radiance.ChatMessage{Role: "assistant", Content: cleaned},
+			radiance.ChatMessage{Role: "user", Content: problem + " Reply again with only the JSON object asked for."})
 	}
 	return answer, nil
 }
@@ -182,7 +183,7 @@ func Write[T any](ctx context.Context, messages []ChatMessage, ask func(context.
 // (ReplyFormat). Cloud models get both hints even when their gateway alias omits parameter lists,
 // while local Radiance models only receive hints their card advertises. A preset that chose m
 // (WithPreset) sets how hard it thinks instead, in any call; other calls' ctx is returned as it is.
-func Fit(ctx context.Context, m Model) context.Context {
+func Fit(ctx context.Context, m radiance.Model) context.Context {
 	cloud := modelnames.IsCloud(m.ID)
 	effort := presetEffort(ctx, m.ID)
 	if effort != "" && (m.Capabilities.Reasoning || cloud) {
@@ -191,7 +192,7 @@ func Fit(ctx context.Context, m Model) context.Context {
 	if ctx.Value(writingKey{}) == nil {
 		return ctx
 	}
-	noteWriterModel(ctx, m.ID)
+	NoteWriter(ctx, m.ID)
 	if effort == "" && (m.Capabilities.Reasoning || cloud) {
 		ctx = WithReasoningEffort(ctx, "none")
 	}
@@ -203,14 +204,14 @@ func Fit(ctx context.Context, m Model) context.Context {
 
 // FitTo is Fit for the model id names among models, or for a cloud model ID not listed there;
 // local models not in models leave ctx as it is.
-func FitTo(ctx context.Context, models []Model, id string) context.Context {
-	if i := slices.IndexFunc(models, func(m Model) bool { return m.ID == id }); i >= 0 {
+func FitTo(ctx context.Context, models []radiance.Model, id string) context.Context {
+	if i := slices.IndexFunc(models, func(m radiance.Model) bool { return m.ID == id }); i >= 0 {
 		return Fit(ctx, models[i])
 	}
 	if modelnames.IsCloud(id) {
-		return Fit(ctx, Model{ID: id})
+		return Fit(ctx, radiance.Model{ID: id})
 	}
-	noteWriterModel(ctx, id)
+	NoteWriter(ctx, id)
 	return ctx
 }
 

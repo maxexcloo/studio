@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/assistant"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat/chattest"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -109,7 +110,7 @@ func TestAWriterThatHasToLoad(t *testing.T) {
 			})
 			s := testWriter(shared)
 			if c.none {
-				s.Cloud, s.Assistant = &plugin.Cloud{}, &radiance.Assistant{}
+				s.Cloud, s.Assistant = &plugin.Cloud{}, &choosing.Assistant{}
 			}
 			fake, requests := radiancefake.Counted(radiancefake.Cold(300*time.Millisecond, 10*time.Millisecond))
 			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

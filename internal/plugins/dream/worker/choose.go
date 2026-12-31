@@ -9,6 +9,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/llm/asking"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/generate"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
@@ -135,11 +137,11 @@ func (s *Service) passesOver(account int64, kind, why string) {
 // unwrittenStatus says why Dream has no new idea to make now.
 func unwrittenStatus(err error) string {
 	switch {
-	case errors.Is(err, radiance.ErrNoModel):
+	case errors.Is(err, choosing.ErrNoModel):
 		return "Waiting for a Text Model"
 	case errors.Is(err, radiance.ErrRefused):
 		return "The Text Model Refused an Idea · Trying Another"
-	case errors.Is(err, radiance.ErrUnusable):
+	case errors.Is(err, asking.ErrUnusable):
 		return "The Text Model's Idea Wasn't Usable · Trying Another"
 	case err != generate.ErrUnwritten:
 		return "The Text Model Failed · Trying Again"

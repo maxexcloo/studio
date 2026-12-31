@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/assistant"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -39,8 +40,8 @@ func New(t *testing.T, converse func(context.Context, string, []radiance.ChatMes
 			Converse: converse}}), a
 }
 
-func Assistant() *radiance.Assistant {
-	return &radiance.Assistant{Model: "cloud/writer", CloudChat: func(context.Context, string, []radiance.ChatMessage) (string, error) {
+func Assistant() *choosing.Assistant {
+	return &choosing.Assistant{Model: "cloud/writer", CloudChat: func(context.Context, string, []radiance.ChatMessage) (string, error) {
 		return `{"next":["Make it night","Animate it"]}`, nil
 	}}
 }

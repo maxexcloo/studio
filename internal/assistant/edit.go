@@ -7,9 +7,9 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/jobs"
@@ -105,7 +105,7 @@ func (s *Service) Edit(ctx context.Context, a accounts.Account, input EditInput)
 			loras[i] = l.Name
 		}
 	}
-	written, writers := radiance.WithWriters(ctx)
+	written, writers := asking.WithWriters(ctx)
 	draft, err := s.Assist(written, a, Input{Action: "ask-change", LoRAs: loras, Model: model, GenerationModel: input.GenerationModel,
 		MediaID: item.ID, Prompt: item.Prompt, Change: input.Change, Context: input.Context, TemplateID: input.Template, Mode: ChangeAction(input.Mode), Variants: input.Count})
 	if err != nil {

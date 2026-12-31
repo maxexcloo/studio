@@ -8,9 +8,9 @@ import (
 
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/library/guides"
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/plugins/chat/promptlist"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
@@ -109,7 +109,7 @@ func (s *Service) Enhanced(ctx context.Context, a accounts.Account, c wire.Conve
 		addOns = slices.DeleteFunc(slices.Clone(addOns), func(id string) bool { return id == settings.AddOnNegative })
 	}
 	ctx, writer := s.writerModel(ctx, a, c.Model)
-	ctx, writers := radiance.WithWriters(ctx)
+	ctx, writers := asking.WithWriters(ctx)
 	input := assistant.Input{Model: writer, GenerationModel: model, TemplateID: how.Level, AddOns: &addOns, ReferenceIDs: args.References}
 	for _, l := range args.LoRAs {
 		input.LoRAs = append(input.LoRAs, l.Name)

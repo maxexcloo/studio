@@ -21,6 +21,8 @@ import (
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/library/templates"
+	"github.com/maxexcloo/studio/internal/llm/asking"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -156,7 +158,7 @@ func TestWriteIdeaTakesTheIdeaLeastLikeRecentWork(t *testing.T) {
 		services, a, _ := dreamtest.FakeChat(t, "resident", "")
 		s := New(&core.Service{Services: services})
 		var asked []string
-		s.Assistant = &radiance.Assistant{Model: "cloud/text", CloudChat: func(_ context.Context, _ string, messages []radiance.ChatMessage) (string, error) {
+		s.Assistant = &choosing.Assistant{Model: "cloud/text", CloudChat: func(_ context.Context, _ string, messages []radiance.ChatMessage) (string, error) {
 			asked = append(asked, messages[1].Content)
 			if len(asked) == 1 {
 				reply, err := json.Marshal(map[string][]string{"ideas": test.concepts})
@@ -214,7 +216,7 @@ func TestWriteIdeaAsksTheCloudAssistantFirst(t *testing.T) {
 		services, a, sent := dreamtest.FakeChat(t, "resident", `{"prompt":"A lighthouse keeper repairs a lamp in a storm."}`)
 		s := New(&core.Service{Services: services})
 		var asked int
-		s.Assistant = &radiance.Assistant{Model: model, CloudChat: func(_ context.Context, _ string, messages []radiance.ChatMessage) (string, error) {
+		s.Assistant = &choosing.Assistant{Model: model, CloudChat: func(_ context.Context, _ string, messages []radiance.ChatMessage) (string, error) {
 			asked++
 			if reply, ok := ideastest.Reply(messages[0].Content); ok {
 				return reply, nil
@@ -235,15 +237,15 @@ func TestWriteIdeaUsesTheBackgroundModelWhereTheAccountMayUseIt(t *testing.T) {
 		services, a, sent := dreamtest.FakeChat(t, "resident", `{"prompt":"A lighthouse keeper repairs a lamp in a storm."}`)
 		s := New(&core.Service{Services: services})
 		var used []string
-		s.Assistant = &radiance.Assistant{Away: "cloud/writer-uncensored", CloudChat: func(ctx context.Context, model string, messages []radiance.ChatMessage) (string, error) {
+		s.Assistant = &choosing.Assistant{Away: "cloud/writer-uncensored", CloudChat: func(ctx context.Context, model string, messages []radiance.ChatMessage) (string, error) {
 			used = append(used, model)
 			if reply, ok := ideastest.Reply(messages[0].Content); ok {
 				return reply, nil
 			}
-			if !radiance.MayUncensor(ctx) {
+			if !asking.MayUncensor(ctx) {
 				t.Errorf("the writer model's refusal should reach its uncensored version")
 			}
-			if radiance.MaxTokens(ctx) != 1500 {
+			if asking.MaxTokens(ctx) != 1500 {
 				t.Errorf("the writer model should get the writer's token cap")
 			}
 			return `{"prompt":"A glassblower shapes a vase at a furnace."}`, nil
@@ -269,9 +271,9 @@ func TestWriteIdeaUsesAPresetAsItsWriter(t *testing.T) {
 			t.Fatal(err)
 		}
 		var used []string
-		s.Assistant = &radiance.Assistant{Away: "preset:everyone:Helper", Presets: s.Store.Settings.Preset, CloudChat: func(ctx context.Context, model string, messages []radiance.ChatMessage) (string, error) {
+		s.Assistant = &choosing.Assistant{Away: "preset:everyone:Helper", Presets: s.Store.Settings.Preset, CloudChat: func(ctx context.Context, model string, messages []radiance.ChatMessage) (string, error) {
 			used = append(used, model)
-			if _, messages = radiance.Prepared(ctx, model, messages); !strings.Contains(messages[0].Content, "Favor quiet scenes.") {
+			if _, messages = asking.Prepared(ctx, model, messages); !strings.Contains(messages[0].Content, "Favor quiet scenes.") {
 				t.Errorf("%s wrote without the preset's instructions", model)
 			}
 			if out && model == "cloud/writer" {
@@ -307,7 +309,7 @@ func TestDreamWritesWithOneModelHereOrAway(t *testing.T) {
 			services, a, sent := dreamtest.FakeChat(t, "cold", reply)
 			s := New(&core.Service{Services: services})
 			var used string
-			s.Assistant = &radiance.Assistant{Model: c.model, Away: c.away, Unattended: func(context.Context) bool { return unattended },
+			s.Assistant = &choosing.Assistant{Model: c.model, Away: c.away, Unattended: func(context.Context) bool { return unattended },
 				CloudChat: func(_ context.Context, model string, messages []radiance.ChatMessage) (string, error) {
 					used = model
 					if reply, ok := ideastest.Reply(messages[0].Content); ok {
@@ -368,7 +370,7 @@ func TestChangedAppliesTheChangeToTheSourcePrompt(t *testing.T) {
 	}
 	unchangedServices, a, _ := dreamtest.FakeChat(t, "resident", `{"prompt":"a lantern in fog"}`)
 	unchanged := New(&core.Service{Services: unchangedServices})
-	if _, err := unchanged.Changed(t.Context(), a, w); !errors.Is(err, radiance.ErrUnusable) {
+	if _, err := unchanged.Changed(t.Context(), a, w); !errors.Is(err, asking.ErrUnusable) {
 		t.Fatalf("a reply that changes nothing should fail the change: %v", err)
 	}
 }
@@ -745,7 +747,7 @@ func TestAClipWithADislikeFailsWhileASlowOneIsUsed(t *testing.T) {
 		if want == "" {
 			asks = 2
 		}
-		if len(*sent) != asks || errors.Is(err, radiance.ErrUnusable) != (want == "") || want != "" && (err != nil || c.Prompt != want) {
+		if len(*sent) != asks || errors.Is(err, asking.ErrUnusable) != (want == "") || want != "" && (err != nil || c.Prompt != want) {
 			t.Errorf("%q: got %q, %v after %d asks, want %q", reply, c.Prompt, err, len(*sent), want)
 		}
 	}
@@ -767,7 +769,7 @@ func TestWriteIdeaPrefersTheUncensoredVersion(t *testing.T) {
 			}
 			return `{"prompt":"A glassblower shapes a vase at a furnace."}`
 		}
-		s.Assistant = &radiance.Assistant{Model: "cloud/text",
+		s.Assistant = &choosing.Assistant{Model: "cloud/text",
 			CloudModels: func(context.Context) ([]radiance.Model, error) {
 				return []radiance.Model{{ID: "cloud/text"}, {ID: "cloud/text-uncensored"}}, nil
 			},
@@ -818,7 +820,7 @@ func TestAClipsIdeaComesFromItsPicture(t *testing.T) {
 		sees := radiance.Model{ID: "cloud/text"}
 		sees.Capabilities.ImageInput = true
 		var last []radiance.ChatMessage
-		services.Assistant = &radiance.Assistant{Model: "cloud/text",
+		services.Assistant = &choosing.Assistant{Model: "cloud/text",
 			CloudModels: func(context.Context) ([]radiance.Model, error) { return []radiance.Model{sees}, nil },
 			CloudChat: func(_ context.Context, _ string, messages []radiance.ChatMessage) (string, error) {
 				if last = messages; len(messages[1].Images) > 0 {
@@ -866,7 +868,7 @@ func TestWriteClipLooksAtItsPicture(t *testing.T) {
 		reads.Capabilities.ImageInput = sighted
 		var looked []bool
 		services.Media = files
-		services.Assistant = &radiance.Assistant{Model: "cloud/text",
+		services.Assistant = &choosing.Assistant{Model: "cloud/text",
 			CloudModels: func(context.Context) ([]radiance.Model, error) { return []radiance.Model{reads}, nil },
 			CloudChat: func(_ context.Context, _ string, messages []radiance.ChatMessage) (string, error) {
 				looked = append(looked, len(messages[1].Images) > 0)
@@ -906,7 +908,7 @@ func TestARefusedPictureIsNotWrittenBlind(t *testing.T) {
 		blind := 0
 		reads := radiance.Model{ID: "cloud/text"}
 		reads.Capabilities.ImageInput = true
-		services.Assistant = &radiance.Assistant{Model: "cloud/text",
+		services.Assistant = &choosing.Assistant{Model: "cloud/text",
 			CloudModels: func(context.Context) ([]radiance.Model, error) { return []radiance.Model{reads}, nil },
 			CloudChat: func(_ context.Context, _ string, messages []radiance.ChatMessage) (string, error) {
 				if len(messages[1].Images) == 0 {

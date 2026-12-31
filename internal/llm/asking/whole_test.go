@@ -1,4 +1,4 @@
-package radiance
+package asking
 
 import (
 	"context"
@@ -11,6 +11,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/maxexcloo/studio/internal/radiance"
 )
 
 // A Radiance reply nobody watches that was cut short is asked for again once with twice the room, as text or of a
@@ -35,7 +37,7 @@ func TestACutReplyIsAskedForAgain(t *testing.T) {
 			}
 			fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Half\"},\"finish_reason\":%q}]}\n\ndata: [DONE]\n\n", finish)
 		}))
-		client, ctx, messages := New(server.URL, ""), WithJob(t.Context(), "run-name"), []ChatMessage{{Role: "user", Content: "Hi"}}
+		client, ctx, messages := radiance.New(server.URL, ""), WithJob(t.Context(), "run-name"), []radiance.ChatMessage{{Role: "user", Content: "Hi"}}
 		for way, ask := range map[string]func() error{
 			"text":    func() error { _, err := Ask(ctx, client, "m", messages, nil, nil); return err },
 			"picture": func() error { _, err := See(ctx, client, "m", "Look.", nil); return err },

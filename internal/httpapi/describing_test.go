@@ -23,6 +23,7 @@ import (
 	"github.com/maxexcloo/studio/internal/gallery"
 	"github.com/maxexcloo/studio/internal/httpapi"
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/queue/provider"
@@ -42,7 +43,7 @@ type described struct {
 }
 
 // describedStudio starts a Studio that describes its gallery, once it has run any setup statements.
-func describedStudio(t *testing.T, window upkeep.Window, radianceHandler http.Handler, vision string, assistant *radiance.Assistant, setup ...string) described {
+func describedStudio(t *testing.T, window upkeep.Window, radianceHandler http.Handler, vision string, assistant *choosing.Assistant, setup ...string) described {
 	t.Helper()
 	upstream := httptest.NewServer(radianceHandler)
 	t.Cleanup(upstream.Close)
@@ -67,7 +68,7 @@ func describedStudio(t *testing.T, window upkeep.Window, radianceHandler http.Ha
 	jobs := queue.New(ctx, db, files, hub, provider.Radiance(db, files, client, 20*time.Millisecond))
 	background := upkeep.New(client.FleetLoad, window, 6000)
 	if assistant == nil {
-		assistant = &radiance.Assistant{}
+		assistant = &choosing.Assistant{}
 	}
 	service := gallery.New(db, files, client, background, hub, config.Models{Vision: vision, Embedding: radiancefake.EmbedModel}, apitest.SwitchesOn, assistant)
 	server := httptest.NewServer(httpapi.API{Auth: accounts, DB: db, Events: hub, Media: files, Gallery: service, Queue: jobs, Radiance: client, PublicURL: "http://localhost"}.Handler())
@@ -308,7 +309,7 @@ func TestFinishedResultsAreOutlinedWithACloudAssistantModel(t *testing.T) {
 		return `{"title":"Green Vase Beside Open Book","caption":"A green vase beside an open book.","tags":["vase"]}`, nil
 	}
 	hour := time.Duration(time.Now().UTC().Hour()) * time.Hour
-	d := describedStudio(t, upkeep.Window{From: hour + 2*time.Hour, To: hour + 3*time.Hour, Location: time.UTC}, upstream, "vision-chat", &radiance.Assistant{Model: "cloud/fixture-text", CloudChat: cloud})
+	d := describedStudio(t, upkeep.Window{From: hour + 2*time.Hour, To: hour + 3*time.Hour, Location: time.UTC}, upstream, "vision-chat", &choosing.Assistant{Model: "cloud/fixture-text", CloudChat: cloud})
 	events := apitest.Stream(t, d.Fixture, "")
 	body, _ := json.Marshal(map[string]any{"kind": "image", "model": radiancefake.ImageModel, "request": map[string]any{"prompt": "a green vase"}})
 	apitest.Request(t, d.Fixture, "POST", "/api/jobs", string(body), nil, 202).Body.Close()
@@ -368,7 +369,7 @@ func TestOutlinesWaitForAResidentModelWhileTheCloudModelIsOut(t *testing.T) {
 	}
 	hour := time.Duration(time.Now().UTC().Hour()) * time.Hour
 	d := describedStudio(t, upkeep.Window{From: hour + 2*time.Hour, To: hour + 3*time.Hour, Location: time.UTC}, upstream, "vision-chat",
-		&radiance.Assistant{Model: "cloud/fixture-text", Away: "fixture-large", CloudChat: cloud})
+		&choosing.Assistant{Model: "cloud/fixture-text", Away: "fixture-large", CloudChat: cloud})
 	events := apitest.Stream(t, d.Fixture, "")
 	submit := func(prompt string) {
 		body, _ := json.Marshal(map[string]any{"kind": "image", "model": radiancefake.ImageModel, "request": map[string]any{"prompt": prompt}})

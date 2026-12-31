@@ -1,4 +1,4 @@
-package radiance
+package asking
 
 import (
 	"cmp"
@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/statistics"
 )
 
@@ -56,8 +57,8 @@ func Because(ctx context.Context, model string, why statistics.ModelReason) cont
 	return context.WithValue(ctx, becauseKey{}, because{model, why})
 }
 
-// chose says why model was picked for the call ctx belongs to, by a choice that returns no ctx.
-func chose(ctx context.Context, model string, why statistics.ModelReason) {
+// Chose says why model was picked for the call ctx belongs to, by a choice that returns no ctx.
+func Chose(ctx context.Context, model string, why statistics.ModelReason) {
 	if c := callOf(ctx); c != nil {
 		c.mu.Lock()
 		c.why[model] = why
@@ -123,7 +124,7 @@ func (c *call) end() {
 
 // Recording keeps how a client's requests ran in db, each with its call (Record) and a chat request under
 // its job. It is nil without a db, which a client takes as nothing to tell.
-func Recording(db *statistics.Store) Samples {
+func Recording(db *statistics.Store) radiance.Samples {
 	if db == nil {
 		return nil
 	}

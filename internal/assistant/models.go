@@ -12,6 +12,8 @@ import (
 
 	"github.com/maxexcloo/studio/internal/generation"
 	"github.com/maxexcloo/studio/internal/library/modelrecords"
+	"github.com/maxexcloo/studio/internal/llm/asking"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/capability"
@@ -24,14 +26,14 @@ import (
 
 // Model is the chat model an ID names, or a preset's with the preset, where the account may use it. A
 // preset whose own model is gone comes to its fallback.
-func (s *Service) Model(ctx context.Context, a accounts.Account, id string) (radiance.Choice, error) {
+func (s *Service) Model(ctx context.Context, a accounts.Account, id string) (choosing.Choice, error) {
 	if id == "" {
-		return radiance.Choice{}, ErrModel
+		return choosing.Choice{}, ErrModel
 	}
 	if settings.IsPreset(id) {
 		p, err := s.preset(ctx, a, id)
 		if err != nil {
-			return radiance.Choice{}, err
+			return choosing.Choice{}, err
 		}
 		m, err := s.Model(ctx, a, p.Model)
 		if errors.Is(err, ErrModel) && p.FallbackModel != "" {
@@ -44,25 +46,25 @@ func (s *Service) Model(ctx context.Context, a accounts.Account, id string) (rad
 	if modelnames.IsCloud(id) {
 		models, err := s.CloudModels(ctx, a)
 		if err != nil {
-			return radiance.Choice{}, err
+			return choosing.Choice{}, err
 		}
 		m, err := ChatModel(models, id)
-		return radiance.Choice{Model: m}, err
+		return choosing.Choice{Model: m}, err
 	}
 	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
 	if err != nil {
-		return radiance.Choice{}, err
+		return choosing.Choice{}, err
 	}
 	m, err := ChatModel(models, id)
-	return radiance.Choice{Model: m}, err
+	return choosing.Choice{Model: m}, err
 }
 
-func (s *Service) preset(ctx context.Context, a accounts.Account, id string) (*radiance.Preset, error) {
+func (s *Service) preset(ctx context.Context, a accounts.Account, id string) (*asking.Preset, error) {
 	p, err := s.Store.Settings.Preset(ctx, a, id)
 	if errors.Is(err, settings.ErrPreset) {
 		err = ErrModel
 	}
-	return &radiance.Preset{ID: id, ChatPreset: p}, err
+	return &asking.Preset{ID: id, ChatPreset: p}, err
 }
 
 // modelID is the model an ID names itself or as a preset, or "" for a preset the account can't use.
@@ -105,7 +107,7 @@ func (s *Service) Chat(ctx context.Context, model string, messages []radiance.Ch
 		return radiance.ChatMessage{}, ErrModel
 	}
 	if !modelnames.IsCloud(model) {
-		return radiance.Ask(ctx, s.Radiance, model, messages, tools, delta)
+		return asking.Ask(ctx, s.Radiance, model, messages, tools, delta)
 	}
 	if s.Cloud.Converse == nil {
 		return radiance.ChatMessage{}, ErrModel
@@ -264,7 +266,7 @@ func (s *Service) ServeModels(ctx context.Context, a accounts.Account, _ plugin.
 			named = pool
 		}
 		card["name"] = modelrecords.Name(named, names[named.ID])
-		card["member"], card["thinking"] = m.Member, m.ThinkingLevels()
+		card["member"], card["thinking"] = m.Member, asking.ThinkingLevels(m)
 		// Pickers leave out a model turned off or no administrator has reviewed unless it is the one chosen.
 		card["unreviewed"], card["disabled"] = unreviewed[m.ID], disabled[m.ID]
 		list = append(list, card)
@@ -273,14 +275,14 @@ func (s *Service) ServeModels(ctx context.Context, a accounts.Account, _ plugin.
 		return cmp.Compare(a.(map[string]any)["name"].(string), b.(map[string]any)["name"].(string))
 	})
 	for _, m := range clouds {
-		list = append(list, map[string]any{"id": m.ID, "name": modelnames.FromCloudID(m.ID), "cloud": true, "thinking": m.ThinkingLevels(), "unreviewed": unreviewed[m.ID], "disabled": disabled[m.ID],
+		list = append(list, map[string]any{"id": m.ID, "name": modelnames.FromCloudID(m.ID), "cloud": true, "thinking": asking.ThinkingLevels(m), "unreviewed": unreviewed[m.ID], "disabled": disabled[m.ID],
 			"max_model_len": m.MaxModelLen, "capabilities": map[string]bool{"documents": m.Capabilities.Documents, "image": m.Capabilities.ImageInput,
 				"reasoning": m.Capabilities.Reasoning}})
 	}
 	if list, err = s.withPresets(ctx, a, list); err != nil {
 		return textModels{}, err
 	}
-	ctx = radiance.WithAccount(ctx, a)
+	ctx = choosing.WithAccount(ctx, a)
 	out := textModels{Data: list, Unavailable: down != nil, Vision: a.Access.Features["promptAssistant"] && s.Assistant.ReadsImages(ctx, models)}
 	out.Default, _ = s.TextModel(ctx, a, "")
 	out.Automatic, _ = tools.StudioText(ctx, s.Services, a)

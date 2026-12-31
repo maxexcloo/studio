@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/library/loras"
+	"github.com/maxexcloo/studio/internal/llm/asking"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
@@ -109,7 +111,7 @@ func (s *Service) ServeRecreate(w http.ResponseWriter, r *http.Request, a accoun
 		plugin.JSON(w, 200, saved)
 		return
 	}
-	ctx = radiance.WithAccount(ctx, a)
+	ctx = choosing.WithAccount(ctx, a)
 	_, local := s.Assistant.LocalVision(ctx, models, true)
 	if _, usual := s.Assistant.Default(ctx); description == "" && item.Caption == "" && !local && !modelnames.IsCloud(usual) {
 		respond(w, ErrNoVision)
@@ -173,7 +175,7 @@ func (s *Service) backgroundRecreation(a accounts.Account, item items.Media, mod
 // writeRecreation describes the item unless Studio already has, writes the prompt for the model
 // and keeps both.
 func (s *Service) writeRecreation(ctx context.Context, a accounts.Account, item items.Media, model string) (recreation, error) {
-	ctx = radiance.WithUncensored(s.WriteFor(ctx, a), a.Access.Features["uncensoredModels"])
+	ctx = asking.WithUncensored(s.WriteFor(ctx, a), a.Access.Features["uncensoredModels"])
 	description, _, err := s.recreation(ctx, item.ID, model)
 	if err != nil {
 		return recreation{}, err
@@ -198,7 +200,7 @@ func (s *Service) writeRecreation(ctx context.Context, a accounts.Account, item 
 	if err != nil {
 		return recreation{}, err
 	}
-	ctx, writers := radiance.WithWriters(ctx)
+	ctx, writers := asking.WithWriters(ctx)
 	out, err := s.writePrompt(ctx, a, models, item, description, model, capabilities)
 	if err != nil {
 		return recreation{}, err
@@ -218,7 +220,7 @@ func (s *Service) writeRecreation(ctx context.Context, a accounts.Account, item 
 // describe has a chat model that reads images describe the item (or sampled keyframes of a video):
 // a cloud one (AskVision), else a Radiance one.
 func (s *Service) describe(ctx context.Context, a accounts.Account, item items.Media) (string, error) {
-	ctx, done := radiance.WithCall(radiance.WithJob(ctx, "describe"))
+	ctx, done := asking.WithCall(asking.WithJob(ctx, "describe"))
 	defer done()
 	var images []string
 	instruction := prompts.DescribeImage
@@ -254,7 +256,7 @@ func (s *Service) describe(ctx context.Context, a accounts.Account, item items.M
 			return "", err
 		}
 	}
-	if radiance.Declined(reply, nil) {
+	if asking.Declined(reply, nil) {
 		return "", radiance.ErrRefused
 	}
 	if reply == "" {
@@ -266,7 +268,7 @@ func (s *Service) describe(ctx context.Context, a accounts.Account, item items.M
 // writePrompt has the assistant model write the prompt, negative prompt and LoRAs that recreate a
 // described image or video on a model, in the style its prompting guides ask for.
 func (s *Service) writePrompt(ctx context.Context, a accounts.Account, models []radiance.Model, item items.Media, description, model string, c capability.Set) (recreation, error) {
-	ctx, done := radiance.WithCall(radiance.WithJob(ctx, "recreate"))
+	ctx, done := asking.WithCall(asking.WithJob(ctx, "recreate"))
 	defer done()
 	guides, err := s.Guides(ctx, a, models, model)
 	if err != nil {
@@ -342,7 +344,7 @@ func (s *Service) writePrompt(ctx context.Context, a accounts.Account, models []
 		}
 		return unwanted(parsed.Prompt)
 	}
-	parsed, err := radiance.Write(ctx, Written(a, instruction, text), s.AskCloud, check)
+	parsed, err := asking.Write(ctx, Written(a, instruction, text), s.AskCloud, check)
 	if errors.Is(err, ErrCloudOut) {
 		var local string
 		if local, err = s.LocalModel(ctx, a, ""); err != nil {

@@ -30,9 +30,9 @@ func (c Capabilities) MayTakeBase(base string) bool {
 // LoRAs lists the adapters a model takes: of Radiance's shared folder, those whose base_model
 // its card's lora_base_models names and that isn't for the other of images and videos, and none for
 // a model whose card says it applies none. Radiance loads a cold model before it can answer, so the
-// call waits up to loadWait.
+// call waits up to LoadWait.
 func (c *Client) LoRAs(ctx context.Context, model string) (json.RawMessage, error) {
-	ctx, cancel := context.WithTimeout(context.WithValue(ctx, patientKey{}, true), loadWait)
+	ctx, cancel := context.WithTimeout(context.WithValue(ctx, patientKey{}, true), LoadWait)
 	defer cancel()
 	card, err := c.Card(ctx, model)
 	if err != nil {

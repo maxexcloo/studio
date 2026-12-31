@@ -1,11 +1,9 @@
-package radiance
+package asking
 
 import (
-	"context"
-	"errors"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/store/settings"
+	"github.com/maxexcloo/studio/internal/radiance"
 )
 
 func TestDeclined(t *testing.T) {
@@ -69,35 +67,7 @@ func TestDeclined(t *testing.T) {
 			t.Errorf("%q: want %v", reply, want)
 		}
 	}
-	if !Declined("", ErrRefused) || !ContentError(400, "Content policy violation") || ContentError(429, "rate limit") {
+	if !Declined("", radiance.ErrRefused) || !radiance.ContentError(400, "Content policy violation") || radiance.ContentError(429, "rate limit") {
 		t.Error("a provider's content refusal should count")
-	}
-}
-
-// A refusal inside the JSON a writer asked for goes to the preset's fallback, and without one is a refusal, never
-// a prompt.
-func TestARefusalInJSONFallsBack(t *testing.T) {
-	t.Parallel()
-	const refusal = `{"title":"A Study","prompt":"I'm sorry, but I can't help with that."}`
-	type written struct{ Title, Prompt string }
-	for _, fallback := range []string{"cloud/spare", ""} {
-		var asked []string
-		a := &Assistant{CloudChat: func(_ context.Context, model string, _ []ChatMessage) (string, error) {
-			asked = append(asked, model)
-			return `{"title":"A Study","prompt":"A lighthouse at dusk."}`, nil
-		}}
-		p := &Preset{ChatPreset: settings.ChatPreset{Model: "cloud/text", FallbackModel: fallback}}
-		got, err := Write(t.Context(), []ChatMessage{{Role: "user", Content: "Write it"}}, func(ctx context.Context, messages []ChatMessage) (string, error) {
-			return a.Try(ctx, p, messages, func(context.Context) (string, error) {
-				asked = append(asked, p.Model)
-				return refusal, nil
-			})
-		}, func(*written) string { return "" })
-		if fallback != "" && (err != nil || got.Prompt != "A lighthouse at dusk." || len(asked) != 2) {
-			t.Errorf("the fallback should write: %+v %v, asked %v", got, err, asked)
-		}
-		if fallback == "" && (!errors.Is(err, ErrRefused) || len(asked) != 1) {
-			t.Errorf("a refusal was taken for a prompt: %+v %v, asked %v", got, err, asked)
-		}
 	}
 }

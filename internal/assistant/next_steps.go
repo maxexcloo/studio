@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -93,7 +94,7 @@ func (s *Service) nextSteps(ctx context.Context, a accounts.Account, input Input
 // could show, and keeps them for the viewer's menus. When cloudOnly is true (speculative preload),
 // it will not fall back onto a local Radiance chat model.
 func (s *Service) writeNextSteps(ctx context.Context, a accounts.Account, item items.Media, key savedKey, gen uint64, model string, cloudOnly bool) (Draft, error) {
-	ctx, done := radiance.WithCall(radiance.WithJob(s.WriteFor(ctx, a), "next-steps"))
+	ctx, done := asking.WithCall(asking.WithJob(s.WriteFor(ctx, a), "next-steps"))
 	defer done()
 	combinedContext := s.combineContext(ctx, a.ID, item, key.context)
 	steering, unwanted, err := s.Writing(ctx, a.ID, "suggestions", item.Prompt, combinedContext)
@@ -176,10 +177,10 @@ func (s *Service) suggestNext(ctx context.Context, a accounts.Account, local fun
 	if image != "" {
 		messages := Written(a, instruction(true), text)
 		messages[1].Images = []string{image}
-		_, err = radiance.Write(ctx, messages, s.askCloudVision, check)
+		_, err = asking.Write(ctx, messages, s.askCloudVision, check)
 	}
 	if image == "" || errors.Is(err, ErrCloudOut) && len(list) == 0 {
-		_, err = radiance.Write(ctx, Written(a, instruction(false), text), s.AskCloud, check)
+		_, err = asking.Write(ctx, Written(a, instruction(false), text), s.AskCloud, check)
 	}
 	switch {
 	case err == nil || len(list) > 0:

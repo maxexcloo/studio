@@ -8,6 +8,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/generation"
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -42,7 +43,7 @@ func (s *Service) writeShots(ctx context.Context, a accounts.Account, brief doma
 	if len(brief.Characters) > 0 {
 		people = "The people it may show. Studio puts their descriptions before each prompt that lists them, so refer to them there by a few words of their look, never by name:\n" + Described(brief.Characters)
 	}
-	ctx = radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"])
+	ctx = asking.WithUncensored(ctx, a.Access.Features["uncensoredModels"])
 	steering, unwanted, err := s.Writing(ctx, a.ID, "writing", brief.Brief, Described(brief.Characters))
 	if err != nil {
 		return domains.ShotList{}, err
@@ -63,8 +64,8 @@ func (s *Service) writeShots(ctx context.Context, a accounts.Account, brief doma
 	}
 	instruction := prompts.Lines(fmt.Sprintf(shotInstruction, brief.Count), "Tell it this way, as data, where it leaves the story as given: "+plan.Ideas[0], prompts.Craft, models, steering, people,
 		prompts.Data("the story and the people"), prompts.JSON(`{"title": "<title>", "shots": [{"prompt": "<prompt>", "camera": "<camera>", "seconds": 5, "characters": ["<name>"]}]}`))
-	ctx = radiance.WithJob(ctx, "storyboard")
-	ctx = radiance.WithPrompts(ctx, brief.Count)
+	ctx = asking.WithJob(ctx, "storyboard")
+	ctx = asking.WithPrompts(ctx, brief.Count)
 	list, err := WriteAs(ctx, s, a, model, Written(a, instruction, brief.Brief), func(list *domains.ShotList) string {
 		if len(list.Shots) != brief.Count {
 			return fmt.Sprintf("Your reply had %d shots, not %d.", len(list.Shots), brief.Count)
@@ -147,7 +148,7 @@ func (s *Service) Clip(ctx context.Context, a accounts.Account, clip domains.Cli
 	if err := s.steerMotion(ctx, a, &brief.Brief, clip.Prompt); err != nil {
 		return "", "", err
 	}
-	ctx, writers := radiance.WithWriters(ctx)
+	ctx, writers := asking.WithWriters(ctx)
 	ctx, brief = s.openOn(ctx, a, brief, still)
 	written, err := s.writeMotion(ctx, a, brief)
 	return written.Prompt, writers.Last(), Answer(err)

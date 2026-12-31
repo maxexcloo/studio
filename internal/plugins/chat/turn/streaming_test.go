@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/assistant"
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat/chattest"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
@@ -71,7 +72,7 @@ func TestTurnPublishesDeltasAsTheyArrive(t *testing.T) {
 		Cloud: &plugin.Cloud{
 			Models: func(context.Context) ([]radiance.Model, error) { return listed, nil },
 			Converse: func(ctx context.Context, model string, messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string)) (radiance.ChatMessage, error) {
-				return radiance.Ask(ctx, gateway, model, messages, tools, delta)
+				return asking.Ask(ctx, gateway, model, messages, tools, delta)
 			}}}))
 	t.Cleanup(s.wait)
 

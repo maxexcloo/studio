@@ -1,4 +1,4 @@
-package radiance
+package choosing
 
 import (
 	"cmp"
@@ -8,14 +8,12 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/modelnames"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/settings"
 	"github.com/maxexcloo/studio/internal/store/statistics"
 )
-
-// uncensoredSuffix ends the ID of a cloud model's uncensored version.
-const uncensoredSuffix = "-uncensored"
 
 type preferredKey struct{}
 
@@ -52,12 +50,12 @@ func (a *Assistant) Preferred(ctx context.Context) Choice {
 
 // localPreferred is the model WithPreferred named where it is one of models, open on Radiance, or
 // loaded for a person who waits.
-func (a *Assistant) localPreferred(ctx context.Context, models []Model, waiting bool) (Choice, bool) {
+func (a *Assistant) localPreferred(ctx context.Context, models []radiance.Model, waiting bool) (Choice, bool) {
 	own, _ := ctx.Value(preferredKey{}).(Choice)
 	if own.ID == "" || !waiting && a.here(ctx) {
 		return Choice{}, false
 	}
-	i := slices.IndexFunc(models, func(m Model) bool { return m.ID == own.ID && (waiting || m.State == "resident") })
+	i := slices.IndexFunc(models, func(m radiance.Model) bool { return m.ID == own.ID && (waiting || m.State == "resident") })
 	if i < 0 {
 		return Choice{}, false
 	}
@@ -88,7 +86,7 @@ func (a *Assistant) Rest(model string, err error) bool {
 
 // Catalogue lists the Radiance models an account may use, as Client does.
 type Catalogue interface {
-	Catalogue(ctx context.Context, db *models.Store, account accounts.Account) ([]Model, error)
+	Catalogue(ctx context.Context, db *models.Store, account accounts.Account) ([]radiance.Model, error)
 }
 
 // Answers reports whether a cloud model can be asked now: the gateway lists it and it isn't out.
@@ -100,16 +98,16 @@ func (a *Assistant) Answers(ctx context.Context, model string) bool {
 }
 
 // listed is the cloud model the gateway lists by an ID, or empty.
-func (a *Assistant) listed(ctx context.Context, model string) Model {
+func (a *Assistant) listed(ctx context.Context, model string) radiance.Model {
 	models, err := a.CloudModels(ctx)
 	if err != nil {
 		slog.Warn("Studio could not list the cloud's text models", "error", err)
-		return Model{}
+		return radiance.Model{}
 	}
-	if i := slices.IndexFunc(models, func(m Model) bool { return m.ID == model }); i >= 0 {
+	if i := slices.IndexFunc(models, func(m radiance.Model) bool { return m.ID == model }); i >= 0 {
 		return models[i]
 	}
-	return Model{}
+	return radiance.Model{}
 }
 
 // Prefers is the text model an account's writing goes to before Studio's, with why: for a person, the
@@ -131,7 +129,7 @@ func (a *Assistant) Prefers(ctx context.Context, client Catalogue, chosen *setti
 		slog.Warn("Studio could not read the uncensored versions of its text models", "error", err)
 	}
 	ctx = WithAccount(ctx, account)
-	person := ctx.Value(backgroundKey{}) == nil && !steady(ctx)
+	person := !radiance.InBackground(ctx) && !steady(ctx)
 	version := func(model string) Choice {
 		return Choice{Model: a.ready(ctx, client, db, account, versions[model], person), Why: statistics.ReasonUncensored}
 	}
@@ -161,7 +159,7 @@ func (a *Assistant) Prefers(ctx context.Context, client Catalogue, chosen *setti
 
 // ready is the text model an ID names where it can write for the account now, or empty. One on
 // Radiance is ready while open, or with loads whenever it is listed.
-func (a *Assistant) ready(ctx context.Context, client Catalogue, db *models.Store, account accounts.Account, id string, loads bool) Model {
+func (a *Assistant) ready(ctx context.Context, client Catalogue, db *models.Store, account accounts.Account, id string, loads bool) radiance.Model {
 	switch {
 	case id == "":
 	case modelnames.IsCloud(id):
@@ -173,9 +171,11 @@ func (a *Assistant) ready(ctx context.Context, client Catalogue, db *models.Stor
 		if err != nil {
 			slog.Warn("Studio could not list Radiance's text models", "error", err)
 		}
-		if i := slices.IndexFunc(models, func(m Model) bool { return m.ID == id && m.Capabilities.Chat && (loads || m.State == "resident") }); i >= 0 {
+		if i := slices.IndexFunc(models, func(m radiance.Model) bool {
+			return m.ID == id && m.Capabilities.Chat && (loads || m.State == "resident")
+		}); i >= 0 {
 			return models[i]
 		}
 	}
-	return Model{}
+	return radiance.Model{}
 }

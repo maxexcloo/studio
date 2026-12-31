@@ -1,4 +1,4 @@
-package radiance
+package asking
 
 import (
 	"context"
@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/modelnames"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
@@ -20,7 +21,7 @@ var usualLevels = []string{"off", "low", "medium", "high"}
 // for one that doesn't think. A Radiance model has those its card lists but minimal, which Radiance lists for every
 // model and mostly reads as off. A cloud model has them all, as gateways don't say; one it refuses gives way to the
 // next below it that it takes.
-func (m Model) ThinkingLevels() []string {
+func ThinkingLevels(m radiance.Model) []string {
 	switch {
 	case !m.Capabilities.Reasoning:
 		return []string{}
@@ -68,7 +69,7 @@ func stepped[T any](ctx context.Context, server Server, model string, ask func(c
 		return reply, err
 	}
 	effort := ReasoningEffort(ctx)
-	other := nearest(card.ThinkingLevels(), effort)
+	other := nearest(ThinkingLevels(card), effort)
 	if other == effort {
 		return reply, err
 	}
@@ -78,6 +79,20 @@ func stepped[T any](ctx context.Context, server Server, model string, ask func(c
 
 // refusesLevel reports whether Radiance refused a request as its model's template doesn't take its effort.
 func refusesLevel(err error) bool {
-	e, ok := errors.AsType[*HTTPError](err)
+	e, ok := errors.AsType[*radiance.HTTPError](err)
 	return ok && e.Status == http.StatusBadRequest && e.Code == "unsupported_value" && strings.Contains(e.Message, "is not a level")
 }
+
+// WithReasoningEffort sets the reasoning_effort of chat calls made with ctx, as OpenAI names it:
+// none, minimal, low, medium, high, xhigh or max.
+func WithReasoningEffort(ctx context.Context, effort string) context.Context {
+	return context.WithValue(ctx, effortKey{}, effort)
+}
+
+// ReasoningEffort returns the effort WithReasoningEffort set on ctx, or "".
+func ReasoningEffort(ctx context.Context) string {
+	effort, _ := ctx.Value(effortKey{}).(string)
+	return effort
+}
+
+type effortKey struct{}

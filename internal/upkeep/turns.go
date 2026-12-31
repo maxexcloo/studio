@@ -6,8 +6,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/modelnames"
-	"github.com/maxexcloo/studio/internal/radiance"
 )
 
 // Task is a part of Upkeep with hours of its own.
@@ -28,7 +28,7 @@ func taskOf(ctx context.Context, work Work) Task {
 	if work == Embedding {
 		return Embeddings
 	}
-	switch radiance.Job(ctx) {
+	switch asking.Job(ctx) {
 	case "caption":
 		return Captions
 	case "quality":

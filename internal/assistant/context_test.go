@@ -8,6 +8,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/domains/domainstest"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
@@ -89,7 +90,7 @@ func TestEveryWriterReadsTheWholeContext(t *testing.T) {
 			t.Parallel()
 			s, a, asked := replying(t, "{}", "{}", "{}", "{}")
 			item := fromChat(t, s, a, func() []string { return chatLines })
-			s.Assistant = &radiance.Assistant{Model: "cloud/writer", CloudChat: func(_ context.Context, _ string, messages []radiance.ChatMessage) (string, error) {
+			s.Assistant = &choosing.Assistant{Model: "cloud/writer", CloudChat: func(_ context.Context, _ string, messages []radiance.ChatMessage) (string, error) {
 				*asked = append(*asked, messages)
 				return "{}", nil
 			}}

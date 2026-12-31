@@ -7,10 +7,10 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/assistant"
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/plugins/chat/promptlist"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/prompts"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
@@ -89,7 +89,7 @@ func (r rewrites) Usable() bool { return r.usable }
 // arguments as instruction says. flawed is why its first reply should be written again, though it
 // could be used, or "".
 func (s *Service) rewritePrompts(ctx context.Context, a accounts.Account, model, instruction string, arguments json.RawMessage, positions []int, flawed func(fresh []string) string) (json.RawMessage, error) {
-	ctx = radiance.WithJob(ctx, "chat-prompts")
+	ctx = asking.WithJob(ctx, "chat-prompts")
 	prompts := promptlist.Of(string(arguments))
 	repeating := make([]string, len(positions))
 	for i, p := range positions {
@@ -109,7 +109,7 @@ func (s *Service) rewritePrompts(ctx context.Context, a accounts.Account, model,
 	}
 	_ = json.Unmarshal(arguments, &asked)
 	always = always.Without(asked.SetAside)
-	ctx, writers := radiance.WithWriters(radiance.WithPrompts(ctx, len(positions)))
+	ctx, writers := asking.WithWriters(asking.WithPrompts(ctx, len(positions)))
 	rewritten, err := assistant.WriteAs(ctx, s.Service, a, model, assistant.Written(a, instruction, string(given)), func(reply *rewrites) string {
 		if len(reply.Prompts) != len(positions) {
 			return fmt.Sprintf(`Your reply's "prompts" should hold %d prompts, one for each given.`, len(positions))

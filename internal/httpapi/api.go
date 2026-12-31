@@ -54,6 +54,7 @@ import (
 	"github.com/maxexcloo/studio/internal/httpapi/personal"
 	"github.com/maxexcloo/studio/internal/httpapi/serving"
 	"github.com/maxexcloo/studio/internal/httpapi/signin"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
@@ -75,7 +76,7 @@ type API struct {
 	Queue      *queue.Queue
 	Radiance   *radiance.Client
 	// Assistant chooses the chat models Studio writes with; it may be nil.
-	Assistant *radiance.Assistant
+	Assistant *choosing.Assistant
 	PublicURL string
 	Plugins   map[string]plugin.Contribution
 	// Agent is studio-agent, beside Radiance or in-process; nil where Studio has none.

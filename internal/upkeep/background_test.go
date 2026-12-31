@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 )
@@ -353,7 +354,7 @@ func TestBackgroundChatAsksForLowerPriority(t *testing.T) {
 	t.Cleanup(server.Close)
 	client := radiance.New(server.URL, "fixture")
 	ask := func(ctx context.Context) error {
-		_, err := radiance.Ask(ctx, client, "chat", []radiance.ChatMessage{{Role: "user", Content: "hi"}}, nil, nil)
+		_, err := asking.Ask(ctx, client, "chat", []radiance.ChatMessage{{Role: "user", Content: "hi"}}, nil, nil)
 		return err
 	}
 	if err := ask(t.Context()); err != nil {
@@ -532,7 +533,7 @@ func TestUpkeepTakesATurnBeforeDream(t *testing.T) {
 			work, model = Embedding, "embed"
 		}
 		asked.Go(func() {
-			if err := b.Do(radiance.WithJob(t.Context(), job), work, model, func(context.Context) error {
+			if err := b.Do(asking.WithJob(t.Context(), job), work, model, func(context.Context) error {
 				mu.Lock()
 				went = append(went, task)
 				mu.Unlock()
@@ -567,7 +568,7 @@ func TestAReviewNeverJumpsATurnThatBeganAsItReadTheFleet(t *testing.T) {
 	var once sync.Once
 	reading, held, reviewed := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	b := New(func(ctx context.Context) (radiance.Fleet, error) {
-		if radiance.Job(ctx) == "quality" {
+		if asking.Job(ctx) == "quality" {
 			once.Do(func() { close(reading) })
 			<-held
 		}
@@ -598,7 +599,7 @@ func TestAReviewNeverJumpsATurnThatBeganAsItReadTheFleet(t *testing.T) {
 	var asked sync.WaitGroup
 	ask := func(task Task, job string, work Work, model string, done func()) {
 		asked.Go(func() {
-			if err := b.Do(radiance.WithJob(t.Context(), job), work, model, func(context.Context) error {
+			if err := b.Do(asking.WithJob(t.Context(), job), work, model, func(context.Context) error {
 				mu.Lock()
 				went = append(went, task)
 				mu.Unlock()
@@ -627,7 +628,7 @@ func TestCatchUpOpensTheHoursUntilNothingWaits(t *testing.T) {
 	b.poll = 20 * time.Millisecond
 	var held atomic.Int32
 	b.Between = func(context.Context) (func(), bool) { held.Add(1); return func() {}, true }
-	ctx := radiance.WithJob(t.Context(), "caption")
+	ctx := asking.WithJob(t.Context(), "caption")
 	b.CatchUp()
 	missing, cancel := context.WithTimeout(ctx, 10*time.Millisecond)
 	defer cancel()

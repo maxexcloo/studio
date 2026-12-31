@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/modelnames"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/queue/fleet"
@@ -150,7 +151,7 @@ func (s *Service) localReply(ctx context.Context, account int64, c wire.Conversa
 				}
 			}
 		})
-		reply, err := radiance.Ask(attempt, s.Radiance, c.Model, messages, tools, delta)
+		reply, err := asking.Ask(attempt, s.Radiance, c.Model, messages, tools, delta)
 		close(done)
 		watch.Wait()
 		if held, ok := errors.AsType[fleet.HeldError](context.Cause(attempt)); ok {

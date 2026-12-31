@@ -17,7 +17,8 @@ const module = "github.com/maxexcloo/studio/"
 // is above it. A package under one keeps to the same.
 var low = map[string][]string{
 	"modelnames": {"internal/store/models"},
-	"upkeep":     {"internal/modelnames", "internal/radiance"},
+	"radiance":   {"internal/modelnames", "internal/store/accounts", "internal/store/models", "internal/store/provenance", "internal/store/statistics", "internal/wording"},
+	"upkeep":     {"internal/llm/asking", "internal/modelnames", "internal/radiance"},
 	"wording":    {},
 }
 
