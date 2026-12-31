@@ -28,7 +28,7 @@ func (s *Service) Wider(ctx context.Context, a accounts.Account, side string, na
 		fmt.Fprintf(&list, "%d. %s\n", i+1, e.Text)
 	}
 	what := map[string]string{"likes": "likes", "dislikes": "dislikes"}[side]
-	instruction := prompts.Lines("These are entries a person "+what+" in pictures, numbered. Only if at least three of them are narrow cases of one clear idea (such as \"red wool coat\", \"long green coat\" and \"trench coat\", which are all \"long coats\"), name that idea in a short, wider phrase of at most four words that covers them all; otherwise reply {\"skip\":true}.",
+	instruction := prompts.Lines("These are entries a person "+what+" in pictures, numbered. Only if at least three of them are plainly kinds of one thing, name that thing in at most four words that cover them all and little else; otherwise reply {\"skip\":true}.",
 		prompts.JSON(`{"phrase": "<the wider phrase>", "replaces": [<numbers>]}`),
 		"Write the phrase in American English.", prompts.Data("the entries")) + "\n" + list.String()
 	reply, err := ask(ctx, s, a, "taste-tidy", instruction, func(r *struct {
