@@ -5,9 +5,9 @@ import (
 	"math"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/generation"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/settings"
-	"github.com/maxexcloo/studio/internal/tools"
 )
 
 // A video model makes only some lengths, so a shot rarely comes out at just the one asked for. What
@@ -21,7 +21,7 @@ const lengthsWait = 3 * time.Second
 func (s *service) lengths(ctx context.Context, a accounts.Account, model string) []float64 {
 	ctx, cancel := context.WithTimeout(ctx, lengthsWait)
 	defer cancel()
-	l := tools.ClipLength(ctx, s.Services, a, model)
+	l := generation.Service{Services: s.Services}.ClipLength(ctx, a, model)
 	if l == nil {
 		return nil
 	}

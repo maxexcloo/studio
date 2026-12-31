@@ -13,10 +13,10 @@ import (
 
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat"
 	"github.com/maxexcloo/studio/internal/plugins/cloud"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 )
 
@@ -24,9 +24,9 @@ import (
 // the cloud can write it: Radiance here answers its API and lists the model as open throughout.
 func TestEnhanceLeavesARadianceModelThatNeverLoads(t *testing.T) {
 	t.Setenv("STUDIO_TEST_CLOUD", "secret")
-	wait, limit := radiance.LocalWait, radiance.LoadLimit
-	radiance.LocalWait, radiance.LoadLimit = 300*time.Millisecond, 600*time.Millisecond
-	t.Cleanup(func() { radiance.LocalWait, radiance.LoadLimit = wait, limit })
+	wait, limit := asking.LocalWait, asking.LoadLimit
+	asking.LocalWait, asking.LoadLimit = 300*time.Millisecond, 600*time.Millisecond
+	t.Cleanup(func() { asking.LocalWait, asking.LoadLimit = wait, limit })
 	stuck := func(w http.ResponseWriter, r *http.Request) { <-r.Context().Done() }
 	loading := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")

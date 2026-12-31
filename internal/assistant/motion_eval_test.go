@@ -8,6 +8,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/library/templates"
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -93,7 +94,7 @@ func TestMotionEval(t *testing.T) {
 	client := radiance.New(origin, os.Getenv("STUDIO_EVAL_KEY"))
 	ctx := context.Background()
 	chat := func(system, user string) string {
-		reply, err := radiance.Ask(ctx, client, model, []radiance.ChatMessage{{Role: "system", Content: system}, {Role: "user", Content: user}}, nil, nil)
+		reply, err := asking.Ask(ctx, client, model, []radiance.ChatMessage{{Role: "system", Content: system}, {Role: "user", Content: user}}, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -119,7 +120,7 @@ func TestMotionEval(t *testing.T) {
 		var parsed struct{ Motion []motionIdea }
 		ask := &motionAsk{seconds: c.Seconds}
 		reply := chat(nextStepsInstruction(item, "", ask, false, "")+"\n"+prompts.AmericanEnglish, c.Prompt)
-		if err := radiance.ReplyJSON(reply, &parsed); err != nil || len(parsed.Motion) == 0 {
+		if err := asking.ReplyJSON(reply, &parsed); err != nil || len(parsed.Motion) == 0 {
 			t.Errorf("%s: unreadable ideas %v: %s", c.Name, err, reply)
 		}
 		ideasFailed := checkIdeas(c, parsed.Motion)

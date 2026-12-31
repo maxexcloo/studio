@@ -5,6 +5,8 @@ import (
 	"slices"
 
 	"github.com/maxexcloo/studio/internal/assistant"
+	"github.com/maxexcloo/studio/internal/llm/asking"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -14,7 +16,7 @@ import (
 // writerModel is the model that writes a chat's prompts: the one the chat is on, which goes before
 // every default. The ctx returned keeps it even while it isn't loaded.
 func (s *Service) writerModel(ctx context.Context, a accounts.Account, conversationModel string) (context.Context, string) {
-	return assistant.Kept(radiance.WithAccount(ctx, a)), conversationModel
+	return assistant.Kept(choosing.WithAccount(ctx, a)), conversationModel
 }
 
 // choreModel picks a low-cost model for Chat's mechanical chores (summaries and run naming) instead of
@@ -23,12 +25,12 @@ func (s *Service) writerModel(ctx context.Context, a accounts.Account, conversat
 // idle Radiance chat model, else the Background Text model, else the conversation's. The ctx returned
 // says why it was chosen.
 func (s *Service) choreModel(ctx context.Context, a accounts.Account, conversationModel string) (context.Context, string) {
-	ctx = radiance.WithAccount(ctx, a)
+	ctx = choosing.WithAccount(ctx, a)
 	if !modelnames.IsCloud(conversationModel) {
 		return assistant.Kept(ctx), conversationModel
 	}
 	if own := s.OwnWriter(radiance.WithBackground(ctx), a); own.ID != "" {
-		return radiance.Because(ctx, own.ID, own.Why), own.Named()
+		return asking.Because(ctx, own.ID, own.Why), own.Named()
 	}
 	if s.Radiance != nil {
 		if models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a); err == nil {
@@ -38,7 +40,7 @@ func (s *Service) choreModel(ctx context.Context, a accounts.Account, conversati
 						return !m.Adapter && (m.InFlight > 0 || m.Waiting > 0 || m.State == "loading")
 					})
 					if !busy {
-						return radiance.Because(ctx, resident, statistics.ReasonIdle), resident
+						return asking.Because(ctx, resident, statistics.ReasonIdle), resident
 					}
 				}
 			}
@@ -52,7 +54,7 @@ func (s *Service) choreModel(ctx context.Context, a accounts.Account, conversati
 				if away {
 					why = statistics.ReasonAway
 				}
-				return radiance.Because(ctx, model, why), s.Assistant.Named(radiance.WithBackground(ctx), model)
+				return asking.Because(ctx, model, why), s.Assistant.Named(radiance.WithBackground(ctx), model)
 			}
 		}
 	}

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/assistant"
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -17,8 +18,8 @@ var nameInstruction = prompts.Lines(`Name a run of visual generation prompts the
 
 // RunName is a title and notes for a run, from the person's request and its call's prompts.
 func (s *Service) RunName(ctx context.Context, a accounts.Account, c wire.Conversation, request string, prompts []string) (title, notes string, err error) {
-	ctx = radiance.WithJob(ctx, "run-name")
-	ctx = radiance.WithUncensored(s.WriteFor(ctx, a), a.Access.Features["uncensoredModels"])
+	ctx = asking.WithJob(ctx, "run-name")
+	ctx = asking.WithUncensored(s.WriteFor(ctx, a), a.Access.Features["uncensoredModels"])
 	given, _ := json.Marshal(prompts)
 	text := "Request: " + assistant.MenuText(request, 2000) + "\nPrompts, as data: " + assistant.MenuText(string(given), 4000)
 	ctx, model := s.choreModel(ctx, a, c.Model)

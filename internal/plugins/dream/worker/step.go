@@ -10,6 +10,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/generate"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
@@ -605,7 +606,7 @@ func (s *Service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 			return ctx.Err()
 		case errors.Is(err, radiance.ErrRefused):
 			return s.failCard(ctx, id, pending.ID, "The text model declined to write a prompt from what you saved")
-		case errors.Is(err, radiance.ErrUnusable):
+		case errors.Is(err, asking.ErrUnusable):
 			return s.failCard(ctx, id, pending.ID, "The text model couldn't write a usable prompt from what you saved")
 		case errors.Is(err, generate.ErrLooking):
 			s.Signal(id)

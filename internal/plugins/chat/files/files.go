@@ -36,6 +36,7 @@ const (
 var (
 	errFile      = errors.New("Attach a PDF or a text file of up to 32 MB")
 	ErrFiles     = errors.New("Attach up to 8 of your own files")
+	ErrGone      = errors.New("A file attached over a day ago is no longer kept. Attach it again")
 	ErrDocuments = errors.New("This text model cannot read PDFs")
 )
 
@@ -154,7 +155,7 @@ func (s *Service) Attached(ctx context.Context, account int64, ids []int64) ([]w
 	for _, id := range ids {
 		f, ok := found[id]
 		if !ok {
-			return nil, ErrFiles
+			return nil, ErrGone
 		}
 		out = append(out, f)
 	}

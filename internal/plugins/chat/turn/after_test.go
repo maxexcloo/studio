@@ -8,6 +8,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/domains"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/plugins/chat/answering"
 	"github.com/maxexcloo/studio/internal/plugins/chat/briefing"
 	"github.com/maxexcloo/studio/internal/plugins/chat/calls"
@@ -45,7 +46,7 @@ func TestTitlesAreWrittenInAustralianEnglishOnly(t *testing.T) {
 	t.Parallel()
 	s, a, _ := replying(t)
 	var titleSystem string
-	s.Assistant = &radiance.Assistant{Model: "cloud/writer", CloudChat: func(_ context.Context, _ string, messages []radiance.ChatMessage) (string, error) {
+	s.Assistant = &choosing.Assistant{Model: "cloud/writer", CloudChat: func(_ context.Context, _ string, messages []radiance.ChatMessage) (string, error) {
 		titleSystem = messages[0].Content
 		return `{"title":"Harbour Sunset"}`, nil
 	}}
@@ -67,7 +68,7 @@ func TestSuggestedMessagesKnowTheChat(t *testing.T) {
 	story.Fill(t, s.Store, a)
 	s.Core = domains.New(domains.Offers{Chats: s.origin})
 	var given string
-	s.Assistant = &radiance.Assistant{Model: "cloud/writer", CloudChat: func(_ context.Context, _ string, messages []radiance.ChatMessage) (string, error) {
+	s.Assistant = &choosing.Assistant{Model: "cloud/writer", CloudChat: func(_ context.Context, _ string, messages []radiance.ChatMessage) (string, error) {
 		given = messages[len(messages)-1].Content
 		return `{"next":["Make it stormy","Animate it"]}`, nil
 	}}

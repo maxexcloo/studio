@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/ideas/ideastest"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/taste/tastetest"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -133,7 +134,7 @@ func TestPromptIdeasLeaveAColdModelUnasked(t *testing.T) {
 			upstream := httptest.NewServer(cold)
 			t.Cleanup(upstream.Close)
 			var clouds atomic.Int32
-			assistant := &radiance.Assistant{Model: c.model, CloudChat: func(_ context.Context, _ string, messages []radiance.ChatMessage) (string, error) {
+			assistant := &choosing.Assistant{Model: c.model, CloudChat: func(_ context.Context, _ string, messages []radiance.ChatMessage) (string, error) {
 				clouds.Add(1)
 				if c.out {
 					return "", &radiance.HTTPError{Status: 503}

@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/gallery"
 	"github.com/maxexcloo/studio/internal/httpapi/appsettings"
 	"github.com/maxexcloo/studio/internal/httpapi/core"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -27,7 +28,7 @@ import (
 type API struct {
 	Agent *agent.Client
 	// Assistant is nil where Studio has none, as in tests.
-	Assistant *radiance.Assistant
+	Assistant *choosing.Assistant
 	// Benchmarks is nil where Studio can't run them, as in tests.
 	Benchmarks *benchmark.Runner
 	DB         *store.Store

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/gallery"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
@@ -137,7 +138,7 @@ func (s *Service) look(ctx context.Context, a accounts.Account, vision, role, ap
 	if err != nil {
 		return gallery.Seen{}, err
 	}
-	ctx, cancel := context.WithTimeout(radiance.WithBackground(radiance.WithAccount(ctx, a)), writer.WriterWait)
+	ctx, cancel := context.WithTimeout(radiance.WithBackground(choosing.WithAccount(ctx, a)), writer.WriterWait)
 	defer cancel()
 	return gallery.LookAtCharacter(ctx, s.Radiance, vision, role, appearance, image)
 }

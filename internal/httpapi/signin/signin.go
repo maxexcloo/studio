@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/upkeep"
 )
 
 // API is the sign-in part of Studio's API.
@@ -20,7 +21,7 @@ type API struct {
 	DB     *store.Store
 	Events *events.Hub
 	// Background learns when people use Studio; it may be nil.
-	Background *radiance.Background
+	Background *upkeep.Background
 	Radiance   *radiance.Client
 }
 

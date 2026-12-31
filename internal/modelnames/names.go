@@ -2,8 +2,9 @@
 // its gateway calls it, its family, and which base models a LoRA made for another suits. For a cloud image or
 // video model, whose gateway lists little but its ID, that includes what its family takes (cloud_models.json).
 //
-// It asks no Radiance or gateway. What a card says of a model stays with radiance, a model's records with
-// Library, and which model does a job with what chooses it.
+// It asks no Radiance or gateway, and of the store only the names Library's records give. What a card says of
+// a model stays with radiance, the rest of a model's records with Library, and which model does a job with
+// what chooses it.
 package modelnames
 
 import (
@@ -14,7 +15,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/maxexcloo/studio/internal/store/models"
-	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // FromID reads an ID as words, "flux-3-image-klein-iq8r" as "Flux 3 Image Klein IQ8R", for a
@@ -82,14 +82,6 @@ func Namer(ctx context.Context, db *models.Store) func(string) string {
 		}
 		return FromCloudID(strings.TrimSuffix(id, ".safetensors"))
 	}
-}
-
-// ShownHistory is a prompt's history as people read it, its models by name.
-func ShownHistory(ctx context.Context, db *models.Store, h provenance.PromptHistory) provenance.PromptHistory {
-	if len(h) == 0 {
-		return nil
-	}
-	return h.Shown(Namer(ctx, db))
 }
 
 // FromCloudID is a cloud chat model as people read it: "cloud/glm-flash" reads "GLM Flash".

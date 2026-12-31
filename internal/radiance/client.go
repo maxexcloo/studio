@@ -1,3 +1,10 @@
+// Package radiance is the client of Radiance, and of a cloud gateway that takes chat and embeddings as it does: their
+// models and LoRAs, the fleet, media jobs, chat, vision and embedding requests, and what their errors mean. It
+// sends a request as it is given, and tells whoever keeps count how it ran.
+//
+// What a request is for stays out: a text model's job, prompt, preset and reply (llm/asking), which model is asked
+// (llm/choosing), when background work goes (upkeep), and how generation jobs queue. So the client can serve them
+// all, and importing any of them fails a test.
 package radiance
 
 import (
@@ -90,9 +97,9 @@ type Client struct {
 	failedLoads map[string]string
 }
 
-// loadWait bounds a call that Radiance answers only after loading a cold model without streaming
+// LoadWait bounds a call that Radiance answers only after loading a cold model without streaming
 // keepalives, such as listing LoRAs; it matches the fleet's scheduler.load-timeout in kubelab.
-const loadWait = 10 * time.Minute
+const LoadWait = 10 * time.Minute
 
 type patientKey struct{}
 
@@ -338,6 +345,17 @@ func Again(err error) (time.Duration, bool) {
 		return 5 * time.Second, true
 	}
 	return 0, false
+}
+
+// Busy reports whether err means Radiance or the cloud gateway is busy (429, 503), did not answer,
+// gave the model's memory to another or can't serve the model at all, so the request should wait
+// rather than count against what it was for.
+func Busy(err error) bool {
+	if response, ok := errors.AsType[*HTTPError](err); ok {
+		return response.Status == 429 || response.Status == 503 || response.Withheld
+	}
+	_, transport := errors.AsType[*url.Error](err)
+	return transport || MadeWay(err) || errors.Is(err, errSilent) || errors.Is(err, context.DeadlineExceeded)
 }
 
 // maxRetryAfter caps how long a refusal's Retry-After holds a request.

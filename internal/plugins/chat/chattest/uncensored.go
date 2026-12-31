@@ -10,6 +10,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
@@ -55,7 +56,7 @@ func Uncensored(t *testing.T, access, on bool, fail func(model string) error) (*
 		return out, nil
 	}
 	s.Cloud.Models = listModels
-	s.Assistant = &radiance.Assistant{Model: "cloud/writer", CloudModels: listModels,
+	s.Assistant = &choosing.Assistant{Model: "cloud/writer", CloudModels: listModels,
 		CloudChat: func(_ context.Context, model string, _ []radiance.ChatMessage) (string, error) { return answer(model) }}
 	a.Access.AllModels = true
 	a.Access.Features = map[string]bool{"cloudModels": true, "promptAssistant": true, "uncensoredModels": access}

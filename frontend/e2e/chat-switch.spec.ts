@@ -76,6 +76,32 @@ test("What is made from a chat's result doesn't join the next chat's viewer @sha
   await expect(place).toHaveText("1 / 2");
 });
 
+test("What is made from a picture in its own chat doesn't join a chat it was sent in @shared", async ({
+  page,
+  request,
+}) => {
+  const [title, other] = [unique("Kite Made"), unique("Kite Sent")];
+  const id = await chatRuns(request, title, [unique("A grey kite")]);
+  await openChat(page, { id, title });
+  const tiles = log(page).locator(`a[data-id]${shown}`);
+  const picture = Number(await tiles.first().getAttribute("data-id"));
+  const sentIn = await chatRuns(request, other, [unique("A white kite")]);
+  await request.post(`/api/plugins/chat/conversations/${sentIn}/messages`, {
+    data: { content: "fixture:reply Seen.", images: [picture] },
+  });
+  await tiles.first().click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Recreate", exact: true }).click();
+  await expect(tiles).toHaveCount(2);
+  await row(page, other).click();
+  await expect(log(page).getByText("Seen.", { exact: true })).toBeVisible();
+  await tiles.first().click();
+  await viewerReady(page);
+  // Its own picture and the one sent.
+  await expect(page.getByRole("status", { name: "Current Result", exact: true })).toHaveText(
+    /\/ 2$/,
+  );
+});
+
 test("A chat reads its earlier messages while the last one's are still being read @shared", async ({
   page,
   request,

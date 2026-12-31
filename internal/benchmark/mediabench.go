@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/statistics"
@@ -173,10 +174,10 @@ func (r *Runner) score(ctx context.Context, vision string, video bool, runs []be
 			example = append(example, `"`+c.key+`":7.5`)
 		}
 		instruction += "\nBe strict and use the whole scale: 5 is ordinary, 9 is rare. Reply with JSON only: {" + strings.Join(example, ",") + "}"
-		scores, err := radiance.Write(radiance.Because(radiance.WithJob(ctx, "benchmark"), vision, statistics.ReasonVision),
+		scores, err := asking.Write(asking.Because(asking.WithJob(ctx, "benchmark"), vision, statistics.ReasonVision),
 			[]radiance.ChatMessage{{Role: "user", Content: instruction, Images: images}},
 			func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
-				reply, err := radiance.Ask(radiance.WithReasoningEffort(ctx, "none"), r.radiance, vision, messages, nil, nil)
+				reply, err := asking.Ask(asking.WithReasoningEffort(ctx, "none"), r.radiance, vision, messages, nil, nil)
 				return reply.Content, err
 			}, func(scores *map[string]float64) string {
 				for _, c := range criteria {

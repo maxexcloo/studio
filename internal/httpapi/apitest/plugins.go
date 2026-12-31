@@ -18,6 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/httpapi"
 	"github.com/maxexcloo/studio/internal/ideas"
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
@@ -28,6 +29,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/settings"
 	"github.com/maxexcloo/studio/internal/testsqlite"
+	"github.com/maxexcloo/studio/internal/upkeep"
 )
 
 // SwitchesOn runs every background task, as Studio does by default.
@@ -102,7 +104,7 @@ func PluginStudioIn(t *testing.T, dir, url string, registered map[string]plugin.
 	jobs := queue.New(ctx, db, files, hub, jobsProviders)
 	server := httptest.NewUnstartedServer(nil)
 	origin := "http://" + server.Listener.Addr().String()
-	services := plugin.Services{Ideas: ideas.NewMemory(), Store: db, Radiance: client, Background: radiance.NewBackground(client.FleetLoad, radiance.Window{}, 6000), Queue: jobs, Media: files, PublicURL: origin, Assistant: &radiance.Assistant{Presets: db.Settings.Preset, LocalChat: radiance.LocalChat(client, db.Models)},
+	services := plugin.Services{Ideas: ideas.NewMemory(), Store: db, Radiance: client, Background: upkeep.New(client.FleetLoad, upkeep.Window{}, 6000), Queue: jobs, Media: files, PublicURL: origin, Assistant: &choosing.Assistant{Presets: db.Settings.Preset, LocalChat: choosing.LocalChat(client, db.Models)},
 		Models: config.Models{Embedding: radiancefake.EmbedModel}, Switches: SwitchesOn, Admin: &plugin.Admin{}}
 	for _, option := range options {
 		option(&services)

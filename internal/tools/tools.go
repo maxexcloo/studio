@@ -1,8 +1,8 @@
 // Package tools is what every tool shares, Studio's own and the plugins': refusals as a tool words them, readings
-// from Administration's actions, a prompt's history, and choosing models and checking requests as generate does.
+// from Administration's actions, a prompt's history, and choosing models and checking requests as generate does. That
+// last is internal/generation's to decide, with what it refuses put here as a tool's refusal.
 //
-// It holds no tool: each is with its subject, a part of internal/httpapi or a plugin, and what generation decides is
-// internal/generation's.
+// It holds no tool: each is with its subject, a part of internal/httpapi or a plugin.
 package tools
 
 import (
@@ -17,6 +17,9 @@ import (
 
 // Invalid refuses a call for its arguments, which its caller can mend.
 func Invalid(reason string) error { return fmt.Errorf("%w: %s", plugin.ErrToolArguments, reason) }
+
+// LoRASchema is the tool argument that names LoRAs.
+const LoRASchema = `"loras":{"type":"array","description":"The LoRAs it runs with, from the loras tool for the model; [] for none.","items":{"type":"object","additionalProperties":false,"properties":{"name":{"type":"string"},"strength":{"type":"number","description":"Omit for its Library default."}},"required":["name"]}}`
 
 // AsksFor holds a tool's calls whose action is one of these until the person allows them.
 func AsksFor(actions ...string) func(json.RawMessage) bool {

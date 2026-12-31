@@ -23,6 +23,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/testsqlite"
+	"github.com/maxexcloo/studio/internal/upkeep"
 )
 
 // A cloud embedding model gets JPEG thumbnails. One it refuses fails alone, while a gateway that
@@ -93,7 +94,7 @@ func TestCloudModelEmbedsTheGallery(t *testing.T) {
 	client := radiance.New("http://127.0.0.1:1", "")
 	client.Gateway = radiance.NewGateway(gateway.URL, "key")
 	service := func() *Service {
-		return New(db, files, client, radiance.NewBackground(client.FleetLoad, radiance.Window{}, 6000), hub,
+		return New(db, files, client, upkeep.New(client.FleetLoad, upkeep.Window{}, 6000), hub,
 			config.Models{Embedding: "cloud/embedder"}, config.Background{Embeddings: true}, nil)
 	}
 	s := service()
@@ -162,7 +163,7 @@ func TestAPictureIsCaptionedOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	client := &captioner{}
-	s := New(db, files, client, radiance.NewBackground(nil, radiance.Window{}, 60000), hub, config.Models{Vision: "vis"}, config.Background{Captions: true}, nil)
+	s := New(db, files, client, upkeep.New(nil, upkeep.Window{}, 60000), hub, config.Models{Vision: "vis"}, config.Background{Captions: true}, nil)
 	done, ok := s.Claim(ctx, item.ID)
 	if !ok {
 		t.Fatal("couldn't claim a picture without a caption")

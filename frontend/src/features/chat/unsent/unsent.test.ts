@@ -18,7 +18,8 @@ const request = vi.fn(async (_url: string, _init: RequestInit) => Response.json(
 vi.stubGlobal("fetch", request);
 
 const { accountKey } = await import("../../../lib/saved/account");
-const { isUnsaved, keepUnsent, noteUnsent, saveUnsent, unsentText } = await import("./unsent");
+const { fromAccount, isUnsaved, keepUnsent, noteUnsent, saveUnsent, unsentText } =
+  await import("./unsent");
 const stored = () => JSON.parse(storage.get(accountKey("chat"))!);
 const sentTexts = () =>
   request.mock.calls.map(([, init]) => {
@@ -102,4 +103,25 @@ test("a save leaves the text another tab stored meanwhile, and its mark", async 
     unsaved: { e: true },
   });
   expect(unsentText("e")).toBe("Newer, from the other tab");
+});
+
+test("the account's copy takes this browser's place, but not that of text it has yet to take", async () => {
+  keepUnsent("f", "Sent from another device");
+  await saveUnsent("f");
+  expect(fromAccount("f", "")).toBe("");
+  expect(unsentText("f")).toBe("");
+  noteUnsent("f", "Newer");
+  expect(fromAccount("f", "")).toBe("Newer");
+  expect(unsentText("f")).toBe("Newer");
+});
+
+test("a clear names the text it clears, as another device may have saved more since", async () => {
+  keepUnsent("g", "Sent from here");
+  await saveUnsent("g");
+  keepUnsent("g", "");
+  await saveUnsent("g");
+  expect(request.mock.calls.map(([, init]) => JSON.parse(init.body as string))).toEqual([
+    { unsent: "Sent from here" },
+    { unsent: "", was: "Sent from here" },
+  ]);
 });

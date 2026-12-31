@@ -7,9 +7,9 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/plugins/taste/phrases"
 	"github.com/maxexcloo/studio/internal/prompts"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
@@ -55,7 +55,7 @@ func (s *Service) Wider(ctx context.Context, a accounts.Account, side string, na
 		}
 		return ""
 	})
-	if errors.Is(err, radiance.ErrUnusable) || err == nil && reply.Skip {
+	if errors.Is(err, asking.ErrUnusable) || err == nil && reply.Skip {
 		return "", nil, nil
 	}
 	if err != nil {

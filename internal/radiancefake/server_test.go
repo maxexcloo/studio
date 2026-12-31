@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 )
@@ -122,7 +123,7 @@ func TestFakeRadianceTextProtocol(t *testing.T) {
 	}
 
 	var stream strings.Builder
-	reply, err := radiance.Ask(ctx, client, radiancefake.ChatModel, []radiance.ChatMessage{{Role: "user", Content: "Hello"}}, nil,
+	reply, err := asking.Ask(ctx, client, radiancefake.ChatModel, []radiance.ChatMessage{{Role: "user", Content: "Hello"}}, nil,
 		func(delta string) { stream.WriteString(delta) })
 	if err != nil || reply.Content != stream.String() || reply.Content == "" {
 		t.Fatalf("chat: %+v %v", reply, err)
@@ -130,16 +131,16 @@ func TestFakeRadianceTextProtocol(t *testing.T) {
 	tools := []radiance.ChatTool{{Type: "function", Function: radiance.ToolDefinition{
 		Name: "search", Parameters: json.RawMessage(`{"type":"object"}`),
 	}}}
-	reply, err = radiance.Ask(ctx, client, radiancefake.ChatModel, []radiance.ChatMessage{{Role: "user", Content: "fixture:tool"}}, tools, nil)
+	reply, err = asking.Ask(ctx, client, radiancefake.ChatModel, []radiance.ChatMessage{{Role: "user", Content: "fixture:tool"}}, tools, nil)
 	if err != nil || len(reply.Calls) != 1 || reply.Calls[0].Function.Name != "search" {
 		t.Fatalf("tool call: %+v %v", reply, err)
 	}
-	caption, err := radiance.See(ctx, client, radiancefake.ChatModel, "Describe the image subject, composition, lighting, and visual style in one short sentence.", []string{"data:image/png;base64,aW1hZ2U="})
+	caption, err := asking.See(ctx, client, radiancefake.ChatModel, "Describe the image subject, composition, lighting, and visual style in one short sentence.", []string{"data:image/png;base64,aW1hZ2U="})
 	if err != nil || !strings.Contains(caption, "synthetic landscape") {
 		t.Fatalf("caption: %s %v", caption, err)
 	}
 	image := "data:image/png;base64,aW1hZ2U="
-	reply, err = radiance.Ask(ctx, client, radiancefake.ChatModel, []radiance.ChatMessage{{Role: "user", Content: "Look", Images: []string{image, image}}}, nil, nil)
+	reply, err = asking.Ask(ctx, client, radiancefake.ChatModel, []radiance.ChatMessage{{Role: "user", Content: "Look", Images: []string{image, image}}}, nil, nil)
 	if err != nil || !strings.HasPrefix(reply.Content, "I see 2 images.") {
 		t.Fatalf("reply to images: %+v %v", reply, err)
 	}
@@ -148,7 +149,7 @@ func TestFakeRadianceTextProtocol(t *testing.T) {
 	held, cancel := context.WithCancel(ctx)
 	first := make(chan string, 1)
 	go func() {
-		_, _ = radiance.Ask(held, client, radiancefake.ChatModel, []radiance.ChatMessage{{Role: "user", Content: "fixture:hold Partial"}}, nil,
+		_, _ = asking.Ask(held, client, radiancefake.ChatModel, []radiance.ChatMessage{{Role: "user", Content: "fixture:hold Partial"}}, nil,
 			func(delta string) { first <- delta })
 	}()
 	if delta := <-first; delta != "Partial" {

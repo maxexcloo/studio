@@ -10,8 +10,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/upkeep"
 )
 
 type Embedder interface {
@@ -79,7 +79,7 @@ func (s *Service) PhraseVectors(ctx context.Context, account int64, phrases []st
 			return err
 		}
 		if s.Background != nil {
-			err = s.Background.Do(ctx, radiance.Embedding, s.model, embed)
+			err = s.Background.Do(ctx, upkeep.Embedding, s.model, embed)
 		} else {
 			err = embed(ctx)
 		}

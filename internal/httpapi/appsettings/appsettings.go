@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/generation"
 	"github.com/maxexcloo/studio/internal/httpapi/core"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -24,7 +25,7 @@ import (
 type API struct {
 	Agent *agent.Client
 	// Assistant is nil where Studio has none, as in tests.
-	Assistant *radiance.Assistant
+	Assistant *choosing.Assistant
 	Auth      *auth.Service
 	DB        *store.Store
 	Events    *events.Hub

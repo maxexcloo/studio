@@ -11,6 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/ideas"
 	libraryguides "github.com/maxexcloo/studio/internal/library/guides"
 	"github.com/maxexcloo/studio/internal/library/templates"
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
@@ -138,16 +139,16 @@ type assisted struct {
 func (r assisted) Usable() bool { return r.usable }
 
 func (s *Service) Assist(ctx context.Context, a accounts.Account, input Input) (Draft, error) {
-	ctx = radiance.WithUncensored(s.named(ctx, a, input.Model), a.Access.Features["uncensoredModels"])
+	ctx = asking.WithUncensored(s.named(ctx, a, input.Model), a.Access.Features["uncensoredModels"])
 	if !a.Access.Features["promptAssistant"] {
 		return Draft{}, accounts.FeatureError("promptAssistant")
 	}
 	if len(input.Context) > 2000 {
 		return Draft{}, plugin.ErrToolArguments
 	}
-	ctx = settingAside(radiance.WithJob(ctx, input.Action), input.setAside)
+	ctx = settingAside(asking.WithJob(ctx, input.Action), input.setAside)
 	if input.together != nil {
-		ctx = radiance.WithJob(ctx, batchJob)
+		ctx = asking.WithJob(ctx, batchJob)
 	}
 	extra := ""
 	adapting := input.Action == "rewrite" && input.TemplateID == settings.EnhanceGuides
@@ -484,7 +485,7 @@ const (
 )
 
 func (s *Service) ServeAssist(ctx context.Context, a accounts.Account, in Input) (Draft, error) {
-	ctx, writers := radiance.WithWriters(ctx)
+	ctx, writers := asking.WithWriters(ctx)
 	draft, err := s.Assist(ctx, a, in)
 	draft.Writer = writers.Last()
 	if err == nil && in.Action == "ask-change" {

@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/assistant"
+	"github.com/maxexcloo/studio/internal/llm/asking"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugins/chat/answering"
 	"github.com/maxexcloo/studio/internal/plugins/chat/briefing"
@@ -92,7 +94,7 @@ func (s *Service) begin(ctx context.Context, a accounts.Account, id, model strin
 // with its fallback, which carries on from what the thread has saved under the same settings. A
 // refusal stands where the fallback fails.
 func (s *Service) reply(ctx context.Context, a accounts.Account, c wire.Conversation, chosen radiance.Model) (*wire.Message, error) {
-	backup, usable := radiance.Choice{}, false
+	backup, usable := choosing.Choice{}, false
 	if c.FallbackModel != "" && c.FallbackModel != c.Model {
 		var err error
 		if backup, err = s.Model(ctx, a, c.FallbackModel); err == nil {
@@ -106,7 +108,7 @@ func (s *Service) reply(ctx context.Context, a accounts.Account, c wire.Conversa
 		return s.turn(ctx, a.ID, c, chosen)
 	}
 	last, err := s.turn(ctx, a.ID, c, chosen)
-	refused := err == nil && last != nil && radiance.Declined(last.Content, nil)
+	refused := err == nil && last != nil && asking.Declined(last.Content, nil)
 	if ctx.Err() != nil || !refused && !modelFailed(err) {
 		return last, err
 	}
@@ -114,7 +116,7 @@ func (s *Service) reply(ctx context.Context, a accounts.Account, c wire.Conversa
 	// What the first model streamed leaves the open thread.
 	conversations.DraftDropped.Publish(s.Publish, a.ID, wire.DroppedDraft{ConversationID: c.ID})
 	c.Model, c.FallbackModel = backup.ID, ""
-	other, otherErr := s.turn(radiance.Because(ctx, backup.ID, statistics.ReasonFallback), a.ID, c, backup.Model)
+	other, otherErr := s.turn(asking.Because(ctx, backup.ID, statistics.ReasonFallback), a.ID, c, backup.Model)
 	if refused && otherErr != nil && ctx.Err() == nil {
 		conversations.DraftDropped.Publish(s.Publish, a.ID, wire.DroppedDraft{ConversationID: c.ID})
 		return last, nil
@@ -140,7 +142,7 @@ func modelFailed(err error) bool {
 	if _, ok := errors.AsType[fleet.HeldError](err); ok {
 		return true
 	}
-	return errors.Is(err, radiance.ErrRefused) || errors.Is(err, radiance.ErrEnded) || errors.Is(err, radiance.ErrUnusable) || errors.Is(err, errBlank) ||
+	return errors.Is(err, radiance.ErrRefused) || errors.Is(err, radiance.ErrEnded) || errors.Is(err, asking.ErrUnusable) || errors.Is(err, errBlank) ||
 		errors.Is(err, assistant.ErrModel) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, context.DeadlineExceeded) || radiance.Lost(err)
 }
 

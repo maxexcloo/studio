@@ -13,6 +13,8 @@ import (
 	"github.com/maxexcloo/studio/internal/library/guides"
 	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/library/templates"
+	"github.com/maxexcloo/studio/internal/llm/asking"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -326,7 +328,7 @@ func (s *Service) finishedMotion(ctx context.Context, a accounts.Account, job jo
 }
 
 // cloudRewrites is how many of a run's prompts a cloud text model rewrites at once. A Radiance one
-// takes one at a time, as more would share its cards with the pictures and outwait radiance.LocalWait.
+// takes one at a time, as more would share its cards with the pictures and outwait asking.LocalWait.
 const cloudRewrites = 6
 
 // rewriters is how many of a run's prompts may be rewritten at once for the account: a cloud model's,
@@ -462,7 +464,7 @@ func unenhanced(err error) error {
 	switch {
 	case errors.Is(err, radiance.ErrRefused):
 		return failures.Permanent{Err: failed("The text model declined to enhance this prompt — edit it")}
-	case none, errors.Is(err, ErrModel), errors.Is(err, ErrUnavailable), errors.Is(err, radiance.ErrNoModel):
+	case none, errors.Is(err, ErrModel), errors.Is(err, ErrUnavailable), errors.Is(err, choosing.ErrNoModel):
 		return failed("Enhance has no text model to write with — try again later")
 	case radiance.Busy(err):
 		return failed("The text model Enhance uses is busy or not answering — try again later")
@@ -484,7 +486,7 @@ func (s *Service) rewrite(ctx context.Context, a accounts.Account, job *jobs.Job
 	for _, ref := range job.References {
 		input.ReferenceIDs, input.roles = append(input.ReferenceIDs, ref.ID), append(input.roles, ref.Role)
 	}
-	ctx, writers := radiance.WithWriters(ctx)
+	ctx, writers := asking.WithWriters(ctx)
 	draft, err := s.Assist(ctx, a, input)
 	if err != nil {
 		return enhancement{}, err

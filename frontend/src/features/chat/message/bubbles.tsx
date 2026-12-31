@@ -5,6 +5,7 @@ import { createEffect, createMemo, createSignal, Show } from "solid-js";
 import type { ChatMessage, StoreJob } from "../../../api/types.gen";
 import { desktop } from "../../../lib/screen/viewport";
 import { isAdmin, useMe } from "../../../queries/account/settings";
+import { noop } from "../../../queries/client/client";
 import { useJobs } from "../../../queries/jobs/job-batch";
 import { Button } from "../../../ui/buttons/button";
 import { TextArea } from "../../../ui/fields/text-field";
@@ -22,6 +23,7 @@ import { askEdit, editAsked, setRegeneratingMessage } from "../conversation/aske
 import { useEditMessage, useRegenerate } from "../conversation/messages";
 import { isSending } from "../conversation/sending";
 import { thoughts } from "../conversation/thoughts";
+import { forgetEdit, keepEdit, keptEdit } from "../unsent/edits";
 import { Actions, makeImages, replyStats } from "./actions";
 import type { MadeRun } from "./made";
 import type { ReplyView } from "./replies";
@@ -270,24 +272,56 @@ export function Mine(props: { id: string; message: ChatMessage; model?: string; 
     },
   );
   const edit = useEditMessage();
-  // Words Studio refused, for the editor to open again with.
-  const [refused, setRefused] = createSignal<string>();
-  const [text, setText] = createSignal(() => refused() ?? props.message.content ?? "");
-  const changed = () => !!text().trim() && text() !== (props.message.content ?? "");
-  const cancel = () => {
+  // Words yet to be taken, for the editor to open again with: after a reload, once the chat is back
+  // from another, or as a refused edit gives the message its place back.
+  const [kept, setKept] = createSignal<string>();
+  // Sent from here, so its editor may take the focus again if Studio refuses it.
+  let sent = false;
+  const [text, setText] = createSignal(() => kept() ?? props.message.content ?? "");
+  createEffect(
+    () => keptEdit(props.id, props.message.id),
+    (words) => {
+      if (words === undefined) return;
+      setKept(words);
+      setEditing(true);
+    },
+  );
+  // One sent whose answer a reload cut off: the version Studio made of it says it was taken.
+  createEffect(
+    () =>
+      isSending(props.message)
+        ? []
+        : (props.message.versions?.ids?.filter((id) => id !== props.message.id) ?? []),
+    (others) => {
+      const { content = "" } = props.message;
+      for (const id of others)
+        if (keptEdit(props.id, id)?.trim() === content.trim()) forgetEdit(props.id, id);
+    },
+  );
+  const sendable = () =>
+    !!text().trim() && text() !== (props.message.content ?? "") && !props.busy && !edit.isPending;
+  const type = (words: string) => {
+    setText(words);
+    if (words === (props.message.content ?? "")) forgetEdit(props.id, props.message.id);
+    else keepEdit(props.id, props.message.id, words);
+  };
+  const close = () => {
     setEditing(false);
-    setRefused(undefined);
+    setKept(undefined);
+  };
+  const cancel = () => {
+    // Another tab may have typed other words, which are its own to cancel.
+    if (keptEdit(props.id, props.message.id) === text()) forgetEdit(props.id, props.message.id);
+    close();
     setText(props.message.content ?? "");
     edit.reset();
   };
   const save = () => {
+    const { id, message, model } = props;
     const content = text().trim();
-    setEditing(false);
-    setRefused(undefined);
-    edit.mutate({ id: props.id, message: props.message, content, model: props.model }).catch(() => {
-      setRefused(content);
-      setEditing(true);
-    });
+    sent = true;
+    close();
+    edit.mutate({ id, message, content, model }).then(() => forgetEdit(id, message.id), noop);
   };
   return (
     <div class="group relative flex flex-col items-end gap-1" onClick={tap.toggle}>
@@ -340,13 +374,18 @@ export function Mine(props: { id: string; message: ChatMessage; model?: string; 
             hideLabel
             label="Edit Message"
             value={text()}
-            onChange={setText}
-            ref={(el) => requestAnimationFrame(() => el.focus())}
+            onChange={type}
+            ref={(el) =>
+              requestAnimationFrame(() => {
+                if (kept() === undefined || (sent && document.activeElement === document.body))
+                  el.focus();
+              })
+            }
             onKeyDown={(e) => {
               if (e.key === "Escape") {
                 e.stopPropagation();
                 cancel();
-              } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && changed()) save();
+              } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && sendable()) save();
             }}
           />
           <Show when={edit.error}>{(err) => <ErrorMessage>{err().message}</ErrorMessage>}</Show>
@@ -354,7 +393,7 @@ export function Mine(props: { id: string; message: ChatMessage; model?: string; 
             <Button variant="tertiary" size="sm" onClick={cancel}>
               Cancel
             </Button>
-            <Button size="sm" disabled={!changed() || edit.isPending} onClick={save}>
+            <Button size="sm" disabled={!sendable()} onClick={save}>
               Send
             </Button>
           </div>

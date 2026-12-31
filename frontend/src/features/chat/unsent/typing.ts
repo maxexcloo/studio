@@ -2,12 +2,14 @@ import { createEffect, createSignal, onCleanup, untrack } from "solid-js";
 
 import { connection } from "../../../queries/account/events";
 import {
+  fromAccount,
   isUnsaved,
   keepUnsent,
   noteUnsent,
   putBack,
   saveAllUnsent,
   saveUnsent,
+  takeReturned,
   unsentText,
 } from "./unsent";
 
@@ -30,12 +32,24 @@ export function useTyping(
   // the account; this browser's copy paints it at once and the account's replaces it until typing
   // starts, unless this browser has text the account has yet to take.
   const [text, setText] = createSignal(() => handed() || untrack(() => unsentText(chat())));
-  let typedIn = "";
-  createEffect(account, (unsent) => {
-    if (unsent === undefined || typedIn === chat() || handed()) return;
-    // Text yet to be saved may be another tab's, which shows here too.
-    setText(isUnsaved(chat()) ? unsentText(chat()) : unsent);
-  });
+  let typedIn = "",
+    last = "";
+  createEffect(
+    () => ({ id: chat(), unsent: account() }),
+    ({ id, unsent }) => {
+      // Another chat is open, where nothing is typed yet.
+      if (id !== last) typedIn = "";
+      last = id;
+      if (unsent === undefined || handed()) return;
+      // Words typed here since stay, unless they were saved, then sent or cleared elsewhere. New
+      // Chat's always stay: each device can be writing its own, and clearing one says nothing of them.
+      if (typedIn === id && (id === "new" || unsent || isUnsaved(id))) return;
+      // Text yet to be saved may be another tab's, which shows here too.
+      const shown = fromAccount(id, unsent);
+      typedIn = takeReturned(id, shown) ? id : "";
+      setText(shown);
+    },
+  );
   createEffect(connection, (now) => {
     if (now === "live") saveAllUnsent();
   });
@@ -55,7 +69,9 @@ export function useTyping(
     // What was typed since is part of it.
     clearTimeout(timer);
     pending = undefined;
-    setText(unsentText(chat()));
+    const shown = unsentText(back.chat);
+    if (takeReturned(back.chat, shown)) typedIn = back.chat;
+    setText(shown);
   });
   window.addEventListener("pagehide", flush);
   onCleanup(() => window.removeEventListener("pagehide", flush));
@@ -85,11 +101,6 @@ export function useTyping(
       pending = undefined;
       setText("");
       keepUnsent(chat(), "");
-    },
-    /** Another chat is open: what was typed in the last one is saved, and nothing is typed here yet. */
-    moved: () => {
-      flush();
-      typedIn = "";
     },
   };
 }

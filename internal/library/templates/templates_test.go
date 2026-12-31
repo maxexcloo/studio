@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/library/migrations"
 	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/library/writer"
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -211,7 +212,7 @@ func TestPickForMeOffersItsWholeFolder(t *testing.T) {
 		asks++
 		return `{"choice":"Three"}`, nil
 	})
-	if !errors.Is(err, radiance.ErrUnusable) || asks != 2 {
+	if !errors.Is(err, asking.ErrUnusable) || asks != 2 {
 		t.Errorf("a name not offered gave %v after %d asks", err, asks)
 	}
 }

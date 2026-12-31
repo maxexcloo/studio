@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/llm/asking"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/deck"
@@ -223,10 +225,10 @@ func (s *Service) characterStep(ctx context.Context, a accounts.Account, v snaps
 				return false, ctx.Err()
 			}
 			// Someone the writer can't write lets the others go first.
-			if c.ID != 0 && errors.Is(err, radiance.ErrUnusable) {
+			if c.ID != 0 && errors.Is(err, asking.ErrUnusable) {
 				return true, s.giveUpCharacter(ctx, id, c.ID, now)
 			}
-			if !errors.Is(err, generate.ErrNothing) && !errors.Is(err, radiance.ErrNoModel) {
+			if !errors.Is(err, generate.ErrNothing) && !errors.Is(err, choosing.ErrNoModel) {
 				slog.Warn("Dream could not write a character", "account", id, "error", err)
 			}
 			s.restCharacters(id, now)
@@ -545,7 +547,7 @@ type writtenCharacter struct{ Name, Appearance string }
 func (s *Service) writeCharacter(ctx context.Context, a accounts.Account, words string, m pictureMaker) (writtenCharacter, error) {
 	var none writtenCharacter
 	if s.Assistant == nil {
-		return none, radiance.ErrNoModel
+		return none, choosing.ErrNoModel
 	}
 	saved, err := s.Store.Characters.All(ctx, a.ID)
 	if err != nil {
@@ -599,7 +601,7 @@ func (s *Service) writeCharacter(ctx context.Context, a accounts.Account, words 
 	reply := func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
 		return s.localReply(ctx, a, m.Listed, messages)
 	}
-	return radiance.Write(radiance.WithJob(ctx, "dream"), messages, reply, func(c *writtenCharacter) string {
+	return asking.Write(asking.WithJob(ctx, "dream"), messages, reply, func(c *writtenCharacter) string {
 		c.Name, c.Appearance = wording.Line(c.Name, 80), wording.Line(c.Appearance, 1000)
 		switch {
 		case c.Name == "" || c.Appearance == "":
@@ -627,10 +629,10 @@ func (s *Service) localReply(ctx context.Context, a accounts.Account, models []r
 	ctx = s.writer.Writing(ctx, a)
 	model, ok := s.Assistant.Local(ctx, models, "", false)
 	if !ok {
-		return "", radiance.ErrNoModel
+		return "", choosing.ErrNoModel
 	}
 	return s.Assistant.AsPreset(ctx, model, messages, func(ctx context.Context) (string, error) {
-		reply, err := radiance.Ask(radiance.FitTo(ctx, models, model), s.Radiance, model, messages, nil, nil)
+		reply, err := asking.Ask(asking.FitTo(ctx, models, model), s.Radiance, model, messages, nil, nil)
 		return radiance.WithoutThinking(reply.Content), err
 	})
 }

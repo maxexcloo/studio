@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugins/chat/answering"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
@@ -62,9 +63,9 @@ func (t *turnState) write(ctx context.Context, step turnStep, history []radiance
 			pieces++
 		}
 		// The reply runs as long as its model allows, reasoning included; tools keep their own caps.
-		replying, stopReply := context.WithCancelCause(radiance.WithSampling(ctx, t.c.Temperature, t.c.TopP))
+		replying, stopReply := context.WithCancelCause(asking.WithSampling(ctx, t.c.Temperature, t.c.TopP))
 		if effort := answering.ThinkingEffort(t.c); effort != "" && t.model.Capabilities.Reasoning {
-			replying = radiance.WithReasoningEffort(replying, effort)
+			replying = asking.WithReasoningEffort(replying, effort)
 		}
 		// Prompts take most of a step to write, so the thread shows them coming.
 		t.early = nil
@@ -109,7 +110,7 @@ func (t *turnState) write(ctx context.Context, step turnStep, history []radiance
 				t.early.Take(given.Prompts)
 			}
 		})
-		replying = radiance.WithoutCap(radiance.WithThinking(replying, func(text string) {
+		replying = asking.WithoutCap(radiance.WithThinking(replying, func(text string) {
 			reasoned = true
 			piece()
 			thinking.Add(text)

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
@@ -36,7 +37,7 @@ func TestAReplyNobodyWatchesIsWhole(t *testing.T) {
 		"whole":                {"run-name", []answer{{words, "stop"}}, words, nil, []asked{{"cloud/writer", "none", 300}}, nil},
 		"unsaid":               {"run-name", []answer{{words, ""}}, words, nil, []asked{{"cloud/writer", "none", 300}}, []asked{}},
 		"cut once":             {"run-name", []answer{{words, "length"}, {words + " dusk.", "stop"}}, words + " dusk.", nil, []asked{{"cloud/writer", "none", 300}, {"cloud/writer", "none", 600}}, nil},
-		"cut twice":            {"run-name", []answer{{words, "length"}, {words, "length"}}, "", radiance.ErrCutShort, []asked{{"cloud/writer", "none", 300}, {"cloud/writer", "none", 600}}, nil},
+		"cut twice":            {"run-name", []answer{{words, "length"}, {words, "length"}}, "", asking.ErrCutShort, []asked{{"cloud/writer", "none", 300}, {"cloud/writer", "none", 600}}, nil},
 		"no cap":               {"title", []answer{{words, "length"}, {words, "stop"}}, words, nil, []asked{{"cloud/writer", "none", 0}, {"cloud/writer", "none", 8192}}, []asked{{"cloud/writer", "none", 4096}, {"cloud/writer", "none", 8192}}},
 		"thought":              {"run-name", []answer{{"", "length"}, {words, "stop"}}, words, nil, []asked{{"cloud/writer", "none", 300}, {"cloud/writer", "low", 2300}}, nil},
 		"thought, then a word": {"run-name", []answer{{"<think>Hm.</think>A", "length"}, {words, "stop"}}, words, nil, []asked{{"cloud/writer", "none", 300}, {"cloud/writer", "low", 2300}}, nil},
@@ -85,7 +86,7 @@ func TestAReplyNobodyWatchesIsWhole(t *testing.T) {
 				t.Fatal(err)
 			}
 			messages := []radiance.ChatMessage{{Role: "user", Content: "Write it"}}
-			ctx := radiance.WithReasoningEffort(radiance.WithUncensored(radiance.WithJob(t.Context(), c.job), true), "none")
+			ctx := asking.WithReasoningEffort(asking.WithUncensored(asking.WithJob(t.Context(), c.job), true), "none")
 			want, got := c.sent, ""
 			if way == "whole" {
 				got, err = cloud.Chat(ctx, "cloud/writer", messages)
@@ -106,7 +107,7 @@ func TestAReplyNobodyWatchesIsWhole(t *testing.T) {
 			}
 		}
 	}
-	if !errors.Is(radiance.ErrCutShort, radiance.ErrUnusable) {
+	if !errors.Is(asking.ErrCutShort, asking.ErrUnusable) {
 		t.Error("a reply cut short should be as unusable as any other")
 	}
 }
@@ -145,7 +146,7 @@ func TestThinkingIsRememberedAndAWatchedReplyIsLeft(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	none := radiance.WithReasoningEffort(t.Context(), "none")
+	none := asking.WithReasoningEffort(t.Context(), "none")
 	for _, ask := range []func(*plugin.Cloud, context.Context) error{
 		func(cloud *plugin.Cloud, ctx context.Context) error {
 			_, err := cloud.Chat(ctx, "cloud/writer", messages)

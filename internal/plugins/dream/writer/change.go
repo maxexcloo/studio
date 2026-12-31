@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/library/guides"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/prompts"
@@ -19,7 +20,7 @@ import (
 // Changed is w's source prompt as the writer applies its change.
 func (s *Service) Changed(ctx context.Context, a accounts.Account, w Writing) (string, error) {
 	if s.Assistant == nil || s.Radiance == nil {
-		return "", radiance.ErrNoModel
+		return "", choosing.ErrNoModel
 	}
 	ctx, cancel := context.WithTimeout(ctx, WriterWait)
 	defer cancel()
@@ -48,7 +49,7 @@ func (s *Service) Changed(ctx context.Context, a accounts.Account, w Writing) (s
 		return ""
 	})
 	if err != nil {
-		if !errors.Is(err, radiance.ErrNoModel) {
+		if !errors.Is(err, choosing.ErrNoModel) {
 			slog.Warn("Dream's writer failed", "error", err)
 		}
 		return "", err
@@ -81,7 +82,7 @@ func (s *Service) AdaptPrompt(ctx context.Context, a accounts.Account, models []
 		return ""
 	})
 	if err != nil {
-		if !errors.Is(err, radiance.ErrNoModel) {
+		if !errors.Is(err, choosing.ErrNoModel) {
 			slog.Warn("Dream's prompt adapter failed", "model", targetModel, "error", err)
 		}
 		return "", err
@@ -118,7 +119,7 @@ func (s *Service) WriteComparisonPrompts(ctx context.Context, a accounts.Account
 			continue
 		}
 		adapted, err := s.AdaptPrompt(ctx, a, models, c.Prompt, side.Model, never)
-		if errors.Is(err, radiance.ErrNoModel) {
+		if errors.Is(err, choosing.ErrNoModel) {
 			// With no text model to adapt it, every side runs the prompt as it is.
 			return nil
 		}

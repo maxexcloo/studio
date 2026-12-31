@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/library/loras"
-	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/llm/asking"
 )
 
 // writerCase is a prompt the writer works on, with a recorded reply that follows its rules and one
@@ -43,7 +43,7 @@ var (
 // writerText is the text of a recorded reply as the writer reads it, or "" when it can't.
 func writerText(reply string) string {
 	var parsed struct{ Text string }
-	if radiance.ReplyJSON(reply, &parsed) != nil {
+	if asking.ReplyJSON(reply, &parsed) != nil {
 		return ""
 	}
 	return strings.TrimSpace(parsed.Text)
@@ -100,7 +100,7 @@ func checkNegative(c writerCase, reply string) []string {
 // prompt calls for, none it doesn't and strengths a model takes.
 func checkLoRAs(c writerCase, reply string) []string {
 	var parsed struct{ LoRAs []LoraPick }
-	if radiance.ReplyJSON(reply, &parsed) != nil {
+	if asking.ReplyJSON(reply, &parsed) != nil {
 		return []string{"unreadable"}
 	}
 	picks := loraPicks(c.Candidates, parsed.LoRAs, func(name string) loras.LoRA { return loras.LoRA{Strength: c.Strengths[name]} })

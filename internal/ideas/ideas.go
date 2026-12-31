@@ -20,6 +20,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/llm/asking"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -55,7 +57,7 @@ type Compiler struct {
 	// Background says Embed waits its turn behind other work, so what it runs out of time for holds back
 	// only other background calls.
 	Background bool
-	// Turn says background work has its turn already (radiance.Background.InGap), so one it lately gave up waiting
+	// Turn says background work has its turn already (upkeep.Background.InGap), so one it lately gave up waiting
 	// for doesn't hold it back.
 	Turn bool
 	// Memory keeps digests and embeddings between calls; nil keeps none.
@@ -184,7 +186,7 @@ type Candidates struct {
 // Name is Choose's first half: it names ideas for a brief, and leaves n to be chosen from them.
 func (c Compiler) Name(ctx context.Context, b Brief, n int) (Candidates, error) {
 	if c.Ask == nil {
-		return Candidates{}, radiance.ErrNoModel
+		return Candidates{}, choosing.ErrNoModel
 	}
 	if n < 1 {
 		return Candidates{}, nil
@@ -195,9 +197,9 @@ func (c Compiler) Name(ctx context.Context, b Brief, n int) (Candidates, error) 
 		plan.Lost = append(plan.Lost, lost)
 	}
 	asked := several(n)
-	ctx, writers := radiance.WithWriters(radiance.WithJob(ctx, "ideas"))
+	ctx, writers := asking.WithWriters(asking.WithJob(ctx, "ideas"))
 	var usable []string
-	reply, err := radiance.Write(radiance.WithPrompts(ctx, asked), b.messages(asked, plan.Overused), c.Ask, func(reply *named) string {
+	reply, err := asking.Write(asking.WithPrompts(ctx, asked), b.messages(asked, plan.Overused), c.Ask, func(reply *named) string {
 		why := ""
 		for _, idea := range reply.Ideas {
 			idea = wording.Line(idea, ideaRunes)

@@ -11,9 +11,9 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/events"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/upkeep"
 )
 
 // ErrOff means the gallery has no model for the request.
@@ -260,7 +260,7 @@ func (s *Service) tasks(ctx context.Context, counts items.DescriptionStatus) ([]
 		out = append(out, task)
 		return &out[len(out)-1]
 	}
-	scheduled := func(id radiance.Task, model string, waiting int, last time.Time) {
+	scheduled := func(id upkeep.Task, model string, waiting int, last time.Time) {
 		task, state := add(string(id), waiting, last), s.background.State(id, model)
 		if !state.Next.IsZero() {
 			task.NextRun = state.Next.Format(time.RFC3339)
@@ -283,17 +283,17 @@ func (s *Service) tasks(ctx context.Context, counts items.DescriptionStatus) ([]
 		}
 	}
 	if s.vision() != "" {
-		scheduled(radiance.Captions, s.vision(), counts.Captions, ran["caption"])
+		scheduled(upkeep.Captions, s.vision(), counts.Captions, ran["caption"])
 	}
 	if s.Unreviewed != nil && s.sight() != "" {
 		waiting, err := s.Unreviewed(ctx)
 		if err != nil {
 			return nil, err
 		}
-		scheduled(radiance.DreamReviews, s.sight(), waiting, ran["quality"])
+		scheduled(upkeep.DreamReviews, s.sight(), waiting, ran["quality"])
 	}
 	if s.embedding != "" {
-		scheduled(radiance.Embeddings, s.embedding, counts.Vectors, ran["embed"])
+		scheduled(upkeep.Embeddings, s.embedding, counts.Vectors, ran["embed"])
 	}
 	if s.titles {
 		add("titles", 0, ran["gallery-title"])

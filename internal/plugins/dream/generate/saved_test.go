@@ -24,6 +24,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/upkeep"
 )
 
 type savedWorld struct {
@@ -44,9 +45,9 @@ func savedWorldOf(t *testing.T, item plugin.Saved, replies ...string) *savedWorl
 	}
 	t.Cleanup(func() { files.Close() })
 	w := &savedWorld{Shelf: dreamtest.Shelf{T: t, DB: services.Store, A: a}, a: a, sent: sent, item: item}
-	services.Media, services.Background = files, radiance.NewBackground(func(context.Context) (radiance.Fleet, error) {
+	services.Media, services.Background = files, upkeep.New(func(context.Context) (radiance.Fleet, error) {
 		return radiance.Fleet{Models: []radiance.FleetModel{{ID: "writer", State: "resident"}}}, nil
-	}, radiance.Window{}, 6000)
+	}, upkeep.Window{}, 6000)
 	services.Models.Vision = "writer"
 	services.Publish = func(int64, string, any) error { return nil }
 	services.Saves = map[string]plugin.SavedReader{"civitai": func(context.Context, accounts.Account, string) (plugin.Saved, error) { return w.item, w.err }}

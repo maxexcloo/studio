@@ -3,7 +3,7 @@ package tools
 import (
 	"context"
 
-	"github.com/maxexcloo/studio/internal/modelnames"
+	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
@@ -21,7 +21,7 @@ type promptStep struct {
 func PromptHistory(ctx context.Context, names *models.Store, h provenance.PromptHistory) []promptStep {
 	var out []promptStep
 	prompt, negative := "", ""
-	for _, step := range modelnames.ShownHistory(ctx, names, h) {
+	for _, step := range prompthistory.Shown(ctx, names, h) {
 		p := promptStep{Step: step.Step, Model: step.ModelName, Detail: step.Detail}
 		if step.Prompt != prompt {
 			p.Prompt, prompt = step.Prompt, step.Prompt

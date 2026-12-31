@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
@@ -14,7 +15,7 @@ import (
 func TestSuggestLoraAsksWithWhatTheFileSays(t *testing.T) {
 	t.Parallel()
 	var asked string
-	s := &Service{Assistant: &radiance.Assistant{Model: "cloud/writer",
+	s := &Service{Assistant: &choosing.Assistant{Model: "cloud/writer",
 		CloudChat: func(_ context.Context, _ string, messages []radiance.ChatMessage) (string, error) {
 			asked = messages[0].Content
 			return `{"name":"Harbour Ink","description":"Ink wash harbours.","role":"style","triggers":["harbour ink","Harbour Ink"],"tags":["ink"," harbour "]}`, nil
@@ -43,7 +44,7 @@ func TestSuggestLoraLeavesOutARoleWrongTwice(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			asked := 0
-			s := &Service{Assistant: &radiance.Assistant{Model: "cloud/writer",
+			s := &Service{Assistant: &choosing.Assistant{Model: "cloud/writer",
 				CloudChat: func(context.Context, string, []radiance.ChatMessage) (string, error) {
 					asked++
 					role := "vibe"

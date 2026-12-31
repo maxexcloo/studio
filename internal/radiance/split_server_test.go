@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
@@ -114,11 +115,11 @@ func TestWithTextServerRoutesTextAndMergesModels(t *testing.T) {
 	}
 
 	// Ask, See, InputTokens and Embed all route to textServer without invoking Turn.
-	reply, err := radiance.Ask(ctx, client, "qwen-text", []radiance.ChatMessage{{Role: "user", Content: "hi"}}, nil, nil)
+	reply, err := asking.Ask(ctx, client, "qwen-text", []radiance.ChatMessage{{Role: "user", Content: "hi"}}, nil, nil)
 	if err != nil || reply.Content != "from text server" {
 		t.Fatalf("Chat = %+v %v", reply, err)
 	}
-	vision, err := radiance.See(ctx, client, "qwen-text", "describe", []string{"data:image/png;base64,AA=="})
+	vision, err := asking.See(ctx, client, "qwen-text", "describe", []string{"data:image/png;base64,AA=="})
 	if err != nil || vision != "from text server" {
 		t.Fatalf("See = %q %v", vision, err)
 	}

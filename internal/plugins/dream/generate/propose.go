@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/library/modelrecords"
 	"github.com/maxexcloo/studio/internal/library/templates"
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
@@ -112,7 +113,7 @@ func (s *Service) Propose(ctx context.Context, a accounts.Account, state wire.Ac
 	// before is the card written ahead that a new one would run in place of: only the cards that go
 	// first are drafted then, and of those only More Like This builds on liked prompts.
 	firstOnly := before.ID != 0
-	ctx, writers := radiance.WithWriters(ctx)
+	ctx, writers := asking.WithWriters(ctx)
 	steering := !firstOnly
 	if firstOnly {
 		if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
@@ -255,7 +256,7 @@ func (s *Service) Propose(ctx context.Context, a accounts.Account, state wire.Ac
 	// isn't made, nor anything in its place: Dream tries again later.
 	if err := s.writeCard(ctx, a, &c, draft); err != nil {
 		// One the writer can't write uses its turn, so More Like This never holds Dream on it.
-		if c.Source == "steer" && errors.Is(err, radiance.ErrUnusable) {
+		if c.Source == "steer" && errors.Is(err, asking.ErrUnusable) {
 			if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 				_, err := tx.ExecContext(ctx, `UPDATE dream_steers SET remaining=remaining-1 WHERE account_id=?`, a.ID)
 				return err

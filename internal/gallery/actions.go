@@ -9,6 +9,7 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/modelnames"
+	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/characters"
@@ -97,7 +98,7 @@ func (a Actions) Item(ctx context.Context, account, id int64) (items.Media, erro
 	if item.History, err = a.DB.Items.MediaPromptHistory(ctx, account, id); err != nil {
 		return item, err
 	}
-	item.History = modelnames.ShownHistory(ctx, a.DB.Models, item.History)
+	item.History = prompthistory.Shown(ctx, a.DB.Models, item.History)
 	item.FileName, item.FileSize = media.FileName(item), a.Files.OriginalSize(item)
 	if item.Kind == "video" {
 		// A file ffprobe can't read goes without its frame rate.

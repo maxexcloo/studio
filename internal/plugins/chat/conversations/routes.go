@@ -12,9 +12,9 @@ import (
 
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/plugin"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/settings"
@@ -121,7 +121,7 @@ func (s *Service) Edit(ctx context.Context, a accounts.Account, in wire.Conversa
 		return c, assistant.ErrInput
 	}
 	// Renaming keeps a model that has since gone.
-	var preset *radiance.Preset
+	var preset *asking.Preset
 	if in.Model != nil && *in.Model != c.Model {
 		chosen, err := s.Model(ctx, a, *in.Model)
 		if err != nil {
@@ -302,11 +302,36 @@ func (s *Service) SetUnsent(ctx context.Context, a accounts.Account, in wire.Uns
 	if len(in.Unsent) > settings.MaxChatDraft {
 		return plugin.None{}, assistant.ErrInput
 	}
-	return plugin.None{}, s.SaveUnsent(ctx, a.ID, in.ID, in.Unsent)
+	return plugin.None{}, s.saveUnsent(ctx, a.ID, in.ID, in.Unsent, func(old string) bool { return in.Was == nil || old == *in.Was })
 }
 
-func (s *Service) SaveUnsent(ctx context.Context, account int64, id, text string) error {
-	return s.Store.Write(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `UPDATE chat_conversations SET draft=? WHERE account_id=? AND id=? RETURNING id`, text, account, id).Scan(&id)
+// ClearSent clears a conversation's unsent message once it is sent. One saved since, such as from
+// another device, stays. Text files the message box holds follow its words.
+func (s *Service) ClearSent(ctx context.Context, account int64, id, content string) error {
+	return s.saveUnsent(ctx, account, id, "", func(old string) bool {
+		old = strings.TrimSpace(old)
+		return content == old || strings.HasPrefix(content, old+"\n\n```")
 	})
+}
+
+// saveUnsent replaces a conversation's unsent message where replaces allows it, and tells the
+// account's other devices of one cleared. They read the conversation again, so no event holds the text.
+func (s *Service) saveUnsent(ctx context.Context, account int64, id, text string, replaces func(old string) bool) error {
+	cleared := false
+	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		var old string
+		if err := tx.QueryRowContext(ctx, `SELECT draft FROM chat_conversations WHERE account_id=? AND id=?`, account, id).Scan(&old); err != nil {
+			return err
+		}
+		if old == text || !replaces(old) {
+			return nil
+		}
+		cleared = text == ""
+		_, err := tx.ExecContext(ctx, `UPDATE chat_conversations SET draft=? WHERE account_id=? AND id=?`, text, account, id)
+		return err
+	})
+	if err == nil && cleared {
+		UnsentCleared.Publish(s.Publish, account, wire.ClearedUnsent{ConversationID: id})
+	}
+	return err
 }

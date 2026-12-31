@@ -11,10 +11,12 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/maxexcloo/studio/internal/generation"
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/ideas"
 	"github.com/maxexcloo/studio/internal/library/guides"
 	"github.com/maxexcloo/studio/internal/library/templates"
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
@@ -28,7 +30,6 @@ import (
 	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
-	"github.com/maxexcloo/studio/internal/tools"
 	"github.com/maxexcloo/studio/internal/wording"
 )
 
@@ -350,7 +351,7 @@ func (s *Service) recentMotions(ctx context.Context, account int64) []string {
 // openOn is ctx and the brief for a clip that opens on item, with its context and, for a writer that
 // reads images, its picture.
 func (s *Service) openOn(ctx context.Context, a accounts.Account, b animateBrief, item items.Media) (context.Context, animateBrief) {
-	ctx = radiance.WithUncensored(s.named(radiance.WithJob(ctx, "motion"), a, b.writerModel), a.Access.Features["uncensoredModels"])
+	ctx = asking.WithUncensored(s.named(asking.WithJob(ctx, "motion"), a, b.writerModel), a.Access.Features["uncensoredModels"])
 	b.Opening = &item
 	b.Context = s.combineContext(ctx, a.ID, item, b.Context)
 	b.Never = slices.DeleteFunc(slices.Clone(b.Never), func(phrase string) bool {
@@ -412,7 +413,7 @@ func (s *Service) writeMotion(ctx context.Context, a accounts.Account, b animate
 
 // wantedMotion refuses a motion prompt an assistant wrote that names what Taste never includes.
 func (s *Service) wantedMotion(ctx context.Context, a accounts.Account, prompt string) error {
-	if !s.On("taste") || prompt == "" || tools.Typed(ctx) {
+	if !s.On("taste") || prompt == "" || generation.Typed(ctx) {
 		return nil
 	}
 	never, _, err := s.Taste().Broken(ctx, a.ID, h3.Descriptive(prompt))
@@ -574,7 +575,7 @@ func (s *Service) Animate(ctx context.Context, a accounts.Account, input Animate
 				wg.Go(func() {
 					slots <- struct{}{}
 					defer func() { <-slots }()
-					ctx, writers := radiance.WithWriters(ctx)
+					ctx, writers := asking.WithWriters(ctx)
 					written, err := s.writeMotion(ctx, a, takeBrief)
 					if err != nil {
 						failed(draft, err)

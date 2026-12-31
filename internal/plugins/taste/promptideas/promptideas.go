@@ -13,6 +13,8 @@ import (
 	"github.com/maxexcloo/studio/internal/ideas"
 	libraryguides "github.com/maxexcloo/studio/internal/library/guides"
 	"github.com/maxexcloo/studio/internal/library/modelrecords"
+	"github.com/maxexcloo/studio/internal/llm/asking"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -84,9 +86,9 @@ func (s *Service) Write(ctx context.Context, a accounts.Account, in promptsForm)
 	if !a.Access.Features["promptAssistant"] {
 		return promptIdeas{}, accounts.FeatureError("promptAssistant")
 	}
-	ctx = radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"])
-	ctx = radiance.WithAccount(ctx, a)
-	var preset *radiance.Preset
+	ctx = asking.WithUncensored(ctx, a.Access.Features["uncensoredModels"])
+	ctx = choosing.WithAccount(ctx, a)
+	var preset *asking.Preset
 	if settings.IsPreset(in.Model) {
 		p, err := s.Store.Settings.Preset(ctx, a, in.Model)
 		if errors.Is(err, settings.ErrPreset) {
@@ -95,7 +97,7 @@ func (s *Service) Write(ctx context.Context, a accounts.Account, in promptsForm)
 		if err != nil {
 			return promptIdeas{}, err
 		}
-		preset = &radiance.Preset{ID: in.Model, ChatPreset: p}
+		preset = &asking.Preset{ID: in.Model, ChatPreset: p}
 		in.Model = p.Model
 	}
 	cloud := modelnames.IsCloud(in.Model)
