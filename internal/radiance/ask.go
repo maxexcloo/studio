@@ -67,9 +67,7 @@ func See(ctx context.Context, server Server, model, instruction string, images [
 
 func see(ctx context.Context, server Server, model, instruction string, images []string) (ChatMessage, error) {
 	ctx, prepared := Prepared(ctx, known(server, model), []ChatMessage{{Role: "user", Content: instruction}})
-	// Only sampling set on ctx (WithSampling) is sent, not the job's own temperature.
-	sampled, _ := ctx.Value(samplingKey{}).(sampling)
-	set := ChatSettings{MaxTokens: Room(ctx, cmp.Or(MaxTokens(ctx), 400)), Temperature: sampled.temperature, TopP: sampled.topP, Effort: ReasoningEffort(ctx), Priority: priority(ctx)}
+	set := ChatSettings{MaxTokens: Room(ctx, cmp.Or(MaxTokens(ctx), 400)), Temperature: Temperature(ctx), TopP: TopP(ctx), Effort: ReasoningEffort(ctx), Priority: priority(ctx)}
 	switch {
 	case ReplyFormat(ctx) != nil:
 		set.Format = JSONObject

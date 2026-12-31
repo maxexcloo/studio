@@ -123,6 +123,29 @@ func TestChatCollectsParallelToolCalls(t *testing.T) {
 	}
 }
 
+// A look at a picture goes at its job's own temperature, 0 among them, unless its caller sets one, and at the model's
+// where the job has none.
+func TestSeeSendsTheJobsTemperature(t *testing.T) {
+	t.Parallel()
+	var sent map[string]any
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sent = map[string]any{}
+		_ = json.NewDecoder(r.Body).Decode(&sent)
+		io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"{}\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+	}))
+	defer upstream.Close()
+	client := New(upstream.URL, "")
+	check := WithJob(t.Context(), "character-check")
+	for name, c := range map[string]struct {
+		ctx  context.Context
+		want any
+	}{"a check": {check, 0.0}, "a caller's own": {WithSampling(check, new(0.4), nil), 0.4}, "a caption": {WithJob(t.Context(), "caption"), nil}} {
+		if _, err := See(c.ctx, client, "vis", "Look.", nil); err != nil || sent["temperature"] != c.want {
+			t.Errorf("%s: sent at %v, want %v: %v", name, sent["temperature"], c.want, err)
+		}
+	}
+}
+
 func TestSeePlacesImageFirstAndRequestsJSONWhenSupported(t *testing.T) {
 	var body map[string]any
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
