@@ -14,13 +14,13 @@ import (
 // parts are Taste's packages in the order they may import one another, each only those before it. The
 // root, which wires them, may import any, and test helpers what they need, though no shipped code
 // imports those.
-var parts = []string{"migrations", "phrases", "writer", "preferences", "learnt", "tidy", "promptideas", "profile"}
+var parts = []string{"migrations", "phrases", "preferences", "learnt", "tidy", "promptideas", "profile"}
 
 // models are the parts a text model's work is in, with all of Taste each may import. barred is what none of
 // them may, nor anything below it, so they know nothing of storage, routes or jobs and can be lifted out of
 // Taste whole. spared is what they may of it: the words and rules of taste, which read text alone.
 var (
-	models = map[string][]string{"phrases": {}, "writer": {"phrases"}}
+	models = map[string][]string{"phrases": {}}
 	barred = []string{"database/sql", "net/http", module + "/internal/plugin", module + "/internal/queue", module + "/internal/store/database"}
 	spared = []string{module + "/internal/llm/taste"}
 )

@@ -11,11 +11,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/llm/naming"
 	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/taste/learnt"
 	"github.com/maxexcloo/studio/internal/plugins/taste/preferences"
-	"github.com/maxexcloo/studio/internal/plugins/taste/writer"
 	"github.com/maxexcloo/studio/internal/store/database"
 )
 
@@ -23,10 +23,10 @@ import (
 type Service struct {
 	plugin.Services
 	learnt *learnt.Service
-	writer *writer.Service
+	writer *naming.Grouper
 }
 
-func New(deps plugin.Services, learnt *learnt.Service, writer *writer.Service) *Service {
+func New(deps plugin.Services, learnt *learnt.Service, writer *naming.Grouper) *Service {
 	return &Service{Services: deps, learnt: learnt, writer: writer}
 }
 

@@ -8,9 +8,9 @@ import (
 	"slices"
 	"sync"
 
+	"github.com/maxexcloo/studio/internal/llm/naming"
 	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/plugins/taste/writer"
 )
 
 // Service reads what each account's ratings and creations teach.
@@ -19,7 +19,7 @@ type Service struct {
 	// Embedder is nil without an embedding model, which leaves tidy-ups to compare phrases by their words.
 	Embedder
 	model  string
-	writer *writer.Service
+	writer *naming.Grouper
 	// wake has the worker look for work now.
 	wake func()
 
@@ -28,7 +28,7 @@ type Service struct {
 	changes int
 }
 
-func New(deps plugin.Services, embedder Embedder, writer *writer.Service, wake func()) *Service {
+func New(deps plugin.Services, embedder Embedder, writer *naming.Grouper, wake func()) *Service {
 	return &Service{Services: deps, Embedder: embedder, model: deps.Models.Embedding, writer: writer, wake: wake, learnt: map[int64]Learnt{}}
 }
 

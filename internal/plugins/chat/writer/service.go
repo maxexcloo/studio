@@ -1,6 +1,7 @@
 // Package writer is all that Chat's text models write but a reply: prompts that repeat or refer back
-// written again, a run's name, a chat's title, its next messages and the summary of its
-// earlier part. It holds their instructions, picks their model and calls it; storing what comes of it is others'.
+// written again, a run's name and a chat's title (internal/llm/naming), its next messages and the summary of its
+// earlier part. It gathers what they are told and, for those not yet in internal/llm, holds their instructions;
+// storing what comes of it is others'.
 package writer
 
 import "github.com/maxexcloo/studio/internal/assistant"

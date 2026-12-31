@@ -130,7 +130,7 @@ func (s *Service) ideasTool(ctx context.Context, a accounts.Account, raw json.Ra
 		return nil, err
 	}
 	brief.Request = strings.TrimSpace(args.Prompt)
-	loras, err := s.namedLoRAs(ctx, args.GenerationModel, args.LoRAs)
+	loras, err := s.namedLoRAs(ctx, a, args.GenerationModel, args.LoRAs)
 	if err != nil {
 		return Refused(nil, err)
 	}

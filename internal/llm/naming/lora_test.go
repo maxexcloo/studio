@@ -1,4 +1,4 @@
-package writer
+package naming
 
 import (
 	"context"
@@ -15,13 +15,13 @@ import (
 func TestSuggestLoraAsksWithWhatTheFileSays(t *testing.T) {
 	t.Parallel()
 	var asked string
-	s := &Service{Assistant: &choosing.Assistant{Model: "cloud/writer",
+	s := &Records{Assistant: &choosing.Assistant{Model: "cloud/writer",
 		CloudChat: func(_ context.Context, _ string, messages []radiance.ChatMessage) (string, error) {
 			asked = messages[0].Content
 			return `{"name":"Harbour Ink","description":"Ink wash harbours.","role":"style","triggers":["harbour ink","Harbour Ink"],"tags":["ink"," harbour "]}`, nil
 		}}}
 	header := map[string]string{"ss_tag_frequency": `{"set":{"boats":3,"ink wash":9},"more":{"boats":7}}`}
-	got, err := s.Suggest(t.Context(), LoRA{ID: "harbour_ink_v2", Name: "Harbour Ink V2", Base: "SDXL 1.0", Header: header, Roles: []string{"motion", "style"}, Reviewed: []string{"Harbour Fog: Soft fog over water"}}, false)
+	got, err := s.LoRA(t.Context(), LoRA{ID: "harbour_ink_v2", Name: "Harbour Ink V2", Base: "SDXL 1.0", Header: header, Roles: []string{"motion", "style"}, Reviewed: []string{"Harbour Fog: Soft fog over water"}}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +44,7 @@ func TestSuggestLoraLeavesOutARoleWrongTwice(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			asked := 0
-			s := &Service{Assistant: &choosing.Assistant{Model: "cloud/writer",
+			s := &Records{Assistant: &choosing.Assistant{Model: "cloud/writer",
 				CloudChat: func(context.Context, string, []radiance.ChatMessage) (string, error) {
 					asked++
 					role := "vibe"
@@ -53,7 +53,7 @@ func TestSuggestLoraLeavesOutARoleWrongTwice(t *testing.T) {
 					}
 					return `{"name":"Harbour Ink","description":"Ink wash harbours.","role":"` + role + `","tags":["ink"]}`, nil
 				}}}
-			got, err := s.Suggest(t.Context(), LoRA{ID: "harbour_ink", Roles: []string{"motion", "style"}}, false)
+			got, err := s.LoRA(t.Context(), LoRA{ID: "harbour_ink", Roles: []string{"motion", "style"}}, false)
 			if err != nil || asked != 2 || got.Role != c.want || got.Description != "Ink wash harbours" || !slices.Equal(got.Tags, []string{"ink"}) {
 				t.Errorf("asked %d times: %+v, %v", asked, got, err)
 			}

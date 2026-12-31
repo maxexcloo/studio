@@ -86,10 +86,10 @@ func GenerateModel(ctx context.Context, s plugin.Services, a accounts.Account, r
 	return told(generation.Service{Services: s}.ModelOf(ctx, a, args))
 }
 
-// NamedLoRAs are the LoRAs a tool names for a model, refused where it doesn't take them; nil when it
-// named no list, which leaves them as they would be.
-func NamedLoRAs(ctx context.Context, s plugin.Services, model string, asked []generation.AskedLoRA) (*[]provenance.LoRA, error) {
-	return told(generation.Service{Services: s}.NamedLoRAs(ctx, model, asked))
+// NamedLoRAs are the LoRAs a tool names for a model, by the names it lists or those people see, refused where it
+// doesn't take them; nil when it named no list, which leaves them as they would be.
+func NamedLoRAs(ctx context.Context, s plugin.Services, a accounts.Account, model string, asked []generation.AskedLoRA) (*[]provenance.LoRA, error) {
+	return told(generation.Service{Services: s}.NamedLoRAs(ctx, a, model, asked))
 }
 
 // WantedSettings refuses a model, family, LoRA, LoRA role, shape, resolution or broad trait the

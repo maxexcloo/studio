@@ -8,9 +8,9 @@ import (
 	"slices"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
-	"github.com/maxexcloo/studio/internal/plugins/chat/writer"
 	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 )
@@ -89,8 +89,8 @@ func (s *Service) offerNext(ctx context.Context, a accounts.Account, c wire.Conv
 
 // holds shows on the conversation what writing after its turn waits for, leaving alone what a turn that has
 // begun since shows.
-func (s *Service) holds(a accounts.Account, c wire.Conversation) writer.Hold {
-	return writer.Hold{
+func (s *Service) holds(a accounts.Account, c wire.Conversation) choosing.Hold {
+	return choosing.Hold{
 		Wait: func(ctx context.Context, start time.Time, refused error) error {
 			return s.answering.WaitForMemory(ctx, a.ID, c, start, refused)
 		},

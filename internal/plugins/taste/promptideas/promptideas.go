@@ -17,11 +17,11 @@ import (
 	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/ideas"
 	"github.com/maxexcloo/studio/internal/llm/motion"
+	"github.com/maxexcloo/studio/internal/llm/naming"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
 	"github.com/maxexcloo/studio/internal/llm/target"
 	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/plugins/taste/writer"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -34,10 +34,10 @@ import (
 // Service answers requests for prompt ideas.
 type Service struct {
 	plugin.Services
-	writer *writer.Service
+	writer *naming.Grouper
 }
 
-func New(deps plugin.Services, writer *writer.Service) *Service {
+func New(deps plugin.Services, writer *naming.Grouper) *Service {
 	return &Service{Services: deps, writer: writer}
 }
 
@@ -148,7 +148,7 @@ func (s *Service) Write(ctx context.Context, a accounts.Account, in promptsForm)
 		return promptIdeas{}, err
 	}
 	brief.Request, brief.Beside = in.Prompt, in.Offered
-	brief.Goal = writer.Goal(in.Prompt, len(references))
+	brief.Goal = ideas.Goal(in.Prompt, len(references))
 	guide, err := s.ideasGuide(ctx, a, &brief, in.GenerationModel, in.LoRAs, len(references) > 0)
 	if err != nil {
 		return promptIdeas{}, err

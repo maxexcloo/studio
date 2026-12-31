@@ -1,4 +1,4 @@
-package writer
+package naming
 
 import (
 	"context"
@@ -9,7 +9,6 @@ import (
 
 	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
-	"github.com/maxexcloo/studio/internal/plugins/taste/phrases"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
@@ -21,8 +20,8 @@ type Narrow struct{ Key, Text string }
 
 // Wider asks the text model for one wider phrase in place of several narrow entries on a side, likes or
 // dislikes, that share an idea. It gives those the phrase replaces, by their place in narrow, and "" for
-// none.
-func (s *Service) Wider(ctx context.Context, a accounts.Account, side string, narrow []Narrow) (phrase string, replaces []int, err error) {
+// none. The phrase holds longest characters at most.
+func (s *Grouper) Wider(ctx context.Context, a accounts.Account, side string, narrow []Narrow, longest int) (phrase string, replaces []int, err error) {
 	var list strings.Builder
 	for i, e := range narrow {
 		fmt.Fprintf(&list, "%d. %s\n", i+1, e.Text)
@@ -39,7 +38,7 @@ func (s *Service) Wider(ctx context.Context, a accounts.Account, side string, na
 		if r.Skip {
 			return ""
 		}
-		if strings.TrimSpace(r.Phrase) == "" || len([]rune(r.Phrase)) > phrases.MaxPhrase {
+		if strings.TrimSpace(r.Phrase) == "" || len([]rune(r.Phrase)) > longest {
 			return `Your reply had no usable "phrase".`
 		}
 		distinct := 0

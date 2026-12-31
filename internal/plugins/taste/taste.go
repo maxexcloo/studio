@@ -26,6 +26,7 @@ import (
 	"net/http"
 
 	"github.com/maxexcloo/studio/internal/domains"
+	"github.com/maxexcloo/studio/internal/llm/naming"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/taste/learnt"
 	"github.com/maxexcloo/studio/internal/plugins/taste/migrations"
@@ -33,7 +34,6 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/taste/profile"
 	"github.com/maxexcloo/studio/internal/plugins/taste/promptideas"
 	"github.com/maxexcloo/studio/internal/plugins/taste/tidy"
-	"github.com/maxexcloo/studio/internal/plugins/taste/writer"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
@@ -74,7 +74,7 @@ type service struct {
 // newService makes the parts; embedder is nil without an embedding model.
 func newService(deps plugin.Services, embedder learnt.Embedder) *service {
 	s := &service{deps: deps, wake: make(chan struct{}, 1)}
-	write := &writer.Service{Assistant: deps.Assistant, Radiance: deps.Radiance, WriteFor: deps.WriteFor,
+	write := &naming.Grouper{Assistant: deps.Assistant, Radiance: deps.Radiance, WriteFor: deps.WriteFor,
 		Catalogue: func(ctx context.Context, a accounts.Account) ([]radiance.Model, error) {
 			return deps.Radiance.Catalogue(ctx, deps.Store.Models, a)
 		}}

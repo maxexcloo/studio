@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/llm/asking"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -20,7 +21,7 @@ var nextInstruction = prompts.Lines("Suggest two to four short messages the pers
 
 // Next is two to four short messages the person might send next under a chat's newest reply, from what
 // they asked for, the tools it called, where the chat has got to and the titles of what it made.
-func (s *Service) Next(ctx context.Context, a accounts.Account, c wire.Conversation, request, reply string, tools, origin, made []string, h Hold) (next []string, err error) {
+func (s *Service) Next(ctx context.Context, a accounts.Account, c wire.Conversation, request, reply string, tools, origin, made []string, h choosing.Hold) (next []string, err error) {
 	ctx = asking.WithJob(ctx, "next-messages")
 	steering, unwanted, err := s.Writing(ctx, a.ID, "suggestions", append([]string{request}, origin...)...)
 	if err != nil {
@@ -54,6 +55,6 @@ func (s *Service) Next(ctx context.Context, a accounts.Account, c wire.Conversat
 		return ""
 	}
 	messages := []radiance.ChatMessage{{Role: "system", Content: nextInstruction + steering}, {Role: "user", Content: text}}
-	err = afterTurn(ctx, s, a, c, messages, check, h)
+	err = choosing.AfterTurn(ctx, s.Texts(), a, c.Model, messages, check, h)
 	return next, err
 }

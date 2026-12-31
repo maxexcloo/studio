@@ -16,7 +16,7 @@ const module = "github.com/maxexcloo/studio/internal/"
 
 // parts are the packages all language-model work belongs in, in the order they may import one another, each only
 // those before it.
-var parts = []string{"asking", "choosing", "h3", "prompts", "target", "taste", "ideas", "motion", "rewriting", "seeing"}
+var parts = []string{"asking", "choosing", "h3", "prompts", "target", "taste", "ideas", "motion", "rewriting", "seeing", "naming"}
 
 // below is all else of Studio a part may import. So none knows a plugin, a queue, a route or a tool, and what
 // one needs of those it is handed.
@@ -35,14 +35,11 @@ var outside = map[string]string{
 	"assistant/shots.go":                 "a storyboard, for motion",
 	"gallery/gallery.go":                 "an outline, for naming",
 	"library/templates/choice.go":        "which template suits a picture, for suggesting",
-	"library/writer/details.go":          "a LoRA's details, for suggesting",
 	"plugins/chat/answering/answer.go":   "a chat's reply, for conversing",
 	"plugins/chat/briefing/brief.go":     "a chat's instructions, for conversing",
 	"plugins/chat/writer/next.go":        "what a person may say next, for suggesting",
 	"plugins/chat/writer/repeats.go":     "a run's prompts told apart, for ideas",
-	"plugins/chat/writer/runname.go":     "a run's name, for naming",
 	"plugins/chat/writer/summary.go":     "what a chat's older messages said, for conversing",
-	"plugins/chat/writer/title.go":       "a chat's title, for naming",
 	"plugins/dream/proposals/drafts.go":  "a project's brief, for suggesting",
 	"plugins/dream/worker/characters.go": "a character, for ideas",
 	"plugins/dream/writer/change.go":     "a prompt with one change, for rewriting",
@@ -50,7 +47,6 @@ var outside = map[string]string{
 	"plugins/dream/writer/reply.go":      "how Dream asks for a prompt, for ideas",
 	"plugins/dream/writer/saved.go":      "a prompt from saved work, for ideas",
 	"plugins/dream/writer/writing.go":    "a Dream image's prompt, for ideas",
-	"plugins/taste/writer/writer.go":     "what someone's work says of their taste, for suggesting",
 }
 
 // carriers send what the tree has made ready, over a connection of their own.

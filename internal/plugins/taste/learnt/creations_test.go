@@ -9,15 +9,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/llm/naming"
 	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/plugins/taste/tastetest"
-	"github.com/maxexcloo/studio/internal/plugins/taste/writer"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 func service(t *testing.T) (*Service, accounts.Account) {
 	deps, a := tastetest.New(t)
-	return New(deps, nil, &writer.Service{}, func() {}), a
+	return New(deps, nil, &naming.Grouper{}, func() {}), a
 }
 
 func TestCreationsTeachWithoutOutweighingRatings(t *testing.T) {

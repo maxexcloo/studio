@@ -13,12 +13,13 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/library/loras"
+	"github.com/maxexcloo/studio/internal/llm/naming"
 	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/taste/learnt"
+	"github.com/maxexcloo/studio/internal/plugins/taste/phrases"
 	"github.com/maxexcloo/studio/internal/plugins/taste/preferences"
-	"github.com/maxexcloo/studio/internal/plugins/taste/writer"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
 )
@@ -405,14 +406,14 @@ func (s *Service) generalising(ctx context.Context, a accounts.Account, t *tidyi
 			narrow = append(narrow, e)
 		}
 	}
-	if len(narrow) < writer.WiderLeast {
+	if len(narrow) < naming.WiderLeast {
 		return Suggestion{}, false, nil
 	}
-	given := make([]writer.Narrow, len(narrow))
+	given := make([]naming.Narrow, len(narrow))
 	for i, e := range narrow {
-		given[i] = writer.Narrow{Key: e.key(), Text: e.ref.ID}
+		given[i] = naming.Narrow{Key: e.key(), Text: e.ref.ID}
 	}
-	phrase, replaces, err := s.writer.Wider(ctx, a, side, given)
+	phrase, replaces, err := s.writer.Wider(ctx, a, side, given, phrases.MaxPhrase)
 	if err != nil {
 		return Suggestion{}, false, err
 	}
@@ -424,7 +425,7 @@ func (s *Service) generalising(ctx context.Context, a accounts.Account, t *tidyi
 	exists := slices.ContainsFunc(t.entries, func(e entry) bool {
 		return e.words() && taste.Key(e.ref.ID) == taste.Key(phrase) && !slices.ContainsFunc(replaced, func(r entry) bool { return r.key() == e.key() })
 	})
-	if len(replaced) < writer.WiderLeast || exists {
+	if len(replaced) < naming.WiderLeast || exists {
 		return Suggestion{}, false, nil
 	}
 	var c Change
