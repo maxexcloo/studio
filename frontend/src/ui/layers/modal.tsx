@@ -7,7 +7,15 @@ import { reducedMotion } from "../../lib/screen/motion";
 import { Button } from "../buttons/button";
 import { Icon } from "../marks/icon";
 import { NoticeSlot } from "../notices/notice-slot";
-import { backdropped, closeFocus, firstControl, openFocus, topOnly, useOverlay } from "./overlay";
+import {
+  backdropped,
+  closeFocus,
+  firstControl,
+  fromMenu,
+  openFocus,
+  topOnly,
+  useOverlay,
+} from "./overlay";
 
 const widths = {
   sm: "w-[min(26rem,calc(100vw-2rem))]",
@@ -137,7 +145,7 @@ export function Modal(props: {
                 }}
               />
               <Dialog.Content
-                ref={panel}
+                ref={[(el: HTMLDivElement) => (panel = el), fromMenu]}
                 class={[
                   "boxed pointer-events-auto relative flex max-h-full min-h-0 flex-col overflow-clip rounded-[min(32px,var(--radius-3xl))] bg-overlay shadow-overlay outline-none",
                   top() === undefined && !props.steps && "my-auto",

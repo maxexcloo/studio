@@ -73,8 +73,13 @@ export const openFocus =
 // keyboard focus even when a pointer opened the list. Escape leaves it be, so a row under the
 // pointer isn't ringed as its list closes.
 let keyed = false;
+/** The button of the menu whose row the last press picked, which a dialog opening now came from. */
+let menuButton: HTMLElement | undefined;
+/** Notes a row picked, before it acts, so a dialog it opens gives focus back to its menu's `button`. */
+export const pickedFrom = (button: HTMLElement | undefined) => (menuButton = button);
 const press = (key: boolean) => (e: Event) => {
   keyed = key;
+  menuButton = undefined;
   if ((e as KeyboardEvent).key !== "Escape")
     document.documentElement.toggleAttribute("data-keyed", key);
 };
@@ -105,10 +110,20 @@ export const firstControl = (body?: () => HTMLElement | undefined) => (overlay: 
     ? (seen(overlay, "[autofocus]") ?? seen(body?.(), CONTROL) ?? seen(overlay, CONTROL))
     : firstField(overlay);
 
+/** The menu button behind each dialog a menu's row opened, as the row itself is gone by its closing. */
+const openers = new WeakMap<Element, HTMLElement>();
+/** A ref for a dialog's content, noting the menu it was opened from as it is built. */
+export const fromMenu = (dialog: HTMLElement) => {
+  if (menuButton) openers.set(dialog, menuButton);
+};
+
 /**
  * Kobalte's focus on closing: back to the trigger after a key, and nowhere after a tap or click,
  * where WebKit would ring the refocused trigger, or show a tile's focus look, as if keyed to.
  */
 export const closeFocus = (e: Event) => {
-  if (!keyed) e.preventDefault();
+  const opener = openers.get(e.currentTarget as Element);
+  if (keyed && !opener?.isConnected) return;
+  e.preventDefault();
+  if (keyed) focus(opener);
 };
