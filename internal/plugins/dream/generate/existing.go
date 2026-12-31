@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
@@ -72,7 +73,7 @@ func (b builder) remake(clipID int64) (wire.Card, string, error) {
 		return wire.Card{}, "", err
 	}
 	for _, clip := range clips {
-		if !b.shapes[clip.model].Quick || core.Excluded(clip.prompt, b.steering.Phrases()) {
+		if !b.shapes[clip.model].Quick || taste.Excluded(clip.prompt, b.steering.Phrases()) {
 			continue
 		}
 		p, err := b.project(clip.projectID)

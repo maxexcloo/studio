@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/library/templates"
+	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
@@ -95,7 +96,7 @@ func (b builder) extend(target int) (wire.Card, error) {
 		return wire.Card{}, err
 	}
 	for _, clip := range clips {
-		if core.Excluded(clip.Prompt, b.steering.Phrases()) || !slices.Contains(b.models, clip.Model) || b.s != nil && b.s.rests(clip.ID) {
+		if taste.Excluded(clip.Prompt, b.steering.Phrases()) || !slices.Contains(b.models, clip.Model) || b.s != nil && b.s.rests(clip.ID) {
 			continue
 		}
 		if b.provider == provenance.ProviderRadiance && !b.cards[clip.Model].StartFrame {
@@ -204,7 +205,7 @@ func (b builder) animating(bases []learn.Base, from string) (wire.Card, error) {
 		if theme.Instruction == "" {
 			never := b.steering.Phrases()
 			c.Clip.Modifiers = templates.Modifying(slices.DeleteFunc(slices.Clone(b.modifiers), func(t templates.Template) bool {
-				return !t.Suits(b.cards[in.Model]) || core.Excluded(t.Name+"\n"+t.Instruction, never)
+				return !t.Suits(b.cards[in.Model]) || taste.Excluded(t.Name+"\n"+t.Instruction, never)
 			}), b.rng)
 		}
 		params := map[string]any{}

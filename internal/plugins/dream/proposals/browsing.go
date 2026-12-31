@@ -1,7 +1,6 @@
 package proposals
 
 import (
-	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -10,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/llm/asking"
-	"github.com/maxexcloo/studio/internal/llm/prompts"
+	"github.com/maxexcloo/studio/internal/llm/suggesting"
 	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/plugins/dream/projects"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
@@ -45,28 +44,20 @@ func (s *Service) fromBrowsing(ctx context.Context, a accounts.Account, names, t
 	if err != nil || len(browsed) < browsedLeast {
 		return nil, err
 	}
-	var list strings.Builder
+	var list []string
 	var sites []string
-	for i, b := range browsed {
-		fmt.Fprintf(&list, "%d. %s\n", i+1, strings.Join(b.Phrases, ", "))
+	for _, b := range browsed {
+		list = append(list, strings.Join(b.Phrases, ", "))
 		if name := projects.SiteName[b.Site]; name != "" && !slices.Contains(sites, name) {
 			sites = append(sites, name)
 		}
 	}
 	slices.Sort(sites)
-	instruction := prompts.Lines("These describe pictures a person saved while browsing other sites, newest first. Only if a clear idea recurs across at least four of them that is distinct from existing projects ("+
-		strings.Join(names, ", ")+")"+unlikeClause(taken)+", write one Dream project for new images of it; otherwise reply {\"skip\":true}. "+broadly,
-		prompts.JSON(`{`+newProject+`}`), whySpelling, prompts.Data("the descriptions")) + "\n" + list.String()
-	reply, err := askDraft(ctx, s, a, instruction, nil, func(reply *struct {
-		Skip                                  bool
-		Name, Description, Styles, Scope, Why string
-		Examples                              []string
-	}, unwanted func(...string) string) string {
-		if reply.Skip {
-			return ""
-		}
-		return cmp.Or(checkNewProject(reply.Name, reply.Description, reply.Styles, reply.Examples, names), unwanted(reply.Name, reply.Description, reply.Styles))
-	})
+	by, err := s.briefs(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	reply, err := by.FromBrowsing(ctx, list, names, taken)
 	if errors.Is(err, asking.ErrUnusable) || err == nil && reply.Skip {
 		return nil, nil
 	}
@@ -74,7 +65,7 @@ func (s *Service) fromBrowsing(ctx context.Context, a accounts.Account, names, t
 		return nil, err
 	}
 	draft := wire.ProjectInput{Name: reply.Name, Brief: wire.Brief{Description: reply.Description, Styles: reply.Styles}, Enabled: true}
-	pictures := examples(reply.Examples)
+	pictures := suggesting.Examples(reply.Examples)
 	if pictures == nil || !draft.Valid() || slices.Contains(names, strings.ToLower(draft.Name)) {
 		return nil, nil
 	}

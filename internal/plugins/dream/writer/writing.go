@@ -1,33 +1,28 @@
-// Package writer has a text model write what Dream makes: ideas, changes to liked prompts and clips' motion.
+// Package writer has a text model write what Dream makes: ideas, changes to liked prompts and clips' motion. It
+// reads what each writer should know and keeps what comes back on the card; what the model is told and how its
+// reply is checked are in internal/llm (ideas, rewriting and motion).
 package writer
 
 import (
-	"cmp"
 	"math/rand/v2"
-	"regexp"
 	"slices"
-	"strings"
 
 	"github.com/maxexcloo/studio/internal/library/loras"
-	"github.com/maxexcloo/studio/internal/llm/h3"
 	"github.com/maxexcloo/studio/internal/llm/ideas"
-	"github.com/maxexcloo/studio/internal/llm/prompts"
+	"github.com/maxexcloo/studio/internal/llm/rewriting"
 	"github.com/maxexcloo/studio/internal/llm/target"
 	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	"github.com/maxexcloo/studio/internal/plugins/dream/projects"
 	"github.com/maxexcloo/studio/internal/plugins/dream/requests"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/queue/capability"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/characters"
-	"github.com/maxexcloo/studio/internal/wording"
 )
 
-// Writing is what a new idea's writer is given. Template is the card's drafted prompt, which the
+// Writing is what Dream plans for a card's writer. Template is the card's drafted prompt, which the
 // written idea replaces; without one the card isn't made.
 type Writing struct {
 	Template, Kind, Model string
@@ -102,255 +97,25 @@ func (w Writing) leads() []string {
 	return slices.DeleteFunc(slices.Clone(w.LoRAs), func(name string) bool { return !w.Known.Of(name).Leads() })
 }
 
-// aims are what this idea alone is asked for, for whoever names it and whoever writes it.
-func (w Writing) aims() (idea []string) {
-	switch {
-	case w.Basis != "":
-		idea = append(idea, "Build on the liked prompt marked as the basis: keep its kind of subject and its look, and take them somewhere genuinely different, drawn from the rest of what they like, with none of its wording, place or pose.")
-	case w.Project == nil:
-		idea = append(idea, "Explore fresh ground, unlike their liked prompts and linked to their taste only loosely.")
-	default:
-		idea = append(idea, "The idea is for one of their projects, and its brief comes first: show what it describes, by its rules and in its styles, with nothing it says to avoid, choosing where it offers several. Taste and liked prompts only fill in what it leaves open.")
-	}
-	if w.Basis != "" {
-		idea = append(idea, "Anyone shown is someone new, inside what their taste and the basis say of people, never the basis's own person.")
-	}
-	if len(w.Characters) > 0 {
-		idea = append(idea, `Where the idea shows a person, make them one or more of the project's saved characters. The model knows no one by name, so describe each as given, changing only what they wear. Open the prompt with the moment rather than their appearance.`)
-	}
-	if w.Aim != "" {
-		idea = append(idea, "This idea explores "+wording.Line(w.Aim, IdeaCharacters)+".")
-	}
-	if w.Far {
-		idea = append(idea, "They asked Dream to explore boldly, so go well outside what they usually make.")
-	}
-	idea = append(idea, slices.DeleteFunc([]string{w.Approach, target.LeadLoRAs(w.leads())}, func(line string) bool { return line == "" })...)
-	return idea
-}
-
-// Messages are the writer's instruction and what it is given, all bounded, but for the idea to write
-// (writes), which ends the last one.
-func (w Writing) Messages(a accounts.Account, guide string) []radiance.ChatMessage {
-	// What never changes comes first and what changes with each idea last, so providers' prefix
-	// caches hold the start of every writer call.
-	system := []string{
-		"You write one new image idea for a person, as a prompt for the image model named below. Its prompting guide decides the prompt's length and form, and the person's intent what it shows.",
-	}
-	// Studio writes a clip's prompt in its model's format from the idea afterwards.
-	if w.Kind == "video" {
-		system = []string{
-			"You write one new video idea for a person: the opening scene of a clip for the video model named below, in 2 to 4 sentences of plain prose, with something going on that a viewer recognizes at once, in the medium and look their taste favors. Studio writes the clip's motion and format from it afterwards.",
-		}
-	}
-	single := "Describe one single picture of one moment, unless the brief asks for several in one."
-	if w.Kind == "video" {
-		single = ""
-	}
-	system = append(system,
-		prompts.Craft, single,
-		prompts.Data("their liked prompts, titles, captions, notes and brief"),
-		"A liked prompt is evidence of taste, never a template to paraphrase.",
-	)
-	if w.Kind == "video" {
-		system = append(system, prompts.Footage)
-	}
-	system = append(system, prompts.AmericanEnglish, prompts.Content(a.Access.Features["uncensoredModels"]))
-	system = append(system, "Write for the "+w.Kind+" model "+w.Model+".", target.Strengths(w.Model, w.strengths))
-	if w.Kind != "video" {
-		system = append(system, guide)
-	} else if guide != "" {
-		system = append(system, "Prompting guide for "+w.Model+", only for what it can show and move, never for its labels or markers:\n"+guide)
-	}
-	var user []string
-	add := func(heading string, lines []string, limit int) {
-		if len(lines) == 0 {
-			return
-		}
-		user = append(user, heading)
-		for _, line := range lines {
-			user = append(user, "- "+wording.Line(line, limit))
-		}
-	}
-	add("Taste profile:", w.Steering, LikeCharacters)
-	add("What they told Chat about their taste:", w.Notes, LikeCharacters)
+// Fresh is the plan as the new idea's writer is given it.
+func (w Writing) Fresh(a accounts.Account, guide string) ideas.Fresh {
+	fresh := ideas.Fresh{Kind: w.Kind, Model: w.Model, Guide: guide, Strengths: w.strengths, Explicit: a.Access.Features["uncensoredModels"],
+		Aim: w.Aim, Basis: w.Basis, Approach: w.Approach, LoRAs: described(w.LoRAs, w.about), Offered: described(learn.Names(w.Offered), w.about), Leads: w.leads(),
+		Liked: w.Liked, Steering: w.Steering, Notes: w.Notes, Excluded: w.Excluded, Avoided: w.Avoided, Far: w.Far, Saved: w.Saved,
+		Characters: projects.Describe(w.Characters), Recent: w.Recent, Disliked: w.Disliked, Sources: w.Sources, Context: w.Context}
 	if p := w.Project; p != nil {
-		add("Project brief ("+p.Name+"):", p.Brief.Lines(), 2000)
-		add("The project's saved characters:", projects.Describe(w.Characters), 2000)
-		add("What was added to the project to start from:", w.Sources, LikeCharacters)
+		fresh.Project = &ideas.Project{Name: p.Name, Lines: p.Brief.Lines(), Context: p.Context(), Shows: p.Brief.Description + " " + p.Brief.Styles}
 	}
-	// The idea was named from all their likes (brief), so its writer sees only the one it builds on.
-	if w.Basis != "" && len(w.Liked) > 0 {
-		const lead = "Basis: "
-		rendered := ""
-		if caption := wording.Line(w.Liked[0].Caption, IdeaCharacters); caption != "" {
-			rendered = " Rendered: " + caption
-		}
-		add("The liked prompt it builds on:", []string{lead + wording.Line(w.Liked[0].Prompt, LikeCharacters-len(lead)-len(rendered)) + rendered}, LikeCharacters)
-	}
-	if w.Context != "" {
-		user = append(user, "Of the basis, as data:\n"+w.Context)
-	}
-	add("People they saved as characters, whom nobody in this idea may be or look like:", w.Saved, IdeaCharacters)
-	if loras := target.LoRASelection(described(w.LoRAs, w.about), described(learn.Names(w.Offered), w.about)); loras != "" {
-		user = append(user, loras)
-	}
-	if len(w.LoRAs) > 0 {
-		user = append(user, "What each loaded LoRA changes stays clearly visible.")
-	}
-	user = append(user, w.aims()...)
-	return []radiance.ChatMessage{{Role: "system", Content: prompts.Lines(system...)}, {Role: "user", Content: strings.Join(user, "\n")}}
+	return fresh
 }
 
-// Brief asks for the one idea the card is made of (ideas.Compiler), from what the writer is given.
-func (w Writing) brief(b ideas.Brief, guide string) ideas.Brief {
-	b.Kind, b.Model, b.Guide, b.Unwanted = w.Kind, w.Model, guide, w.unwanted
-	b.Goal = strings.Join(append([]string{"Each idea is one new " + w.Kind + " for this person."}, w.aims()...), " ")
-	b.About = prompts.Lines(target.LoRASelection(described(w.LoRAs, w.about), described(learn.Names(w.Offered), w.about)), target.Strengths(w.Model, w.strengths))
-	b.Taste = slices.Clone(w.Steering)
-	for _, note := range w.Notes {
-		b.Taste = append(b.Taste, "Their note: "+note)
-	}
-	var given []string
-	liked := w.Liked
-	if w.Basis != "" {
-		given, liked = append(given, "Basis: "+w.Basis), liked[min(1, len(liked)):]
-		if w.Context != "" {
-			given = append(given, "Of the basis: "+w.Context)
-		}
-	}
-	b.Likes = nil
-	for _, l := range liked {
-		b.Likes = append(b.Likes, cmp.Or(l.Caption, l.Prompt))
-	}
-	if p := w.Project; p != nil {
-		given = append(given, p.Context())
-		if len(w.Characters) > 0 {
-			given = append(given, "The project's saved characters:\n"+strings.Join(projects.Describe(w.Characters), "\n"))
-		}
-		if len(w.Sources) > 0 {
-			given = append(given, "Added to the project to start from:\n"+strings.Join(w.Sources, "\n"))
-		}
-	}
-	b.Context = strings.Join(given, "\n")
-	b.Recent = core.Distinct(append(slices.Clone(w.Recent), b.Recent...), RecentIdeas)
-	b.Beside = append(slices.Clone(w.Disliked), b.Beside...)
-	return b
-}
-
-// writes asks for the prompt of the chosen idea.
-func (w Writing) writes(idea string) string {
-	shape := `{"hook": "<what makes someone stop on it>", "prompt": "<the prompt>", "title": "<a title>", "aspect": "<w:h>"`
-	if len(w.Offered) > 0 {
-		shape += `, "loras": ["<the ID of each LoRA to load: none, one or two>"]`
-	}
-	if len(w.Characters) > 0 {
-		shape += `, "characters": ["<the name of each saved character the prompt shows>"]`
-	}
-	return prompts.Lines(`In "hook", say briefly what makes someone stop on the idea.`,
-		`In "title", name the idea in two to five Title Case words, without medium, camera or style.`,
-		`In "aspect", choose a w:h aspect ratio that suits it, favoring any shape in their taste profile.`,
-		"Write the prompt of exactly this idea, keeping its subject, action and place: "+idea, prompts.JSON(shape+"}"))
-}
-
-// label is a format's section label, such as "integrated_multimodal_description:".
-var label = regexp.MustCompile(`(?m)^\W*[A-Za-z]+(?:_[A-Za-z]+)+\s*:`)
-
-// Problem says why a written prompt can't be used, or "" when it can: it is empty, carries a
-// format's labels or markers, names something their taste never includes, copies a liked prompt,
-// or repeats or opens like a recent idea.
-func (w Writing) Problem(prompt string) string {
-	if prompt == "" {
-		return "Your reply had no usable prompt."
-	}
-	if label.MatchString(prompt) || h3.Descriptive(prompt) != prompt {
-		return "Your prompt carries a format's labels or markers; write plain descriptive prose."
-	}
-	if m := layout.FindString(prompt); m != "" && (w.Project == nil || !layout.MatchString(w.Project.Brief.Description+" "+w.Project.Brief.Styles)) {
-		return `Your prompt asks for "` + m + `"; describe one single picture of one moment.`
-	}
-	if len(listed.FindAllString(prompt, 2)) > 1 {
-		return "Your prompt is a list; describe one single picture of one moment in plain prose."
-	}
-	if found := prompts.RefersBack(prompt); found != "" {
-		return `Your prompt refers to another prompt ("` + found + `"); write it to stand on its own.`
-	}
-	if why := w.unwanted(prompt); why != "" {
-		return why
-	}
-	people := strings.Join(projects.Describe(w.Characters), " ")
-	own := core.Normalised(prompt)
-	for _, l := range w.Liked {
-		if core.Normalised(l.Prompt) == own {
-			return "You copied a liked prompt."
-		}
-	}
-	for i, earlier := range w.Recent {
-		other := core.Normalised(earlier)
-		// Ideas that share a character share their appearance, so only the rest of each is compared.
-		if other == own || people == "" && opening(own) != "" && opening(own) == opening(other) || (i < 40 && wording.Overlap(own, other, people) >= wording.Repeating) {
-			return "You repeated a recent idea."
-		}
-	}
-	return ""
-}
-
-// unwanted says what their taste rules out of a text, but for what they dislike and the project's
-// brief names, or "".
-func (w Writing) unwanted(prompt string) string {
-	if i := slices.IndexFunc(w.Excluded, func(phrase string) bool { return core.Excluded(prompt, []string{phrase}) }); i >= 0 {
-		return `Your prompt includes "` + w.Excluded[i] + `", which their taste says never to include.`
-	}
-	people := strings.Join(projects.Describe(w.Characters), " ")
-	if i := slices.IndexFunc(w.Avoided, func(phrase string) bool {
-		return core.Excluded(prompt, []string{phrase}) &&
-			(w.Project == nil || !core.Excluded(w.Project.Brief.Description+" "+w.Project.Brief.Styles+" "+people, []string{phrase}))
-	}); i >= 0 {
-		return `Your prompt includes "` + w.Avoided[i] + `", which their taste dislikes.`
-	}
-	return ""
-}
-
-// openingWords is how many words a written prompt may share with the start of a recent idea
-// before it counts as a repeat, as a writer stuck on one stock scene opens each
-// prompt alike.
-const openingWords = 5
-
-// opening is a normalised text's first openingWords words, or "" when it has fewer.
-func opening(text string) string {
-	words := strings.Fields(text)
-	if len(words) < openingWords {
-		return ""
-	}
-	return strings.Join(words[:openingWords], " ")
+// Applied is the plan as the writer of its change is given it.
+func (w Writing) Applied(a accounts.Account, guide string) rewriting.Applied {
+	return rewriting.Applied{Kind: w.Kind, Model: w.Model, Guide: guide, Strengths: w.strengths, Remake: w.Mode == "remake", Change: w.Change, Prompt: w.Source,
+		Context: w.Context, LoRAs: described(w.LoRAs, w.about), Leads: w.leads(), Never: w.Excluded, Explicit: a.Access.Features["uncensoredModels"]}
 }
 
 // run is the kind of run the model's guide is read for, as one may cover images, edits and videos.
 func (w Writing) run() target.GuideRun {
 	return target.GuideRun{Kind: w.Kind}
-}
-
-// ChangeMessages ask the writer to apply a change, such as a fault to fix, to a prompt.
-func (w Writing) ChangeMessages(a accounts.Account, guide string) []radiance.ChatMessage {
-	carried := "The model makes the image again from your prompt with the same seed and settings, so change only what the change asks for."
-	opening := "You apply one change to the prompt of an image a person liked, for the " + w.Kind + " model " + w.Model + ". "
-	if w.Mode == "remake" {
-		opening = "You fix the prompt of an image the " + w.Kind + " model " + w.Model + " drew badly, so it draws it well this time. "
-		carried = "The model makes the image again from your prompt."
-	}
-	system := prompts.Lines(
-		opening+carried,
-		"Return the whole prompt rewritten with the change applied.", prompts.InPlace, prompts.Craft,
-		prompts.Data("the prompt"), prompts.Content(a.Access.Features["uncensoredModels"]),
-		prompts.AmericanEnglish, prompts.JSON(`{"prompt": "<the prompt>"}`), target.Strengths(w.Model, w.strengths), guide,
-	)
-	lead := ""
-	if leads := w.leads(); len(leads) > 0 {
-		lead = "Keep what " + strings.Join(leads, " and ") + " is loaded for over anything the change names."
-	}
-	origin := ""
-	if w.Context != "" {
-		origin = "Of the image, as data:\n" + w.Context
-	}
-	user := prompts.Lines(origin, "Change: "+wording.Line(w.Change, 2000), "Prompt: "+w.Source, taste.Never(w.Excluded), target.LoRASelection(described(w.LoRAs, w.about), nil), lead)
-	return []radiance.ChatMessage{{Role: "system", Content: system}, {Role: "user", Content: user}}
 }

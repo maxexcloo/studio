@@ -26,13 +26,13 @@ func TestNeverReachesEveryDreamWriter(t *testing.T) {
 	}
 	never := steering.Phrases()
 	ideas := writer.Writing{Template: "x", Kind: "image", Model: "m", Steering: steering.Lines(), Excluded: never}
-	if sent := ideas.Messages(accounts.Account{}, "")[1].Content; !strings.Contains(sent, "Never include these or anything equivalent, not even negated: hats") {
+	if sent := ideas.Fresh(accounts.Account{}, "").Messages("")[1].Content; !strings.Contains(sent, "Never include these or anything equivalent, not even negated: hats") {
 		t.Errorf("the idea writer wasn't told: %s", sent)
 	}
-	if ideas.Problem("A sailor in a wide hat.") == "" || ideas.Problem("A sailor on that chat show.") != "" {
+	if ideas.Fresh(accounts.Account{}, "").Problem("A sailor in a wide hat.") == "" || ideas.Fresh(accounts.Account{}, "").Problem("A sailor on that chat show.") != "" {
 		t.Error("a written idea should be refused for a hat, and only for one")
 	}
-	if sent := (writer.Writing{Change: "Make it night", Source: "A sailor", Excluded: never}).ChangeMessages(accounts.Account{}, "")[1].Content; !strings.Contains(sent, "hats") {
+	if sent := (writer.Writing{Change: "Make it night", Source: "A sailor", Excluded: never}).Applied(accounts.Account{}, "").Messages()[1].Content; !strings.Contains(sent, "hats") {
 		t.Errorf("the change writer wasn't told: %s", sent)
 	}
 	job := jobs.Job{Request: json.RawMessage(`{"prompt":"A sailor","negative_prompt":"blurry"}`)}
@@ -67,14 +67,14 @@ func TestALearntAvoidanceIsADislikeAndNoRule(t *testing.T) {
 		t.Errorf("it was learnt as a rule: %q", never)
 	}
 	w := writer.Writing{Template: "x", Kind: "image", Model: "m", Steering: steering.Lines(), Excluded: steering.Phrases(), Avoided: writer.SoftDislikes(steering)}
-	if sent := w.Messages(accounts.Account{}, "")[1].Content; !strings.Contains(sent, "Less of: hats") || strings.Contains(sent, "Never include") {
+	if sent := w.Fresh(accounts.Account{}, "").Messages("")[1].Content; !strings.Contains(sent, "Less of: hats") || strings.Contains(sent, "Never include") {
 		t.Errorf("the idea writer was told: %s", sent)
 	}
-	if w.Problem("A sailor in a wide hat.") == "" {
+	if w.Fresh(accounts.Account{}, "").Problem("A sailor in a wide hat.") == "" {
 		t.Error("an idea nobody asked for should keep off a dislike")
 	}
 	w.Project = &wire.Project{Brief: wire.Brief{Description: "Sailors in hats"}}
-	if problem := w.Problem("A sailor in a wide hat."); problem != "" {
+	if problem := w.Fresh(accounts.Account{}, "").Problem("A sailor in a wide hat."); problem != "" {
 		t.Errorf("a project's own subject was refused: %s", problem)
 	}
 }

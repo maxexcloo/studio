@@ -26,21 +26,14 @@ var below = []string{"modelnames", "radiance", "remote", "store/accounts", "stor
 // will move here under (#5555, wave 4). Nothing may be added: such work begins in the tree. One that has moved is
 // taken off, as a file listed for nothing fails the test.
 var outside = map[string]string{
-	"assistant/animate.go":               "a clip's prompt from its picture, for motion",
-	"assistant/character.go":             "a character, for ideas",
-	"assistant/parts.go":                 "a long clip's parts, for motion",
-	"assistant/shots.go":                 "a storyboard, for motion",
-	"plugins/chat/answering/answer.go":   "a chat's reply, for conversing",
-	"plugins/chat/briefing/brief.go":     "a chat's instructions, for conversing",
-	"plugins/chat/writer/repeats.go":     "a run's prompts told apart, for ideas",
-	"plugins/chat/writer/summary.go":     "what a chat's older messages said, for conversing",
-	"plugins/dream/proposals/drafts.go":  "a project's brief, for suggesting",
-	"plugins/dream/worker/characters.go": "a character, for ideas",
-	"plugins/dream/writer/change.go":     "a prompt with one change, for rewriting",
-	"plugins/dream/writer/clip.go":       "a clip's prompt from its picture, for motion",
-	"plugins/dream/writer/reply.go":      "how Dream asks for a prompt, for ideas",
-	"plugins/dream/writer/saved.go":      "a prompt from saved work, for ideas",
-	"plugins/dream/writer/writing.go":    "a Dream image's prompt, for ideas",
+	"assistant/animate.go":             "a clip's prompt from its picture, for motion",
+	"assistant/character.go":           "a character, for ideas",
+	"assistant/parts.go":               "a long clip's parts, for motion",
+	"assistant/shots.go":               "a storyboard, for motion",
+	"plugins/chat/answering/answer.go": "a chat's reply, for conversing",
+	"plugins/chat/briefing/brief.go":   "a chat's instructions, for conversing",
+	"plugins/chat/writer/repeats.go":   "a run's prompts told apart, for ideas",
+	"plugins/chat/writer/summary.go":   "what a chat's older messages said, for conversing",
 }
 
 // carriers send what the tree has made ready, over a connection of their own.

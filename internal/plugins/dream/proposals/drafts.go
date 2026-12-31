@@ -1,7 +1,6 @@
 package proposals
 
 import (
-	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -14,12 +13,10 @@ import (
 	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
-	"github.com/maxexcloo/studio/internal/llm/prompts"
-	"github.com/maxexcloo/studio/internal/llm/taste"
+	"github.com/maxexcloo/studio/internal/llm/suggesting"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/projects"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/wording"
@@ -176,38 +173,15 @@ func (s *Service) writeDrafts(ctx context.Context, a accounts.Account) ([]wire.P
 	}
 	var out []wire.Proposal
 	for _, m := range misses {
-		key, fallback, instruction := "brief", fmt.Sprintf("%d results missed the brief", len(m.ids)), missed(m.project, m.notes)
+		key, fallback := "brief", fmt.Sprintf("%d results missed the brief", len(m.ids))
 		if m.kept {
-			key, fallback, instruction = "kept", fmt.Sprintf("%d results you liked share something the brief leaves out", len(m.ids)), kept(m.project, m.notes)
+			key, fallback = "kept", fmt.Sprintf("%d results you liked share something the brief leaves out", len(m.ids))
 		}
-		if before := declined[m.project.ID]; len(before) > 0 {
-			instruction += "\nEdits they declined before; propose nothing like them:\n- " + strings.Join(before, "\n- ")
+		by, err := s.briefs(ctx, a, m.project)
+		if err != nil {
+			return out, err
 		}
-		reply, err := askDraft(ctx, s, a, instruction, []wire.Project{m.project}, func(reply *struct {
-			Skip             bool
-			Field, Text, Why string
-		}, unwanted func(...string) string) string {
-			if reply.Skip {
-				return ""
-			}
-			reply.Field = strings.ToLower(strings.TrimSpace(reply.Field))
-			reply.Text = strings.TrimSpace(reply.Text)
-			limit := 2048
-			switch reply.Field {
-			case "description":
-				limit = wire.MaxDescription
-			case "styles", "avoid":
-			default:
-				return `Set "field" to "description", "styles" or "avoid", or reply {"skip":true}.`
-			}
-			if reply.Text == "" || len(reply.Text) > limit {
-				return `Your reply had no usable "text".`
-			}
-			if reply.Field == "avoid" {
-				return ""
-			}
-			return unwanted(reply.Text)
-		})
+		reply, err := by.Edit(ctx, m.project.Brief.Lines(), m.notes, m.kept, declined[m.project.ID])
 		if errors.Is(err, asking.ErrUnusable) {
 			continue
 		}
@@ -235,26 +209,17 @@ func (s *Service) writeDrafts(ctx context.Context, a accounts.Account) ([]wire.P
 			ProjectID: &id, Draft: draft, Evidence: m.ids[:min(len(m.ids), 6)]})
 	}
 	if len(chat.ids) >= chatLeast {
-		instruction := prompts.Lines("These are prompts of results a person liked in one chat. Write a Dream project that carries the chat on: a brief for new images of what they liked there. "+broadly+" If the prompts share no clear theme, or the theme matches an existing project ("+strings.Join(names, ", ")+")"+unlikeClause(taken)+", reply {\"skip\":true}.",
-			prompts.JSON(`{`+newProject+`}`),
-			whySpelling, prompts.Data("the chat's title, instructions and prompts below")) +
-			"\nChat: " + chat.title + "\nIts standing instructions: " + chat.instructions + "\nPrompts of results they liked:\n- " + strings.Join(chat.prompts, "\n- ")
-		reply, err := askDraft(ctx, s, a, instruction, nil, func(reply *struct {
-			Skip                                  bool
-			Name, Description, Styles, Scope, Why string
-			Examples                              []string
-		}, unwanted func(...string) string) string {
-			if reply.Skip {
-				return ""
-			}
-			return cmp.Or(checkNewProject(reply.Name, reply.Description, reply.Styles, reply.Examples, names), unwanted(reply.Name, reply.Description, reply.Styles))
-		})
+		by, err := s.briefs(ctx, a)
+		if err != nil {
+			return out, err
+		}
+		reply, err := by.FromChat(ctx, chat.title, chat.instructions, chat.prompts, names, taken)
 		if err != nil && !errors.Is(err, asking.ErrUnusable) {
 			return out, err
 		}
 		draft := wire.ProjectInput{Name: reply.Name, Brief: wire.Brief{Description: reply.Description, Styles: reply.Styles}, Enabled: true}
 		// A brief that can't hold five different pictures is too narrow to suggest.
-		if pictures := examples(reply.Examples); err == nil && !reply.Skip && pictures != nil && draft.Valid() && !slices.Contains(names, strings.ToLower(draft.Name)) {
+		if pictures := suggesting.Examples(reply.Examples); err == nil && !reply.Skip && pictures != nil && draft.Valid() && !slices.Contains(names, strings.ToLower(draft.Name)) {
 			out = append(out, wire.Proposal{By: "dream", Kind: "project", Key: "chat:" + chat.id, Title: draft.Name,
 				Why: truncateWhy(reply.Why, fmt.Sprintf("From %d results you liked in the chat %s", len(chat.ids), chat.title)), Draft: draft, Evidence: chat.ids[:min(len(chat.ids), 6)],
 				Examples: pictures, Scope: wording.Truncate(strings.TrimSpace(reply.Scope), 200)})
@@ -268,57 +233,30 @@ func (s *Service) writeDrafts(ctx context.Context, a accounts.Account) ([]wire.P
 	if len(liked) < likesLeast {
 		return out, nil
 	}
-	var list strings.Builder
-	for i, item := range liked {
-		fmt.Fprintf(&list, "%d. %s\n", i+1, strings.ReplaceAll(core.TrimPrompt(item.prompt), "\n", " "))
+	var list []string
+	for _, item := range liked {
+		list = append(list, strings.ReplaceAll(core.TrimPrompt(item.prompt), "\n", " "))
 	}
-	instruction := "These are prompts of images a person liked, numbered. Only if there is a strong, genuinely recurring theme across at least four of them that is clearly distinct from existing projects (" +
-		strings.Join(names, ", ") + ")" + unlikeClause(taken) + ", propose at most one new project; otherwise return {\"projects\":[]}. " + broadly + " " +
-		prompts.JSON(`{"projects": [{`+newProject+`, "results": [<numbers>]}]}`) +
-		"\n" + whySpelling + " " + prompts.Data("the prompts") + "\n" + list.String()
-	reply, err := askDraft(ctx, s, a, instruction, nil, func(reply *struct {
-		Projects []struct {
-			Name, Description, Styles, Scope, Why string
-			Examples                              []string
-			Results                               []int
-		}
-	}, unwanted func(...string) string) string {
-		if len(reply.Projects) == 0 {
-			return ""
-		}
-		idea := reply.Projects[0]
-		if problem := cmp.Or(checkNewProject(idea.Name, idea.Description, idea.Styles, idea.Examples, names), unwanted(idea.Name, idea.Description, idea.Styles)); problem != "" {
-			return problem
-		}
-		var seen []int
-		for _, n := range idea.Results {
-			if n >= 1 && n <= len(liked) && !slices.Contains(seen, n) {
-				seen = append(seen, n)
-			}
-		}
-		if len(seen) < 4 {
-			return `List at least four distinct prompt numbers in "results", or reply {"projects":[]}.`
-		}
-		return ""
-	})
+	by, err := s.briefs(ctx, a)
+	if err != nil {
+		return out, err
+	}
+	idea, err := by.FromLikes(ctx, list, names, taken)
 	if errors.Is(err, asking.ErrUnusable) {
 		return out, nil
 	}
 	if err != nil {
 		return out, err
 	}
-	for _, idea := range reply.Projects[:min(1, len(reply.Projects))] {
-		var evidence []int64
-		for _, n := range idea.Results {
-			if n >= 1 && n <= len(liked) && !slices.Contains(evidence, liked[n-1].id) {
-				evidence = append(evidence, liked[n-1].id)
-			}
-		}
-		draft := wire.ProjectInput{Name: idea.Name, Brief: wire.Brief{Description: idea.Description, Styles: idea.Styles}, Enabled: true}
-		pictures := examples(idea.Examples)
-		if len(evidence) < 4 || pictures == nil || !draft.Valid() || slices.Contains(names, strings.ToLower(draft.Name)) {
-			continue
-		}
+	if idea.Skip {
+		return out, nil
+	}
+	var evidence []int64
+	for _, n := range idea.Results {
+		evidence = append(evidence, liked[n-1].id)
+	}
+	draft := wire.ProjectInput{Name: idea.Name, Brief: wire.Brief{Description: idea.Description, Styles: idea.Styles}, Enabled: true}
+	if pictures := suggesting.Examples(idea.Examples); pictures != nil && draft.Valid() {
 		out = append(out, wire.Proposal{By: "dream", Kind: "project", Key: "project:" + strings.ToLower(draft.Name), Title: draft.Name,
 			Why: truncateWhy(idea.Why, fmt.Sprintf("A theme in %d images you liked", len(evidence))), Draft: draft, Evidence: evidence,
 			Examples: pictures, Scope: wording.Truncate(strings.TrimSpace(idea.Scope), 200)})
@@ -334,62 +272,28 @@ func truncateWhy(text, fallback string) string {
 	return wording.Truncate(text, 160)
 }
 
-// unlikeClause names declined or pending project suggestions to stay distinct from.
-func unlikeClause(taken []string) string {
-	if len(taken) == 0 {
-		return ""
-	}
-	return " and unlike these suggestions they declined or still have waiting (" + strings.Join(taken, "; ") + ")"
-}
-
-// whySpelling keeps a proposal's brief in the spelling of generation prompts and its reason in the
-// person's.
-const whySpelling = "Write the brief's fields in American English and \"why\" in Australian English."
-
-// askDraft has the assistant model answer a proposal's instruction in a JSON object, read into T and
-// checked by check (asking.Write), which is given what refuses the words of a brief that name what the account
-// never wants (taste.Unwanted), but for what the projects it starts from say already.
-func askDraft[T any](ctx context.Context, s *Service, a accounts.Account, instruction string, from []wire.Project, check func(reply *T, unwanted func(brief ...string) string) string) (T, error) {
+// briefs has the assistant model write what a proposal suggests, free of what the account never wants
+// (taste.Unwanted) but for what the projects it starts from say already.
+func (s *Service) briefs(ctx context.Context, a accounts.Account, from ...wire.Project) (suggesting.Briefs, error) {
 	if s.Assistant == nil || s.Radiance == nil {
-		return *new(T), choosing.ErrNoModel
+		return suggesting.Briefs{}, choosing.ErrNoModel
 	}
 	steering, err := s.Taste().Steering(ctx, a.ID, "dream")
 	if err != nil {
-		return *new(T), err
+		return suggesting.Briefs{}, err
 	}
 	for _, p := range from {
 		steering = steering.Allowing(p.Name, p.Brief.Description, p.Brief.Styles)
 	}
-	never := steering.Phrases()
-	instruction = prompts.Lines(taste.Never(never), instruction)
-	ctx = asking.WithJob(ctx, "dream-proposal")
 	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
 	if err != nil {
-		return *new(T), err
+		return suggesting.Briefs{}, err
 	}
-	return asking.Write(ctx, []radiance.ChatMessage{{Role: "user", Content: instruction}}, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
-		return s.writer.WriterReply(ctx, a, models, messages)
-	}, func(reply *T) string {
-		return check(reply, func(brief ...string) string { return taste.Unwanted(strings.Join(brief, "\n"), never) })
-	})
-}
-
-const briefEdit = `{"field": "description|styles|avoid", "text": "<the updated field>", "why": "<one short line>"}`
-
-// missed asks for a brief edit from the notes on why a project's recent results missed it.
-func missed(p wire.Project, notes []string) string {
-	return prompts.Lines("Several recent results of a Dream project missed its brief. Only if the miss notes reveal a clear, recurring gap in the brief itself, make the smallest targeted edit to one field (preserving the person's intent and voice). If the misses are unrelated model hiccups rather than a brief issue, reply {\"skip\":true}.",
-		prompts.JSON(briefEdit), whySpelling, prompts.Data("the brief and notes below")) +
-		"\n" + strings.Join(p.Brief.Lines(), "\n") +
-		"\nWhy recent results missed:\n- " + strings.Join(notes, "\n- ")
-}
-
-// kept asks for a brief edit towards what the project's results they liked share.
-func kept(p wire.Project, liked []string) string {
-	return prompts.Lines("These are prompts of a Dream project's recent results that the person liked. Only if they share a clear, recurring quality the brief does not already ask for, make the smallest targeted edit to one field (preserving the person's intent and voice) so new results lean that way. If the brief already covers what they share, reply {\"skip\":true}.",
-		prompts.JSON(briefEdit), whySpelling, prompts.Data("the brief and prompts below")) +
-		"\n" + strings.Join(p.Brief.Lines(), "\n") +
-		"\nPrompts of results they liked:\n- " + strings.Join(liked, "\n- ")
+	return suggesting.Briefs{Ask: s.writer.Ask(a, models), Never: steering.Phrases(), LongestDescription: wire.MaxDescription,
+		Valid: func(name, description, styles string) bool {
+			draft := wire.ProjectInput{Name: name, Brief: wire.Brief{Description: description, Styles: styles}, Enabled: true}
+			return draft.Valid()
+		}}, nil
 }
 
 // pairs reads a query's rows of a result and a line about it.

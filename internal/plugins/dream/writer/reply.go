@@ -5,16 +5,16 @@ import (
 
 	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
+	"github.com/maxexcloo/studio/internal/llm/ideas"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
-// write has Dream's writer answer messages in a JSON object, read into T and checked by check
-// (asking.Write).
-func write[T any](ctx context.Context, s *Service, a accounts.Account, models []radiance.Model, messages []radiance.ChatMessage, check func(*T) string) (T, error) {
-	return asking.Write(asking.WithJob(ctx, "dream"), messages, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
+// Ask is how Dream's writing is answered for an account (WriterReply).
+func (s *Service) Ask(a accounts.Account, models []radiance.Model) ideas.Ask {
+	return func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
 		return s.WriterReply(ctx, a, models, messages)
-	}, check)
+	}
 }
 
 // WriterReply answers with Dream's text model, the same whether or not anyone is here: Studio's
