@@ -44,6 +44,8 @@ import { ShotForm } from "./shot-form";
 import { approvedOf, filmed, filming, making, nextStep, unseen } from "./stills";
 import { WriteShots } from "./write";
 
+const names = (people: { name: string }[] | null) => (people ?? []).map((c) => c.name).join(", ");
+
 /** The work that failed on a shot's still, or on its clip once it has gone on to one. */
 const failure = (s: StoryboardShot) => {
   const job = filmed(s) ? s.clipJob : s.job;
