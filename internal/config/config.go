@@ -24,7 +24,6 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"math"
 	"net"
 	"os"
 	"path/filepath"
@@ -222,7 +221,7 @@ func (f File) snapshot() map[string]any {
 	}
 	f.state.mu.RLock()
 	defer f.state.mu.RUnlock()
-	return clone(f.state.tree)
+	return cloneValue(f.state.tree).(map[string]any)
 }
 
 // WithSetting returns a copy of f with key set to value (or removed when value is nil) in memory,
@@ -415,23 +414,11 @@ func checkBounds(settings []Setting, tree map[string]any) error {
 		if !ok || raw == nil {
 			continue
 		}
-		var n int
-		switch v := raw.(type) {
-		case int:
-			n = v
-		case int64:
-			n = int(v)
-		case uint64:
-			if v > math.MaxInt {
+		n, ok := asInt(raw)
+		if !ok {
+			if _, large := raw.(uint64); large {
 				return fmt.Errorf("%s: out of range", s.Key)
 			}
-			n = int(v)
-		case float64:
-			if math.Trunc(v) != v {
-				continue
-			}
-			n = int(v)
-		default:
 			continue
 		}
 		if s.Min != nil && n < *s.Min {
@@ -489,17 +476,6 @@ func removeParts(tree map[string]any, parts []string) {
 	if len(next) == 0 {
 		delete(tree, parts[0])
 	}
-}
-
-func clone(tree map[string]any) map[string]any {
-	out := make(map[string]any, len(tree))
-	for k, v := range tree {
-		if m, ok := v.(map[string]any); ok {
-			v = clone(m)
-		}
-		out[k] = v
-	}
-	return out
 }
 
 func (c *Config) validate(editingKey string) error {

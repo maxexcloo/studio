@@ -94,7 +94,7 @@ func (s *Service) Merge(ctx context.Context, a accounts.Account, form mergeForm)
 			if err := json.Unmarshal(item.Data, &values); err != nil {
 				return err
 			}
-			if kind == records.ModelKind && string(values["kind"]) != string(canonical["kind"]) {
+			if string(values["kind"]) != string(canonical["kind"]) {
 				return records.ErrInvalid
 			}
 			maps.Copy(data, values)
@@ -125,10 +125,8 @@ func (s *Service) Merge(ctx context.Context, a accounts.Account, form mergeForm)
 			if _, err := tx.ExecContext(ctx, "DELETE FROM library_items WHERE owner_id=0 AND kind=? AND id=?", kind, r.ID); err != nil {
 				return err
 			}
-			if kind == records.ModelKind {
-				if _, err := tx.ExecContext(ctx, "DELETE FROM restricted_models WHERE model=?", r.ID); err != nil {
-					return err
-				}
+			if _, err := tx.ExecContext(ctx, "DELETE FROM restricted_models WHERE model=?", r.ID); err != nil {
+				return err
 			}
 		}
 		return nil
