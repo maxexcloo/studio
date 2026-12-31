@@ -782,29 +782,25 @@ func TestAPromptThatLeavesOutItsIdeaIsAskedForAgainOnce(t *testing.T) {
 		"no list at all":     {"A gull lands.", []string{`{"prompt":"A gull lands.","left_out":false}`}, "A gull lands.", 1, "Kept 1"},
 		"more left out the second time": {"A gull lands.", []string{half, `{"prompt":"A keeper sits.","left_out":["the gull lands","the lamp"]}`}, "A keeper turns.", 2,
 			"Kept 1 · The prompt leaves out of it: the gull lands"},
+		"more left out, but the first cuts": {"A gull lands.", []string{`{"prompt":"A keeper turns. The view cuts to a close-up."}`, half}, "A keeper turns.", 2,
+			"Kept 1 · The prompt leaves out of it: the gull lands"},
 	} {
 		asks, told := 0, ""
-		var tries []Written
 		got, err := radiance.Write(t.Context(), nil, func(_ context.Context, messages []radiance.ChatMessage) (string, error) {
 			if asks++; len(messages) > 0 {
 				told = messages[len(messages)-1].Content
 			}
 			return c.replies[min(asks, len(c.replies))-1], nil
-		}, func(w *Written) string {
-			problem := Brief{Seconds: 8, Concept: c.concept}.Check(w)
-			tries = append(tries, *w)
-			return problem
-		})
+		}, Brief{Seconds: 8, Concept: c.concept, Opening: &items.Media{Kind: "image"}}.Check)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		got = got.Fuller(tries[0])
 		idea := provenance.PromptStep{Detail: "Kept 1"}
 		got.Note(&idea)
 		if got.Prompt != c.want || asks != c.asks || idea.Detail != c.noted {
 			t.Errorf("%s: got %q, noted %q after %d asks", name, got.Prompt, idea.Detail, asks)
 		}
-		if asks == 2 && !strings.Contains(told, "the gull lands") {
+		if asks == 2 && strings.Contains(c.replies[0], "left_out") && !strings.Contains(told, "the gull lands") {
 			t.Errorf("%s: asked again without saying what was left out: %q", name, told)
 		}
 	}

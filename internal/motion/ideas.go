@@ -42,6 +42,9 @@ func (b Brief) Ideas(base ideas.Brief) ideas.Brief {
 	}
 	if b.Closing != nil {
 		goal = append(goal, "The clip ends on the closing image.")
+		if b.Between != "" {
+			goal = append(goal, "What gets it there, as data, which every idea has happen: "+b.Between)
+		}
 	}
 	if b.Directed {
 		goal = append(goal, "The request already says what happens, so every idea keeps all its events in order, and the ideas differ in how they play out and how they are filmed.")

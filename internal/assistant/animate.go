@@ -371,9 +371,7 @@ func (s *Service) writeMotion(ctx context.Context, a accounts.Account, b animate
 	item := *b.Opening
 	messages := b.Messages()
 	messages[1].Images = b.images
-	var tries []motion.Written
 	written, err := WriteAs(ctx, s, a, b.writerModel, messages, func(w *motion.Written) string {
-		defer func() { tries = append(tries, *w) }()
 		problem := b.Check(w)
 		if w.Usable() && item.Kind == "video" && item.Prompt != "" {
 			const repeats = "Your prompt repeats the previous clip's action; advance from the final frame into a new beat and camera move instead of replaying it."
@@ -382,15 +380,12 @@ func (s *Service) writeMotion(ctx context.Context, a accounts.Account, b animate
 				return w.Refuse(repeats)
 			}
 			if wording.Overlap(got, prev, "") >= 0.45 {
-				problem = strings.TrimSpace(problem + " " + repeats)
+				problem = w.Fault(problem, repeats)
 			}
 		}
 		return problem
 	})
-	if err != nil {
-		return written, err
-	}
-	return written.Fuller(tries[0]), nil
+	return written, err
 }
 
 // wantedMotion refuses a motion prompt an assistant wrote that names what Taste never includes.
