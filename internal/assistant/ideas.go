@@ -94,12 +94,13 @@ const maxIdeas = 12
 // client, as the composer's Suggest Prompts does.
 func (s *Service) ideasTool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
-		Model           string  `json:"model"`
-		Prompt          string  `json:"prompt"`
-		Count           int     `json:"count"`
-		Kind            string  `json:"kind"`
-		GenerationModel string  `json:"generation_model"`
-		References      []int64 `json:"references"`
+		Model           string   `json:"model"`
+		Prompt          string   `json:"prompt"`
+		Count           int      `json:"count"`
+		Kind            string   `json:"kind"`
+		GenerationModel string   `json:"generation_model"`
+		References      []int64  `json:"references"`
+		LoRAs           []string `json:"loras"`
 	}
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
@@ -128,12 +129,16 @@ func (s *Service) ideasTool(ctx context.Context, a accounts.Account, raw json.Ra
 		return nil, err
 	}
 	brief.Request = strings.TrimSpace(args.Prompt)
+	loras, err := s.namedLoRAs(ctx, args.GenerationModel, args.LoRAs)
+	if err != nil {
+		return Refused(nil, err)
+	}
 	run := target.GuideRun{Kind: kind}
 	if len(args.References) > 0 {
 		// The ideas start from the pictures, which the run may or may not be given.
 		run = target.GuideRun{}
 	}
-	guide, err := s.ideasFor(ctx, a, &brief, models, args.GenerationModel, nil, run)
+	guide, err := s.ideasFor(ctx, a, &brief, models, args.GenerationModel, loras, run)
 	if err != nil {
 		return nil, err
 	}

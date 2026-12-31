@@ -4,13 +4,16 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
 
 	"github.com/maxexcloo/studio/internal/generation"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
@@ -20,19 +23,32 @@ import (
 
 const writerProperty = `"model":{"type":"string","description":"A text model to write with; omit for the default text model."}`
 
+// lorasProperty names the LoRAs a prompt is written for, which its writer is told of.
+const lorasProperty = `"loras":{"type":"array","items":{"type":"string"},"maxItems":8,"description":"Names of the LoRAs it will run with, from loras, for the writer to work with; needs generation_model."}`
+
 // tools are the assistant's tools for Chat and MCP.
 func (s *Service) tools() map[string]plugin.Tool {
-	promptSchema := plugin.Schema(writerProperty+`,"prompt":{"type":"string","description":"The generation prompt to work on."}`, `"prompt"`)
 	return map[string]plugin.Tool{
-		"suggest_negative": {Title: "Suggest Negative", Description: "Write a negative prompt for a generation prompt. Returns the text; queues nothing.", InputSchema: promptSchema, Call: s.writingTool("negative")},
+		"suggest_negative": {Title: "Suggest Negative", Description: "Write a negative prompt for a generation prompt. Returns the text; queues nothing.", InputSchema: plugin.Schema(
+			writerProperty+`,"prompt":{"type":"string","description":"The generation prompt to work on."},"generation_model":{"type":"string","description":"The model the prompt is for, whose prompting guide the text follows."}`, `"prompt"`), Call: s.writingTool("negative")},
 		"suggest_loras": {Title: "Suggest LoRAs", Description: "Pick up to three LoRAs from the generation model's catalogue that suit a prompt. Returns the picks; queues nothing. Tools take a pick's name; call it by its title in replies.", InputSchema: plugin.Schema(
 			writerProperty+`,"prompt":{"type":"string","description":"The generation prompt to work on."},"generation_model":{"type":"string","description":"The model whose LoRAs to choose from."}`, `"prompt","generation_model"`), Call: s.writingTool("loras")},
-		"rewrite_prompt": {Title: "Rewrite Prompt", Description: "Rewrite a generation prompt so its model renders it well, keeping its intent, following the model's prompting guide and an Improve Prompt style, or so its result avoids a problem found in it. Returns the text; queues nothing.", InputSchema: plugin.Schema(
+		"rewrite_prompt": {Title: "Rewrite Prompt", Description: "Rewrite a generation prompt so its model renders it well, keeping its intent, following the model's prompting guide and an Improve Prompt style, or so its result avoids a problem found in it. With variations it writes several versions instead. Returns the text; queues nothing.", InputSchema: plugin.Schema(
 			writerProperty+`,"prompt":{"type":"string","description":"The generation prompt to work on."},"generation_model":{"type":"string","description":"The model the prompt is for, whose prompting guide the rewrite follows."},"style":{"type":"string","description":"An Improve Prompt style id from library (styles of kind improve), or off for add-ons alone."},
 "add_ons":{"type":"array","items":{"type":"string"},"description":"Enhance add-ons: guides follows the model's prompting guide, negative also writes a negative prompt, or an Improve Prompt add-on style id. Omit for guides alone."},
 "references":{"type":"array","items":{"type":"integer"},"maxItems":4,"description":"Gallery image IDs the generation uses as references, for the writer to see."},
 "context":{"type":"string","description":"What the user is after, for the writer to follow."},
-"issue":{"type":"string","description":"What went wrong in this prompt's result, such as a problem inspect_image found, for the rewrite to fix instead; style and add-ons are then left out."}`, `"prompt"`), Call: s.writingTool("rewrite")},
+"issue":{"type":"string","description":"What went wrong in this prompt's result, such as a problem inspect_image found, for the rewrite to fix instead; style and add-ons are then left out."},
+"variations":{"type":"integer","minimum":2,"maximum":`+strconv.Itoa(maxVariations)+`,"description":"Write this many versions instead, each its own take on what vary names; needs generation_model, and leaves out style, add-ons and issue."},
+"vary":{"type":"string","description":"With variations: what differs between them, in the user's words, such as the outfit; omit to take the prompt somewhere new each time."},
+`+lorasProperty, `"prompt"`), Call: s.writingTool("rewrite")},
+		"recreate_prompt": {Title: "Recreate Prompt", Call: s.recreateTool, InputSchema: plugin.Schema(
+			`"id":{"type":"integer","description":"The gallery image or video."},"generation_model":{"type":"string","description":"The model to write the prompt for."}`, `"id","generation_model"`),
+			Description: "Write a prompt that recreates a gallery image or video that has none, such as an upload, from what it shows, with the size, length and LoRAs to go with it. Returns them for generate; queues nothing. For an item with its own prompt use reuse."},
+		"write_character": {Title: "Write Character", Call: s.characterTool, InputSchema: plugin.Schema(
+			writerProperty+`,"words":{"type":"string","maxLength":4000,"description":"Who they are, in the user's words."},
+"references":{"type":"array","items":{"type":"integer"},"maxItems":4,"description":"Gallery image IDs that show them."}`, ""),
+			Description: "Write a character's name and lasting appearance from words, pictures or both, or make someone up from neither. Returns them; saves nothing, so pass them to characters once the user agrees."},
 		"draft_guide": {Title: "Draft Guide", Admin: true, Call: s.DraftGuideTool, InputSchema: plugin.Schema(
 			writerProperty+`,"generation_model":{"type":"string","description":"The model that has no prompting guide."},"notes":{"type":"string","description":"What its source page says about prompting it."}`, `"generation_model"`),
 			Description: "Draft a prompting guide for a generation model that has none, such as one just installed. Returns the draft as a Library guides record; saves nothing."},
@@ -50,7 +66,8 @@ func (s *Service) tools() map[string]plugin.Tool {
 "count":{"type":"integer","minimum":1,"maximum":`+strconv.Itoa(maxIdeas)+`,"description":"How many to return; omit for four."},
 "kind":{"enum":["image","video"],"description":"What they make, where generation_model doesn't say; image when omitted."},
 "generation_model":{"type":"string","description":"The model the prompts are for, whose prompting guide they follow."},
-"references":{"type":"array","items":{"type":"integer"},"maxItems":4,"description":"Gallery image IDs the ideas start from."}`, ""), Call: s.ideasTool},
+"references":{"type":"array","items":{"type":"integer"},"maxItems":4,"description":"Gallery image IDs the ideas start from."},
+`+lorasProperty, ""), Call: s.ideasTool},
 		"suggest_prompt": {Title: "Suggest Prompt", Description: "Suggest four changes the person could make to a draft generation prompt, or six ways to animate a gallery image, each with a label and a request in words. Applies and queues nothing; animate takes a motion's request as its instruction.", InputSchema: plugin.Schema(
 			writerProperty+`,"prompt":{"type":"string","description":"The generation prompt to work on."},"animate":{"type":"integer","description":"A gallery image to suggest motion for, instead of a prompt; asking again brings others."}`, ""), Call: s.writingTool("suggest")},
 		"animate": {Title: "Animate & Extend", Mutates: true, Call: s.animateTool, InputSchema: plugin.Schema(writerProperty+`,
@@ -103,6 +120,9 @@ func (s *Service) writingTool(action string) func(context.Context, accounts.Acco
 			Context         string    `json:"context"`
 			AddOns          *[]string `json:"add_ons"`
 			Animate         int64     `json:"animate"`
+			Variations      int       `json:"variations"`
+			Vary            string    `json:"vary"`
+			LoRAs           []string  `json:"loras"`
 		}
 		if err := plugin.Arguments(body, &args); err != nil {
 			return nil, err
@@ -114,13 +134,105 @@ func (s *Service) writingTool(action string) func(context.Context, accounts.Acco
 		if args.Animate > 0 {
 			return Refused(s.Assist(ctx, a, Input{Action: "next-steps", Model: model, MediaID: args.Animate, Mode: ActionAnimate}))
 		}
+		loras, err := s.namedLoRAs(ctx, args.GenerationModel, args.LoRAs)
+		if err != nil {
+			return Refused(nil, err)
+		}
 		do := action
-		if do == "rewrite" && args.Issue != "" {
+		switch {
+		case do != "rewrite":
+		case args.Variations != 0 && (args.Variations < 2 || args.Variations > maxVariations || args.GenerationModel == ""), args.Variations == 0 && args.Vary != "":
+			return nil, plugin.ErrToolArguments
+		case args.Variations != 0:
+			do = "vary"
+		case args.Issue != "":
 			do = "fix"
 		}
 		return Refused(s.Assist(ctx, a, Input{Action: do, Model: model, Prompt: args.Prompt, GenerationModel: args.GenerationModel,
-			TemplateID: args.Style, Issue: args.Issue, ReferenceIDs: args.References, Context: args.Context, AddOns: args.AddOns}))
+			TemplateID: args.Style, Issue: args.Issue, ReferenceIDs: args.References, Context: args.Context, AddOns: args.AddOns,
+			Change: args.Vary, Variants: args.Variations, LoRAs: loras}))
 	}
+}
+
+// namedLoRAs are the LoRAs a tool's call names for a model, by the names Radiance has them under.
+func (s *Service) namedLoRAs(ctx context.Context, model string, names []string) ([]string, error) {
+	if len(names) == 0 {
+		return nil, nil
+	}
+	if model == "" {
+		return nil, plugin.ToolError{Message: "Name the generation_model the LoRAs run on"}
+	}
+	asked := make([]generation.AskedLoRA, len(names))
+	for i, name := range names {
+		asked[i].Name = name
+	}
+	found, err := tools.NamedLoRAs(ctx, s.Services, model, asked)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, len(*found))
+	for i, l := range *found {
+		out[i] = l.Name
+	}
+	return out, nil
+}
+
+// recreateTool writes the prompt Recreate does for an item without one, waiting for it.
+func (s *Service) recreateTool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
+	var args struct {
+		ID              int64  `json:"id"`
+		GenerationModel string `json:"generation_model"`
+	}
+	if err := plugin.Arguments(raw, &args); err != nil {
+		return nil, err
+	}
+	if !a.Access.Features["promptAssistant"] {
+		return Refused(nil, accounts.FeatureError("promptAssistant"))
+	}
+	model, err := tools.Model(ctx, s.Services, a, "", args.GenerationModel)
+	if err != nil {
+		return nil, err
+	}
+	item, err := s.recreatable(ctx, a, args.ID, model)
+	if own, ok := errors.AsType[ownPrompt](err); ok {
+		return nil, plugin.ToolError{Message: own.Error() + "; use reuse"}
+	}
+	if err != nil {
+		return Refused(nil, err)
+	}
+	if item.saved.Model == model {
+		return item.saved, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, recreateBudget)
+	defer cancel()
+	made, err := s.writeRecreation(ctx, a, item.Media, model)
+	for _, said := range []error{choosing.ErrUnavailable, choosing.ErrNoVision, radiance.ErrRefused} {
+		if errors.Is(err, said) {
+			return nil, plugin.ToolError{Message: err.Error()}
+		}
+	}
+	return Refused(made, err)
+}
+
+// characterTool writes who a character is, as the character form's Write does.
+func (s *Service) characterTool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
+	var args struct {
+		Model      string  `json:"model"`
+		Words      string  `json:"words"`
+		References []int64 `json:"references"`
+	}
+	if err := plugin.Arguments(raw, &args); err != nil {
+		return nil, err
+	}
+	model, err := s.Texts().TextModel(ctx, a, args.Model)
+	if err != nil {
+		return Refused(nil, err)
+	}
+	made, err := s.Assist(ctx, a, Input{Action: "character", Model: model, Prompt: args.Words, ReferenceIDs: args.References})
+	return Refused(struct {
+		Name       string `json:"name"`
+		Appearance string `json:"appearance"`
+	}{made.Name, made.Text}, err)
 }
 
 func (s *Service) inspectTool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {

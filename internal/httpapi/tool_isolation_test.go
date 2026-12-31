@@ -48,6 +48,7 @@ var givenTheirs = []toolCall{
 	{"project", `{"action":"sources","id":1}`},
 	{"queue", `{"id":11}`},
 	{"recipes", `{"action":"save","name":"Mine","id":1}`},
+	{"recreate_prompt", `{"id":1,"generation_model":"fixture-image"}`},
 	{"result", `{"action":"get","ids":[1]}`},
 	{"result", `{"action":"versions","ids":[1]}`},
 	{"result", `{"action":"export","ids":[1]}`},
@@ -71,6 +72,7 @@ var givenTheirs = []toolCall{
 	{"variants", `{"action":"rename","id":1,"title":"Taken"}`},
 	{"variants", `{"action":"run","prompt":"Mine","media":[1,3]}`},
 	{"variants", `{"action":"archive","id":1}`},
+	{"write_character", `{"references":[1]}`},
 	// What names a thing anew, or takes one away, comes last, as each is asked again once it is the account's own.
 	{"characters", `{"action":"save","name":"Private","new_name":"Taken"}`},
 	{"gallery", `{"action":"rename_collection","collection":"Private","name":"Taken"}`},
