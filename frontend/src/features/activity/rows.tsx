@@ -238,7 +238,7 @@ export function JobRow(props: {
               runTime(job(), now()),
               job().phase,
             ),
-      job().status === "running" && slow(job(), now(), typical()) && "Slower Than Usual",
+      job().status === "running" && slow(job(), now(), typical()) && "Slow",
     ]);
   const switched = () => !!props.run && !props.run.comparison && job().model !== props.run.model;
   // A run names its model in its heading, or in each row's title where it compares models, so only

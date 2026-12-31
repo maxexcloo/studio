@@ -143,6 +143,8 @@ const place = (box: Box, pile: boolean, below: number) => ({
 export function Tile(props: {
   item: StoreMedia;
   box: Box;
+  /** One of a Grid's even squares. */
+  square: boolean;
   /** What the tile shows of its badges, actions and caption. */
   show: TileShow;
   /** The caption's first line in place of the item's title, such as its run's. */
@@ -430,7 +432,7 @@ export function Tile(props: {
         <Ring flat />
       </Show>
       <Show when={props.selecting}>
-        <Tick on={props.selected} />
+        <Tick square={props.square} on={props.selected} />
       </Show>
     </a>
   );
