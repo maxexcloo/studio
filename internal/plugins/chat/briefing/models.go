@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/generation"
 	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
@@ -21,7 +22,7 @@ func (s *Service) startModel(ctx context.Context, a accounts.Account, kind strin
 	if s.Radiance == nil {
 		return "", nil
 	}
-	model, err := tools.ResolveModel(ctx, s.Services, a, tools.Role(kind), "")
+	model, err := tools.ResolveModel(ctx, s.Services, a, generation.Role(kind), "")
 	if err != nil {
 		// A Studio with no model of the kind has none to name.
 		if _, none := errors.AsType[plugin.ToolError](err); !none {
@@ -35,7 +36,7 @@ func (s *Service) startModel(ctx context.Context, a accounts.Account, kind strin
 // GenerationModels names the models the account's images and videos start on for the system prompt,
 // with their prompting guides, the video one's only where video says the chat is about video, and
 // returns the guides it gives. A guide Radiance can't look up now is left out. A prompt for a model whose
-// guide it doesn't give is adapted as it runs (tools.WithGuides). A ctx that doesn't follow guides
+// guide it doesn't give is adapted as it runs (generation.WithGuides). A ctx that doesn't follow guides
 // (Guided) has none to give.
 func (s *Service) GenerationModels(ctx context.Context, account int64, video bool) (told string, given [][]string, err error) {
 	a, err := s.Store.Accounts.EnabledAccount(ctx, account)

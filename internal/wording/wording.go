@@ -34,7 +34,8 @@ func Words(text string) []string {
 	})
 }
 
-// MinorWords carry no idea of their own, so two ideas sharing them still differ.
+// MinorWords carry no idea of their own, so two ideas sharing them still differ. The camera's are
+// among them, as how a thing is filmed doesn't say what happens in it.
 var MinorWords = map[string]bool{"a": true, "an": true, "and": true, "as": true, "at": true, "her": true, "his": true,
 	"in": true, "into": true, "is": true, "it": true, "its": true, "of": true, "on": true, "the": true, "their": true,
 	"then": true, "to": true, "with": true, "while": true, "from": true, "by": true, "over": true, "up": true,

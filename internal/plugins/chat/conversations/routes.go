@@ -12,9 +12,9 @@ import (
 
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/plugin"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/settings"
@@ -126,7 +126,7 @@ func (s *Service) Edit(ctx context.Context, a accounts.Account, in wire.Conversa
 		return c, assistant.ErrInput
 	}
 	// Renaming keeps a model that has since gone.
-	var preset *radiance.Preset
+	var preset *asking.Preset
 	if in.Model != nil && *in.Model != c.Model {
 		chosen, err := s.Model(ctx, a, *in.Model)
 		if err != nil {

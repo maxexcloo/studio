@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/assistant"
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
@@ -52,7 +53,7 @@ func TestFailedReplyIsActionable(t *testing.T) {
 		{post(context.DeadlineExceeded), slow},
 		{post(context.Canceled), "Studio stopped during this reply"},
 		{errToolRounds, "Reached the tool-round limit — send a follow-up to continue"},
-		{fmt.Errorf("reply: %w", radiance.ErrUnusable), "The model returned an unreadable reply — try again or switch models"},
+		{fmt.Errorf("reply: %w", asking.ErrUnusable), "The model returned an unreadable reply — try again or switch models"},
 		{post(errors.New("no such host")), unreachable},
 		{&net.OpError{Op: "dial", Err: syscall.ECONNREFUSED}, unreachable},
 		{syscall.ECONNRESET, unreachable},

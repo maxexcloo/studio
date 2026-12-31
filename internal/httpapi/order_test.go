@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"go/parser"
 	"go/token"
 	"io/fs"
@@ -9,6 +10,9 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // parts are the API's packages in the order they may import one another, each only those before it. The root,
@@ -90,5 +94,19 @@ func TestTheRestOfStudioUsesOnlyTheWholeAPI(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A name two parts gave a tool would leave one of them out without a word.
+func TestEachToolHasOnePart(t *testing.T) {
+	t.Parallel()
+	some := func(context.Context, accounts.Account, plugin.BenchmarkQuery) (any, error) { return nil, nil }
+	on := plugin.Services{Enabled: func(string) bool { return true }, Admin: &plugin.Admin{Benchmarks: some}}
+	total := 0
+	for _, tools := range partTools {
+		total += len(tools(on))
+	}
+	if all := len(Tools(on)); all != total {
+		t.Errorf("the parts have %d tools, of which Studio offers %d", total, all)
 	}
 }

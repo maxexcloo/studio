@@ -14,6 +14,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
@@ -696,11 +697,11 @@ func TestAdmissionRefusalWithdrawsWhileTransientErrorsRetry(t *testing.T) {
 func TestNothingIsMadeInPlaceOfAnUnwrittenIdea(t *testing.T) {
 	t.Parallel()
 	for name, test := range map[string]struct {
-		assistant *radiance.Assistant
+		assistant *choosing.Assistant
 		message   string
 	}{
-		"unusable": {&radiance.Assistant{}, "The Text Model's Idea Wasn't Usable · Trying Another"},
-		"no model": {&radiance.Assistant{Unattended: func(context.Context) bool { return false }}, "Waiting for a Text Model"},
+		"unusable": {&choosing.Assistant{}, "The Text Model's Idea Wasn't Usable · Trying Another"},
+		"no model": {&choosing.Assistant{Unattended: func(context.Context) bool { return false }}, "Waiting for a Text Model"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

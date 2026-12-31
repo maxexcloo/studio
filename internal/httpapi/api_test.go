@@ -1,10 +1,12 @@
 package httpapi_test
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/auth"
@@ -78,5 +80,25 @@ func TestSameOriginEnforcesEnvConfiguredPublicURL(t *testing.T) {
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("matching origin answered %d, want 204", rec.Code)
+	}
+}
+
+// Chat and MCP are told the plugins that are on through maintenance, as Copy Diagnostics tells the web app.
+func TestMaintenanceNamesThePluginsThatAreOn(t *testing.T) {
+	t.Parallel()
+	f, tools := everyTool(t)
+	type health struct{ Plugins []string }
+	shown := apitest.ReadJSON[health](t, apitest.Request(t, f, "GET", "/api/diagnostics", "", nil, 200))
+	account, err := f.DB.Accounts.Account(t.Context(), "local", "Studio")
+	if err != nil {
+		t.Fatal(err)
+	}
+	status, err := tools["maintenance"].Call(t.Context(), account, json.RawMessage(`{}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(status)
+	if told := apitest.ReadJSONBytes[struct{ Health health }](t, raw).Health; len(shown.Plugins) == 0 || !slices.Equal(told.Plugins, shown.Plugins) {
+		t.Errorf("maintenance names %v, and diagnostics %v", told.Plugins, shown.Plugins)
 	}
 }

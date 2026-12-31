@@ -8,9 +8,9 @@ import (
 	"strings"
 
 	libraryguides "github.com/maxexcloo/studio/internal/library/guides"
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue/capability"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/wording"
 )
@@ -37,7 +37,7 @@ const batchJob = "enhance-batch"
 // followed for Prompt History.
 func (s *Service) EnhanceTogether(ctx context.Context, a accounts.Account, input Input, together []string, asked string, aside []string) ([]Enhanced, string, error) {
 	input.Action, input.Prompt, input.together, input.asked, input.setAside = "rewrite", strings.Join(together, "\n"), together, asked, aside
-	draft, err := s.Assist(radiance.WithPrompts(ctx, len(together)), a, input)
+	draft, err := s.Assist(asking.WithPrompts(ctx, len(together)), a, input)
 	return draft.together, draft.Guide, err
 }
 

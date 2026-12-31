@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/statistics"
@@ -27,8 +28,8 @@ func LookAtCharacter(ctx context.Context, client *radiance.Client, vision, role,
 	if !ok {
 		return Seen{}, fmt.Errorf("no character picture is a %q", role)
 	}
-	ctx = radiance.WithJSONObject(radiance.Because(radiance.WithJob(ctx, "character-check"), vision, statistics.ReasonVision))
-	text, err := radiance.See(ctx, client, vision, prompts.CheckCharacter(card, appearance), []string{image})
+	ctx = asking.WithJSONObject(asking.Because(asking.WithJob(ctx, "character-check"), vision, statistics.ReasonVision))
+	text, err := asking.See(ctx, client, vision, prompts.CheckCharacter(card, appearance), []string{image})
 	if err != nil {
 		return Seen{}, err
 	}
@@ -43,7 +44,7 @@ func ReadLook(card prompts.Card, text string) (Seen, error) {
 		Whole *bool
 		Fault string
 	}
-	if err := radiance.ReplyJSON(text, &reply); err != nil {
+	if err := asking.ReplyJSON(text, &reply); err != nil {
 		return Seen{}, err
 	}
 	if reply.Count == nil || reply.Whole == nil {

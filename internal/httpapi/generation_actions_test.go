@@ -22,6 +22,7 @@ import (
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/library/templates"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat"
@@ -30,7 +31,6 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/jobs"
@@ -789,9 +789,9 @@ func TestNextStepsWriteWithACloudAssistantModelAndFallBackWhileItIsOut(t *testin
 // A cloud assistant model slower than CloudWait counts as out. Not parallel: it changes CloudWait,
 // which every other test's asks read.
 func TestNextStepsFallBackWhenTheCloudModelIsSlow(t *testing.T) {
-	wait := radiance.CloudWait
-	radiance.CloudWait = 50 * time.Millisecond
-	t.Cleanup(func() { radiance.CloudWait = wait })
+	wait := choosing.CloudWait
+	choosing.CloudWait = 50 * time.Millisecond
+	t.Cleanup(func() { choosing.CloudWait = wait })
 	release := make(chan struct{})
 	c := cloudNextSteps(t, func(http.ResponseWriter, *http.Request) { <-release })
 	t.Cleanup(func() { close(release) })

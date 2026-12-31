@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/ideas/ideastest"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
@@ -199,7 +200,7 @@ func TestChooseCountsWhatTheRequestSettles(t *testing.T) {
 	if plan, err := (Compiler{Ask: w.ask}).Choose(t.Context(), Brief{Unwanted: never}, 1); err == nil {
 		t.Errorf("ideas that can't be used became %+v", plan)
 	}
-	if _, err := (Compiler{}).Choose(t.Context(), Brief{}, 1); !errors.Is(err, radiance.ErrNoModel) {
+	if _, err := (Compiler{}).Choose(t.Context(), Brief{}, 1); !errors.Is(err, choosing.ErrNoModel) {
 		t.Errorf("no text model gave %v", err)
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/domains/domainstest"
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/library/templates"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/prompts"
@@ -98,7 +99,7 @@ func TestOnlyDirectChangesSeeTastesLimitsAlone(t *testing.T) {
 		"an add-on alone":   {one, assist(Input{Action: "rewrite", AddOns: &[]string{"improve:fix"}}), false},
 		"Creative":          {one, assist(Input{Action: "rewrite", TemplateID: "improve:creative"}), true},
 		"a described picture": {one, func(t *testing.T, s *Service, a accounts.Account) error {
-			s.Assistant = &radiance.Assistant{Model: "cloud/talker", CloudChat: func(ctx context.Context, model string, messages []radiance.ChatMessage) (string, error) {
+			s.Assistant = &choosing.Assistant{Model: "cloud/talker", CloudChat: func(ctx context.Context, model string, messages []radiance.ChatMessage) (string, error) {
 				reply, err := s.Cloud.Converse(ctx, model, messages, nil, nil)
 				return reply.Content, err
 			}}

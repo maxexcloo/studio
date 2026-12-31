@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"slices"
 
+	"github.com/maxexcloo/studio/internal/generation"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -86,7 +87,7 @@ func (s *service) makeVideo(ctx context.Context, a accounts.Account, in videoFor
 		}
 		return s.save(ctx, a, board.ID, join)
 	}
-	wanted := make([]tools.Shot, len(shots))
+	wanted := make([]generation.Shot, len(shots))
 	for i, t := range shots {
 		wanted[i] = t.wanted(cast)
 		wanted[i].Still = t.Still.ID

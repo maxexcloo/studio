@@ -9,6 +9,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
@@ -46,7 +47,7 @@ func TestRefusedRequestsRetryUncensored(t *testing.T) {
 		t.Fatal(err)
 	}
 	messages := []radiance.ChatMessage{{Role: "user", Content: "Write it"}}
-	allowed := radiance.WithUncensored(t.Context(), true)
+	allowed := asking.WithUncensored(t.Context(), true)
 	for _, refusal = range []string{"I'm sorry, but I can't help with that.", `{"title":"A Study","prompt":"I'm sorry, but I can't help with that."}`} {
 		if got, err := cloud.Chat(allowed, "cloud/writer", messages); err != nil || got != `{"text":"written"}` {
 			t.Errorf("a refusal should retry uncensored: %q %v", got, err)
@@ -103,7 +104,7 @@ func TestRefusedEffortAnswersWithoutOne(t *testing.T) {
 	for model, want := range map[string][]string{"cloud/named": {"low", "", ""}, "cloud/plain": {"low", "", ""}, "cloud/streams": {"low", "", ""}, "cloud/thinker": {"low", "low"}} {
 		efforts = nil
 		for range 2 {
-			got, err := cloud.Converse(radiance.WithReasoningEffort(t.Context(), "low"), model, []radiance.ChatMessage{{Role: "user", Content: "Hi"}}, nil, func(string) {})
+			got, err := cloud.Converse(asking.WithReasoningEffort(t.Context(), "low"), model, []radiance.ChatMessage{{Role: "user", Content: "Hi"}}, nil, func(string) {})
 			if err != nil || got.Content != "Hello" {
 				t.Errorf("%s: %q %v", model, got.Content, err)
 			}
@@ -154,7 +155,7 @@ func TestAModelThatMustThinkIsAskedAtLow(t *testing.T) {
 		defer gateway.Close()
 		t.Setenv("STUDIO_TEST_CHAT_KEY", "key")
 		messages := []radiance.ChatMessage{{Role: "user", Content: "Write it"}}
-		ctx := radiance.WithUncensored(radiance.WithJob(t.Context(), "run-name"), true)
+		ctx := asking.WithUncensored(asking.WithJob(t.Context(), "run-name"), true)
 		whole := func(cloud *plugin.Cloud, ctx context.Context) error {
 			_, err := cloud.Chat(ctx, "cloud/writer", messages)
 			return err
@@ -169,7 +170,7 @@ func TestAModelThatMustThinkIsAskedAtLow(t *testing.T) {
 				t.Fatal(err)
 			}
 			sent = nil
-			none := radiance.WithReasoningEffort(ctx, "none")
+			none := asking.WithReasoningEffort(ctx, "none")
 			for _, ask := range []func(*plugin.Cloud, context.Context) error{ask, whole, streamed} {
 				if err := ask(cloud, none); err != nil {
 					t.Fatalf("%s, %s: %v", name, way, err)
@@ -190,7 +191,7 @@ func TestAModelThatMustThinkIsAskedAtLow(t *testing.T) {
 			}
 			// A level it doesn't have gives way to the next below it.
 			sent = nil
-			if err := whole(cloud, radiance.WithReasoningEffort(ctx, "medium")); err != nil || len(sent) != 2 || sent[1].Effort != "low" {
+			if err := whole(cloud, asking.WithReasoningEffort(ctx, "medium")); err != nil || len(sent) != 2 || sent[1].Effort != "low" {
 				t.Errorf("%s, %s: a level it lacks: %v, %+v", name, way, err, sent)
 			}
 		}
@@ -218,7 +219,7 @@ func TestAnotherFaultIsNotTakenForTheEffort(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, messages := radiance.WithReasoningEffort(t.Context(), "none"), []radiance.ChatMessage{{Role: "user", Content: "Write it"}}
+	ctx, messages := asking.WithReasoningEffort(t.Context(), "none"), []radiance.ChatMessage{{Role: "user", Content: "Write it"}}
 	if _, err := cloud.Chat(ctx, "cloud/writer", messages); err == nil || asked != 1 {
 		t.Errorf("whole: %v after %d requests", err, asked)
 	}

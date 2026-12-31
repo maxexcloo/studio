@@ -20,6 +20,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/testsqlite"
+	"github.com/maxexcloo/studio/internal/upkeep"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -126,7 +127,7 @@ func idlePerformance(t *testing.T, data perfDatabase) {
 		},
 	}
 	client := radiance.New(cfg.Radiance.URL, cfg.Radiance.APIKey)
-	if _, err := plugin.Load(ctx, plugins.All, cfg.Plugins, plugin.Services{Store: data.db, Radiance: client, Background: radiance.NewBackground(client.FleetLoad, radiance.Window{}, 6000), Models: cfg.Models, Switches: cfg.Background}, events.New(), httpapi.Tools); err != nil {
+	if _, err := plugin.Load(ctx, plugins.All, cfg.Plugins, plugin.Services{Store: data.db, Radiance: client, Background: upkeep.New(client.FleetLoad, upkeep.Window{}, 6000), Models: cfg.Models, Switches: cfg.Background}, events.New(), httpapi.Tools); err != nil {
 		t.Fatal(err)
 	}
 	err := data.db.Write(ctx, func(tx *sql.Tx) error {

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/library/writer"
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -52,7 +53,7 @@ func (c Choice) Make(ctx context.Context, shown string, images []string, ask fun
 		approaches[i] = writer.Approach{Name: t.Name, Is: cmp.Or(t.Description, t.Instruction)}
 	}
 	var picked Template
-	_, err := radiance.Write(radiance.WithJob(ctx, "template-pick"),
+	_, err := asking.Write(asking.WithJob(ctx, "template-pick"),
 		[]radiance.ChatMessage{{Role: "system", Content: writer.Choose(c.Asks, approaches)}, {Role: "user", Content: shown, Images: images}}, ask,
 		func(reply *struct{ Choice string }) string {
 			// Some answer with the whole line.

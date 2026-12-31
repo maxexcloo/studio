@@ -6,9 +6,9 @@ import (
 	"time"
 
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/upkeep"
 )
 
 // CloseAlike is how alike two ideas are, by meaning, to be the same one.
@@ -27,7 +27,7 @@ func (s *Service) EmbedTexts(ctx context.Context, texts []string, background boo
 	}
 	var err error
 	if background && s.Background != nil {
-		err = s.Background.Do(ctx, radiance.Embedding, s.Models.Embedding, embed)
+		err = s.Background.Do(ctx, upkeep.Embedding, s.Models.Embedding, embed)
 	} else {
 		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()

@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/generation"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -44,7 +45,7 @@ func (s *Service) motionAsk(ctx context.Context, a accounts.Account, key savedKe
 	if s.Queue == nil || s.Radiance == nil {
 		return ask
 	}
-	video, err := tools.ResolveModel(ctx, s.Services, a, tools.RoleVideo, "")
+	video, err := tools.ResolveModel(ctx, s.Services, a, generation.RoleVideo, "")
 	if err != nil {
 		return ask
 	}

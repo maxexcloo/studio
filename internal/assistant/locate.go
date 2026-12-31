@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -199,11 +200,11 @@ func unseen(seen []sighting) (n int) {
 
 // sighted reads a look's reply, or why there is none.
 func sighted(reply string, err error) (out sighting, _ error) {
-	if radiance.Declined(reply, err) {
+	if asking.Declined(reply, err) {
 		return out, cmp.Or(err, radiance.ErrRefused)
 	}
 	if err == nil {
-		err = radiance.ReplyJSON(reply, &out)
+		err = asking.ReplyJSON(reply, &out)
 	}
 	return out, err
 }
@@ -217,11 +218,11 @@ func (s *Service) sight(ctx context.Context, a accounts.Account, instruction, pi
 		ok    bool
 		err   error
 	}
-	looking, stop := context.WithCancel(radiance.WithJob(ctx, "inspect"))
+	looking, stop := context.WithCancel(asking.WithJob(ctx, "inspect"))
 	back := make(chan glance, looks)
 	for range looks {
 		// Each look is a call of its own, so that three at once don't count as retries.
-		call, done := radiance.WithCall(looking)
+		call, done := asking.WithCall(looking)
 		defer done()
 		go func() {
 			reply, ok, err := s.lookCloud(call, instruction, picture)
@@ -247,7 +248,7 @@ func (s *Service) sight(ctx context.Context, a accounts.Account, instruction, pi
 			}
 			one, err := sighted(g.reply, g.err)
 			switch {
-			case radiance.Declined("", err):
+			case asking.Declined("", err):
 				refused = err
 			case err != nil:
 				failed = err
@@ -281,7 +282,7 @@ func (s *Service) sight(ctx context.Context, a accounts.Account, instruction, pi
 // locateImage has the vision model find a named fault in an image and write the instruction that has
 // an edit model put it right.
 func (s *Service) locateImage(ctx context.Context, a accounts.Account, prompt, fault, picture string) Inspection {
-	ctx = radiance.WithUncensored(s.WriteFor(ctx, a), a.Access.Features["uncensoredModels"])
+	ctx = asking.WithUncensored(s.WriteFor(ctx, a), a.Access.Features["uncensoredModels"])
 	named, _ := json.Marshal(MenuText(fault, MaxFault))
 	summary, _ := json.Marshal(MenuText(prompt, 2000))
 	seen, err := s.sight(ctx, a, prompts.Lines(
@@ -296,7 +297,7 @@ func (s *Service) locateImage(ctx context.Context, a accounts.Account, prompt, f
 	switch {
 	case errors.Is(err, ErrNoVision):
 		return Inspection{Status: "unavailable", Reason: "No model can read images right now"}
-	case radiance.Declined("", err):
+	case asking.Declined("", err):
 		return Inspection{Status: "unavailable", Reason: "The vision model declined to read this image"}
 	case err != nil:
 		slog.Warn("Fix This found no place", "error", err)

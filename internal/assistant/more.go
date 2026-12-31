@@ -8,9 +8,9 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/items"
@@ -39,8 +39,8 @@ const (
 
 // More queues new results like an item or its set from written prompt variations.
 func (s *Service) More(ctx context.Context, a accounts.Account, input MoreInput) ([]jobs.Job, error) {
-	ctx = radiance.WithJob(ctx, "more")
-	ctx = radiance.WithUncensored(s.named(ctx, a, input.Model), a.Access.Features["uncensoredModels"])
+	ctx = asking.WithJob(ctx, "more")
+	ctx = asking.WithUncensored(s.named(ctx, a, input.Model), a.Access.Features["uncensoredModels"])
 	if input.Count == 0 {
 		input.Count = 2
 	}

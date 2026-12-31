@@ -54,6 +54,7 @@ import (
 	"github.com/maxexcloo/studio/internal/httpapi/personal"
 	"github.com/maxexcloo/studio/internal/httpapi/serving"
 	"github.com/maxexcloo/studio/internal/httpapi/signin"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
@@ -61,6 +62,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/updater"
+	"github.com/maxexcloo/studio/internal/upkeep"
 )
 
 type API struct {
@@ -70,11 +72,11 @@ type API struct {
 	Media   *media.Files
 	Gallery *gallerydomain.Service
 	// Background learns when people use Studio; it may be nil.
-	Background *radiance.Background
+	Background *upkeep.Background
 	Queue      *queue.Queue
 	Radiance   *radiance.Client
 	// Assistant chooses the chat models Studio writes with; it may be nil.
-	Assistant *radiance.Assistant
+	Assistant *choosing.Assistant
 	PublicURL string
 	Plugins   map[string]plugin.Contribution
 	// Agent is studio-agent, beside Radiance or in-process; nil where Studio has none.
@@ -85,8 +87,7 @@ type API struct {
 	// Benchmarks is nil where Studio can't run them, as in tests.
 	Benchmarks *benchmark.Runner
 	// Updater is non-nil only when Studio runs as a writable standalone binary.
-	Updater     *updater.Updater
-	pluginNames []string
+	Updater *updater.Updater
 }
 
 // Admin is the actions core tools share with their screens' routes.
@@ -112,11 +113,14 @@ func untyped[In, Out any](call plugin.Call[In, Out]) plugin.Call[In, any] {
 	return func(ctx context.Context, account accounts.Account, in In) (any, error) { return call(ctx, account, in) }
 }
 
+// partTools are the tools of each part that has any, no two of which may have one name.
+var partTools = []func(plugin.Services) map[string]plugin.Tool{gallery.Tools, mediafiles.Tools, generate.Tools, activity.Tools, people.Tools, appsettings.Tools, personal.Tools, monitoring.Tools}
+
 // Tools are Studio's own tools, which Chat and MCP offer beside the plugins', built on the services plugins get.
 func Tools(on plugin.Services) map[string]plugin.Tool {
 	all := map[string]plugin.Tool{}
-	for _, part := range []map[string]plugin.Tool{gallery.Tools(on), mediafiles.Tools(on), generate.Tools(on), activity.Tools(on), people.Tools(on), appsettings.Tools(on), personal.Tools(on), monitoring.Tools(on)} {
-		maps.Copy(all, part)
+	for _, tools := range partTools {
+		maps.Copy(all, tools(on))
 	}
 	return all
 }
@@ -189,6 +193,18 @@ func (a API) activity() activity.API {
 	return activity.API{DB: a.DB, Events: a.Events, Queue: a.Queue, Radiance: a.Radiance, Cloud: cloud, Dream: dream}
 }
 
+// pluginNames are the plugins that are on, A–Z, without the parts every Studio runs; nil where there are none.
+func (a API) pluginNames() []string {
+	var names []string
+	for id, part := range a.Plugins {
+		if !part.Core {
+			names = append(names, id)
+		}
+	}
+	slices.Sort(names)
+	return names
+}
+
 // people is everyone who uses this Studio.
 func (a API) people() people.API {
 	return people.API{Auth: a.Auth, DB: a.DB, Events: a.Events, Media: a.Media, Queue: a.Queue}
@@ -200,7 +216,7 @@ func (a API) EraseDeleted(ctx context.Context) { a.people().EraseDeleted(ctx) }
 // appsettings is Studio's own settings.
 func (a API) appsettings() appsettings.API {
 	return appsettings.API{Agent: a.Agent, Assistant: a.Assistant, Auth: a.Auth, DB: a.DB, Events: a.Events, Generation: a.generation(), Radiance: a.Radiance,
-		Settings: a.Settings, Updater: a.Updater, PublicURL: a.PublicURL, PluginNames: a.pluginNames}
+		Settings: a.Settings, Updater: a.Updater, PublicURL: a.PublicURL, PluginNames: a.pluginNames()}
 }
 
 // PublishUpdate sends an updater status change to every administrator's event stream.
@@ -210,13 +226,13 @@ func (a API) PublishUpdate(ctx context.Context, status updater.Status) {
 
 // personal is what someone sets and sees for themselves.
 func (a API) personal() personal.API {
-	return personal.API{Auth: a.Auth, DB: a.DB, Events: a.Events, Settings: a.appsettings(), PluginNames: a.pluginNames, Version: a.Version}
+	return personal.API{Auth: a.Auth, DB: a.DB, Events: a.Events, Settings: a.appsettings(), PluginNames: a.pluginNames(), Version: a.Version}
 }
 
 // monitoring is how well Studio and what it runs on are doing.
 func (a API) monitoring() monitoring.API {
 	return monitoring.API{Agent: a.Agent, Assistant: a.Assistant, Benchmarks: a.Benchmarks, DB: a.DB, Gallery: a.Gallery, Plugins: a.Plugins, Radiance: a.Radiance,
-		Settings: a.Settings, PluginNames: a.pluginNames}
+		Settings: a.Settings, PluginNames: a.pluginNames()}
 }
 
 // ownRoutes are the routes no part serves.
@@ -253,12 +269,6 @@ func (a API) Routes() []Route {
 }
 
 func (a API) Handler() http.Handler {
-	for id, part := range a.Plugins {
-		if !part.Core {
-			a.pluginNames = append(a.pluginNames, id)
-		}
-	}
-	slices.Sort(a.pluginNames)
 	signedIn := a.signin().Required
 	mux := http.NewServeMux()
 	for _, route := range a.Routes() {

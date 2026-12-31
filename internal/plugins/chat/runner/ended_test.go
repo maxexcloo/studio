@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/assistant"
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat/answering"
 	"github.com/maxexcloo/studio/internal/plugins/chat/briefing"
@@ -44,7 +45,7 @@ func TestChatEndsAStreamedBatchWithItsTurn(t *testing.T) {
 	var calling *runner.Service
 	var worked <-chan struct{}
 	s, a = chattest.New(t, func(ctx context.Context, model string, messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string)) (radiance.ChatMessage, error) {
-		reply, err := radiance.Ask(ctx, gateway, model, messages, tools, delta)
+		reply, err := asking.Ask(ctx, gateway, model, messages, tools, delta)
 		worked, _ = calling.UnderWay("c")
 		if err == nil {
 			err = s.Store.Write(ctx, func(tx *sql.Tx) error {

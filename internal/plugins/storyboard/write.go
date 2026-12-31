@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/domains"
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/provenance"
@@ -74,7 +74,7 @@ func (s *service) write(ctx context.Context, a accounts.Account, in writeForm) (
 	s.changed(a.ID, in.ID)
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), writeTimeout)
 	defer cancel()
-	ctx, writers := radiance.WithWriters(ctx)
+	ctx, writers := asking.WithWriters(ctx)
 	written, err := s.Writer().Shots(ctx, a, domains.ShotBrief{Brief: board.Brief, Count: in.Count, Characters: cast, ImageModel: board.ImageModel, VideoModel: board.VideoModel})
 	s.finish(in.ID)
 	if err != nil {

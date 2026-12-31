@@ -8,11 +8,11 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/dream/projects"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/prompts"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/wording"
 )
@@ -66,7 +66,7 @@ func (s *Service) fromBrowsing(ctx context.Context, a accounts.Account, names, t
 		}
 		return checkNewProject(reply.Name, reply.Description, reply.Styles, reply.Examples, names)
 	})
-	if errors.Is(err, radiance.ErrUnusable) || err == nil && reply.Skip {
+	if errors.Is(err, asking.ErrUnusable) || err == nil && reply.Skip {
 		return nil, nil
 	}
 	if err != nil {

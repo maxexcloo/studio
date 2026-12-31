@@ -10,11 +10,11 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/projects"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
 )
@@ -154,7 +154,7 @@ func proposalCounts(ctx context.Context, tx *sql.Tx, account int64) (pending, to
 // limits, and publishes each. Callers hold the account in batching.
 func (s *Service) proposeBatch(ctx context.Context, a accounts.Account) ([]wire.Proposal, error) {
 	drafted, err := s.drafts(ctx, a)
-	if err != nil && !errors.Is(err, radiance.ErrNoModel) {
+	if err != nil && !errors.Is(err, choosing.ErrNoModel) {
 		// What the text model didn't write waits for the next batch; the rest go ahead.
 		slog.Warn("Dream's suggestions were cut short", "account", a.ID, "written", len(drafted), "error", err)
 	}

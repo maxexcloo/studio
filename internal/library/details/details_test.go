@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/library/writer"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
@@ -160,7 +161,7 @@ func TestTidyTitleKeepsWhatALoraIsFor(t *testing.T) {
 func TestTheTextModelIsToldWhatEachRoleIs(t *testing.T) {
 	t.Parallel()
 	var asked string
-	s := New(core.New(plugin.Services{Assistant: &radiance.Assistant{Model: "cloud/writer",
+	s := New(core.New(plugin.Services{Assistant: &choosing.Assistant{Model: "cloud/writer",
 		CloudChat: func(_ context.Context, _ string, messages []radiance.ChatMessage) (string, error) {
 			asked = messages[0].Content
 			return `{}`, nil
@@ -190,7 +191,7 @@ func TestWordsAreKeptOnce(t *testing.T) {
 	}))
 	defer upstream.Close()
 	s := New(core.New(plugin.Services{Store: librarytest.Store(t), Agent: agent.NewClient(upstream.URL, ""), Radiance: radiance.New(upstream.URL, ""),
-		Assistant: &radiance.Assistant{Model: "cloud/writer", CloudChat: func(context.Context, string, []radiance.ChatMessage) (string, error) {
+		Assistant: &choosing.Assistant{Model: "cloud/writer", CloudChat: func(context.Context, string, []radiance.ChatMessage) (string, error) {
 			return `{"triggers":["harbour ink","Harbour Ink"],"tags":["ink"," harbour ","INK"]}`, nil
 		}}}))
 	for id, want := range map[string]string{"bare": `["ink","harbour"]`, "tagged": `["Fog","sea"]`} {

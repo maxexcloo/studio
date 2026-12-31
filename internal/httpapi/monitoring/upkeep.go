@@ -6,8 +6,8 @@ import (
 	gallerydomain "github.com/maxexcloo/studio/internal/gallery"
 	"github.com/maxexcloo/studio/internal/httpapi/core"
 	"github.com/maxexcloo/studio/internal/httpapi/gallery"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
@@ -33,9 +33,9 @@ func (a API) describing(ctx context.Context, account accounts.Account, read func
 }
 
 // assistantStatus is whether anyone is here and the model Studio's background work uses now.
-func (a API) assistantStatus(ctx context.Context, account accounts.Account, _ plugin.None) (radiance.AssistantStatus, error) {
+func (a API) assistantStatus(ctx context.Context, account accounts.Account, _ plugin.None) (choosing.AssistantStatus, error) {
 	if err := core.Administrators(account); err != nil || a.Assistant == nil {
-		return radiance.AssistantStatus{}, err
+		return choosing.AssistantStatus{}, err
 	}
-	return a.Assistant.Status(radiance.WithAccount(ctx, account)), nil
+	return a.Assistant.Status(choosing.WithAccount(ctx, account)), nil
 }

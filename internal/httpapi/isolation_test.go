@@ -20,6 +20,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
@@ -164,7 +165,8 @@ var itemBodies = map[string]string{
 // and asks as account 1, which has none.
 type besideAnother struct {
 	apitest.Fixture
-	t *testing.T
+	t     *testing.T
+	tools map[string]plugin.Tool
 	// other is the other account's ID, and token its MCP token's.
 	other int64
 	token string
@@ -183,7 +185,7 @@ func newBesideAnother(t *testing.T, early, alone func(*besideAnother)) *besideAn
 	t.Helper()
 	s := &besideAnother{t: t}
 	radiance := radiancefake.New()
-	f, _ := everyToolOn(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	f, tools := everyToolOn(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		sent, _ := io.ReadAll(r.Body)
 		if !s.found.Load() && (strings.Contains(string(sent), "Private") || strings.Contains(string(sent), "data:image/")) {
 			t.Errorf("%s %s was sent another account's: %.300s", r.Method, r.URL.Path, sent)
@@ -191,7 +193,7 @@ func newBesideAnother(t *testing.T, early, alone func(*besideAnother)) *besideAn
 		r.Body = io.NopCloser(bytes.NewReader(sent))
 		radiance.ServeHTTP(w, r)
 	}))
-	s.Fixture = f
+	s.Fixture, s.tools = f, tools
 	// A user may use every part, so none is refused before whose the thing is.
 	features := map[string]bool{}
 	for _, feature := range accounts.Features {
@@ -292,6 +294,34 @@ func (s *besideAnother) picture(account, id int64, prompt string) {
 	}
 }
 
+// handOver makes everything the other account has account 1's.
+func (s *besideAnother) handOver() {
+	s.t.Helper()
+	ctx := s.t.Context()
+	if err := s.DB.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "PRAGMA defer_foreign_keys=ON"); err != nil {
+			return err
+		}
+		rows, err := tx.QueryContext(ctx, `SELECT t.name FROM pragma_table_list t, pragma_table_info(t.name) c WHERE t.schema='main' AND t.type='table' AND c.name='account_id'`)
+		if err != nil {
+			return err
+		}
+		tables, err := database.Collect(rows, func(rows *sql.Rows) (name string, err error) { return name, rows.Scan(&name) })
+		if err != nil {
+			return err
+		}
+		for _, table := range tables {
+			if _, err := tx.ExecContext(ctx, fmt.Sprintf("UPDATE OR IGNORE %q SET account_id=1 WHERE account_id=?", table), s.other); err != nil {
+				return fmt.Errorf("%s: %w", table, err)
+			}
+		}
+		return nil
+	}); err != nil {
+		s.t.Fatal(err)
+	}
+	s.found.Store(true)
+}
+
 func (s *besideAnother) ask(method, path, body string) (int, string) {
 	s.t.Helper()
 	r, err := http.NewRequest(method, s.URL+path, strings.NewReader(body))
@@ -364,7 +394,7 @@ func TestAnotherAccountsWorkIsNotFound(t *testing.T) {
 			t.Fatalf("a job shows another account's character: %s %v", shows, err)
 		}
 	}, nil)
-	f, ctx := s.Fixture, t.Context()
+	f := s.Fixture
 
 	contract, err := os.ReadFile("../../frontend/src/api/types.gen.ts")
 	if err != nil {
@@ -494,28 +524,7 @@ func TestAnotherAccountsWorkIsNotFound(t *testing.T) {
 	// Their own, the same requests find them. Deleting comes last, and what is within a thing before it.
 	apitest.Exec(t, f, "DELETE FROM gallery_collections WHERE account_id=1 AND id='theirs'")
 	apitest.Exec(t, f, "DELETE FROM gallery_views WHERE account_id=1")
-	if err := f.DB.Write(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, "PRAGMA defer_foreign_keys=ON"); err != nil {
-			return err
-		}
-		rows, err := tx.QueryContext(ctx, `SELECT t.name FROM pragma_table_list t, pragma_table_info(t.name) c WHERE t.schema='main' AND t.type='table' AND c.name='account_id'`)
-		if err != nil {
-			return err
-		}
-		tables, err := database.Collect(rows, func(rows *sql.Rows) (name string, err error) { return name, rows.Scan(&name) })
-		if err != nil {
-			return err
-		}
-		for _, table := range tables {
-			if _, err := tx.ExecContext(ctx, fmt.Sprintf("UPDATE OR IGNORE %q SET account_id=1 WHERE account_id=?", table), s.other); err != nil {
-				return fmt.Errorf("%s: %w", table, err)
-			}
-		}
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	s.found.Store(true)
+	s.handOver()
 	if _, answer := s.ask("GET", "/api/media/1/derived", ""); !strings.Contains(answer, "Private garden at dusk") {
 		t.Errorf("what was made from an item was answered its owner %s", answer)
 	}
@@ -701,7 +710,8 @@ func TestReadsAreTheSameBesideAnotherAccount(t *testing.T) {
 			}
 			asked := route + " asked by " + role
 			if shown := differences("", beside[asked], before[asked], after[asked]); len(shown) > 0 {
-				t.Errorf("%s differs beside another account at %s: %.600v, not %.600v", asked, strings.Join(shown, ", "), beside[asked], before[asked])
+				said, alone := fmt.Sprint(beside[asked]), fmt.Sprint(before[asked])
+				t.Errorf("%s differs beside another account at %s: %.600s, not %.600s", asked, strings.Join(shown, ", "), said, alone)
 			}
 		}
 	}

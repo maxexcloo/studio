@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/library/records"
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -43,7 +44,7 @@ func batchWriter(t *testing.T, replies ...string) (s *Service, a accounts.Accoun
 	s, a = partsService(t)
 	asked, tokens = &[]string{}, &[]int{}
 	s.Cloud.Converse = func(ctx context.Context, _ string, messages []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
-		*asked, *tokens = append(*asked, messages[0].Content+"\n"+messages[len(messages)-1].Content), append(*tokens, radiance.MaxTokens(ctx))
+		*asked, *tokens = append(*asked, messages[0].Content+"\n"+messages[len(messages)-1].Content), append(*tokens, asking.MaxTokens(ctx))
 		return radiance.ChatMessage{Role: "assistant", Content: replies[min(len(*asked), len(replies))-1]}, nil
 	}
 	return s, a, asked, tokens

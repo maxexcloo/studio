@@ -6,9 +6,9 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/assistant"
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/prompts"
-	"github.com/maxexcloo/studio/internal/radiance"
 )
 
 var summaryInstruction = prompts.Lines("Condense this earlier part of a conversation between a person and the Studio assistant into a brief of at most 150 words for carrying it on: what the person asked for and still wants, such as models, shapes, looks and exclusions, what they decided, and what was made. Record a count only when they asked for it to hold from now on; otherwise each count belonged to its own request.",
@@ -19,7 +19,7 @@ var summaryInstruction = prompts.Lines("Condense this earlier part of a conversa
 // the user message halfway through what is still sent, so the next turns' trims fall inside it and it is
 // written once a stretch rather than every turn.
 func (s *Service) Summary(ctx context.Context, account int64, c wire.Conversation, records []wire.Message, start int, sofar wire.Summary) (string, int64, bool) {
-	ctx = radiance.WithJob(ctx, "summary")
+	ctx = asking.WithJob(ctx, "summary")
 	var cuts []int
 	for i := start; i < len(records); i++ {
 		if records[i].Role == "user" && records[i].ID != 0 {

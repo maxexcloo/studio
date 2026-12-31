@@ -7,9 +7,9 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/plugins/chat/promptlist"
 	"github.com/maxexcloo/studio/internal/queue/prompthistory"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -18,7 +18,7 @@ import (
 type Writings struct {
 	// model is the text model whose reply made the call.
 	model   string
-	writers *radiance.Writers
+	writers *asking.Writers
 	mu      sync.Mutex
 	steps   map[string]provenance.PromptHistory
 }
@@ -34,7 +34,7 @@ func WritingsOf(ctx context.Context) *Writings {
 // WithWritings gathers what is written for a call the model's reply made, under the ctx it returns.
 func WithWritings(ctx context.Context, model string) (context.Context, *Writings) {
 	w := &Writings{model: model, steps: map[string]provenance.PromptHistory{}}
-	ctx, w.writers = radiance.WithWriters(ctx)
+	ctx, w.writers = asking.WithWriters(ctx)
 	ctx = prompthistory.WithSteps(prompthistory.WithWriter(ctx, model), w.led)
 	return context.WithValue(ctx, writingsKey{}, w), w
 }

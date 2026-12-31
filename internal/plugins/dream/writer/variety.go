@@ -7,6 +7,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/ideas"
 	"github.com/maxexcloo/studio/internal/library/modelrecords"
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
@@ -81,7 +82,7 @@ func (s *Service) chooseBy(ctx context.Context, c ideas.Compiler, b ideas.Brief,
 	}
 	if len(plan.Ideas) < n {
 		slog.Warn("Dream's writer named too few usable ideas", "wanted", n, "usable", len(plan.Ideas))
-		return nil, radiance.ErrUnusable
+		return nil, asking.ErrUnusable
 	}
 	steps := make([]provenance.PromptStep, n)
 	for i := range steps {

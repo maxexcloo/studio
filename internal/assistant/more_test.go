@@ -10,9 +10,9 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
@@ -105,7 +105,7 @@ func TestMoreRunsWhatTheWriterGetsRight(t *testing.T) {
 			}
 			jobs, err := s.More(t.Context(), a, MoreInput{ID: item.ID, Count: 4, Model: "cloud/talker"})
 			if c.want == nil {
-				if !errors.Is(err, radiance.ErrUnusable) {
+				if !errors.Is(err, asking.ErrUnusable) {
 					t.Fatalf("queued %d jobs, %v", len(jobs), err)
 				}
 				return

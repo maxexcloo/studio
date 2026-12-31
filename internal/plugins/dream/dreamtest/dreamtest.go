@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/domains/domainstest"
 	"github.com/maxexcloo/studio/internal/ideas/ideastest"
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream/migrations"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
@@ -54,7 +55,7 @@ func FakeChat(t *testing.T, state string, replies ...string) (plugin.Services, a
 		io.WriteString(w, "data: "+string(chunk)+"\n\ndata: [DONE]\n\n")
 	}))
 	t.Cleanup(upstream.Close)
-	return plugin.Services{Store: db, Core: Tasted(db, radiance.New(upstream.URL, "")), Radiance: radiance.New(upstream.URL, ""), Assistant: &radiance.Assistant{}}, a, &sent
+	return plugin.Services{Store: db, Core: Tasted(db, radiance.New(upstream.URL, "")), Radiance: radiance.New(upstream.URL, ""), Assistant: &choosing.Assistant{}}, a, &sent
 }
 
 // H3Prompt is a motion prompt as the writer writes it for MiniMax H3, and H3Reply the writer's reply.

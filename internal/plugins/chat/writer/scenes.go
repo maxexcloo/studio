@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/ideas"
 	"github.com/maxexcloo/studio/internal/library/guides"
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/chat/promptlist"
@@ -71,7 +72,7 @@ func completed(ctx context.Context, always taste.Steering, prompt string) string
 // again, once, though it could be used, or "". wrote takes each as it comes, with the model that wrote it, from several calls at once. One that
 // can't be written keeps those not begun from being asked for.
 func (s *Service) eachPrompt(ctx context.Context, a accounts.Account, model string, messages [][]radiance.ChatMessage, missed func(i int, prompt string) string, wrote func(i int, prompt, model string)) error {
-	ctx = radiance.WithPrompts(radiance.WithJob(ctx, "chat-prompts"), 1)
+	ctx = asking.WithPrompts(asking.WithJob(ctx, "chat-prompts"), 1)
 	_, unwanted, err := s.Writing(ctx, a.ID, "chats")
 	if err != nil {
 		return err
@@ -88,7 +89,7 @@ func (s *Service) eachPrompt(ctx context.Context, a accounts.Account, model stri
 			if failed.Load() || ctx.Err() != nil {
 				return context.Cause(ctx)
 			}
-			ctx, writers := radiance.WithWriters(ctx)
+			ctx, writers := asking.WithWriters(ctx)
 			told := false
 			reply, err := assistant.WriteAs(ctx, s.Service, a, model, messages[i], func(reply *scenePrompt) string {
 				if reply.Prompt = strings.TrimSpace(reply.Prompt); reply.Prompt == "" {
@@ -171,7 +172,7 @@ func (s *Service) ideas(ctx context.Context, a accounts.Account, model string, b
 func (s *Service) EachScene(ctx context.Context, a accounts.Account, c wire.Conversation, brief SceneBrief, scenes int, add func(i int, prompt string)) error {
 	progressed := s.progress(a, c, scenes)
 	ctx, model := s.writerModel(ctx, a, c.Model)
-	alike, plan := strings.TrimSpace(radiance.Variety["low"]), ideas.Plan{}
+	alike, plan := strings.TrimSpace(asking.Variety["low"]), ideas.Plan{}
 	if c.Variety != "low" {
 		alike = ""
 		var err error

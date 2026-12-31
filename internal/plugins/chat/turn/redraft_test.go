@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat/answering"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
@@ -49,7 +50,7 @@ func TestARetriedReplyShowsOnlyItsNewestAttempt(t *testing.T) {
 			var shown, atSave string
 			turns := make(chan plugin.ChatTurn, 8)
 			s, a := testChat(t, func(ctx context.Context, _ string, _ []radiance.ChatMessage, _ []radiance.ChatTool, delta func(string)) (radiance.ChatMessage, error) {
-				return radiance.Ask(ctx, radiance.New(upstream.URL, "k"), "m", []radiance.ChatMessage{{Role: "user", Content: "Hi"}}, nil, delta)
+				return asking.Ask(ctx, radiance.New(upstream.URL, "k"), "m", []radiance.ChatMessage{{Role: "user", Content: "Hi"}}, nil, delta)
 			}, func(kind string, value any) {
 				mu.Lock()
 				defer mu.Unlock()

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/generation"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -100,7 +101,7 @@ func (s *service) makeStills(ctx context.Context, a accounts.Account, in stillsF
 	case slices.ContainsFunc(in.Shots, func(id int64) bool { return !slices.ContainsFunc(shots, func(t shot) bool { return t.ID == id }) }):
 		return storyboard{}, plugin.Missing(sql.ErrNoRows, notFound)
 	}
-	wanted := make([]tools.Shot, len(shots))
+	wanted := make([]generation.Shot, len(shots))
 	for i, t := range shots {
 		wanted[i] = t.wanted(cast)
 	}
@@ -124,8 +125,8 @@ func (p *picture) id() *int64 {
 }
 
 // wanted is what a shot asks of a model, with the characters of cast that are in it.
-func (t shot) wanted(cast []characters.Character) tools.Shot {
-	out := tools.Shot{Prompt: words(t.Prompt, t.Camera), History: t.history, Seconds: t.Seconds}
+func (t shot) wanted(cast []characters.Character) generation.Shot {
+	out := generation.Shot{Prompt: words(t.Prompt, t.Camera), History: t.history, Seconds: t.Seconds}
 	for _, c := range cast {
 		if slices.ContainsFunc(t.Characters, func(p person) bool { return p.ID == c.ID }) {
 			out.Characters = append(out.Characters, c)
