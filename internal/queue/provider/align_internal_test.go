@@ -69,3 +69,23 @@ func TestAFixedScheduleVideoGoesWithoutSteps(t *testing.T) {
 		t.Fatalf("sent steps %q and kept %s: %+v %v", sent, request["num_inference_steps"], video, err)
 	}
 }
+
+// A clip's first frame is cropped to the video's size, as Radiance crops its last, never stretched to it.
+func TestAFirstFrameIsCropped(t *testing.T) {
+	t.Parallel()
+	for _, field := range []string{"first_frame", "input_reference"} {
+		var mode []string
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			mode = append(mode, r.FormValue("first_frame_mode"))
+			_, _ = w.Write([]byte(`{"id":"video-1"}`))
+		}))
+		defer server.Close()
+		request := map[string]json.RawMessage{"model": json.RawMessage(`"m"`), "prompt": json.RawMessage(`"p"`), field: json.RawMessage(`"data:image/png;base64,AA=="`)}
+		if _, err := (videoProvider{client: radiance.New(server.URL, "")}).start(t.Context(), jobs.Job{Model: "m"}, request, func(map[string]json.RawMessage) error { return nil }); err != nil {
+			t.Fatal(err)
+		}
+		if want := map[string]string{"first_frame": "center"}[field]; len(mode) != 1 || mode[0] != want || request["first_frame_mode"] != nil {
+			t.Errorf("%s went as %q, want %q", field, mode, want)
+		}
+	}
+}

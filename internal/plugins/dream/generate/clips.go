@@ -47,7 +47,7 @@ func (b builder) bridge() (wire.Card, error) {
 		if core.Excluded(item.prompt, b.steering.Phrases()) || core.Excluded(item.sourcePrompt, b.steering.Phrases()) {
 			continue
 		}
-		c, err := b.between(keyframes, item.source, item.edit, item.prompt, item.projectID, "Animating from an image you liked to your liked edit of it")
+		c, err := b.between(keyframes, item.source, item.edit, item.prompt, item.projectID, "Animating from an image you liked to your liked edit of it", "Animating an image you liked")
 		if err != nil || c.Prompt != "" {
 			return c, err
 		}
@@ -61,8 +61,9 @@ func (b builder) keyframes() []string {
 }
 
 // between is a clip from one picture, its source, to another, whose prompt it starts from, on one of
-// models its project allows, or none where it allows none.
-func (b builder) between(models []string, start, end int64, prompt string, projectID *int64, reason string) (wire.Card, error) {
+// models its project allows, or none where it allows none. The motion writer joins them only where
+// something happens in between (writer.WriteClip); alone is the card's reason where it doesn't.
+func (b builder) between(models []string, start, end int64, prompt string, projectID *int64, reason, alone string) (wire.Card, error) {
 	p, err := b.project(projectID)
 	if err != nil {
 		return wire.Card{}, err
@@ -77,7 +78,7 @@ func (b builder) between(models []string, start, end int64, prompt string, proje
 	if p != nil {
 		c.ProjectID = &p.ID
 	}
-	c.Clip = wire.ClipWriting{Opening: start, Closing: end}
+	c.Clip = wire.ClipWriting{Opening: start, Closing: end, Alone: alone}
 	return wire.WithInputs(c, wire.Inputs{SourceID: start, Model: b.mix.Model(b.drafts(models), b.learnt.Scores, b.rng),
 		References: []int64{start, end}, Roles: []string{"start", "end"}}), nil
 }
@@ -136,7 +137,7 @@ func (b builder) sequence(bases []learn.Base) (wire.Card, error) {
 		if end.Standing != standing {
 			standing = "kept"
 		}
-		c, err := b.between(keyframes, start.ID, end.ID, end.Prompt, start.ProjectID, "Animating from one image you "+standing+" in a recent chat to the next made from it")
+		c, err := b.between(keyframes, start.ID, end.ID, end.Prompt, start.ProjectID, "Animating from one image you "+standing+" in a recent chat to the next made from it", "Animating an image you "+standing+" in a recent chat")
 		if err != nil || c.Prompt != "" {
 			return c, err
 		}

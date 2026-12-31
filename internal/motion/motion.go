@@ -50,6 +50,9 @@ type Brief struct {
 	// receives only the prompt, and Scene is what the clip opens on.
 	Opening, Closing *items.Media
 	Scene            string
+	// Between is what happens on the way from the opening picture to the closing one, where it was worked
+	// out before the clip's idea was asked for.
+	Between string
 	// Decided are the parts the theme, the person's words and the modifiers settle, which an idea
 	// leaves alone; Talk is a theme or modifier about people speaking, which may bring in someone to
 	// speak with.
@@ -530,6 +533,8 @@ type Written struct {
 	// LeftOut is what the writer says of its own prompt: what the idea has happen that it doesn't show.
 	LeftOut events `json:"left_out,omitempty"`
 	usable  bool
+	// faulted is a prompt found to have more wrong with it than what it leaves out.
+	faulted bool
 }
 
 // events are things that happen, read from whatever a writer answers with, as an answer about a prompt is
@@ -555,13 +560,16 @@ func (e *events) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// Fuller is the one of two tries that leaves out less of the idea: w, the later, where they are alike or
-// the first can't be used.
-func (w Written) Fuller(first Written) Written {
-	if first.usable && len(first.LeftOut) < len(w.LeftOut) {
-		return first
-	}
-	return w
+// Below reports whether an earlier try is the better one: it leaves out less of the idea, with nothing
+// else wrong with it.
+func (w Written) Below(earlier Written) bool {
+	return !earlier.faulted && len(earlier.LeftOut) < len(w.LeftOut)
+}
+
+// Fault adds a caller's own reason to ask again to problem, those Check found.
+func (w *Written) Fault(problem, why string) string {
+	w.faulted = true
+	return strings.TrimSpace(problem + " " + why)
 }
 
 // Note says on the idea's step of Prompt History what a prompt used all the same leaves out of it.
@@ -681,7 +689,7 @@ func (b Brief) Check(w *Written) string {
 	if still := b.unaskedStill(text); still != "" {
 		problems = append(problems, `Your prompt says "`+still+`", which leaves the clip standing still; have them do something physical there instead.`)
 	}
-	w.Prompt, w.usable = text, true
+	w.Prompt, w.usable, w.faulted = text, true, len(problems) > min(len(w.LeftOut), 1)
 	return strings.Join(problems, " ")
 }
 

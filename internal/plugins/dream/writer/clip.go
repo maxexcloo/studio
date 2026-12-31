@@ -18,6 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	"github.com/maxexcloo/studio/internal/plugins/dream/requests"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
+	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -112,6 +113,16 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 		}
 		*frame = &item
 	}
+	picture := s.framePicture(ctx, brief.Opening)
+	if w.Alone != "" && brief.Opening != nil && brief.Closing != nil {
+		if sameShape(*brief.Opening, *brief.Closing) {
+			brief.Between, picture = s.between(ctx, a, models, brief, picture)
+		}
+		if brief.Between == "" {
+			brief.Closing, c.Reason = nil, w.Alone
+			in.References, in.Roles = []int64{w.Opening}, nil
+		}
+	}
 	if brief.Opening != nil {
 		from := *brief.Opening
 		// What was asked between two pictures of a chat leads to the second.
@@ -135,7 +146,6 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 	brief.Fresh = true
 	// A slow vision model leaves the text writer part of the wait, and once it fails the text writer
 	// takes the rest of the calls, so the clip still gets its motion.
-	picture := s.openingPicture(ctx, brief)
 	if len(in.Ideas) == 0 {
 		// A new idea's clip opens on the idea it was chosen for already.
 		base, err := s.ideasBrief(ctx, a, "video", w.Excluded)
@@ -171,9 +181,7 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 		}
 		return s.WriterReply(ctx, a, models, messages)
 	}
-	var tries []motion.Written
 	written, err := radiance.Write(radiance.WithJob(ctx, "motion"), brief.Messages(), ask, func(written *motion.Written) string {
-		defer func() { tries = append(tries, *written) }()
 		problem := brief.Check(written)
 		if written.Usable() && c.Source == "extend" {
 			const repeats = "Your prompt repeats the previous clip's prompt; continue from where it ended with a new beat and fresh camera move instead of replaying it."
@@ -182,7 +190,7 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 				return written.Refuse(repeats)
 			}
 			if wording.Overlap(got, prev, "") >= 0.45 {
-				problem = strings.TrimSpace(problem + " " + repeats)
+				problem = written.Fault(problem, repeats)
 			}
 		}
 		if !written.Usable() {
@@ -206,7 +214,6 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 		resetLong()
 		return err
 	}
-	written = written.Fuller(tries[0])
 	c.Prompt = core.TrimPrompt(written.Prompt)
 	written.Note(&in.Ideas[0])
 	if stack := chosen(w.Offered, known, written.LoRAs, written.Prompt); len(stack) > 0 {
@@ -299,29 +306,92 @@ func (s *Service) clipIdea(ctx context.Context, a accounts.Account, models []rad
 	}
 	steps, err := s.choose(ctx, a, models, brief.Ideas(base), 1)
 	if err == nil && brief.Opening != nil {
-		steps[0].Detail = strings.TrimPrefix(steps[0].Detail+" · Written from what is said of the picture, which no model could look at", " · ")
+		steps[0].Detail = strings.TrimPrefix(steps[0].Detail+" · Written from the picture's description, not from looking at it", " · ")
 	}
 	return steps, "", err
 }
 
-// openingPicture is the picture a clip opens on, for a model that reads images: an image's thumbnail or
-// the last frame of the clip it continues. It is "" without one.
-func (s *Service) openingPicture(ctx context.Context, brief motion.Brief) string {
-	if brief.Opening == nil || s.Media == nil {
+// betweenPictures asks what would happen on the way from one picture to another.
+const betweenPictures = `A video clip can open on one picture and end on another, in one continuous take of a few seconds. Work out what someone watching would see happen on the way from the first picture to the second.
+Set "joins" to true only where the two are plainly one scene, the same people in the same place, seen from where one camera could move between them without a cut, and where getting there is an event: someone does something or something happens to them or around them, it could really be filmed, and it leaves things as the second picture has them. Set it to false where they show the same moment and nothing would happen but a small shift and back, or where a face, a body, clothing or the place would have to turn into another by itself. When in doubt, set it to false: a clip forced to end on a picture it can't reach jumps there.
+In "happens", say what happens in one or two plain sentences, or leave it empty where nothing does.`
+
+// sameShape reports whether two pictures frame alike, within the 3% a joined clip's shape may be off by
+// too: a clip has one shape, so it would jump to an end picture cropped to it.
+func sameShape(a, b items.Media) bool {
+	shape := float64(a.Width) * float64(b.Height) / (float64(a.Height) * float64(b.Width))
+	return shape > 0.97 && shape < 1.03
+}
+
+// between is what happens on the way from a clip's opening picture to its closing one, or "" where
+// nothing would, or no writer could say, so the clip is better off ending as it likes. It returns the
+// opening picture as clipIdea does.
+func (s *Service) between(ctx context.Context, a accounts.Account, models []radiance.Model, brief motion.Brief, picture string) (string, string) {
+	ask := func(ctx context.Context, images []string, send func(context.Context, []radiance.ChatMessage) (string, error)) (string, error) {
+		attached := ""
+		if len(images) > 0 {
+			attached = "Both pictures are attached, the first one first: go by what you see in them over what is written of them."
+		}
+		answer, err := radiance.Write(radiance.WithJob(ctx, "motion"), []radiance.ChatMessage{
+			{Role: "system", Content: prompts.Lines(betweenPictures, attached, prompts.Data("what is written of the pictures"), prompts.Content(brief.Explicit), prompts.JSON(`{"happens": "<what happens>", "joins": <true or false>}`))},
+			{Role: "user", Content: brief.Source(), Images: images},
+		}, send, func(answer *struct {
+			Happens string
+			Joins   bool
+		}) string {
+			if answer.Happens = strings.TrimSpace(answer.Happens); answer.Joins && answer.Happens == "" {
+				return `You joined the pictures without saying in "happens" what happens between them.`
+			}
+			return ""
+		})
+		if err != nil || !answer.Joins {
+			return "", err
+		}
+		return wording.Line(answer.Happens, 400), nil
+	}
+	if picture != "" {
+		if last := s.framePicture(ctx, brief.Closing); last != "" {
+			looking, cancel := context.WithTimeout(ctx, WriterWait/6)
+			happens, err := ask(looking, []string{picture, last}, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
+				return s.seeingReply(s.Writing(ctx, a), models, messages)
+			})
+			cancel()
+			if err == nil {
+				return happens, picture
+			}
+			if !errors.Is(err, radiance.ErrNoModel) {
+				slog.Warn("Dream's vision writer could not compare a clip's two pictures; falling back to text writer", "error", err)
+			}
+			picture = ""
+		}
+	}
+	happens, err := ask(ctx, nil, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
+		return s.WriterReply(ctx, a, models, messages)
+	})
+	if err != nil {
+		slog.Warn("Dream's writer could not compare a clip's two pictures; the clip opens on the first alone", "error", err)
+	}
+	return happens, picture
+}
+
+// framePicture is the picture a clip opens or ends on, for a model that reads images: an image's
+// thumbnail or the last frame of the clip it continues. It is "" without one.
+func (s *Service) framePicture(ctx context.Context, frame *items.Media) string {
+	if frame == nil || s.Media == nil {
 		return ""
 	}
 	var (
 		image string
 		err   error
 	)
-	switch brief.Opening.Kind {
+	switch frame.Kind {
 	case "image":
-		image, err = s.Media.ThumbnailURL(*brief.Opening, 1<<20)
+		image, err = s.Media.ThumbnailURL(*frame, 1<<20)
 	case "video":
-		image, err = s.Media.LastFrameURL(ctx, *brief.Opening, 2<<20)
+		image, err = s.Media.LastFrameURL(ctx, *frame, 2<<20)
 	}
 	if err != nil {
-		slog.Warn("Dream's motion writer could not read the opening picture; it writes from its caption", "media", brief.Opening.ID, "error", err)
+		slog.Warn("Dream's motion writer could not read a clip's picture; it writes from its caption", "media", frame.ID, "error", err)
 		return ""
 	}
 	return image

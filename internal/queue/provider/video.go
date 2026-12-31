@@ -72,6 +72,12 @@ func (p videoProvider) start(ctx context.Context, job jobs.Job, request map[stri
 	if err != nil {
 		return radiance.Video{}, err
 	}
+	if sent["first_frame"] != nil {
+		// Radiance otherwise stretches the first frame to the video's own size, a step or two off the
+		// picture's shape, while it crops the last one, so the two never matched.
+		sent = maps.Clone(sent)
+		sent["first_frame_mode"] = json.RawMessage(`"center"`)
+	}
 	if err := sending(sent); err != nil {
 		return radiance.Video{}, err
 	}

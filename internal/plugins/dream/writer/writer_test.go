@@ -866,8 +866,54 @@ func TestWriteClipLooksAtItsPicture(t *testing.T) {
 		}
 		var in wire.Inputs
 		_ = json.Unmarshal(c.Inputs, &in)
-		if !slices.Equal(looked, []bool{sighted, sighted}) || len(in.Ideas) != 1 || strings.Contains(in.Ideas[0].Detail, "no model could look at") == sighted {
+		if !slices.Equal(looked, []bool{sighted, sighted}) || len(in.Ideas) != 1 || strings.Contains(in.Ideas[0].Detail, "not from looking at it") == sighted {
 			t.Errorf("sighted %v: looked at the picture %v, idea %+v", sighted, looked, in.Ideas)
 		}
+	}
+}
+
+// Two pictures stay joined only where the writer says something happens on the way from one to the other,
+// which the clip's ideas are then told. Otherwise, or where no answer comes, the clip opens on the first
+// alone and its card says so.
+func TestPicturesAreJoinedOnlyWhereSomethingHappens(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		alone  string
+		judged []string
+		joined bool
+		width  int
+	}{
+		"something happens": {"Alone", []string{`{"happens":"She lights the lamp.","joins":true}`}, true, 1},
+		"nothing happens":   {"Alone", []string{`{"happens":"","joins":false}`}, false, 1},
+		"no answer":         {"Alone", []string{"none", "none"}, false, 1},
+		"always joined":     {"", nil, true, 1},
+		"another shape":     {"Alone", nil, false, 2},
+	} {
+		services, a, sent := dreamtest.FakeChat(t, "resident", append(c.judged, dreamtest.Written(strings.Replace(dreamtest.H3Prompt, "mid-stride", "nearing <Picture 2>, mid-stride", 1)))...)
+		s := New(&core.Service{Services: services})
+		g := dreamtest.Shelf{T: t, DB: s.Store, A: a}
+		first, second := g.Image("a dark lamp", nil), g.Image("a lit lamp", map[string]any{"width": c.width})
+		card := wire.WithInputs(wire.Card{Kind: "video", Source: "animate", Reason: "Joined", Prompt: "a lit lamp", Clip: wire.ClipWriting{Opening: first, Closing: second, Alone: c.alone}},
+			wire.Inputs{Model: "h3", References: []int64{first, second}, Roles: []string{"start", "end"}})
+		if err := s.WriteClip(t.Context(), a, &card, map[string]capability.Set{"h3": {Kind: "video"}}, 5, "off"); err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		var in wire.Inputs
+		_ = json.Unmarshal(card.Inputs, &in)
+		want, reason, roles := []int64{first, second}, "Joined", 2
+		if !c.joined {
+			want, reason, roles = []int64{first}, "Alone", 0
+		}
+		if !slices.Equal(in.References, want) || len(in.Roles) != roles || card.Reason != reason {
+			t.Errorf("%s: opens and ends on %v as %v, %q", name, in.References, in.Roles, card.Reason)
+		}
+		if written := (*sent)[len(*sent)-1]; strings.Contains(written, "the closing image as its last frame") != c.joined {
+			t.Errorf("%s: the writer was told otherwise: %s", name, written)
+		}
+	}
+	joined := motion.Brief{Opening: &items.Media{Kind: "image"}, Closing: &items.Media{Kind: "image"}, Between: "She lights the lamp."}
+	if goal := joined.Ideas(ideas.Brief{}).Goal; !strings.Contains(goal, "which every idea has happen: She lights the lamp.") {
+		t.Errorf("the ideas aren't told what happens between: %s", goal)
 	}
 }
