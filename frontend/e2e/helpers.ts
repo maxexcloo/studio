@@ -155,11 +155,15 @@ export async function viewerAction(page: Page, name: string) {
   await (name === "New Character…" ? pickNewCharacter(page) : pick(page, name));
 }
 
-/** Escape until the viewer is gone, the first one perhaps closing a menu or the prompt. */
-export const closeViewer = (page: Page) =>
+/**
+ * Escape until the viewer is gone, the first one perhaps closing a menu or the prompt. One that
+ * took a while to close it isn't followed by another, which would close what lies beneath.
+ */
+export const closeViewer = (page: Page, beneath: string | RegExp = /\/(images|videos)$/) =>
   expect(async () => {
-    await page.keyboard.press("Escape");
-    await expect(page).toHaveURL(/\/(images|videos)$/, { timeout: 500 });
+    const closed = (timeout: number) => expect(page).toHaveURL(beneath, { timeout });
+    await closed(1).catch(() => page.keyboard.press("Escape"));
+    await closed(500);
   }).toPass();
 
 /** A one-finger sideways swipe at a height, through Chromium's touch input. */
