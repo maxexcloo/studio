@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 
@@ -15,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // lookedBack is how many of a thread's latest prompts are shown to a writer that takes from them what
@@ -40,7 +40,7 @@ var closeInstruction = prompts.Lines(`Some of the person's visual generation pro
 var standaloneInstruction = prompts.Lines(`Some of the person's visual generation prompts refer to another prompt or an earlier turn, such as "the same woman" or "as before". The generation model sees each prompt alone. Rewrite each so it is complete on its own: spell out the subject, setting, style and details it refers to, taking them from the earlier prompts, a person's age, face and features word for word as they first gave them, and keep everything else as written.`,
 	eachRewritten)
 
-var sharedInstruction = prompts.Lines(`Each of these prompts is for a picture of its own in one batch, and says some of it in the same words as others of the batch. Write each again as the same picture, without the wording named for it: who and what it shows, what happens and where all stay. Say it in words that belong to this picture alone, or leave it out where it says nothing of this picture. Where its opening is named, open on something else.`,
+var ownInstruction = prompts.Lines(`This prompt is for one picture of a batch, and says some of it in the same words as others of the batch. Write it again as the same picture, without the wording named below: who and what it shows, what happens and where all stay. Say it in words that belong to this picture alone, or leave it out where it says nothing of this picture. Where its opening is named, open on something else.`,
 	`Keep everything the person asks for below, at the strength they ask it, and never add anything they rule out.`, eachRewritten)
 
 // theirWords is what a rewriter is told of what the person asked for: their messages, oldest first and
@@ -82,39 +82,28 @@ func (s *Service) rewriteRepeats(ctx context.Context, a accounts.Account, model 
 	})
 }
 
-// rewriteShared has the prompts that share wording nobody asked for written again without it, once more where
-// any still has it.
-func (s *Service) rewriteShared(ctx context.Context, a accounts.Account, model string, c wire.Conversation, args json.RawMessage, shared map[int]promptlist.Stock, check promptlist.Check) (json.RawMessage, error) {
-	positions := slices.Sorted(maps.Keys(shared))
-	named, said := make([]promptlist.Stock, len(positions)), []string{}
-	for i, p := range positions {
-		named[i] = shared[p]
-		for _, phrase := range append(slices.Clone(shared[p].Phrases), shared[p].Opening) {
-			if phrase != "" && !slices.Contains(said, phrase) {
-				said = append(said, phrase)
-			}
-		}
+// OwnWords is a call's one prompt written again without the stock wording it shares with others of its batch,
+// asked for once more where it still says any. args hold the prompt and what the call sets aside.
+func (s *Service) OwnWords(ctx context.Context, a accounts.Account, c wire.Conversation, args json.RawMessage, stock promptlist.Stock, said []string) (string, error) {
+	ctx, model := s.writerModel(ctx, a, c.Model)
+	shared := stock.Phrases
+	if stock.Opening != "" {
+		shared = append(slices.Clone(shared), stock.Opening)
 	}
-	list, data := promptlist.Of(string(args)), listed(named)
-	return s.rewritePrompts(ctx, a, model, sharedInstruction+"\nWhat each shares, in the prompts' order, as data: "+data+theirWords(check.Said, c.Instructions), args, positions, func(fresh []string) string {
-		for i, p := range positions {
-			list[p] = fresh[i]
-		}
-		given, _ := json.Marshal(map[string][]string{"prompts": list})
-		if still := check.Shared(c, string(given)); len(still) > 0 {
-			left := make([]promptlist.Stock, 0, len(still))
-			for _, p := range slices.Sorted(maps.Keys(still)) {
-				left = append(left, still[p])
+	data, _ := json.Marshal(stock)
+	out, err := s.rewritePrompts(ctx, a, model, ownInstruction+"\nWhat it shares, as data: "+string(data)+theirWords(said, c.Instructions), args, []int{0}, func(fresh []string) string {
+		text := " " + strings.Join(wording.Words(fresh[0]), " ") + " "
+		for _, phrase := range shared {
+			if strings.Contains(text, " "+phrase+" ") {
+				return `Your prompt still says "` + phrase + `". Write it without that.`
 			}
-			return "Some of your prompts still say what others of the batch say: " + listed(left) + ". Write those without it."
 		}
 		return ""
-	}, assistant.MenuText("The batch shared: "+strings.Join(said, "; "), 300))
-}
-
-func listed(stock []promptlist.Stock) string {
-	raw, _ := json.Marshal(stock)
-	return string(raw)
+	}, assistant.MenuText("The batch shared: "+strings.Join(shared, "; "), 300))
+	if err != nil {
+		return "", err
+	}
+	return promptlist.Of(string(out))[0], nil
 }
 
 // rewrites is a rewriter's reply, usable once it holds each prompt and nothing Taste rules out.
@@ -127,8 +116,8 @@ func (r rewrites) Usable() bool { return r.usable }
 
 // rewritePrompts has the chat's model rewrite the prompts at positions of a generate call's
 // arguments as instruction says. flawed is why its first reply should be written again, though it
-// could be used, or "", and why says in Prompt History what they were rewritten for.
-func (s *Service) rewritePrompts(ctx context.Context, a accounts.Account, model, instruction string, arguments json.RawMessage, positions []int, flawed func(fresh []string) string, why ...string) (json.RawMessage, error) {
+// could be used, or "", and detail says in Prompt History what they were rewritten for.
+func (s *Service) rewritePrompts(ctx context.Context, a accounts.Account, model, instruction string, arguments json.RawMessage, positions []int, flawed func(fresh []string) string, detail ...string) (json.RawMessage, error) {
 	ctx = radiance.WithJob(ctx, "chat-prompts")
 	prompts := promptlist.Of(string(arguments))
 	repeating := make([]string, len(positions))
@@ -149,8 +138,8 @@ func (s *Service) rewritePrompts(ctx context.Context, a accounts.Account, model,
 		if len(reply.Prompts) != len(positions) {
 			return fmt.Sprintf(`Your reply's "prompts" should hold %d prompts, one for each given.`, len(positions))
 		}
-		if ruled := unwanted(strings.Join(reply.Prompts, "\n")); ruled != "" {
-			return ruled
+		if why := unwanted(strings.Join(reply.Prompts, "\n")); why != "" {
+			return why
 		}
 		reply.usable = true
 		return flawed(reply.Prompts)
@@ -160,7 +149,7 @@ func (s *Service) rewritePrompts(ctx context.Context, a accounts.Account, model,
 	}
 	for i, p := range positions {
 		if prompt := strings.TrimSpace(rewritten.Prompts[i]); prompt != "" {
-			Wrote(ctx, prompts[p], prompt, provenance.PromptStep{Step: provenance.StepReworded, Model: writers.Last(), Detail: strings.Join(why, "")})
+			Wrote(ctx, prompts[p], prompt, provenance.PromptStep{Step: provenance.StepReworded, Model: writers.Last(), Detail: strings.Join(detail, "")})
 			prompts[p] = completed(ctx, always, prompt)
 		}
 	}

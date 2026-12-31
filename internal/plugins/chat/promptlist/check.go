@@ -18,9 +18,8 @@ type Check struct {
 	Said   []string
 	Repeat bool
 	From   int
-	// Total is how many prompts the call comes to, where that is known, and Always the words Taste has every
-	// prompt include. Same says one person runs through the call, whom its prompts describe alike.
-	Total  int
+	// Always are the words Taste has every prompt include. Same says the same people run through the call, whom
+	// its prompts describe alike on purpose.
 	Always string
 	Same   bool
 }
@@ -34,25 +33,25 @@ type Stock struct {
 // leastShared is how many prompts of a call share something before it is stock: a third of them, and three.
 func leastShared(prompts int) int { return max(3, (prompts+2)/3) }
 
-// Shared are the prompts whose wording, or shape of opening, a third of the call would have with them, by
-// position, with what each shares. Those before keep it, so the first of a batch never wait for the last.
-func (p Check) Shared(c wire.Conversation, args string) map[int]Stock {
-	out := map[int]Stock{}
-	if p.Repeat || c.Variety == "low" {
-		return out
+// Stock is what prompt would share with a third of a call of total prompts, others being those of it that
+// already stand, and whether it shares any. The first to say something keep it, so they never wait for the rest.
+func (p Check) Stock(c wire.Conversation, prompt string, others []string, total int) (Stock, bool) {
+	if p.Repeat || p.Same || c.Variety == "low" {
+		return Stock{}, false
 	}
+	phrases, opening := wording.Stock(prompt, others, AllAsked(c, p.Said)+"\n"+p.Always, leastShared(total)-1)
+	return Stock{phrases, opening}, len(phrases) > 0 || opening != ""
+}
+
+// Alike reports whether any of a call's prompts shares stock wording with those before it.
+func (p Check) Alike(c wire.Conversation, args string) bool {
 	list := Of(args)
-	least := leastShared(max(len(list), p.Total)) - 1
-	for i := max(p.From, least); i < len(list); i++ {
-		asked := AllAsked(c, p.Said) + "\n" + p.Always
-		if p.Same {
-			asked += "\n" + wording.Common(list[:i+1])
-		}
-		if phrases, opening := wording.Stock(list[i], list[:i], asked, least); len(phrases) > 0 || opening != "" {
-			out[i] = Stock{phrases, opening}
+	for i, prompt := range list {
+		if _, alike := p.Stock(c, prompt, list[:i], len(list)); alike {
+			return true
 		}
 	}
-	return out
+	return false
 }
 
 // Repeating are the positions of prompts that repeat an earlier one.
@@ -82,7 +81,7 @@ func refersBack(arguments string) []int {
 
 // Flawed reports whether a writer's Checked would reword any prompt.
 func (p Check) Flawed(c wire.Conversation, args string) bool {
-	return len(p.Repeating(c, args))+len(p.Leaning(args))+len(p.Shared(c, args)) > 0
+	return len(p.Repeating(c, args))+len(p.Leaning(args)) > 0
 }
 
 // AskedBefore are the prompts of the thread's generate calls and those before one in its reply, and the

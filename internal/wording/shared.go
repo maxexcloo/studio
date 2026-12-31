@@ -1,7 +1,6 @@
 package wording
 
 import (
-	"regexp"
 	"slices"
 	"strings"
 )
@@ -108,16 +107,4 @@ func inOrder(a, b []string) []string {
 		}
 	}
 	return best[len(a)][len(b)]
-}
-
-var sentence = regexp.MustCompile(`[^.!?\n]+[.!?]*`)
-
-// Common are the sentences every one of texts has.
-func Common(texts []string) string {
-	if len(texts) == 0 {
-		return ""
-	}
-	return strings.Join(slices.DeleteFunc(sentence.FindAllString(texts[0], -1), func(one string) bool {
-		return slices.ContainsFunc(texts, func(text string) bool { return !strings.Contains(text, strings.TrimSpace(one)) })
-	}), " ")
 }

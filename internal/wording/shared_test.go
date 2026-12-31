@@ -34,13 +34,3 @@ func TestStockIsWhatABatchShares(t *testing.T) {
 		}
 	}
 }
-
-func TestCommonIsWhatEveryTextSaysWhole(t *testing.T) {
-	const who = "She is sixty, with grey braids."
-	if got := Common([]string{who + " Snow falls.", "In June, wool dries. " + who, who}); got != who {
-		t.Errorf("all say %q, want %q", got, who)
-	}
-	if got := Common([]string{who, "Snow falls."}); got != "" {
-		t.Errorf("all say %q, want nothing", got)
-	}
-}

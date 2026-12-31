@@ -66,6 +66,8 @@ type Batch struct {
 	given    []string
 	final    []string
 	rejected map[int]string
+	// stands are the prompts whose words are settled, by position, which the others are compared with.
+	stands map[int]bool
 
 	// saving is held while a prompt queues or the reply is saved, so the thread has one of each. The
 	// rest is the queueing goroutine's until it ends, but for whole, which says all of the reply is
@@ -105,8 +107,7 @@ type batchCall struct {
 	repeat      bool
 	// person says one person runs through the call's pictures, so the first made is the others' reference.
 	person bool
-	// same says the call's model said so, whether or not a picture is there to follow, so its prompts describe
-	// them alike on purpose.
+	// same says the same people run through its prompts, whether or not a picture is there to follow.
 	same bool
 	// total is how many prompts the call has, or 0 while that isn't known.
 	total int
@@ -125,15 +126,13 @@ type batchCall struct {
 
 func (s *Service) newBatch(ctx context.Context, a accounts.Account, c wire.Conversation, call batchCall) *Batch {
 	b := &Batch{s: s, batchCall: call, a: a, c: c, parent: ctx, was: cmp.Or(assistant.MenuText(call.asked, 60), c.Title),
-		ready: make(chan int, promptlist.Max), worked: make(chan struct{}), rejected: map[int]string{}, copies: map[string]int{}}
+		ready: make(chan int, promptlist.Max), worked: make(chan struct{}), rejected: map[int]string{}, stands: map[int]bool{}, copies: map[string]int{}}
 	if b.written = writer.WritingsOf(ctx); b.written == nil {
 		ctx, b.written = writer.WithWritings(ctx, c.Model)
 	}
 	b.ctx, b.cancel = context.WithCancelCause(ctx)
 	b.shared = &tools.Batch{Record: b.record, Pictured: call.person}
-	if always, err := s.Always(ctx, a.ID, "chats"); err == nil {
-		b.always = strings.Join(always.Always.Phrases(), "\n")
-	}
+	b.always = s.always(ctx, a)
 	if b.tell == nil {
 		b.tell = func(result any) string {
 			raw, _ := json.Marshal(result)
@@ -277,23 +276,83 @@ func (b *Batch) add(prompt string) {
 	if rejected {
 		return
 	}
-	check := promptlist.Check{Before: b.before, Said: b.said, Repeat: b.repeat, From: i, Total: b.comesTo(), Always: b.always, Same: b.same}
-	if !check.Flawed(b.c, string(so)) {
-		b.ready <- i
-		return
+	check := promptlist.Check{Before: b.before, Said: b.said, Repeat: b.repeat, From: i, Always: b.always, Same: b.same}
+	flawed := check.Flawed(b.c, string(so))
+	if !flawed {
+		if _, alike := b.settle(check, i, prompt); !alike {
+			b.ready <- i
+			return
+		}
 	}
 	b.checking.Go(func() {
-		fixed := promptlist.Of(string(b.s.writer.Checked(b.ctx, b.a, b.c, so, check)))[i]
-		b.mu.Lock()
-		b.final[i] = fixed
-		b.mu.Unlock()
+		if flawed {
+			prompt = promptlist.Of(string(b.s.writer.Checked(b.ctx, b.a, b.c, so, check)))[i]
+		}
+		b.ownWords(check, i, prompt)
 		b.ready <- i
 	})
 }
 
-// comesTo is how many prompts the call will have, or 0 while that isn't known.
-func (b *Batch) comesTo() int {
-	return cmp.Or(b.total, StreamedCall{settings: b.settings}.Expected())
+// settle has the prompt at i run in these words, unless they are stock among those that already stand.
+func (b *Batch) settle(check promptlist.Check, i int, prompt string) (promptlist.Stock, bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	var others []string
+	for at := range b.stands {
+		if at != i {
+			others = append(others, b.final[at])
+		}
+	}
+	total := max(len(b.given), cmp.Or(b.total, StreamedCall{settings: b.settings}.Expected()))
+	stock, alike := check.Stock(b.c, prompt, others, total)
+	if !alike {
+		b.final[i], b.stands[i] = prompt, true
+	}
+	return stock, alike
+}
+
+// ownRewrites is how many times a prompt is written again for stock wording: once, and once more where that
+// brought wording another of the batch has just been given too.
+const ownRewrites = 2
+
+// ownWords settles the prompt at i, written again while it shares stock wording. One that can't be, or still
+// does after ownRewrites, runs as it is.
+func (b *Batch) ownWords(check promptlist.Check, i int, prompt string) {
+	for range ownRewrites {
+		stock, alike := b.settle(check, i, prompt)
+		if !alike {
+			return
+		}
+		args, _ := json.Marshal(map[string][]string{"prompts": {prompt}})
+		own, err := b.s.writer.OwnWords(b.ctx, b.a, b.c, args, stock, b.said)
+		if err != nil {
+			if b.ctx.Err() == nil {
+				slog.Warn("Chat could not write a prompt in words of its own", "conversation", b.c.ID, "error", err)
+			}
+			break
+		}
+		prompt = own
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.final[i], b.stands[i] = prompt, true
+}
+
+// always are the words Taste has every prompt of a chat include.
+func (s *Service) always(ctx context.Context, a accounts.Account) string {
+	steering, err := s.Always(ctx, a.ID, "chats")
+	if err != nil {
+		slog.Warn("Chat could not read what Taste always includes", "error", err)
+	}
+	return strings.Join(steering.Always.Phrases(), "\n")
+}
+
+// samePeople reports whether the same people run through a call's prompts: one it says does, or its saved
+// characters, whom the prompts may describe alike.
+func samePeople(said bool, args json.RawMessage) bool {
+	var given struct{ Characters []string }
+	_ = json.Unmarshal(args, &given)
+	return said || len(given.Characters) > 0
 }
 
 // work queues the prompts that are ready, one at a time, until the batch ends.

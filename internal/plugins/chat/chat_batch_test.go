@@ -166,7 +166,7 @@ func (s *script) serve(t *testing.T) string {
 			return
 		}
 		switch system := body.Messages[0].Content; {
-		case strings.Contains(system, "nearly copy earlier ones"):
+		case strings.Contains(system, "nearly copy earlier ones"), strings.Contains(system, "in the same words as others of the batch"):
 			reply, _ := json.Marshal(map[string][]string{"prompts": {s.reword(body.Messages[1].Content, r.Context().Done())}})
 			apitest.ChatReply(w, string(reply))
 		case strings.Contains(system, "ideas for what the person asks for"):
