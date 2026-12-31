@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/solid-query";
 import { createMemo } from "solid-js";
 
+import type { StoreMedia } from "../../api/types.gen";
 import { trail, trails } from "../../app/openers/trails";
 import { trailSteps } from "../../app/openers/trails";
 import { page } from "../../app/pages/pages";
@@ -34,6 +35,7 @@ export type Trail = {
 };
 
 const COVERS = 3;
+const isPicture = (m: StoreMedia) => m.kind === "image";
 
 /** The trail's steps, newest last: what Studio lists, joined with what this page sent and is still making. */
 export function useSteps() {
@@ -109,6 +111,10 @@ export function useSteps() {
       ),
     ].sort((a, b) => a.at - b.at);
     const found = new Map(known().map((t) => [t.ref, t]));
+    // The open trail's results tell of a step before Studio's list of every trail's does.
+    const open = found.get(trail()),
+      shown = steps().filter((s) => !s.key.startsWith("from:") && s.items.some(isPicture)).length;
+    if (open && shown > open.steps) found.set(open.ref, { ...open, steps: shown });
     const listed = new Set(found.keys());
     for (const { ref, name, at } of making) {
       const t = found.get(ref);

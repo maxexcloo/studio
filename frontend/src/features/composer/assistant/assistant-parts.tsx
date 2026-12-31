@@ -192,6 +192,7 @@ export function Suggested(props: { model: string; pick: (text: string) => void }
           )}
         </For>
       </Loading>
+      <hr class="my-1 border-separator" />
       <Choice
         lead={<Icon of={RefreshCw} />}
         onClick={() => {
@@ -256,6 +257,7 @@ export function Ideas(props: { model: string; pick: (idea: PromptChoice) => void
             )}
           </For>
         </Loading>
+        <hr class="my-1 border-separator" />
         <Choice
           lead={<Icon of={RefreshCw} />}
           onClick={() => {

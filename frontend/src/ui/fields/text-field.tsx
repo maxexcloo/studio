@@ -38,7 +38,7 @@ type TextFieldProps = {
 
 export function TextField(props: TextFieldProps) {
   let input: HTMLInputElement | undefined;
-  const clears = () => (!!props.clearable || !!props.onClear) && !!props.value && !props.disabled;
+  const clears = () => (props.clearable ?? !!props.onClear) && !!props.value && !props.disabled;
   const clear = () => {
     if (props.onClear) props.onClear();
     else props.onChange?.("");
@@ -112,7 +112,7 @@ export function TextField(props: TextFieldProps) {
   );
 }
 
-/** A search: a search field with its icon and a clear button, named by its placeholder unless it shows another. */
+/** A search: a search field with its icon and, unless `clearable` is off, a clear button, named by its placeholder unless it shows another. */
 export function SearchField(
   props: Pick<
     TextFieldProps,
@@ -122,6 +122,7 @@ export function SearchField(
     | "disabled"
     | "onBlur"
     | "onKeyDown"
+    | "clearable"
     | "onClear"
     | "class"
     | "ref"
@@ -139,7 +140,7 @@ export function SearchField(
       inputmode="search"
       enterkeyhint="search"
       hideLabel
-      clearable
+      clearable={props.clearable ?? true}
       placeholder={props.placeholder ?? props.label}
       icon={<Icon of={Search} />}
     />

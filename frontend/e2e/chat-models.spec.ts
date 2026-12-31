@@ -12,8 +12,8 @@ test("Chat lists each model once by its readable name @shared", async ({ page })
   }).toPass();
   const local = picker.locator("div", { has: page.getByText("Other", { exact: true }) });
   await expect(local.last().locator("button[data-option]")).toHaveText(["Fixture Chat"]);
-  const recent = picker.locator("div", { has: page.getByText("Recent", { exact: true }) });
-  await expect(recent.last().locator("button[data-option]")).toHaveText(["Fixture Chat"]);
+  // Recent would only repeat it.
+  await expect(picker.getByText("Recent", { exact: true })).toHaveCount(0);
 });
 
 test("Chat's model picker groups many models by family, then Cloud, searches them and puts recent ones first @shared", async ({
