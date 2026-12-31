@@ -2,6 +2,7 @@ package calls
 
 import (
 	"encoding/json"
+	"slices"
 	"testing"
 )
 
@@ -21,6 +22,20 @@ func TestAssistantArgumentsKeepNamedModelsAndMakeOne(t *testing.T) {
 		if got := string(Tidied(c.name, json.RawMessage(c.in))); got != c.want {
 			t.Errorf("%s %s = %s, want %s", c.name, c.in, got, c.want)
 		}
+	}
+}
+
+// Chat's model writes each prompt itself: it is offered nothing that leaves one to Studio, and prompts come
+// last, as each queues once it is written.
+func TestChatIsOfferedOnlyPromptsItWrites(t *testing.T) {
+	t.Parallel()
+	offered := chatSchema(json.RawMessage(`{"type":"object","properties":{"prompt":{"type":"string"},"prompts":{"type":"array"},"total":{"type":"integer"},"models":{"type":"array"}}}`))
+	var schema struct{ Properties json.RawMessage }
+	if err := json.Unmarshal(offered, &schema); err != nil {
+		t.Fatal(err)
+	}
+	if names, _ := ordered(schema.Properties); !slices.Equal(names, []string{"models", "repeat", "prompt", "total", "prompts"}) {
+		t.Errorf("offered %q", names)
 	}
 }
 

@@ -21,4 +21,8 @@ func TestChatInstructionMentionsPluginsOnlyWhenEnabled(t *testing.T) {
 	if strings.Contains(none, "call taste") || !strings.Contains(check("taste"), "call taste") {
 		t.Fatalf("the instruction should send Chat to Taste only while it is on: %q", none)
 	}
+	// Chat's model writes every prompt itself, so nothing sends it to another writer.
+	if strings.Contains(none, "scenes left open") || strings.Contains(none, "with scenes") {
+		t.Errorf("the instruction should leave no prompt to another writer: %q", none)
+	}
 }
