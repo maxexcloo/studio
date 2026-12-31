@@ -57,7 +57,7 @@ func (s *Service) Run(ctx context.Context, a accounts.Account, c wire.Conversati
 		}
 		before, said := promptlist.AskedBefore(call.Records[:call.Prior], call.Earlier)
 		cut := queuedBeforeCut(call.Records)
-		check := promptlist.Check{Before: before, Said: said, Repeat: own.Repeat}
+		check := promptlist.Check{Before: before, Said: said, Repeat: own.Repeat, Same: samePeople(own.SamePerson, args)}
 		person := onePerson(own.SamePerson, args) && len(promptlist.Of(string(args))) > 1
 		var how *writer.Enhancing
 		if !own.DryRun {
@@ -68,11 +68,11 @@ func (s *Service) Run(ctx context.Context, a accounts.Account, c wire.Conversati
 		if how != nil {
 			each = s.newBatch(ctx, a, c, batchCall{id: call.ID, tool: call.Tool, args: args, asked: call.Asked, said: said,
 				before: before, cut: cut, repeat: own.Repeat, person: person, how: how})
-		} else if !own.DryRun && (person || len(cut) > 0 || len(promptlist.Of(string(args))) > 1 && check.Flawed(c, string(args))) {
+		} else if !own.DryRun && (person || len(cut) > 0 || len(promptlist.Of(string(args))) > 1 && (check.Flawed(c, string(args)) || check.Alike(c, string(args)))) {
 			// Each prompt queues as it is ready, reworded or not; what a call cut short
 			// queued never does again.
 			each = s.newBatch(ctx, a, c, batchCall{id: call.ID, tool: call.Tool, args: args, asked: call.Asked, said: said,
-				before: before, cut: cut, repeat: own.Repeat, person: person})
+				before: before, cut: cut, repeat: own.Repeat, person: person, same: check.Same})
 		} else {
 			args = s.writer.Drafted(ctx, a, c, args, check)
 		}

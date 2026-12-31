@@ -147,7 +147,7 @@ func (s *script) serve(t *testing.T) string {
 			return
 		}
 		switch system := body.Messages[0].Content; {
-		case strings.Contains(system, "nearly copy earlier ones"):
+		case strings.Contains(system, "nearly copy earlier ones"), strings.Contains(system, "Other prompts of the batch say some of it"):
 			reply, _ := json.Marshal(map[string][]string{"prompts": {s.reword(body.Messages[1].Content, r.Context().Done())}})
 			apitest.ChatReply(w, string(reply))
 		case strings.Contains(system, "Write a negative prompt for each"):
@@ -201,19 +201,21 @@ type queuedJob struct {
 	Prompt, Model, Status, Title string
 	Set, Group                   int64
 	Draft                        bool
+	// History is its Prompt History as stored.
+	History string
 }
 
 func jobsOf(t *testing.T, f apitest.Fixture) (out []queuedJob) {
 	t.Helper()
 	if err := f.DB.Read(t.Context(), func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(t.Context(), `SELECT j.prompt,j.model,j.status,s.title,j.set_id,coalesce(j.group_id,j.id),j.draft FROM jobs j JOIN sets s ON s.id=j.set_id ORDER BY j.id`)
+		rows, err := tx.QueryContext(t.Context(), `SELECT j.prompt,j.model,j.status,s.title,j.set_id,coalesce(j.group_id,j.id),j.draft,j.prompt_history FROM jobs j JOIN sets s ON s.id=j.set_id ORDER BY j.id`)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
 			var j queuedJob
-			if err := rows.Scan(&j.Prompt, &j.Model, &j.Status, &j.Title, &j.Set, &j.Group, &j.Draft); err != nil {
+			if err := rows.Scan(&j.Prompt, &j.Model, &j.Status, &j.Title, &j.Set, &j.Group, &j.Draft, &j.History); err != nil {
 				return err
 			}
 			out = append(out, j)

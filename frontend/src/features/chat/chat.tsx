@@ -1,5 +1,5 @@
 import { useLocation, useNavigate } from "@solidjs/router";
-import { createEffect, createMemo, Loading, Show } from "solid-js";
+import { createEffect, createMemo, Loading, Show, untrack } from "solid-js";
 
 import { handover } from "../../app/openers/handover";
 import { inSession, listing, trail, trailAt, trailPath } from "../../app/openers/trails";
@@ -18,8 +18,9 @@ import { current, setCurrent, setShown } from "./conversation/current";
 import { ChatKeys } from "./keys";
 import { ChatList } from "./list/list";
 import { showIterate } from "./list/shown";
-import { ToChats } from "./list/to-chats";
+import { ToChats, useToChats } from "./list/to-chats";
 import { useRemoveChats } from "./menu/remove";
+import { paneSwipe } from "./pane-swipe";
 import { Thread } from "./thread/thread";
 
 /** Whether the list takes the place of what is open; a draft handed over opens on its new chat. */
@@ -29,7 +30,7 @@ const atList = () => listing() && !handover();
  * Chat: its list of chats and Iterate sessions as a sidebar beside the open one on wide screens; on
  * portrait tablets and phones the list or the open one. A phone's shows one at a time in the page's
  * flow so the window scrolls it (lib/scroll/document-scroll.ts), each keeping its own place. The route
- * picks the pane (`/chat` is the list), while sideways swipes always move between app pages.
+ * picks the pane (`/chat` is the list), and there a sideways swipe moves between the two (`pane-swipe.ts`).
  */
 export default function Chat() {
   const chatOn = useChatOn();
@@ -47,15 +48,53 @@ export default function Chat() {
       return scrollWithWindow("page", owner);
     },
   );
+  const navigate = useNavigate();
+  const toChats = useToChats();
+  let swipe: ReturnType<typeof paneSwipe> | undefined;
+  const panes: { chat?: HTMLElement; list?: HTMLElement; session?: HTMLElement } = {};
+  createEffect(atList, (_, was) => {
+    if (was !== undefined) swipe?.changed();
+  });
+  createEffect(
+    () => page() === "chat",
+    (shown) => {
+      if (!shown) swipe?.clear();
+    },
+  );
+  const swipes = (el: HTMLDivElement) => {
+    swipe = paneSwipe(el, {
+      panes: () => ({ list: panes.list, open: untrack(session) ? panes.session : panes.chat }),
+      listed: () => untrack(atList),
+      key: "chat:list",
+      dock: () =>
+        untrack(session)
+          ? document
+              .querySelector("form[aria-label=Composer]")
+              ?.closest<HTMLElement>(".composer-dock")
+          : undefined,
+      go: (toList) =>
+        toList
+          ? toChats()
+          : navigate(untrack(session) ? trailPath(untrack(trail)) : `/chat/${untrack(id)}`, {
+              scroll: false,
+              state: { fromChats: true },
+            }),
+    });
+  };
   const list = () => (
     <ChatList trails={sessions.trails()} loading={sessions.loading()} chats={chatOn()} />
   );
   return (
-    <div class="flex h-full min-h-0 min-w-0 flex-1 touch-pan-y">
+    <div ref={swipes} class="flex h-full min-h-0 min-w-0 flex-1 touch-pan-y">
       <Show
         when={desktop()}
         fallback={
-          <section aria-label="Chats" hidden={!atList()} class="flex min-w-0 flex-1 flex-col">
+          <section
+            ref={(el) => (panes.list = el)}
+            aria-label="Chats"
+            hidden={!atList()}
+            class="chat-pane flex min-w-0 flex-1 flex-col"
+          >
             <div class="flex flex-1 flex-col px-3 pt-2 pb-(--safe-bottom)">{list()}</div>
           </section>
         }
@@ -68,7 +107,11 @@ export default function Chat() {
           {list()}
         </aside>
       </Show>
-      <div hidden={(!wide() && atList()) || session()} class="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div
+        ref={(el) => (panes.chat = el)}
+        hidden={(!wide() && atList()) || session()}
+        class="chat-pane flex min-h-0 min-w-0 flex-1 flex-col"
+      >
         {/* A chat keeps its place and its draft as another opens, so a session takes its room. */}
         <Show when={!session()}>
           <Loading fallback={<LoadingState label="Loading Chat" />}>
@@ -78,8 +121,9 @@ export default function Chat() {
       </div>
       <Show when={built()}>
         <div
+          ref={(el) => (panes.session = el)}
           hidden={(!wide() && atList()) || !session()}
-          class="flex min-h-0 min-w-0 flex-1 flex-col"
+          class="chat-pane flex min-h-0 min-w-0 flex-1 flex-col"
         >
           <Session of={sessions} back={<ToChats />} />
         </div>
