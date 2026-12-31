@@ -133,8 +133,8 @@ func (b *Background) closeGap(g *gap) {
 }
 
 // doInGap is Do for work in a gap, which waits for nothing of Upkeep's: only for the fleet, as long as ctx lasts. It
-// is ErrNoGap once any other model is at work, by a reading made afresh, as someone's own job may start in the gap and
-// nothing loads beside it.
+// is ErrNoGap once its model would load beside another at work, by a reading made afresh, as someone's own job may
+// start in the gap.
 func (b *Background) doInGap(ctx context.Context, work Work, model string, call func(context.Context) error) error {
 	for b.load != nil {
 		if b.Refresh != nil {
@@ -166,10 +166,18 @@ func (b *Background) doInGap(ctx context.Context, work Work, model string, call 
 	return call(WithBackground(ctx))
 }
 
-// occupied reports whether a model other than this one has requests on Radiance, or whether that can't be read.
+// occupied reports whether model would have to load beside another at work on its server, or whether that can't be
+// read. As in check, a request that waits for a model that failed is no work, and one already open loads nothing.
 func (b *Background) occupied(ctx context.Context, model string) bool {
 	fleet, err := b.load(ctx)
-	return err != nil || slices.ContainsFunc(fleet.Models, func(m FleetModel) bool {
-		return !m.Adapter && !m.TextServer && m.ID != model && !slices.Contains(m.Aliases, model) && (m.InFlight > 0 || m.Waiting > 0)
+	i := slices.IndexFunc(fleet.Models, func(m FleetModel) bool {
+		return !m.Adapter && (m.ID == model || slices.Contains(m.Aliases, model))
+	})
+	if err != nil || i < 0 {
+		return true
+	}
+	target := fleet.Models[i]
+	return target.State != "resident" && slices.ContainsFunc(fleet.Models, func(m FleetModel) bool {
+		return !m.Adapter && m.TextServer == target.TextServer && m.ID != target.ID && (m.InFlight > 0 || m.Waiting > 0 && m.State != "failed")
 	})
 }

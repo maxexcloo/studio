@@ -204,6 +204,42 @@ func TestNothingLoadsBesideAClipThatStartsInTheGap(t *testing.T) {
 	})
 }
 
+// Only a model at work on the same server ends the gap, and only for one that would have to load beside it.
+func TestAGapGoesOnWhereNothingLoadsBesideWork(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		state string
+		other FleetModel
+		goes  bool
+	}{
+		"beside a clip":                       {"cold", FleetModel{State: "resident", InFlight: 1}, false},
+		"beside a clip that waits":            {"cold", FleetModel{State: "cold", Waiting: 1}, false},
+		"one that failed, still waited for":   {"cold", FleetModel{State: "failed", Waiting: 1}, true},
+		"already open":                        {"resident", FleetModel{State: "resident", InFlight: 1}, true},
+		"beside a text server's model":        {"cold", FleetModel{State: "resident", InFlight: 1, TextServer: true}, true},
+		"beside an adapter of a running clip": {"cold", FleetModel{State: "resident", InFlight: 1, Adapter: true}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				b, let := gapped()
+				c.other.ID = "other"
+				b.load = func(context.Context) (Fleet, error) {
+					return Fleet{Models: []FleetModel{{ID: "embed", State: c.state}, c.other}, Cards: []FleetCard{{}, {}}}, nil
+				}
+				start, want := time.Now(), 61*time.Second
+				err := b.InGap(t.Context(), embedFor(b, time.Second))
+				if !c.goes {
+					want = time.Minute
+				}
+				if c.goes != (err == nil) || !c.goes && !errors.Is(err, ErrNoGap) || time.Since(start) != want || let() != 1 {
+					t.Errorf("%v after %v, with Dream let go %d times", err, time.Since(start), let())
+				}
+			})
+		})
+	}
+}
+
 func TestNobodyJoinsAGapNearItsEnd(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
