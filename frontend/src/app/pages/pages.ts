@@ -8,18 +8,35 @@ import { moved } from "./moved";
 import { PLUGINS } from "./plugins";
 
 /** The owner's page order. */
-export const PAGES = ["chat", "images", "videos", "dream", "iterate", "storyboard"] as const;
+export const PAGES = ["chat", "images", "videos", "dream", "storyboard"] as const;
 export type Page = (typeof PAGES)[number];
-export const isPage = (name: string): name is Page => (PAGES as readonly string[]).includes(name);
+const isPage = (name: string): name is Page => (PAGES as readonly string[]).includes(name);
+/** The page an address is on, if any: an Iterate session is on Chat's. */
+export const pageOf = (path: string): Page | undefined => {
+  const name = path.split("/")[1] ?? "";
+  return name === "iterate" ? "chat" : isPage(name) ? name : undefined;
+};
+type Tab = { icon: typeof Image; label: string; plugin?: string };
 /** `plugin` marks a page that goes while that plugin is off. */
-export const TABS: Record<Page, { icon: typeof Image; label: string; plugin?: string }> = {
-  chat: { ...PLUGINS.chat.tab, plugin: "chat" },
-  iterate: { icon: IterationCw, label: "Iterate" },
+export const TABS: Record<Page, Tab> = {
+  chat: PLUGINS.chat.tab,
   images: { icon: Image, label: "Images" },
   videos: { icon: Film, label: "Videos" },
   dream: { ...PLUGINS.dream.tab, plugin: "dream" },
   storyboard: { ...PLUGINS.storyboard.tab, plugin: "storyboard" },
 };
+
+/** Whether chats are on: Chat's page holds Iterate's sessions alone while they aren't, under their name. */
+export function useChatOn() {
+  const me = useMe();
+  return () => !me.isSuccess || hasPlugin(me, "chat");
+}
+/** A page's tab as it shows now. */
+export function useTabs() {
+  const chat = useChatOn();
+  return (p: Page): Tab =>
+    p === "chat" && !chat() ? { icon: IterationCw, label: "Iterate" } : TABS[p];
+}
 
 /** The pages to show: all until Studio says which plugins run. */
 export function usePages() {
@@ -28,28 +45,24 @@ export function usePages() {
     PAGES.filter((p) => !TABS[p].plugin || !me.isSuccess || hasPlugin(me, TABS[p].plugin));
 }
 
-const named = (path: string) => path.split("/")[1] ?? "";
 // What a layer covered is found beneath it again after a reload.
 const { pathname } = window.location;
-const start = isPage(named(pathname)) ? pathname : moved(leftAt<string>("page") ?? pathname);
-const first = named(start);
+const start = pageOf(pathname) ? pathname : moved(leftAt<string>("page") ?? pathname);
+const first = pageOf(start) ?? "images";
 /** The page under any overlay: the page stack shows it and overlays close back to it. Compare counts as Images. */
-export const [page, setPage] = createSignal<Page>(isPage(first) ? first : "images");
+export const [page, setPage] = createSignal<Page>(first);
 /**
  * The page last put in the page's flow, with the window at its place. It trails `page` from the moment
  * that changes until a slide's hold on the page is let go (`features/shell/page-swipe.ts`): until then
  * the page is still fixed beside the last one and the window still at that one's place, so nothing
  * measures where it lies.
  */
-export const [landed, setLanded] = createSignal<Page>(isPage(first) ? first : "images");
-/** The page's last address, as `/chat/<id>` for an open chat. */
+export const [landed, setLanded] = createSignal<Page>(first);
+/** The page's last address, as `/chat/<id>` for an open chat or `/iterate/<id>` for a session. */
 export const [pagePlace, setPagePlace] = createSignal(start);
 onLeave("page", () => beneath());
 /** Where an overlay closes back to: the page as it was left, such as the chat that was open. */
-export const beneath = () => {
-  const [, name] = pagePlace().split("/");
-  return name === page() ? pagePlace() : `/${page()}`;
-};
+export const beneath = () => (pageOf(pagePlace()) === page() ? pagePlace() : `/${page()}`);
 
 /** What a layer over the page shows, such as "Models · Administration", for the tab's title. */
 export const [layerTitle, setLayerTitle] = createSignal<string>();

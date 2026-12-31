@@ -53,7 +53,7 @@ export function useSubmit(
   // Images or PDFs the model can't read stay attached, hidden and unsent, for a model that can.
   const readable = () =>
     attachments().filter((a) => (readsImages() || !a.url) && (readsDocuments() || !a.pdf));
-  // This box may be gone, its width's layout with it, by the time a send it started fails.
+  // This box may be gone, an Iterate session open in its chat's place, by the time a send it started fails.
   let gone = false;
   onCleanup(() => (gone = true));
   /** The chat Studio is still making, which takes its next message once it has. */

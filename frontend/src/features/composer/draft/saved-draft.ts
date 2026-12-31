@@ -8,7 +8,8 @@ import { accountKey } from "../../../lib/saved/account";
 import { parse } from "../../../lib/saved/persisted";
 import type { Draft, Kind } from "./draft";
 
-type Drafts = { kind: Kind } & Record<Kind, Draft>;
+/** `picked` says the output was chosen in the composer, rather than following what the page lists. */
+export type Drafts = { kind: Kind; picked: boolean } & Record<Kind, Draft>;
 const OUTPUTS = ["image", "video", "audio"] as const;
 
 export const readSaved = (): Partial<Drafts> => parse(localStorage.getItem(accountKey("draft")));
@@ -31,7 +32,7 @@ export function shareDrafts(
       // Saved as soon as a change shows. A save left waiting would land in the middle of what is typed
       // in another tab since, or over it; and one on a timer would miss changes held by a request.
       createEffect(
-        () => [composer.kind, ...OUTPUTS.map((kind) => all[kind]())],
+        () => [composer.kind, composer.picked, ...OUTPUTS.map((kind) => all[kind]())],
         () => save(),
       );
       return all;
@@ -39,12 +40,13 @@ export function shareDrafts(
   );
   // Each draft as this tab last read or saved it; one that differs has changes of its own.
   const known = { image: texts.image(), video: texts.video(), audio: texts.audio() };
-  let shown = composer.kind;
+  const opened = () => `"kind":"${composer.kind}","picked":${composer.picked}`;
+  let shown = opened();
   /** The outputs whose prompt was typed in this tab, and neither sent nor emptied since. */
   const typed = new Set<Kind>();
   const save = () => {
     const changed = OUTPUTS.filter((kind) => texts[kind]() !== known[kind]);
-    if (!changed.length && composer.kind === shown) return;
+    if (!changed.length && opened() === shown) return;
     const saved = readSaved();
     /** Whether a prompt emptied here would go over one another tab saved while this one kept its own. */
     const spares = (kind: Kind) =>
@@ -57,12 +59,12 @@ export function shareDrafts(
       return `"${kind}":${text}`;
     });
     try {
-      localStorage.setItem(accountKey("draft"), `{"kind":"${composer.kind}",${drafts.join()}}`);
+      localStorage.setItem(accountKey("draft"), `{${opened()},${drafts.join()}}`);
     } catch {
       // Storage may be refused or full: the draft stays in this tab, and the next change tries again.
       return;
     }
-    shown = composer.kind;
+    shown = opened();
     for (const kind of changed) {
       known[kind] = texts[kind]();
       if (!composer[kind].prompt.trim()) typed.delete(kind);

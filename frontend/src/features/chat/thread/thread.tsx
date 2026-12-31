@@ -1,6 +1,7 @@
 import { useNavigate } from "@solidjs/router";
 import { createEffect, createMemo, createSignal, Loading, onSettled, Show } from "solid-js";
 
+import { listing } from "../../../app/openers/trails";
 import { page, scrollers } from "../../../app/pages/pages";
 import { goingTop } from "../../../lib/gestures/taps";
 import { leftAt, onLeave } from "../../../lib/history/left";
@@ -20,7 +21,6 @@ import { Composer } from "../box/composer";
 import type { Failure } from "../box/submit";
 import { jump, setJump } from "../conversation/asked";
 import { loadBackTo } from "../conversation/cache";
-import { chatAtList } from "../conversation/current";
 import { useShowVersion } from "../conversation/messages";
 import { messagesOf, useChat, useChatResults } from "../conversation/queries";
 import { isSending } from "../conversation/sending";
@@ -67,7 +67,7 @@ export function Thread(props: { id: string }) {
     atEnd = true;
   // The thread always scrolls its own pane so the header and message box stay anchored to the viewport.
   const scroller = () => pane;
-  const live = () => desktop() || (page() === "chat" && !chatAtList());
+  const live = () => desktop() || (page() === "chat" && !listing());
   // Only a scroll up leaves the end, as a scroll event can arrive after the thread has grown
   // beneath it. Reaching the end rejoins it.
   let lastTop = 0,

@@ -15,7 +15,6 @@ import {
   transient,
 } from "../../app/gallery/gallery-state";
 import { setHandover } from "../../app/openers/handover";
-import { iteratePath } from "../../app/openers/trails";
 import {
   indicator,
   page,
@@ -24,8 +23,9 @@ import {
   scrollers,
   scrollToTop,
   setLeaving,
-  TABS,
+  pageOf,
   usePages,
+  useTabs,
 } from "../../app/pages/pages";
 import { tapToTop } from "../../lib/gestures/taps";
 import { follow } from "../../lib/history/link";
@@ -42,7 +42,7 @@ import { Mark } from "../../ui/marks/studio-mark";
 import { Menu, type MenuItem } from "../../ui/menus/menu";
 import { NoticeSlot } from "../../ui/notices/notice-slot";
 import { Activity } from "../activity/activity";
-import { chatAtList, shown as shownChat } from "../chat/conversation/current";
+import { chatPath } from "../chat/conversation/current";
 import { useDreamCount } from "../dream/queries/deck";
 import { filtersChanged } from "../gallery/filters/defaults";
 import { AccountMenu } from "./account-menu";
@@ -52,20 +52,16 @@ import { preload } from "./preload";
 export function TopBar() {
   const location = useLocation();
   const navigate = useNavigate();
-  const pages = usePages();
+  const pages = usePages(),
+    tabOf = useTabs();
   const me = useMe();
-  // Six tabs leave a phone no room to centre them: they narrow and sit between the mark and the
-  // buttons, and below 390 px the mark gives way, never Account. Each is as wide as it is tall, so the
-  // selected one is a circle.
-  const crowded = () => pages().length > 5;
+  // Five tabs leave a phone under 390 px no room to centre them: they narrow and sit between the mark
+  // and the buttons, and below 360 px the mark gives way, never Account. Each is as wide as it is tall,
+  // so the selected one is a circle.
+  const crowded = () => pages().length > 4;
   const size = () => (crowded() ? NAV_TAB_CROWDED : NAV_TAB);
   onSettled(() => scrollsOnStatusTap(() => scrollers.get(page())));
-  const pageTarget = (p: Page) => {
-    if (p === "iterate") return iteratePath();
-    return p === "chat" && !desktop() && !chatAtList() && shownChat()
-      ? `/chat/${shownChat()}`
-      : `/${p}`;
-  };
+  const pageTarget = (p: Page) => (p === "chat" ? chatPath() : `/${p}`);
   const go = (p: Page) => {
     // On touch screens the page slides away as a swipe would take it.
     if (touchOnly && !reducedMotion.matches)
@@ -76,16 +72,15 @@ export function TopBar() {
   const onActiveTab = (p: Page) => {
     const onPage =
       location.pathname === `/${p}` ||
-      ((p === "chat" || p === "dream" || p === "iterate") &&
-        location.pathname.startsWith(`/${p}/`));
+      ((p === "chat" || p === "dream") && pageOf(location.pathname) === p);
     if (!onPage) {
       navigate(`/${p}`, { scroll: false });
       return;
     }
-    if (p === "chat" || p === "iterate") {
-      if (!wide() && location.pathname !== `/${p}`) {
-        if (p === "chat") setHandover(undefined);
-        navigate(`/${p}`, { scroll: false });
+    if (p === "chat") {
+      if (!wide() && location.pathname !== "/chat") {
+        setHandover(undefined);
+        navigate("/chat", { scroll: false });
         return;
       }
       scrollToTop(p);
@@ -128,8 +123,8 @@ export function TopBar() {
             <a
               href={pageTarget(p)}
               onClick={(e) => follow(e, () => (p === page() ? onActiveTab(p) : go(p)))}
-              aria-label={TABS[p].label}
-              title={withKeys(TABS[p].label, String(pages().indexOf(p) + 1))}
+              aria-label={tabOf(p).label}
+              title={withKeys(tabOf(p).label, String(pages().indexOf(p) + 1))}
               aria-current={p === page() ? "page" : undefined}
               data-selected={p === page() ? "" : undefined}
               draggable="false"
@@ -137,7 +132,7 @@ export function TopBar() {
               onFocus={() => preload(p)}
               class={`tabs__tab relative shrink-0 px-0 ${size()}`}
             >
-              <Icon of={TABS[p].icon} class="size-5" />
+              <Icon of={tabOf(p).icon} class="size-5" />
               <Show when={p === "dream" && hasPlugin(me, "dream")}>
                 <Errored fallback={null}>
                   <TabBadge />
@@ -167,7 +162,7 @@ export function Bar(props: {
         "grid h-[3.75rem] shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-1 px-3 [--spacing-11:44px] [--spacing:4px] max-[389px]:px-2 max-[359px]:gap-0.5 max-[359px]:px-1 md:px-4",
         // A phone's notification takes all but the last column's buttons.
         "has-[>[role=status]]:grid-cols-[1fr_auto]",
-        { "max-[499px]:grid-cols-[auto_1fr_auto] max-[499px]:gap-0.5": props.crowded },
+        { "max-[389px]:grid-cols-[auto_1fr_auto] max-[389px]:gap-0.5": props.crowded },
         props.class,
       ]}
       ref={(el) => props.ref?.(el)}
@@ -228,8 +223,8 @@ function Wordmark(props: { crowded?: boolean }) {
       title={menu ? "Switch Site" : undefined}
       class={[
         "-ml-2 shrink-0 gap-1 justify-self-start px-2 text-foreground pointer-coarse:min-w-11 md:h-10",
-        // Six tabs at their least width leave the narrowest phones no room; Import and Library open Browse there.
-        { "max-[389px]:hidden": props.crowded },
+        // Five tabs at their least width leave the narrowest phones no room; Import and Library open Browse there.
+        { "max-[359px]:hidden": props.crowded },
       ]}
     >
       {/* The site's full logo on desktop, both browsers' as wide so switching between them keeps the

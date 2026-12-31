@@ -1,6 +1,6 @@
 import { expect, open, test, unique } from "./fixtures";
 import { closeFilters, pick, pickFilter, tab } from "./helpers";
-import { chatWithReply, createChat, log, openChat, say } from "./helpers-chat";
+import { chatWithReply, createChat, log, openChat, say, toNewChat } from "./helpers-chat";
 
 test("A pinned chat heads the list under Pinned until it's unpinned @shared", async ({
   page,
@@ -94,7 +94,7 @@ test("Chat Settings hold a chat's Enhance, and Use Default puts it back @shared"
 test("New Chat starts a chat from an open one", async ({ page, request }) => {
   const chat = await chatWithReply(request, "Open Already", "Earlier answer.");
   await openChat(page, chat);
-  await page.getByRole("button", { name: "New Chat", exact: true }).last().click();
+  await toNewChat(page);
   await expect(page).toHaveURL(/\/chat\/new$/);
   await expect(page.getByRole("heading", { name: "New Chat", exact: true })).toBeVisible();
 });

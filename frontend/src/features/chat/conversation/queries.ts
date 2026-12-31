@@ -12,8 +12,8 @@ import { chatKeys, type ChatView, chatQueries, type ConversationPage, type Threa
 import { relist } from "./lists";
 import { sent } from "./sending";
 
-export const useChats = (view: () => ChatView = () => ({})) =>
-  useInfiniteQuery(() => chatQueries.conversations(view()));
+export const useChats = (view: () => ChatView = () => ({}), enabled: () => boolean = () => true) =>
+  useInfiniteQuery(() => ({ ...chatQueries.conversations(view()), enabled: enabled() }));
 export const chatItems = (pages: InfiniteData<ConversationPage, unknown>) =>
   pages.pages.flatMap((p) => p.items ?? []);
 

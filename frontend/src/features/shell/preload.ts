@@ -1,9 +1,10 @@
 import { lazy } from "solid-js";
 
 import { choices, transient, type Kind } from "../../app/gallery/gallery-state";
-import { trail, trails, trailSteps } from "../../app/openers/trails";
+import { inSession, trail, trailAt, trails, trailSteps } from "../../app/openers/trails";
 import type { Page } from "../../app/pages/pages";
 import { queries } from "../../data/cache/queries";
+import { hasPlugin, meQuery } from "../../queries/account/settings";
 import { queryClient } from "../../queries/client/client";
 import { timelineQuery } from "../../queries/media/media";
 import { unfilteredReview } from "../gallery/filters/defaults";
@@ -19,7 +20,6 @@ export const screens = {
   dream: PLUGINS.dream.screen,
   storyboard: PLUGINS.storyboard.screen,
   gallery: lazy(() => import("../gallery/gallery").then((m) => ({ default: m.Gallery }))),
-  iterate: lazy(() => import("../iterate/iterate")),
   dock: lazy(() => import("../composer/dock").then((m) => ({ default: m.Dock }))),
   administration: lazy(() => import("../settings/administration")),
   dreamScreen: lazy(() => import("../settings/dream-screen")),
@@ -39,14 +39,21 @@ export function preloadGallery(kind: Kind) {
   if (kind === "video") void queryClient.prefetchQuery(queries.pageCounts("audio"));
 }
 
+/** Whether chats are on, or may be until the account is read. */
+const chatRuns = () => {
+  const data = queryClient.getQueryData(meQuery.queryKey);
+  return !data || hasPlugin({ data }, "chat");
+};
+
 /** Each page's first data, as the page reads it. */
 export const data: Record<Page, (path?: string) => void> = {
-  chat: PLUGINS.chat.preload,
-  dream: PLUGINS.dream.preload,
-  iterate: () => {
+  chat: (path) => {
+    if (chatRuns()) PLUGINS.chat.preload(path);
     void queryClient.prefetchQuery(queries.allSets(trails));
-    void queryClient.prefetchInfiniteQuery(queries.media(trailSteps(trail())));
+    if (path ? trailAt(path) : inSession())
+      void queryClient.prefetchInfiniteQuery(queries.media(trailSteps(trail())));
   },
+  dream: PLUGINS.dream.preload,
   images: () => preloadGallery("image"),
   videos: () => preloadGallery("video"),
   storyboard: PLUGINS.storyboard.preload,

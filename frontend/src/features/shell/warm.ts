@@ -1,5 +1,5 @@
 import { kindAt } from "../../app/gallery/gallery-state";
-import { isPage, PAGES, TABS } from "../../app/pages/pages";
+import { PAGES, pageOf, TABS } from "../../app/pages/pages";
 import { Review } from "../../app/pages/slots";
 import { setAhead, slowLink, whenIdle, whenStill } from "../../app/pages/warm";
 import { queries } from "../../data/cache/queries";
@@ -28,9 +28,10 @@ export function warmStart() {
   void queryClient.prefetchQuery(queries.preferences());
   const { pathname, search } = location;
   // The root moves on to Images.
-  const name = pathname === "/" ? "images" : pathname.split("/")[1]!;
-  if (docks(`/${name}`)) void screens.dock.preload();
-  if (!isPage(name)) return;
+  const at = pathname === "/" ? "/images" : pathname;
+  if (docks(at)) void screens.dock.preload();
+  const name = pageOf(at);
+  if (!name) return;
   void screens[pageScreen(name)].preload();
   // A link's query narrows a gallery before it is read, and an item opens over one read as it closes.
   const kind = kindAt(`/${name}`);

@@ -36,7 +36,7 @@ test("a chat's or a session's items refresh on its own page", () => {
   expect(readBy(chat, "chat", "/chat")).toBe(true);
   expect(readBy(chat, "images", "/images")).toBe(false);
   const session = keys.media({ "origin-ref-prefix": "trail:4" });
-  expect(readBy(session, "iterate", "/iterate")).toBe(true);
+  expect(readBy(session, "chat", "/iterate/4")).toBe(true);
   expect(readBy(session, "videos", "/videos")).toBe(false);
 });
 

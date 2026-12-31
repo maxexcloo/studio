@@ -34,7 +34,13 @@ test("A long chat of results stays light on a slowed phone", async ({
   const rows = log(page).locator("[data-message]");
   const tiles = log(page).locator("a[data-id]");
   const { messages } = await (await request.get(path)).json();
+  // Opened, the thread rests at its end on six rows or a batch more, as its tiles beat the check for
+  // room or not. On six it is short, and takes a jump that no input began for a change of its own size,
+  // so a wheel's turn comes first, as a reader's does.
+  const wheel = () =>
+    rows.last().evaluate((row) => row.dispatchEvent(new WheelEvent("wheel", { bubbles: true })));
   await expect(async () => {
+    await wheel();
     await toTop(page);
     await expect(rows).toHaveCount(messages.length, { timeout: 1000 });
     await expect(rows.first()).toContainText("A heron at dawn 0", { timeout: 1000 });

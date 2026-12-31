@@ -495,7 +495,7 @@ export const PARTS: Record<string, Record<string, Part>> = {
       open: [],
     },
     list: {
-      job: "The list of chats: its search, sort, filters and rows, and New Chat.",
+      job: "The list of chats and Iterate sessions: which it shows, its search, sort, filters and rows, and New.",
       open: [],
     },
     thread: {
@@ -503,7 +503,7 @@ export const PARTS: Record<string, Record<string, Part>> = {
       open: [],
     },
     ".": {
-      job: "Chat itself: the list beside the open chat, its keys, what it loads ahead and what it does with its events.",
+      job: "Chat itself: the list beside the open chat or Iterate session, its keys, what it loads ahead and what it does with its events.",
       open: ["events", "plugin"],
     },
   },

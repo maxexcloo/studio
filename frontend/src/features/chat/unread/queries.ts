@@ -2,18 +2,19 @@ import { useQuery } from "@tanstack/solid-query";
 
 import { api, StudioError } from "../../../api/client";
 import type { ChatRead } from "../../../api/types.gen";
-import { patchCached } from "../../../queries/account/settings";
+import { hasPlugin, patchCached, useMe } from "../../../queries/account/settings";
 import { queryClient, shared } from "../../../queries/client/client";
 import { chatKeys, chatQueries, type Reads } from "../conversation/cache";
 import { sent } from "../conversation/sending";
 
-/** How far each chat was read on any of the account's devices. */
-export const useReads = shared(() =>
-  useQuery(
-    () => chatQueries.reads(),
+/** How far each chat was read on any of the account's devices; none for an account without Chat. */
+export const useReads = shared(() => {
+  const me = useMe();
+  return useQuery(
+    () => ({ ...chatQueries.reads(), enabled: !me.isSuccess || hasPlugin(me, "chat") }),
     () => queryClient,
-  ),
-);
+  );
+});
 /**
  * Saves how far a chat was read, which every list shows at once. A plain change to the cache rather
  * than `useMutation`: it is saved from an effect as a chat is left, where the transaction Solid Query

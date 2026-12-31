@@ -59,6 +59,8 @@ import {
   composer,
   draft,
   droppedId,
+  eitherKind,
+  followKind,
   recreate,
   referenceFailed,
   switchKind,
@@ -245,13 +247,13 @@ function Docked() {
   const gallery = () => {
     const kind = iterating() ? "image" : kindAt(`/${barPage()}`);
     if (kind !== "video") return kind;
-    const only = output("video") || (composer.kind === "audio" ? "audio" : "video");
+    const only = output("video") || eitherKind();
     return only === "audio" && !models.list("audio").length ? undefined : only;
   };
   createEffect(
     () => (!open() && !composing() ? gallery() : undefined),
     (kind) => {
-      if (kind) switchKind(kind);
+      if (kind) followKind(kind);
     },
   );
   createEffect(source, (id) => {

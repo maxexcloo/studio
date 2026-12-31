@@ -2,64 +2,99 @@ import { useLocation, useNavigate } from "@solidjs/router";
 import { createEffect, createMemo, Loading, Show } from "solid-js";
 
 import { handover } from "../../app/openers/handover";
+import { inSession, listing, trail, trailAt, trailPath } from "../../app/openers/trails";
 import { Guard } from "../../app/pages/guard";
-import { page, pagePlace, scrollers } from "../../app/pages/pages";
+import { page, pageOf, pagePlace, scrollers, useChatOn } from "../../app/pages/pages";
 import { desktop, wide } from "../../lib/screen/viewport";
 import { documentScroller, scrollWithWindow } from "../../lib/scroll/document-scroll";
 import { Button } from "../../ui/buttons/button";
 import { Confirm } from "../../ui/dialogs/confirm";
 import { Empty, LoadingState } from "../../ui/marks/empty";
 import { DetailHeader } from "../../ui/pages/sidebar";
+import { Session } from "../iterate/session";
+import { useSteps } from "../iterate/steps";
 import { deleting, setDeleting } from "./conversation/asked";
-import { chatAtList, current, setChatAtList, setCurrent, setShown } from "./conversation/current";
-import { useDeleteChats } from "./conversation/queries";
+import { current, setCurrent, setShown } from "./conversation/current";
 import { ChatKeys } from "./keys";
 import { ChatList } from "./list/list";
+import { showIterate } from "./list/shown";
 import { ToChats } from "./list/to-chats";
-import { finished } from "./menu/chat-menu";
+import { useRemoveChats } from "./menu/remove";
 import { Thread } from "./thread/thread";
 
+/** Whether the list takes the place of what is open; a draft handed over opens on its new chat. */
+const atList = () => listing() && !handover();
+
 /**
- * Chat: the list as a sidebar beside the thread on wide screens; on portrait tablets and phones the
- * list or the thread, as Iterate's.
+ * Chat: its list of chats and Iterate sessions as a sidebar beside the open one on wide screens; on
+ * portrait tablets and phones the list or the open one. A phone's shows one at a time in the page's
+ * flow so the window scrolls it (lib/scroll/document-scroll.ts), each keeping its own place. The route
+ * picks the pane (`/chat` is the list), while sideways swipes always move between app pages.
  */
 export default function Chat() {
-  const atList = useAtList();
+  const chatOn = useChatOn();
+  const sessions = useSteps();
+  const session = () => inSession() || !chatOn();
+  const id = useOpenId();
+  useAddress(session, id);
+  // Built once a session first opens, then kept, as it was while another page showed.
+  const built = createMemo<boolean>((was) => !!was || session());
+  createEffect(
+    () => (!desktop() && page() === "chat" && atList() ? "chat:list" : undefined),
+    (owner) => {
+      if (!owner) return;
+      scrollers.set("chat", documentScroller());
+      return scrollWithWindow("page", owner);
+    },
+  );
+  const list = () => (
+    <ChatList trails={sessions.trails()} loading={sessions.loading()} chats={chatOn()} />
+  );
   return (
-    <div class="flex h-full">
-      <Show when={desktop()} fallback={<PhonePanes />}>
+    <div class="flex h-full min-h-0 min-w-0 flex-1 touch-pan-y">
+      <Show
+        when={desktop()}
+        fallback={
+          <section aria-label="Chats" hidden={!atList()} class="flex min-w-0 flex-1 flex-col">
+            <div class="flex flex-1 flex-col px-3 pt-2 pb-(--safe-bottom)">{list()}</div>
+          </section>
+        }
+      >
         <aside
           aria-label="Chats"
           hidden={!wide() && !atList()}
           class="flex min-w-0 flex-1 flex-col p-3 max-lg:animate-view-enter lg:w-80 lg:flex-none lg:border-r lg:border-separator"
         >
-          <ChatList />
+          {list()}
         </aside>
-        <div hidden={!wide() && atList()} class="flex min-h-0 min-w-0 flex-1 flex-col">
+      </Show>
+      <div hidden={(!wide() && atList()) || session()} class="flex min-h-0 min-w-0 flex-1 flex-col">
+        {/* A chat keeps its place and its draft as another opens, so a session takes its room. */}
+        <Show when={!session()}>
           <Loading fallback={<LoadingState label="Loading Chat" />}>
-            <Open />
+            <Open id={id()} />
           </Loading>
+        </Show>
+      </div>
+      <Show when={built()}>
+        <div
+          hidden={(!wide() && atList()) || !session()}
+          class="flex min-h-0 min-w-0 flex-1 flex-col"
+        >
+          <Session of={sessions} back={<ToChats />} />
         </div>
       </Show>
       <Dialogs />
-      <Show when={page() === "chat"}>
+      <Show when={page() === "chat" && chatOn()}>
         <ChatKeys />
       </Show>
     </div>
   );
 }
 
-/** Whether Chat's address is its list, which it keeps while a layer or another page covers it. */
-const useAtList = () =>
-  createMemo<boolean>((was) =>
-    page() === "chat" ? pagePlace() === "/chat" && !handover() : (was ?? chatAtList()),
-  );
-
 /** The open chat: a handed-over draft starts a new one; otherwise the one last open, or none yet. */
-function Open() {
-  const location = useLocation();
-  const navigate = useNavigate();
-  // `/chat/<id>` opens that chat, which the page keeps while another page shows.
+function useOpenId() {
+  // `/chat/<id>` opens that chat, which the page keeps while another page or a session shows.
   const linked = () => {
     const [, p, chat] = pagePlace().split("/");
     return p === "chat" ? chat : undefined;
@@ -70,17 +105,43 @@ function Open() {
   // A memo, so the thread hears only a change of chat, not every route change that leaves it.
   const id = createMemo(() => (handover() ? "new" : (linked() ?? current() ?? "new")));
   createEffect(id, (chat) => void setShown(chat));
-  // A bare `/chat` takes the address of the chat it shows; where there is no room beside it, it is the list.
+  return id;
+}
+
+/**
+ * Gives Chat's page the address of what it shows. A bare `/chat` takes that of the chat or session
+ * open; where there is no room beside it, it is the list. Iterate's old address is the sessions alone.
+ */
+function useAddress(session: () => boolean, id: () => string) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const chatOn = useChatOn();
   createEffect(
-    () => (location.pathname === "/chat" && (wide() || handover()) ? id() : undefined),
-    (chat) => {
-      if (chat) navigate(`/chat/${chat}`, { replace: true, scroll: false });
+    () => {
+      const at = location.pathname;
+      if (pageOf(at) !== "chat") return;
+      if (at.startsWith("/iterate")) {
+        if (trailAt(at)) return;
+        return { iterate: at === "/iterate", to: wide() ? trailPath(trail()) : "/chat" };
+      }
+      if (at !== "/chat") return chatOn() ? undefined : { to: "/chat" };
+      if (!wide() && !handover()) return;
+      return { to: session() ? trailPath(trail()) : `/chat/${id()}` };
+    },
+    (move) => {
+      if (!move) return;
+      if (move.iterate) showIterate();
+      navigate(move.to, { replace: true, scroll: false });
     },
   );
+}
+
+function Open(props: { id: string }) {
+  const navigate = useNavigate();
   return (
     <Guard
       what="this chat"
-      of={id()}
+      of={props.id}
       head={
         <div class="contents lg:hidden">
           <DetailHeader width="reading" title="" back={<ToChats />} />
@@ -101,14 +162,13 @@ function Open() {
         </Empty>
       }
     >
-      <Thread id={id()} />
+      <Thread id={props.id} />
     </Guard>
   );
 }
 
 function Dialogs() {
-  const remove = useDeleteChats();
-  const navigate = useNavigate();
+  const remove = useRemoveChats();
   return (
     <Confirm
       open={deleting()}
@@ -120,62 +180,12 @@ function Dialogs() {
       }
       action="Delete"
       danger
-      onConfirm={(list) => {
-        if (list.some((c) => c.id === current())) {
-          setCurrent(undefined);
-          // Straight to New Chat where it shows, as `/chat` would only get there once Studio answers.
-          navigate(wide() ? "/chat/new" : "/chat", { replace: true, scroll: false });
-        }
-        const ids = list.map((c) => c.id);
-        void remove.mutate(list).then((results) =>
-          finished(
-            ids,
-            ids.filter((_, i) => results[i].status === "rejected"),
-          ),
-        );
-      }}
+      onConfirm={remove}
     >
       {deleting()?.length === 1
         ? "The chat and its messages are"
         : "The chats and their messages are"}{" "}
       deleted. Results {deleting()?.length === 1 ? "it" : "they"} made stay in your gallery.
     </Confirm>
-  );
-}
-
-/**
- * A phone's list and open chat, one showing at a time in the page's flow so the window scrolls it
- * (lib/scroll/document-scroll.ts), each keeping its own place. The route picks the pane (`/chat` is the
- * list), while sideways swipes always move between app pages.
- */
-function PhonePanes() {
-  const atList = useAtList();
-  createEffect(
-    () => (page() === "chat" ? atList() : undefined),
-    (v) => {
-      if (v !== undefined) setChatAtList(v);
-    },
-  );
-  createEffect(
-    () => (page() === "chat" && atList() ? "chat:list" : undefined),
-    (owner) => {
-      if (!owner) return;
-      scrollers.set("chat", documentScroller());
-      return scrollWithWindow("page", owner);
-    },
-  );
-  return (
-    <div class="flex h-full min-h-0 min-w-0 flex-1 touch-pan-y">
-      <section aria-label="Chats" hidden={!atList()} class="flex min-w-0 flex-1 flex-col">
-        <div class="flex flex-1 flex-col px-3 pt-2 pb-(--safe-bottom)">
-          <ChatList />
-        </div>
-      </section>
-      <section hidden={atList()} class="flex min-h-0 min-w-0 flex-1 flex-col">
-        <Loading fallback={<LoadingState label="Loading Chat" />}>
-          <Open />
-        </Loading>
-      </section>
-    </div>
   );
 }

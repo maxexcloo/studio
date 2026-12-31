@@ -1,6 +1,7 @@
 import { useLocation, useNavigate } from "@solidjs/router";
 
 import { setHandover } from "../../app/openers/handover";
+import { inSession } from "../../app/openers/trails";
 import { SHORTCUTS } from "../../lib/keys/shortcut-keys";
 import { useShortcuts } from "../../lib/keys/shortcuts";
 import { wide } from "../../lib/screen/viewport";
@@ -37,7 +38,7 @@ export function ChatKeys() {
       ...k.copy,
       inFields: true,
       run: () => {
-        const id = shown();
+        const id = !inSession() && shown();
         const reply = id && messagesOf(id).findLast((m) => m.role === "assistant" && m.content);
         if (reply) void copy(reply.content!);
       },
