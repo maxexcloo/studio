@@ -39,7 +39,8 @@ func (s *Service) DraftGuideTool(ctx context.Context, a accounts.Account, body j
 		return Refused(nil, err)
 	}
 	kin := radiance.Kin(models, args.GenerationModel)
-	existing, err := guides.Texts(ctx, s.Store, a, kin)
+	// Whether it has one doesn't depend on whether a chat follows it.
+	existing, err := guides.Texts(guides.Following(ctx, true), s.Store, a, kin)
 	if err != nil {
 		return nil, err
 	}

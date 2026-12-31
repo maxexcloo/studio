@@ -58,12 +58,12 @@ func nearest(levels []string, chosen string) string {
 // stepped has ask, a request at ctx's effort, go again at the nearest level its model has where Radiance refuses that
 // one, before any of the reply comes. Each goes as it was chosen first, as the fleet file may turn a level its
 // model's card doesn't list into one it does (reasoning-effort-map). A gateway's refusals are for whoever asks it.
-func stepped[T any](ctx context.Context, c *Client, model string, ask func(context.Context) (T, error)) (T, error) {
+func stepped[T any](ctx context.Context, server Server, model string, ask func(context.Context) (T, error)) (T, error) {
 	reply, err := ask(ctx)
-	if c.upstream != "" || !refusesLevel(err) {
+	if server.IsGateway() || !refusesLevel(err) {
 		return reply, err
 	}
-	card, cardErr := c.card(ctx, model)
+	card, cardErr := server.Card(ctx, model)
 	if cardErr != nil {
 		return reply, err
 	}

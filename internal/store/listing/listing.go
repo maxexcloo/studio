@@ -77,7 +77,8 @@ func (s *Store) Gallery(ctx context.Context, account int64, filter GalleryFilter
 	}
 	items, err := s.gallery(ctx, account, filter, cursor, limit)
 	for i, m := range items {
-		items[i].Discard = filter.Discards[m.ID]
+		why := filter.Discards[m.ID]
+		items[i].Discard, items[i].Fault = why.Reason, why.Fault
 		items[i].Close = filter.found.close(m.ID)
 	}
 	if err != nil || !filter.Folded && !filter.Chats && !filter.Comparisons {

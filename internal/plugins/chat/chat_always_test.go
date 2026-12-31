@@ -105,7 +105,7 @@ func TestABatchLeavesOutWhatItsRequestGoesAgainst(t *testing.T) {
 						st.text("Queued.")
 						return
 					}
-					st.call("one", generateArgs(map[string]any{"set_aside": test.aside, "prompts": []string{pictures[0], pictures[0]}}))
+					st.call("one", generateArgs(map[string]any{"set_aside": append(slices.Clone(test.aside), "nothing of theirs"), "prompts": []string{pictures[0], pictures[0]}}))
 					st.end()
 				},
 			}
@@ -120,6 +120,59 @@ func TestABatchLeavesOutWhatItsRequestGoesAgainst(t *testing.T) {
 			}
 			if !slices.Equal(got, want) {
 				t.Errorf("queued %q, want %q", got, want)
+			}
+			// Each job keeps it, for what writes its prompt again as it runs or is retried.
+			var kept string
+			if err := f.DB.Read(t.Context(), func(tx *sql.Tx) error {
+				return tx.QueryRow("SELECT group_concat(DISTINCT set_aside) FROM jobs").Scan(&kept)
+			}); err != nil || strings.Contains(kept, phrase) != (test.aside != nil) || strings.Contains(kept, "nothing of theirs") {
+				t.Errorf("the jobs set aside %s: %v", kept, err)
+			}
+		})
+	}
+}
+
+// With Enhance on, a word Taste always includes is asked of the rewriter and queues, unless the request goes
+// against it, when neither its rewriter nor its prompts have it.
+func TestEnhanceLeavesOutWhatItsRequestGoesAgainst(t *testing.T) {
+	t.Parallel()
+	const phrase = "eye-level camera"
+	for name, test := range map[string]struct {
+		aside []string
+		want  string
+	}{
+		"set aside": {[]string{phrase}, "Better light."},
+		"kept":      {nil, "Better light, " + phrase},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := &script{}
+			var told string
+			s.enhance = func(system string, prompts []string) []map[string]string {
+				s.mu.Lock()
+				defer s.mu.Unlock()
+				told = system
+				return slices.Repeat([]map[string]string{{"text": "Better light."}}, len(prompts))
+			}
+			s.reply = func(round int, _ []said, st *stream) {
+				if round > 0 {
+					st.text("Queued.")
+					return
+				}
+				st.call("one", generateArgs(map[string]any{"set_aside": test.aside, "prompts": pictures[:1], "enhance": "improve:enhance"}))
+				st.end()
+			}
+			f := apitest.PluginStudioIn(t, t.TempDir(), s.serve(t), map[string]plugin.Plugin{"chat": chat.Plugin{}, "library": library.Plugin{}, "taste": taste.Plugin{}},
+				map[string]config.Plugin{"chat": {Enabled: true}, "taste": {Enabled: true}})
+			apitest.Exec(t, f, `INSERT INTO taste_profiles VALUES (1,'{"likes":{"text":"","refs":[{"kind":"words","id":"`+phrase+`","always":true}]},"dislikes":{"text":"","refs":[]},"areas":["dream"]}')`)
+			settled(t, f, ask(t, f))
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			if got := strings.Contains(told, phrase); told == "" || got != (test.aside == nil) {
+				t.Errorf("the rewriter told of %q: %v, in %q", phrase, got, told)
+			}
+			if got := promptsOf(jobsOf(t, f)); !slices.Equal(got, []string{test.want}) {
+				t.Errorf("queued %q, want %q", got, test.want)
 			}
 		})
 	}

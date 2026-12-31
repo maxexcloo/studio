@@ -2,15 +2,25 @@ import { SlidersHorizontal } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import type { StoreChatPreset } from "../../../api/types.gen";
+import {
+  CHAT_OFF,
+  chatAddOns,
+  GUIDES,
+  OFF,
+  sameAddOns,
+  useEnhanceChoices,
+} from "../../../app/enhance/enhance";
+import { EnhanceRows } from "../../../app/enhance/enhance-rows";
+import { useMe, usePreferences } from "../../../queries/account/settings";
 import { closeThen } from "../../../queries/client/client";
 import { askText } from "../../../ui/dialogs/dialogs";
 import { EachOpening } from "../../../ui/layers/opening";
 import { Icon } from "../../../ui/marks/icon";
 import { PickerHeading } from "../../../ui/pickers/grouped-picker";
-import { CHOICES, Choice, PickerChip } from "../../../ui/pickers/picker-chip";
+import { CHOICES, Choice, PickerChip, UseDefault } from "../../../ui/pickers/picker-chip";
 import type { Preset } from "../../models/chat-presets";
 import { PresetForm } from "./preset-form";
-import type { Setup } from "./presets";
+import type { Enhance, Setup } from "./presets";
 
 /** How far the pictures in one request differ from one another. */
 const VARIETY = [
@@ -19,16 +29,43 @@ const VARIETY = [
   { value: "high", label: "High", description: "Different subjects & looks." },
 ];
 
+/** Enhance for the chat, the composer's rows with Use Default. Without the prompt assistant only Follow Guides applies. */
+function ChatEnhance(props: {
+  value: Enhance;
+  onChange: (v: Enhance) => void;
+  addOnsDefault: string[];
+  differs: boolean;
+}) {
+  const me = useMe();
+  const choices = useEnhanceChoices();
+  const writes = () => !!me.data?.access.features?.promptAssistant;
+  return (
+    <EnhanceRows
+      action={
+        <UseDefault disabled={!props.differs} onClick={() => props.onChange({ enhance: "" })} />
+      }
+      levels={writes() ? choices.levels(CHAT_OFF) : []}
+      level={choices.known(props.value.enhance || OFF)}
+      onLevel={(id) => props.onChange({ ...props.value, enhance: id === OFF ? "" : id })}
+      addOns={choices.addOns().filter((a) => writes() || a.id === GUIDES)}
+      on={props.value.enhanceAddOns ?? props.addOnsDefault}
+      onAddOns={(enhanceAddOns) => props.onChange({ ...props.value, enhanceAddOns })}
+    />
+  );
+}
+
 /**
  * The chat's own settings beside its model: the Standing Instructions every reply follows, which
- * the assistant also saves as the person sets them, the Variety of the pictures it asks for, and
- * presets: saved setups to start from, made from the chat's own.
+ * the assistant also saves as the person sets them, the Variety of the pictures it asks for, how their
+ * prompts are enhanced, and presets: saved setups to start from, made from the chat's own.
  */
 export function ChatSettingsChip(props: {
   instructions: string;
   onInstructions: (v: string) => void;
   variety: string;
   onVariety: (v: string) => void;
+  enhance: Enhance;
+  onEnhance: (v: Enhance) => void;
   presets: Preset[];
   preset?: Preset;
   onPreset: (p: Preset) => void;
@@ -38,6 +75,11 @@ export function ChatSettingsChip(props: {
 }) {
   /** Save as Preset's opening, a new one each time. */
   const [saving, setSaving] = createSignal<object>();
+  const preferences = usePreferences();
+  const addOnsDefault = () => chatAddOns(undefined, preferences.data?.enhanceAddOns);
+  const differs = () =>
+    !!props.enhance.enhance ||
+    !sameAddOns(props.enhance.enhanceAddOns ?? addOnsDefault(), addOnsDefault());
   return (
     <>
       <PickerChip
@@ -46,7 +88,7 @@ export function ChatSettingsChip(props: {
         size="md"
         panel
         narrow
-        active={!!props.instructions || !!props.variety}
+        active={!!props.instructions || !!props.variety || differs()}
       >
         {(close) => (
           <div class={CHOICES}>
@@ -88,6 +130,18 @@ export function ChatSettingsChip(props: {
             >
               Standing Instructions…
             </Choice>
+            <div
+              role="group"
+              aria-label="Enhance Prompts"
+              class="mt-1 border-t border-separator pt-1"
+            >
+              <ChatEnhance
+                value={props.enhance}
+                onChange={props.onEnhance}
+                addOnsDefault={addOnsDefault()}
+                differs={differs()}
+              />
+            </div>
             <div role="group" aria-label="Variety" class="mt-1 border-t border-separator pt-1">
               <PickerHeading>Variety</PickerHeading>
               <For each={VARIETY}>

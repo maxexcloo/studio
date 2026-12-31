@@ -48,6 +48,12 @@ func (s *Service) instruction() string {
 		"Call loras or suggest_loras only when the user asks for LoRAs or styling tweaks, and always before calling generate (never in parallel with generate); for several models, list their LoRAs in one loras call with models. " + prompts.AmericanEnglish
 }
 
+// guidesOff is for a chat with Follow Guides off. What the person asks for still wins.
+const guidesOff = " The user has Follow Guides turned off for this chat, so no model's prompting guide is given here and Studio adapts no prompt to one: write prompts your own way, and don't read a guide with models or give guides to enhance or enhance_add_ons, unless they ask for a guide."
+
+// enhanceOn is for a chat whose prompts Studio rewrites before they queue.
+const enhanceOn = " The user has Enhance turned on for this chat: once a generate call is whole, Studio rewrites its prompts together in the style they chose, then queues them. Write them as you otherwise would, and leave enhance and enhance_add_ons unset unless this request asks for something else."
+
 // tasteHolds keeps a taste the person asked for in force once newer requests and results fill the
 // conversation.
 const tasteHolds = " Once asked to follow their taste, keep it in force for the rest of the chat (re-reading taste if needed) unless a later request overrides it. Excluded Taste words are checked literally word-for-word, so keep them and their homonyms completely out of every prompt. Keep to dislikes the same way, close synonyms included: show what suits them instead, never naming or negating what they dislike. What they ask for now comes before their likes and their always words: where they ask for something to vary, or choose otherwise, leave out likes about that very thing and name such always words in generate's set_aside. Never words always hold, so where one stands in the way of what they ask, say so in your reply."

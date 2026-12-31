@@ -1,7 +1,6 @@
 import {
   ArrowLeftRight,
   Bandage,
-  FileCog,
   ImageDown,
   ImagePlus,
   PenLine,
@@ -23,17 +22,9 @@ import { noop, ready } from "../../../queries/client/client";
 import { useReadsImages } from "../../../queries/models/assistant";
 import { offered, useMediaModels, useModelName } from "../../../queries/models/models";
 import { askText } from "../../../ui/dialogs/dialogs";
-import { Icon, icon } from "../../../ui/marks/icon";
+import { icon } from "../../../ui/marks/icon";
 import type { MenuItem } from "../../../ui/menus/menu";
-import {
-  byHeading,
-  byLabel,
-  choice,
-  each,
-  group,
-  menuSection,
-  onEach,
-} from "../../../ui/menus/menu-items";
+import { byLabel, each, group, menuSection, onEach } from "../../../ui/menus/menu-items";
 import { useTakesReferences } from "../../composer/draft/current";
 import { composer } from "../../composer/draft/draft";
 import { type Fix, openFix } from "../dialogs/dialogs";
@@ -42,6 +33,7 @@ import { type Options } from "../runs/item-jobs";
 import type { useSuggestions } from "../runs/suggestions";
 import { ABOUT } from "./about";
 import { ideaSections, reviewRow } from "./idea-sections";
+import { modelMenu, unionModels } from "./model-menu";
 import { useSaveFrame, useVideoEdit } from "./queries";
 
 const VIDEO_EDITS = [
@@ -57,27 +49,19 @@ export function useEditSettings() {
     modelName = useModelName(),
     media = useMediaModels();
   return (m: StoreMedia): MenuItem[] => {
-    const editors =
-      m.kind === "video"
-        ? choices.clipEditors(m)
-        : offered(media.loaded("image"), choices.editModel(m)).filter((x) => x.caps.edit);
-    // A clip's own editors are few, and Fast's or Quality's may take no clip.
-    const classes = m.kind === "video" ? [] : choices.classes.rows("edit");
-    const model = (items: StoreMedia[]) =>
-      choice(
-        "Model",
-        <Icon of={FileCog} />,
-        [
-          ...classes.map((x) => ({ label: x.name, value: x.id })),
-          ...byHeading(
-            editors.map((x) => ({ ...x, name: x.name || modelName(x.id) })),
-            (x) => ({ label: x.name, value: x.id }),
-          ),
-        ],
-        choices.modelRow(items, "edit", classes),
-        (id) => id && choices.setModel(items, "edit", id),
-      );
-    return editors.length > 1 ? [{ ...model([m]), several: ({ items }) => model(items) }] : [];
+    const editorsOf = (x: StoreMedia) =>
+      (x.kind === "video"
+        ? choices.clipEditors()
+        : offered(media.loaded("image"), choices.editModel(x)).filter((k) => k.caps.edit)
+      ).map((k) => ({ ...k, name: k.name || modelName(k.id) }));
+    return modelMenu(
+      choices,
+      "edit",
+      m,
+      (items) => unionModels(items, editorsOf),
+      // A clip's own editors are few, and Fast's or Quality's may take no clip.
+      (items) => (items.every((x) => x.kind === "image") ? choices.classes.rows("edit") : []),
+    );
   };
 }
 

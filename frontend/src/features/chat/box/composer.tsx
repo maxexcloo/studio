@@ -196,6 +196,9 @@ export function Composer(props: {
                 model={chat.model()}
                 disabled={replying()}
                 onPick={chat.pickModel}
+                useDefault={
+                  fresh() ? { differs: chat.modelDiffers(), reset: chat.clearModel } : undefined
+                }
                 thinking={chat.setup.thinking}
                 onThinking={chat.setThinking}
                 preset={chat.preset()}
@@ -217,6 +220,11 @@ export function Composer(props: {
               onInstructions={chat.setInstructions}
               variety={chat.setup.variety}
               onVariety={chat.setVariety}
+              enhance={{
+                enhance: chat.setup.enhance,
+                enhanceAddOns: chat.setup.enhanceAddOns,
+              }}
+              onEnhance={chat.setEnhance}
               presets={chat.presets()}
               preset={chat.preset()}
               onPreset={chat.applyPreset}

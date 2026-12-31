@@ -62,6 +62,22 @@ func Wrote(ctx context.Context, from, to string, made provenance.PromptStep) {
 	w.steps[to] = steps.With(made)
 }
 
+// negated records the negative prompt written for a prompt of ctx's call.
+func negated(ctx context.Context, prompt, negative, model string) {
+	w := WritingsOf(ctx)
+	if w == nil {
+		return
+	}
+	prompt = strings.TrimSpace(prompt)
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	steps := w.steps[prompt]
+	if steps == nil {
+		steps = provenance.PromptHistory{{Step: provenance.StepChat, Model: w.model, Prompt: prompt}}
+	}
+	w.steps[prompt] = steps.With(provenance.PromptStep{Step: provenance.StepNegative, Model: model, Prompt: prompt, Negative: negative})
+}
+
 // Models are those that wrote the prompts of a call to a tool that makes something: the chat's own
 // where the call gives them, then any that wrote or reworded them.
 func (w *Writings) Models(arguments string) []string {

@@ -33,7 +33,7 @@ type formatKey struct{}
 
 type jsonObjectKey struct{}
 
-// WithJSONObject asks VisionReply to request a JSON object when the model advertises grammar
+// WithJSONObject asks See to request a JSON object when the model advertises grammar
 // support (or is a cloud model).
 func WithJSONObject(ctx context.Context) context.Context {
 	return context.WithValue(ctx, jsonObjectKey{}, true)

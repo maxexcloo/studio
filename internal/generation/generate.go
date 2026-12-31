@@ -138,6 +138,10 @@ type call struct {
 // it would. The same request in the same run, told by the raw arguments it came as, answers with
 // what the first queued.
 func (s Service) Generate(ctx context.Context, a accounts.Account, req Request, raw []byte) (Outcome, error) {
+	var err error
+	if req.SetAside, err = s.aside(ctx, a, req.SetAside); err != nil {
+		return Outcome{}, err
+	}
 	ctx = settingAside(ctx, req.SetAside)
 	c := &call{Service: s, a: a, req: req}
 	c.batch, _ = ctx.Value(batchKey{}).(batchCall)
@@ -448,7 +452,7 @@ func (c *call) modelJobs(ctx context.Context, model string, made provenance.Sett
 				in.Count = &batch
 			}
 			job := in.Job(kind, provider)
-			job.Model = model
+			job.Model, job.SetAside = model, c.req.SetAside
 			if c.req.Characters != nil {
 				job.Characters = characters.CharacterIDs(c.characters)
 			}

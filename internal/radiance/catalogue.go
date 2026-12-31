@@ -19,7 +19,6 @@ import (
 	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/models"
-	"github.com/maxexcloo/studio/internal/store/statistics"
 )
 
 type Model struct {
@@ -61,18 +60,6 @@ type Model struct {
 	// num_inference_steps and guidance_scale; a field the request sends wins.
 	RequestDefaults map[string]json.RawMessage `json:"request_defaults"`
 	Card            json.RawMessage            `json:"-"`
-	// Preset is the preset that chose the model, or nil where it was named itself.
-	Preset *Preset `json:"-"`
-	// Why is why the account's writer is this model (Assistant.Prefers).
-	Why statistics.ModelReason `json:"-"`
-}
-
-// Named is what names the model to a writer: the preset that chose it, else its ID.
-func (m Model) Named() string {
-	if m.Preset != nil {
-		return m.Preset.ID
-	}
-	return m.ID
 }
 
 // Capabilities is what a model's card says it can do.
@@ -598,7 +585,7 @@ func (c Capabilities) MayTakeBase(base string) bool {
 func (c *Client) LoRAs(ctx context.Context, model string) (json.RawMessage, error) {
 	ctx, cancel := context.WithTimeout(context.WithValue(ctx, patientKey{}, true), loadWait)
 	defer cancel()
-	card, err := c.card(ctx, model)
+	card, err := c.Card(ctx, model)
 	if err != nil {
 		return nil, err
 	}
@@ -697,7 +684,7 @@ func (c *Client) KeptLoRAFit(ctx context.Context, model string, names ...string)
 func (c *Client) loraFits(ctx context.Context, model string, names []string, ask bool) (fits, known bool) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	if card, err := c.card(ctx, model); err == nil {
+	if card, err := c.Card(ctx, model); err == nil {
 		names = withDefaults(card, names)
 	}
 	basis, err := c.fitBasis(ctx)
@@ -914,7 +901,7 @@ func (c *Client) fitBasis(ctx context.Context) (fitBasis, error) {
 // ranksExceed reports whether adapters' ranks, as Radiance lists them without opening the model,
 // sum past the rank its card says its adapter slots hold; false where the card or list doesn't say.
 func (c *Client) ranksExceed(ctx context.Context, model string, names []string) bool {
-	card, err := c.card(ctx, model)
+	card, err := c.Card(ctx, model)
 	if err != nil || card.Capabilities.MaxLoRARank <= 0 || card.NoLoRAs() {
 		return false
 	}
@@ -948,8 +935,8 @@ func recallCaps(state string, live, stored json.RawMessage) (caps json.RawMessag
 	return caps, false
 }
 
-// card is a model's card as Radiance lists it, empty where it isn't listed.
-func (c *Client) card(ctx context.Context, model string) (Model, error) {
+// Card is a model's card as Radiance lists it, empty where it isn't listed.
+func (c *Client) Card(ctx context.Context, model string) (Model, error) {
 	listed, err := c.listed(ctx)
 	if err != nil {
 		return Model{}, err

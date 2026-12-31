@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
@@ -72,8 +73,10 @@ func ledBy(ctx context.Context, prompt, negative string) provenance.PromptHistor
 		return nil
 	}
 	led := steps(strings.TrimSpace(prompt))
-	for i := range led {
-		led[i].Negative = strings.TrimSpace(negative)
+	// One written for the prompt came with its own step, and not before.
+	from := max(0, slices.IndexFunc(led, func(s provenance.PromptStep) bool { return s.Step == provenance.StepNegative }))
+	for i := range led[from:] {
+		led[from+i].Negative = strings.TrimSpace(negative)
 	}
 	return led
 }

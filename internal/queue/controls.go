@@ -312,7 +312,7 @@ func (q *Queue) retry(ctx context.Context, a accounts.Account, id int64, retryAt
 // again is a finished job's request as a new job.
 func again(old jobs.Job) jobs.Job {
 	return jobs.Job{Kind: old.Kind, Provider: old.Provider, Model: old.Model, Request: old.Request, References: old.References,
-		LoRATriggers: old.LoRATriggers, UpscaleAfter: old.UpscaleAfter, Enhance: old.Enhance, EnhanceAddOns: old.EnhanceAddOns, ResultTitle: old.ResultTitle, Fallback: old.Fallback, ParentID: old.ParentID,
+		LoRATriggers: old.LoRATriggers, UpscaleAfter: old.UpscaleAfter, Enhance: old.Enhance, EnhanceAddOns: old.EnhanceAddOns, SetAside: old.SetAside, ResultTitle: old.ResultTitle, Fallback: old.Fallback, ParentID: old.ParentID,
 		SetID: old.SetID, GroupID: old.GroupID, Origin: old.Origin, OriginRef: old.OriginRef, OriginDetail: old.OriginDetail, Action: old.Action,
 		Speed: old.Speed, Draft: old.Draft, Characters: old.Characters, History: old.History.Before()}
 }

@@ -1,6 +1,8 @@
-import { createSignal, createUniqueId, For, Show, untrack } from "solid-js";
+import { createSignal, createUniqueId, Show, untrack } from "solid-js";
 
 import { api } from "../../../api/client";
+import { useEnhanceChoices } from "../../../app/enhance/enhance";
+import { EnhanceFields } from "../../../app/enhance/enhance-fields";
 import { touchOnly } from "../../../lib/screen/viewport";
 import {
   hasPlugin,
@@ -13,8 +15,6 @@ import {
 } from "../../../queries/account/settings";
 import { Button } from "../../../ui/buttons/button";
 import { confirmAction } from "../../../ui/dialogs/dialogs";
-import { Checkbox } from "../../../ui/fields/checkbox";
-import { Select } from "../../../ui/fields/select";
 import { SwitchRow } from "../../../ui/fields/switch";
 import { TextField } from "../../../ui/fields/text-field";
 import { DialogFooter, Modal } from "../../../ui/layers/modal";
@@ -22,7 +22,6 @@ import { EachOpening } from "../../../ui/layers/opening";
 import { toast } from "../../../ui/notices/toast";
 import { Group } from "../../../ui/rows/group";
 import { Row } from "../../../ui/rows/row";
-import { useEnhance } from "../../composer/prompt/enhance";
 import { changePassword, changeUsername, useResetPreferences } from "./queries";
 import { Sessions } from "./sessions";
 import { SharedLinks } from "./shared-links";
@@ -33,7 +32,7 @@ export default function Account() {
   const deployment = useDeployment();
   const preferences = usePreferences();
   const save = useSavePreferences();
-  const enhance = useEnhance();
+  const enhance = useEnhanceChoices();
   const uncensored = useSetUncensored();
   const reset = useResetPreferences();
   const [changing, setChanging] = createSignal(false);
@@ -46,58 +45,25 @@ export default function Account() {
     <>
       <Group title="Content">
         <Show when={me.data?.access.features?.promptAssistant}>
-          <Row
-            label="Enhance Prompts"
+          <EnhanceFields
             hint="Rewrites each prompt to suit its model."
-            stack
-            onDefault={
+            levels={enhance.levels()}
+            level={enhance.fallback()}
+            onLevel={(value) => save.mutate({ enhance: value })}
+            onLevelDefault={
               enhance.fallback() !== enhance.standard()
                 ? () => save.mutate({ enhance: enhance.standard() })
                 : undefined
             }
-          >
-            <Select
-              hideLabel
-              label="Enhance Prompts"
-              value={enhance.fallback()}
-              options={enhance.levels().map((l) => ({
-                value: l.id,
-                label: l.name,
-                description: l.hint,
-                section: l.section,
-              }))}
-              onChange={(value) => save.mutate({ enhance: value })}
-            />
-          </Row>
-          <Row
-            label="Enhance Add-Ons"
-            hint="Extras applied on top of Enhance Prompts."
-            stack
-            onDefault={
+            addOns={enhance.addOns()}
+            on={enhance.addOnsFallback()}
+            onAddOns={(enhanceAddOns) => save.mutate({ enhanceAddOns })}
+            onAddOnsDefault={
               enhance.addOnsFallback().join() !== enhance.addOnsStandard().join()
                 ? () => save.mutate({ enhanceAddOns: enhance.addOnsStandard() })
                 : undefined
             }
-          >
-            <div class="flex flex-col">
-              <For each={enhance.addOns()} keyed={(a) => a.id}>
-                {(a) => (
-                  <Checkbox
-                    label={a().name}
-                    checked={enhance.addOnsFallback().includes(a().id)}
-                    onChange={(on) => {
-                      const ticked = enhance.addOnsFallback();
-                      save.mutate({
-                        enhanceAddOns: on
-                          ? [...ticked, a().id]
-                          : ticked.filter((id) => id !== a().id),
-                      });
-                    }}
-                  />
-                )}
-              </For>
-            </div>
-          </Row>
+          />
         </Show>
         <Show when={!touchOnly}>
           <SwitchRow

@@ -3576,7 +3576,7 @@ export type AssistantEditResult = { "jobs": Array<StoreJob> | null; "prompt": st
 
 export type AssistantInputInput = { "action": string; "addOns"?: Array<string> | null; "change"?: string; "context"?: string; "generationModel"?: string; "issue"?: string; "loras"?: Array<string> | null; "mediaId"?: number; "mode"?: AssistantChangeAction; "model": string; "offered"?: Array<string> | null; "prompt"?: string; "referenceIds"?: Array<number> | null; "settings"?: Record<string, JSONValue> | null; "sourceId"?: number; "templateId"?: string; "variants"?: number; };
 
-export type AssistantInspectRequestInput = { "fault"?: string; "mediaId": number; };
+export type AssistantInspectRequestInput = { "appearance"?: string; "fault"?: string; "mediaId": number; "role"?: string; };
 
 export type AssistantInspection = { "area"?: AssistantArea; "issue"?: string; "reason"?: string; "repair"?: string; "status": string; };
 
@@ -3618,9 +3618,9 @@ export type CapabilityVideoLength = { "fps": number; "frameStep": number; "maxFr
 
 export type ChatAllowRequestInput = { "always": boolean; };
 
-export type ChatConversation = { "characters"?: Array<number>; "contextFrom"?: number; "cover"?: number; "error"?: string; "fallbackModel"?: string; "id": string; "instructions"?: string; "match"?: ChatMatch; "model": string; "next"?: Array<string>; "pinned"?: boolean; "preview"?: string; "servers"?: Array<string>; "status": string; "temperature"?: number; "thinking"?: string; "title": string; "topP"?: number; "turn"?: string; "unsent"?: string; "updatedAt": number; "variety"?: string; "waiting"?: string; };
+export type ChatConversation = { "characters"?: Array<number>; "contextFrom"?: number; "cover"?: number; "enhance"?: string; "enhanceAddOns"?: Array<string> | null; "error"?: string; "fallbackModel"?: string; "id": string; "instructions"?: string; "match"?: ChatMatch; "model": string; "next"?: Array<string>; "pinned"?: boolean; "preview"?: string; "servers"?: Array<string>; "status": string; "temperature"?: number; "thinking"?: string; "title": string; "topP"?: number; "turn"?: string; "unsent"?: string; "updatedAt": number; "variety"?: string; "waiting"?: string; };
 
-export type ChatConversationEditInput = { "characters"?: Array<number> | null; "fallbackModel"?: string | null; "instructions"?: string | null; "model"?: string | null; "pinned"?: boolean | null; "servers"?: Array<string> | null; "temperature"?: number | null; "thinking"?: string | null; "title"?: string | null; "topP"?: number | null; "variety"?: string | null; };
+export type ChatConversationEditInput = { "characters"?: Array<number> | null; "enhance"?: string | null; "enhanceAddOns"?: Array<string> | null; "enhanceDefault"?: boolean; "fallbackModel"?: string | null; "instructions"?: string | null; "model"?: string | null; "pinned"?: boolean | null; "servers"?: Array<string> | null; "temperature"?: number | null; "thinking"?: string | null; "title"?: string | null; "topP"?: number | null; "variety"?: string | null; };
 
 export type ChatConversationFacets = { "hasMedia": boolean; "hasPinned": boolean; "models": Array<string> | null; };
 
@@ -3646,13 +3646,13 @@ export type ChatMatch = { "line": string; "messageId": number; };
 
 export type ChatMessage = { "content"?: string; "files"?: Array<ChatFile>; "id": number; "images"?: Array<number>; "queue"?: string; "role": string; "stats"?: ChatStats; "timeZone"?: string; "tool_call_id"?: string; "tool_calls"?: Array<RadianceChatCall>; "turn": string; "versions"?: ChatVersions; "writers"?: Array<string>; };
 
-export type ChatNewConversationInput = { "characters"?: Array<number> | null; "fallbackModel"?: string | null; "id"?: string; "instructions"?: string | null; "message"?: ChatOpeningMessageInput | null; "model": string; "servers"?: Array<string> | null; "temperature"?: number | null; "thinking"?: string | null; "title"?: string; "topP"?: number | null; "variety"?: string | null; };
+export type ChatNewConversationInput = { "characters"?: Array<number> | null; "enhance"?: string | null; "enhanceAddOns"?: Array<string> | null; "enhanceDefault"?: boolean; "fallbackModel"?: string | null; "id"?: string; "instructions"?: string | null; "message"?: ChatOpeningMessageInput | null; "model": string; "servers"?: Array<string> | null; "temperature"?: number | null; "thinking"?: string | null; "title"?: string; "topP"?: number | null; "variety"?: string | null; };
 
 export type ChatNewMessageInput = { "content": string; "files"?: Array<number> | null; "images"?: Array<number> | null; "model"?: string; "steer"?: boolean; "timeZone"?: string; };
 
 export type ChatOpeningMessageInput = { "content": string; "files"?: Array<number> | null; "images"?: Array<number> | null; "timeZone"?: string; };
 
-export type ChatPresetFormInput = { "fallbackModel"?: string; "instructions"?: string; "model": string; "name": string; "servers"?: Array<string> | null; "temperature"?: number | null; "thinking"?: string; "topP"?: number | null; "uncensored"?: boolean; "variety"?: string; };
+export type ChatPresetFormInput = { "enhance"?: string; "enhanceAddOns"?: Array<string> | null; "fallbackModel"?: string; "instructions"?: string; "model": string; "name": string; "servers"?: Array<string> | null; "temperature"?: number | null; "thinking"?: string; "topP"?: number | null; "uncensored"?: boolean; "variety"?: string; };
 
 export type ChatRead = { "at": number; "message": number; };
 
@@ -4426,9 +4426,9 @@ export type StoreBenchmarkMetricsInput = { "decodeAverage"?: number | null; "dec
 
 export type StoreCharacter = { "angle"?: number; "appearance": string; "body"?: number; "expressions"?: number; "face"?: number; "id": number; "name": string; "scene"?: number; "turnaround"?: number; };
 
-export type StoreChatPreset = { "fallbackModel"?: string; "instructions"?: string; "model": string; "name": string; "servers"?: Array<string>; "temperature"?: number; "thinking"?: string; "topP"?: number; "uncensored"?: boolean; "variety"?: string; };
+export type StoreChatPreset = { "enhance"?: string; "enhanceAddOns"?: Array<string> | null; "fallbackModel"?: string; "instructions"?: string; "model": string; "name": string; "servers"?: Array<string>; "temperature"?: number; "thinking"?: string; "topP"?: number; "uncensored"?: boolean; "variety"?: string; };
 
-export type StoreChatPresetInput = { "fallbackModel"?: string; "instructions"?: string; "model": string; "name": string; "servers"?: Array<string> | null; "temperature"?: number | null; "thinking"?: string; "topP"?: number | null; "uncensored"?: boolean; "variety"?: string; };
+export type StoreChatPresetInput = { "enhance"?: string; "enhanceAddOns"?: Array<string> | null; "fallbackModel"?: string; "instructions"?: string; "model": string; "name": string; "servers"?: Array<string> | null; "temperature"?: number | null; "thinking"?: string; "topP"?: number | null; "uncensored"?: boolean; "variety"?: string; };
 
 export type StoreCleared = { "cleared": number; };
 
@@ -4474,7 +4474,7 @@ export type StoreLoRA = { "name": string; "strength": number; "triggers"?: Array
 
 export type StoreLoRAInput = { "name": string; "strength": number; "triggers"?: Array<string> | null; };
 
-export type StoreMedia = { "action"?: string; "caption": string; "characters"?: Array<number>; "comparisonId"?: number; "createdAt": number; "discard"?: string; "duration": number; "fallback"?: string; "fileName"?: string; "fileSize"?: number; "frameRate"?: number; "height": number; "hidden"?: boolean; "history"?: Array<StorePromptStep>; "id": number; "issue"?: string; "jobId"?: number; "kind": string; "loraNames": Record<string, string> | null; "mime": string; "model": string; "modelName": string; "notes": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "plain"?: string; "prompt": string; "review": string; "runTime"?: number; "setId"?: number; "setNotes"?: string; "setTitle"?: string; "settings": StoreSettings; "sourceMetadata"?: JSONValue; "stack"?: number; "tags": Array<string> | null; "thumbhash"?: string; "timing"?: StoreTiming; "title": string; "upscaleHeight"?: number; "upscaleId"?: number; "upscaleWidth"?: number; "verdict": string; "viewedAt"?: number; "width": number; };
+export type StoreMedia = { "action"?: string; "caption": string; "characters"?: Array<number>; "comparisonId"?: number; "createdAt": number; "discard"?: string; "duration": number; "fallback"?: string; "fault"?: string; "fileName"?: string; "fileSize"?: number; "frameRate"?: number; "height": number; "hidden"?: boolean; "history"?: Array<StorePromptStep>; "id": number; "issue"?: string; "jobId"?: number; "kind": string; "loraNames": Record<string, string> | null; "mime": string; "model": string; "modelName": string; "notes": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "plain"?: string; "prompt": string; "review": string; "runTime"?: number; "setId"?: number; "setNotes"?: string; "setTitle"?: string; "settings": StoreSettings; "sourceMetadata"?: JSONValue; "stack"?: number; "tags": Array<string> | null; "thumbhash"?: string; "timing"?: StoreTiming; "title": string; "upscaleHeight"?: number; "upscaleId"?: number; "upscaleWidth"?: number; "verdict": string; "viewedAt"?: number; "width": number; };
 
 export type StoreModelLoading = { "model": string; };
 

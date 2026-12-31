@@ -124,8 +124,9 @@ func (s *Service) Create(ctx context.Context, account int64, c wire.Conversation
 		}
 		c, err = scan(tx.QueryRowContext(ctx, `UPDATE chat_conversations SET instructions=coalesce(?2,instructions),thinking=coalesce(?3,thinking),
 			variety=coalesce(?4,variety),temperature=coalesce(?5,temperature),top_p=coalesce(?6,top_p),fallback_model=coalesce(?7,fallback_model),
-			servers=coalesce(?8,servers) WHERE id=?1 RETURNING `+fields,
-			c.ID, in.Instructions, in.Thinking, in.Variety, in.Temperature, in.TopP, in.FallbackModel, in.ServersJSON()))
+			servers=coalesce(?8,servers),enhance=coalesce(?11,enhance),
+			enhance_add_ons=CASE WHEN ?9 THEN NULL ELSE coalesce(?10,enhance_add_ons) END WHERE id=?1 RETURNING `+fields,
+			c.ID, in.Instructions, in.Thinking, in.Variety, in.Temperature, in.TopP, in.FallbackModel, in.ServersJSON(), in.EnhanceDefault, wire.ListJSON(in.EnhanceAddOns), in.Enhance))
 		return err
 	})
 	return c, err
@@ -144,7 +145,7 @@ func (s *Service) Discard(ctx context.Context, account int64, id string) {
 // StartTurn makes the conversation run a turn on the chosen model, which becomes the conversation's; a
 // preset sets the conversation up as it does. It returns the messages change added and, where the thread
 // continues from an earlier message, which.
-func (s *Service) StartTurn(ctx context.Context, a accounts.Account, c wire.Conversation, chosen radiance.Model, change Change) (_ wire.Conversation, after *int64, records []wire.Message, err error) {
+func (s *Service) StartTurn(ctx context.Context, a accounts.Account, c wire.Conversation, chosen radiance.Choice, change Change) (_ wire.Conversation, after *int64, records []wire.Message, err error) {
 	last := c.Turn
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 		var err error

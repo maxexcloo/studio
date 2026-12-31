@@ -111,7 +111,9 @@ func (s Service) Reuse(ctx context.Context, a accounts.Account, args ReuseReques
 		return nil, nil, err
 	}
 	if args.Prompt == nil && args.Kind != "audio" && a.Access.Features["promptAssistant"] && (args.AddOns == nil || slices.Contains(*args.AddOns, settings.AddOnGuides)) {
-		r.Moved = func(item items.Media) (string, error) { return s.movedLevel(ctx, a, item, args.Model) }
+		r.Moved = func(item items.Media) (string, error) {
+			return s.movedLevel(asking(ctx, args.AddOns), a, item, args.Model)
+		}
 	}
 	switch args.Mode {
 	case "", "again":

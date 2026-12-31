@@ -44,6 +44,15 @@ func settingAside(ctx context.Context, aside []string) context.Context {
 	return context.WithValue(ctx, setAsideKey{}, aside)
 }
 
+// aside are those of words the account's Taste always includes, as it gives them: nothing else can be set aside.
+func (s Service) aside(ctx context.Context, a accounts.Account, words []string) ([]string, error) {
+	if len(words) == 0 {
+		return nil, nil
+	}
+	steering, err := s.Taste().Steering(ctx, a.ID, "")
+	return slices.DeleteFunc(steering.Always.Phrases(), func(word string) bool { return !taste.HasFold(words, word) }), err
+}
+
 // wanted refuses prompts naming what the account's Taste never includes, and whole prompts (not a
 // part added or swapped in) lacking what it always includes, so a chat rewrites them.
 func (s Service) wanted(ctx context.Context, a accounts.Account, whole bool, prompts ...string) error {

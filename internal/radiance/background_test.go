@@ -352,7 +352,7 @@ func TestBackgroundChatAsksForLowerPriority(t *testing.T) {
 	t.Cleanup(server.Close)
 	client := New(server.URL, "fixture")
 	ask := func(ctx context.Context) error {
-		_, err := client.Chat(ctx, "chat", []ChatMessage{{Role: "user", Content: "hi"}}, nil, nil)
+		_, err := Ask(ctx, client, "chat", []ChatMessage{{Role: "user", Content: "hi"}}, nil, nil)
 		return err
 	}
 	if err := ask(t.Context()); err != nil {

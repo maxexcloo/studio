@@ -49,6 +49,10 @@ func (t *turnState) runCalls(ctx context.Context, step turnStep, out roundReply)
 			return nil, false, err
 		} else if own {
 			result, asking = answer, asking || waits
+			// Calls after one that changed the chat's Enhance keep to it.
+			if ctx, err = s.briefing.Guided(ctx, t.account, t.c); err != nil {
+				return nil, false, err
+			}
 		} else if _, theirs := t.Outside[name]; (theirs && step.Usable[name].Mutates || calls.Asks(step.Usable[name], call.Function.Arguments)) &&
 			!s.conversations.UseAllowance(ctx, t.account, t.c.ID, calls.Allowance(name, call.Function.Arguments)) {
 			result, asking = calls.HeldResult, true

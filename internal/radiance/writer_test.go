@@ -109,7 +109,7 @@ func TestGatewayErrorsAttributionAndBillingSanitisation(t *testing.T) {
 	}))
 	defer server.Close()
 	gw := NewGateway(server.URL, "key")
-	_, err := gw.Chat(t.Context(), "cloud/deepseek-flash", []ChatMessage{{Role: "user", Content: "hi"}}, nil, nil)
+	_, err := Ask(t.Context(), gw, "cloud/deepseek-flash", []ChatMessage{{Role: "user", Content: "hi"}}, nil, nil)
 	if err == nil {
 		t.Fatal("expected error")
 	}

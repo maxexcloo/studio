@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/h3"
+	"github.com/maxexcloo/studio/internal/library/guides"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/queue/prompthistory"
@@ -48,7 +49,7 @@ func (s *Service) expand(ctx context.Context, a accounts.Account, job *jobs.Job,
 	if len(parts) == 0 || parts[0].Prompt != "" {
 		return nil
 	}
-	ctx, writers := radiance.WithWriters(ctx)
+	ctx, writers := radiance.WithWriters(guides.Following(ctx, job.FollowsGuides()))
 	if err := s.writeParts(ctx, a, *job, params, parts); err != nil {
 		if ctx.Err() != nil {
 			return err
@@ -126,7 +127,7 @@ func (s *Service) adaptMotion(ctx context.Context, a accounts.Account, job *jobs
 		params["prompt"], _ = json.Marshal(text)
 		prompthistory.Note(job, params, provenance.StepAdapted, model, "")
 	}
-	written, err := s.adapted(ctx, a, models, *job, prompting, params, prompt)
+	written, err := s.adapted(guides.Following(ctx, job.FollowsGuides()), a, models, *job, prompting, params, prompt)
 	switch {
 	case err == nil:
 		send(written.prompt, written.model)

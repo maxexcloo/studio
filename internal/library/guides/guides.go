@@ -41,15 +41,35 @@ func For(ctx context.Context, db *store.Store, a accounts.Account, kin []string)
 	return Guide{}, "", nil
 }
 
+type followingKey struct{}
+
+// Following says whether what is written with ctx follows prompting guides, as it does unless told
+// otherwise: with Follow Guides off, Texts and Name find none, whichever writer asks.
+func Following(ctx context.Context, follow bool) context.Context {
+	return context.WithValue(ctx, followingKey{}, follow)
+}
+
+// Followed reports whether what is written with ctx follows prompting guides.
+func Followed(ctx context.Context) bool {
+	follow, said := ctx.Value(followingKey{}).(bool)
+	return follow || !said
+}
+
 // Name is the name and version of a model's prompting guide, which Prompt History keeps, empty
-// where it has none.
+// where it has none or ctx doesn't follow it.
 func Name(ctx context.Context, db *store.Store, a accounts.Account, kin []string) (string, error) {
+	if !Followed(ctx) {
+		return "", nil
+	}
 	_, name, err := For(ctx, db, a, kin)
 	return name, err
 }
 
-// Texts are the instructions of a model's prompting guide.
+// Texts are the instructions of a model's prompting guide, none where ctx doesn't follow it.
 func Texts(ctx context.Context, db *store.Store, a accounts.Account, kin []string) ([]string, error) {
+	if !Followed(ctx) {
+		return nil, nil
+	}
 	g, _, err := For(ctx, db, a, kin)
 	if err != nil || g.Instruction == "" {
 		return nil, err

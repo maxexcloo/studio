@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -150,5 +151,44 @@ func TestAdaptingInventsNoSetting(t *testing.T) {
 		if !strings.Contains(assistantInstructions["adapt"], want) {
 			t.Errorf("the adapt instruction doesn't say %q", want)
 		}
+	}
+}
+
+// A word Taste always includes that a job's request goes against stays out of what its prompt's writer is told,
+// whether it only adapts the prompt or adds to it. Never words still hold.
+func TestAJobsWriterIsNotToldWhatItsRequestSetsAside(t *testing.T) {
+	t.Parallel()
+	for _, style := range []string{tidyStyle, "improve:creative"} {
+		for name, aside := range map[string][]string{"kept": nil, "set aside": {"Film Grain"}} {
+			s, a, asked := tasted(t, `{"text":"A red shed at dusk."}`)
+			upstream := httptest.NewServer(radiancefake.New())
+			t.Cleanup(upstream.Close)
+			s.Radiance, s.Assistant.Model = radiance.New(upstream.URL, ""), "cloud/talker"
+			a.Access.AllModels, a.Access.Features["promptAssistant"] = true, true
+			job := jobs.Job{ID: 1, Kind: "image", Model: radiancefake.ImageModel, Origin: "chat", Enhance: style, SetAside: aside}
+			if _, err := s.rewrite(t.Context(), a, &job, style, nil, "a red shed", ""); err != nil {
+				t.Fatalf("%s %s: %v", style, name, err)
+			}
+			system := (*asked)[len(*asked)-1][0].Content
+			if strings.Contains(system, "film grain") != (aside == nil) || !strings.Contains(system, "hats") {
+				t.Errorf("%s, %s: told %s", style, name, system)
+			}
+		}
+	}
+}
+
+// A negative prompt lists what to keep out, so its writer is told nothing Taste always includes.
+func TestANegativePromptsWriterIsToldOfNoAlwaysWord(t *testing.T) {
+	t.Parallel()
+	s, a, asked := tasted(t, `{"text":"blur, watermark"}`)
+	upstream := httptest.NewServer(radiancefake.New())
+	t.Cleanup(upstream.Close)
+	s.Radiance = radiance.New(upstream.URL, "")
+	a.Access.Features["promptAssistant"] = true
+	if _, err := s.Assist(t.Context(), a, Input{Action: "negative", Model: "cloud/talker", Prompt: "a red shed"}); err != nil {
+		t.Fatal(err)
+	}
+	if system := (*asked)[0][0].Content; strings.Contains(system, "film grain") || !strings.Contains(system, "hats") {
+		t.Errorf("told %s", system)
 	}
 }

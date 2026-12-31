@@ -1,7 +1,6 @@
 package radiance
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -82,40 +81,18 @@ func (c *Client) embed(ctx context.Context, model string, input any, count int) 
 	return vectors, nil
 }
 
-func (c *Client) Caption(ctx context.Context, model, imageURL string) (string, error) {
-	return c.VisionReply(ctx, model, "Describe the image subject, composition, lighting, and visual style in one short sentence.", []string{imageURL})
-}
-
-// VisionReply reads images with a vision chat model, replying within its job's cap. Images come
-// before the instruction so Radiance's content-hashed multimodal prefix cache can hit when the
-// same image is inspected with different prompts.
-func (c *Client) VisionReply(ctx context.Context, model, instruction string, images []string) (string, error) {
-	ctx, done := c.asking(ctx, model)
-	defer done()
-	ctx = WithReasoningEffort(ctx, cmp.Or(presetEffort(ctx, c.known(model)), "none"))
-	ask := func(ctx context.Context) (string, error) {
-		return stepped(ctx, c, model, func(ctx context.Context) (string, error) { return c.visionReply(ctx, model, instruction, images) })
-	}
-	return Whole(ctx, model, func(ctx context.Context) (string, error) {
-		reply, err := ask(ctx)
-		if resends(ctx, model, err) {
-			return ask(ctx)
-		}
-		return reply, err
-	})
-}
-
-func (c *Client) visionReply(ctx context.Context, model, instruction string, images []string) (string, error) {
+// Vision has a vision chat model answer an instruction about images as set says. Images come before the
+// instruction so Radiance's content-hashed multimodal prefix cache can hit when the same image is
+// inspected with different prompts. MaxTokens, Effort and Priority are sent even when they are empty.
+func (c *Client) Vision(ctx context.Context, model, instruction string, images []string, set ChatSettings) (ChatMessage, error) {
 	asked, done := model, func() {}
 	if c.text == nil {
 		var err error
 		if asked, done, err = c.turn(ctx, model); err != nil {
-			return "", err
+			return ChatMessage{}, err
 		}
 	}
 	defer done()
-	ctx, prepared := Prepared(ctx, c.known(model), []ChatMessage{{Role: "user", Content: instruction}})
-	instruction = prepared[0].Content
 	content := make([]map[string]any, 0, len(images)+1)
 	for _, image := range images {
 		content = append(content, map[string]any{"type": "image_url", "image_url": map[string]string{"url": image}})
@@ -123,32 +100,22 @@ func (c *Client) visionReply(ctx context.Context, model, instruction string, ima
 	content = append(content, map[string]any{"type": "text", "text": instruction})
 	req := map[string]any{
 		// reasoning_effort "none" turns thinking off on Radiance and the cloud gateway alike.
-		"model": asked, "max_completion_tokens": Room(ctx, cmp.Or(MaxTokens(ctx), 400)), "stream": true, "stream_options": map[string]bool{"include_usage": true},
-		"reasoning_effort": ReasoningEffort(ctx), "priority": priority(ctx),
+		"model": asked, "max_completion_tokens": set.MaxTokens, "stream": true, "stream_options": map[string]bool{"include_usage": true},
+		"reasoning_effort": set.Effort, "priority": set.Priority,
 		"messages": []map[string]any{{"role": "user", "content": content}},
 	}
-	set, _ := ctx.Value(samplingKey{}).(sampling)
-	if set.temperature != nil {
-		req["temperature"] = *set.temperature
+	if set.Temperature != nil {
+		req["temperature"] = *set.Temperature
 	}
-	if set.topP != nil {
-		req["top_p"] = *set.topP
+	if set.TopP != nil {
+		req["top_p"] = *set.TopP
 	}
-	format := ReplyFormat(ctx)
-	if format == nil && wantJSONObject(ctx) {
-		if modelnames.IsCloud(model) {
-			format = map[string]string{"type": "json_object"}
-		} else if card, err := c.card(ctx, model); err == nil && card.Capabilities.Grammar {
-			format = map[string]string{"type": "json_object"}
-		}
-	}
-	if format != nil {
+	if format := c.format(ctx, model, set.Format); format != nil {
 		req["response_format"] = format
 	}
 	payload, err := json.Marshal(req)
 	if err != nil {
-		return "", err
+		return ChatMessage{}, err
 	}
-	reply, err := c.stream(ctx, model, payload, nil)
-	return reply.Content, cutShort(reply, err)
+	return c.stream(ctx, model, payload, nil)
 }
