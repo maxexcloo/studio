@@ -192,7 +192,7 @@ func (s Service) resolveMedia(ctx context.Context, a accounts.Account, role Role
 		if err != nil {
 			return r, err
 		}
-		return s.animating(ctx, a, r)
+		return s.animating(ctx, a, r, class)
 	}
 	defaults, err := s.defaults(ctx, a)
 	if err != nil {
@@ -202,26 +202,27 @@ func (s Service) resolveMedia(ctx context.Context, a accounts.Account, role Role
 	return Resolution{model, defaults.why(kind, model), switched}, err
 }
 
-// animating is r, unless its model makes video from words alone and one Studio may pick starts from a picture.
-func (s Service) animating(ctx context.Context, a accounts.Account, r Resolution) (Resolution, error) {
+// animating is r, unless its model makes video from words alone and one Studio may pick starts from a picture: of
+// the class asked for, or of that model's own where none was, before the other's.
+func (s Service) animating(ctx context.Context, a accounts.Account, r Resolution, class string) (Resolution, error) {
 	entries, err := s.catalogue(ctx, a, "video")
 	if err != nil {
 		return Resolution{}, err
 	}
-	if card := s.cardOf(entries, r.Model); card.Kind == "" || card.StartFrame {
+	card := s.cardOf(entries, r.Model)
+	if card.Kind == "" || card.StartFrame {
 		return r, nil
 	}
-	withheld, err := s.withheld(ctx)
-	if err != nil {
-		return Resolution{}, err
+	speeds := capability.Speeds
+	if class = cmp.Or(class, card.Speed); class != "" {
+		speeds = slices.Concat([]string{class}, speeds)
 	}
-	proven, err := s.proven(ctx, "video")
-	if err != nil {
-		return Resolution{}, err
-	}
-	starts := slices.DeleteFunc(slices.Clone(entries), func(e ModelEntry) bool { return withheld[e.ID] || !e.Capabilities.StartFrame })
-	if model, ok := firstFit(starts, proven); ok {
-		return Resolution{Model: model, Reason: statistics.ReasonReady, Switched: true}, nil
+	for _, speed := range speeds {
+		if model, err := s.pickSpeed(ctx, entries, string(RoleAnimate), speed); err != nil {
+			return Resolution{}, err
+		} else if model != "" {
+			return Resolution{Model: model, Reason: statistics.ReasonReady, Switched: true}, nil
+		}
 	}
 	return r, nil
 }
@@ -257,7 +258,7 @@ func (s Service) resolveTier(ctx context.Context, a accounts.Account, kind, tier
 		if err != nil {
 			return "", false, err
 		}
-		r, err := s.animating(ctx, a, Resolution{Model: model, Switched: switched})
+		r, err := s.animating(ctx, a, Resolution{Model: model, Switched: switched}, speed)
 		return r.Model, r.Switched, err
 	}
 	return s.pickClass(ctx, a, kind, speed, defaults)
