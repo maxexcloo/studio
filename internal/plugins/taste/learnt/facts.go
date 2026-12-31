@@ -5,8 +5,8 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/library/modelrecords"
+	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )

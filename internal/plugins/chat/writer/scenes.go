@@ -14,14 +14,15 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/maxexcloo/studio/internal/assistant"
-	"github.com/maxexcloo/studio/internal/ideas"
 	"github.com/maxexcloo/studio/internal/library/guides"
 	"github.com/maxexcloo/studio/internal/llm/asking"
+	"github.com/maxexcloo/studio/internal/llm/ideas"
+	"github.com/maxexcloo/studio/internal/llm/prompts"
+	"github.com/maxexcloo/studio/internal/llm/target"
+	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/chat/promptlist"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
-	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/characters"
@@ -305,7 +306,7 @@ func (s *Service) SceneBrief(ctx context.Context, a accounts.Account, c wire.Con
 		if brief.Guides, err = s.Guides(ctx, a, catalogue, model); err != nil {
 			return brief, err
 		}
-		brief.guide = prompts.Guide(model, brief.Guides)
+		brief.guide = target.Guide(model, brief.Guides)
 		if brief.guideName, err = guides.Name(ctx, s.Store, a, radiance.Kin(catalogue, model)); err != nil {
 			return brief, err
 		}

@@ -9,9 +9,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/ideas"
-	"github.com/maxexcloo/studio/internal/ideas/ideastest"
 	"github.com/maxexcloo/studio/internal/llm/asking"
+	"github.com/maxexcloo/studio/internal/llm/ideas"
+	"github.com/maxexcloo/studio/internal/llm/ideas/ideastest"
 	"github.com/maxexcloo/studio/internal/plugins/chat/chattest"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"

@@ -12,7 +12,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/h3"
+	"github.com/maxexcloo/studio/internal/llm/h3"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"

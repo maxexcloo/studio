@@ -7,7 +7,7 @@ import (
 	"net/http"
 
 	"github.com/maxexcloo/studio/internal/agent"
-	"github.com/maxexcloo/studio/internal/plugin/taste"
+	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/listing"

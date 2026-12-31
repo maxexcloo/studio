@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/plugin/taste"
+	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/plugins/taste/migrations"
 	"github.com/maxexcloo/studio/internal/plugins/taste/tastetest"
 	"github.com/maxexcloo/studio/internal/testsqlite"

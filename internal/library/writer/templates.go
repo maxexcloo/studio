@@ -1,10 +1,9 @@
-// Package writer is the words Library gives text models: what a template asks of whoever writes its prompt, what
-// a model's record says the model does best, and what is asked, and how the reply is read, to fill in a LoRA's
-// details. Guides, a template's own words and what LoRAs' records say are records, which others read as they are.
+// Package writer is the words Library gives text models: what a template asks of whoever writes its prompt,
+// and what is asked, and how the reply is read, to fill in a LoRA's details. Guides, a template's own words and what LoRAs' records say are records, which others read as they are.
 // It knows nothing of storage, routes or jobs, and is handed what it needs of them.
 package writer
 
-import "github.com/maxexcloo/studio/internal/prompts"
+import "github.com/maxexcloo/studio/internal/llm/prompts"
 
 // Template is what a template asks of its writer. Change says it changes a picture there is, and Adapt that its
 // instruction is a direction rather than a script.

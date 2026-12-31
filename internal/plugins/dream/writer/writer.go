@@ -13,7 +13,6 @@ const (
 	ShownSaved     = 12
 	IdeaCharacters = 320
 	LikeCharacters = 600
-	loraCharacters = 1200
 	// WriterWait bounds a card's ideas and its prompts together.
 	WriterWait = 3 * time.Minute
 	// SimilarPause is how long a Too Similar pass keeps its subject out of new ideas.

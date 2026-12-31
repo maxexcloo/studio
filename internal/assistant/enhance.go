@@ -15,10 +15,11 @@ import (
 	"github.com/maxexcloo/studio/internal/library/templates"
 	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
+	"github.com/maxexcloo/studio/internal/llm/motion"
+	"github.com/maxexcloo/studio/internal/llm/prompts"
+	"github.com/maxexcloo/studio/internal/llm/target"
 	"github.com/maxexcloo/studio/internal/modelnames"
-	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -442,17 +443,17 @@ func (s *Service) aboutLoRAs(ctx context.Context, a accounts.Account, names []st
 // guideOf is a model's prompting guide with only what applies to the run a rewrite is for, or all of
 // it for a clip whose references may be more than its first and last frames.
 func (in Input) guideOf(kind string, texts []string) string {
-	run := prompts.GuideRun{Kind: kind}
+	run := target.GuideRun{Kind: kind}
 	switch {
 	case kind == "image" && len(in.ReferenceIDs) > 0:
 		run.Kind = "edit"
 	case kind == "video" && len(in.ReferenceIDs) > 0:
 		if len(in.roles) == 0 || slices.ContainsFunc(in.roles, func(role string) bool { return role != "start" && role != "end" }) {
-			return prompts.Guide(in.GenerationModel, texts)
+			return target.Guide(in.GenerationModel, texts)
 		}
 		run.Opens, run.Ends = slices.Contains(in.roles, "start"), slices.Contains(in.roles, "end")
 	}
-	return prompts.GuideIn(in.GenerationModel, texts, run)
+	return target.GuideIn(in.GenerationModel, texts, run)
 }
 
 // unenhanced is a failed rewrite as its job reports it. A refusal is final, as its uncensored
