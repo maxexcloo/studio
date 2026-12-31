@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/llm/conversing"
-
 	"github.com/maxexcloo/studio/internal/plugin"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"

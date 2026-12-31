@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/llm/conversing"
-
 	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
