@@ -11,7 +11,7 @@ vi.stubGlobal("localStorage", { getItem: () => null, setItem() {}, removeItem() 
 vi.stubGlobal("addEventListener", () => {});
 vi.stubGlobal("window", { addEventListener() {}, removeEventListener() {}, setTimeout: () => 0 });
 
-const { addVoices, composer, composeVoices, draft, recreate, switchKind, updateDraft } =
+const { addVoices, composer, composeVoices, draft, recreate, speakAs, switchKind, updateDraft } =
   await import("./draft");
 
 test("Recreate in Composer brings back a transparent background", () => {
@@ -106,4 +106,13 @@ test("a chat's audio call doesn't open with a voice's words missing because they
   );
   flush();
   expect(draft().prompt).toBe("still here");
+});
+
+test("a saved voice speaks alone, in the words it was saved with", () => {
+  switchKind("audio");
+  updateDraft({ voice: "Ash", voices: [71, 72], transcripts: { 71: "Typed over." } });
+  flush();
+  speakAs({ media: 71, transcript: "As saved." });
+  flush();
+  expect(draft()).toMatchObject({ voice: "", voices: [71], transcripts: { 71: "As saved." } });
 });

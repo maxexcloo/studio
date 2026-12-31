@@ -25,6 +25,8 @@ export type CallInputs = {
   seconds: number;
   instructions: string;
   voice: string;
+  /** The saved voices an audio call names, whose clips go before its `items`. */
+  voices: string[];
 };
 
 /** Where each tool keeps its inputs; tools not listed have none to show. */
@@ -126,7 +128,11 @@ export function callInputs(name: string, json: string | undefined): CallInputs |
   const seconds = a.seconds || settings.seconds;
   return {
     kind:
-      name === "animate" || a.kind === "video" ? "video" : a.kind === "audio" ? "audio" : "image",
+      name === "animate" || a.kind === "video"
+        ? "video"
+        : a.kind === "audio" || (!a.kind && list(a.voices).length)
+          ? "audio"
+          : "image",
     prompts,
     model: text(
       name === "generate"
@@ -142,6 +148,7 @@ export function callInputs(name: string, json: string | undefined): CallInputs |
     seconds: typeof seconds === "number" ? seconds : 0,
     instructions: text(settings.instructions),
     voice: text(settings.voice),
+    voices: list(a.voices).map(text).filter(Boolean),
   };
 }
 

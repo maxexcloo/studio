@@ -22,7 +22,7 @@ test("Iterate's sessions sort by name and filter, and Use Default restores them 
   }
   if (isPhone(page)) await backToTrails(page);
   const list = trailList(page);
-  await list.getByRole("textbox", { name: "Search Chats", exact: true }).fill(tag);
+  await list.getByRole("textbox", { name: "Search Chat", exact: true }).fill(tag);
   const rows = list.locator("[data-trail]").filter({ hasText: tag });
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText(`${tag} Banana`);
@@ -150,5 +150,5 @@ test("Iterate's list keeps its toolbar while its trails load @shared", async ({ 
   await open(page, "/iterate");
   const list = trailList(page);
   await expect(list.getByText("Loading Chats")).toBeVisible();
-  await expect(list.getByRole("textbox", { name: "Search Chats", exact: true })).toBeVisible();
+  await expect(list.getByRole("textbox", { name: "Search Chat", exact: true })).toBeVisible();
 });

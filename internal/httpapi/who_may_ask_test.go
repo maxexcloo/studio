@@ -367,6 +367,11 @@ var routesFor = map[string][]string{
 		"GET /api/stats",
 		"GET /api/upscale",
 		"GET /api/usage-statistics",
+		"GET /api/voices",
+		"POST /api/voices",
+		"POST /api/voices/starter",
+		"DELETE /api/voices/{id}",
+		"PUT /api/voices/{id}",
 	},
 	administrators: {
 		"GET /admin/radiance",
@@ -705,12 +710,12 @@ func listed(t *testing.T, source string, names []string, lists map[string][]stri
 var toolsFor = map[string][]string{
 	signedIn: {
 		"animate", "characters", "chat_presets", "civitai", "civitai_look", "civitai_save", "comparisons", "control_queue", "delete_character",
-		"delete_discards", "delete_media", "delete_project", "delete_recipe", "delete_storyboard", "dream", "dream_variations",
+		"delete_discards", "delete_media", "delete_project", "delete_recipe", "delete_storyboard", "delete_voice", "dream", "dream_variations",
 		"edit", "edit_project", "edit_taste", "gallery", "generate", "handover", "ideas", "import", "inspect_image", "judge_dream",
 		"library", "loras", "models", "moodboard", "more_like_this", "notifications", "preferences", "project", "queue", "rate_lora",
 		"recipes", "recreate_prompt", "reddit", "reddit_look", "reddit_save", "refresh_taste", "reset_taste", "result", "reuse", "review", "rewrite_prompt",
 		"search", "set_preferences", "share", "shared_links", "storyboard", "suggest_loras", "suggest_negative", "suggest_prompt",
-		"taste", "tidy_taste", "upload", "upload_link", "upscale", "variants", "write_character",
+		"taste", "tidy_taste", "upload", "upload_link", "upscale", "variants", "voices", "write_character",
 	},
 	administrators: {
 		"accounts", "civitai_install", "delete_account", "delete_benchmark", "draft_guide", "edit_library", "fleet", "hugging_face",

@@ -398,7 +398,7 @@ test("The list searches, renames and shows a trail in the gallery", async ({ pag
   const step = page.getByRole("region", { name: first, exact: true });
   await expect(step.locator(`[data-id]${shown}`).first()).toBeVisible();
   if (isPhone(page)) await backToTrails(page);
-  const search = page.getByRole("textbox", { name: "Search Chats", exact: true });
+  const search = page.getByRole("textbox", { name: "Search Chat", exact: true });
   await search.fill("no such trail");
   await expect(trailList(page).getByText("No Matches", { exact: true })).toBeVisible();
   await search.fill(first.toUpperCase());

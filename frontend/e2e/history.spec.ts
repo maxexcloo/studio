@@ -510,7 +510,7 @@ test.describe("In iOS Safari", () => {
     await tab(page, "Chat").click();
     await page.getByRole("link", { name: new RegExp(`^${title} `) }).click();
     await expect(page).toHaveURL(new RegExp(`/chat/${id}$`));
-    await page.getByRole("button", { name: "Chats", exact: true }).click();
+    await page.getByRole("button", { name: "Chat", exact: true }).click();
     await expect(page).toHaveURL(/\/chat$/);
     await expect(page.getByRole("link", { name: new RegExp(`^${title} `) })).toBeVisible();
   });

@@ -27,8 +27,12 @@ const parse = (json: string | undefined): unknown => {
   }
 };
 
-function genericInfo(argsJson: string | undefined, value: unknown): ToolInfo {
-  const ctx = clip(toolLine(argsJson), 48) || undefined;
+function genericInfo(
+  argsJson: string | undefined,
+  value: unknown,
+  resolve: ToolResolvers,
+): ToolInfo {
+  const ctx = clip(toolLine(argsJson, resolve.model), 48) || undefined;
   if (Array.isArray(value)) {
     const rows: ToolRow[] = value.filter(isRecord).flatMap((item): ToolRow[] => {
       const title = itemLabel(item);
@@ -81,11 +85,12 @@ export function toolInfo(
   const args = parse(argsJson);
   const argObj = isRecord(args) ? args : {};
   const value = parse(resultJson);
-  if (value === undefined) return { context: clip(toolLine(argsJson), 48) || undefined };
+  if (value === undefined)
+    return { context: clip(toolLine(argsJson, resolve.model), 48) || undefined };
   if (isRecord(value) && typeof value.error === "string") return {};
 
   const specific = readerOf(name)?.info?.({ name, args: argObj, value, resolve });
-  return specific ?? genericInfo(argsJson, value);
+  return specific ?? genericInfo(argsJson, value, resolve);
 }
 
 /**

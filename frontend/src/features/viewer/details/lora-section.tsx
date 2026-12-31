@@ -9,7 +9,7 @@ import { useLibraryItems, wordsOf } from "../../../queries/library/library";
 import { useFamilyName } from "../../../queries/models/models";
 import { NameOrId } from "../../../ui/marks/stored-id";
 import { DetailSection } from "../../../ui/rows/detail-section";
-import { DetailLink } from "../../../ui/rows/row";
+import { DetailLink, RecordLink } from "../../../ui/rows/row";
 import type { FactLink } from "./detail-parts";
 
 /** A LoRA, or a model beside them, that something was made with. */
@@ -97,19 +97,11 @@ export function LoraSection(props: { title?: string; items: LoraFact[]; card?: b
                         </span>
                       </Show>
                       {l().action}
+                      <Show when={l().record}>{(record) => <RecordLink href={record()} />}</Show>
                     </div>
                   </div>
-                  <Show when={about() || l().record}>
-                    <div class="flex items-center justify-between gap-3 text-xs text-muted">
-                      <span class="min-w-0 truncate">{about()}</span>
-                      <Show when={l().record}>
-                        {(record) => (
-                          <span class="shrink-0 text-foreground/80">
-                            <DetailLink href={record()}>Library Record</DetailLink>
-                          </span>
-                        )}
-                      </Show>
-                    </div>
+                  <Show when={about()}>
+                    <p class="truncate text-xs text-muted">{about()}</p>
                   </Show>
                   <Show when={l().description}>
                     <p

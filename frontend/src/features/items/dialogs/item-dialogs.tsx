@@ -9,6 +9,7 @@ import { DialogFooter, Modal } from "../../../ui/layers/modal";
 import { EachOpening } from "../../../ui/layers/opening";
 import { ErrorMessage } from "../../../ui/marks/error-message";
 import { toast } from "../../../ui/notices/toast";
+import { VoiceForm } from "../../composer/voices/voice-form";
 import {
   boarding,
   fixing,
@@ -29,6 +30,7 @@ export function ItemDialogs() {
   return (
     <>
       <ReviewPrompt />
+      <VoiceForm />
       <EachOpening of={boarding()} onClose={() => setBoarding(undefined)}>
         {(items, opening) => <Moodboard {...opening} items={items} />}
       </EachOpening>

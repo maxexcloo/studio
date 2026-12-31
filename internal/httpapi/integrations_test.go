@@ -70,7 +70,7 @@ func TestMCPDiscoveryAndRevocableResultLinks(t *testing.T) {
 	}
 	chat := apitest.ReadJSON[map[string]radiance.ToolDefinition](t, apitest.Request(t, f, "GET", "/api/plugins/chat/tools", "", nil, 200))
 	// MCP alone offers the upload tools and every destructive one.
-	mcpOnly := []string{"delete_account", "delete_character", "delete_media", "delete_recipe", "edit_library", "handover", "unfinished_items", "upload", "upload_link"}
+	mcpOnly := []string{"delete_account", "delete_character", "delete_media", "delete_recipe", "delete_voice", "edit_library", "handover", "unfinished_items", "upload", "upload_link"}
 	for _, name := range mcpOnly {
 		if !names[name] || chat[name].Name != "" {
 			t.Fatalf("%s should be offered to MCP only", name)

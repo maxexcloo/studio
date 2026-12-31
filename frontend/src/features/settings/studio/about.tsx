@@ -59,6 +59,9 @@ export default function About() {
         <Row label="Radiance" hint="Runs the image, video and text models.">
           <Link href="https://codeberg.org/StillDeadcode/radiance">Codeberg</Link>
         </Row>
+        <Row label="VCTK Corpus" hint="The starter voices, under CC BY 4.0, converted to MP3.">
+          <Link href="https://datashare.ed.ac.uk/handle/10283/3443">Edinburgh</Link>
+        </Row>
         <Row label="Web Libraries" hint="Solid, Kobalte, TanStack Query, PhotoSwipe and Lucide." />
       </Group>
       <Show when={deployment.data}>

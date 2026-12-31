@@ -119,7 +119,6 @@ export function Rule(props: {
         <AddRefs
           title={props.title}
           refs={refs()}
-          label="Add Word"
           wordsOnly={props.title === "Always"}
           onToggle={(picked) => {
             const own = mark();

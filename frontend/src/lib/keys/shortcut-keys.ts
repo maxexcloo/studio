@@ -60,7 +60,7 @@ export const SHORTCUTS = {
     close: { keys: "Escape", label: "Leave Full Screen, Close Details, Then the Viewer" },
   },
   Chat: {
-    search: { keys: "Mod+k", label: "Search Chats" },
+    search: { keys: "Mod+k", label: "Search Chat" },
     newChat: { keys: "Mod+Shift+o", label: "New Chat" },
     copy: { keys: "Mod+Shift+c", label: "Copy the Last Reply" },
     stop: { keys: "Escape", label: "Stop the Reply, From an Empty Message Box" },

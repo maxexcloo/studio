@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { expect, generate, open, test, unique } from "./fixtures";
-import { shown } from "./helpers";
+import { shown, tile } from "./helpers";
 
 test("Music takes lyrics and the style its card requires, and the song joins the gallery @shared", async ({
   page,
@@ -51,6 +51,66 @@ test("The voice picker lists the library's voices and the model's own @shared", 
     await expect(voices.getByRole("button", { name, exact: true })).toBeVisible();
   await voices.getByRole("button", { name: "Wren", exact: true }).click();
   await expect(row.getByRole("button", { name: /Voice · Wren/ })).toBeVisible();
+});
+
+test("A clip saved as a voice speaks again, and is renamed and deleted from the Voice picker @shared", async ({
+  page,
+  request,
+}) => {
+  const words = unique("Mind the tide");
+  const [clip] = (
+    await generate(request, { prompt: words }, "done", { kind: "audio", model: "fixture-speech" })
+  ).results;
+  await open(page, `/videos?output=audio&q=${encodeURIComponent(words)}`);
+  await tile(page, clip!).click({ button: "right" });
+  await page.getByRole("menuitem", { name: /^Save Voice…/ }).click();
+  const form = page.getByRole("dialog", { name: "Save Voice", exact: true });
+  await expect(form.getByRole("textbox", { name: "Transcript", exact: true })).toHaveValue(words);
+  const name = unique("Tide");
+  await form.getByRole("textbox", { name: "Name", exact: true }).fill(name);
+  await form.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(form).toBeHidden();
+
+  const row = await openSpeech(page);
+  await row.getByRole("button", { name: /Default Voice/ }).click();
+  const voices = page.getByRole("dialog", { name: "Voice", exact: true });
+  await voices.getByRole("button", { name: new RegExp(`^${name}`) }).click();
+  await expect(row.getByRole("button", { name: `Voice · ${name}` })).toBeVisible();
+  await row.getByRole("button", { name: `Voice · ${name}` }).click();
+  await voices.getByRole("button", { name: `More for ${name}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
+  const edit = page.getByRole("dialog", { name: "Edit Voice", exact: true });
+  await edit.getByRole("textbox", { name: "Name", exact: true }).fill(`${name} Two`);
+  await edit.getByRole("button", { name: "Save", exact: true }).click();
+  await row.getByRole("button", { name: `Voice · ${name} Two` }).click();
+  await voices.getByRole("button", { name: `More for ${name} Two`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
+  // Its clip stays in the draft, and still speaks.
+  await expect(row.getByRole("button", { name: "Voice · Cloned" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("textbox", { name: "Text", exact: true }).fill(unique("Good morning"));
+  const sent = page.waitForRequest(
+    (r) => r.method() === "POST" && new URL(r.url()).pathname === "/api/jobs",
+  );
+  await page.getByRole("button", { name: /^Generate/ }).click();
+  expect((await sent).postDataJSON().request.references).toEqual([
+    { id: clip, role: "reference", text: words },
+  ]);
+});
+
+test("A starter voice joins the saved ones once picked @shared", async ({ page, request }) => {
+  const row = await openSpeech(page);
+  await row.getByRole("button", { name: /Default Voice/ }).click();
+  const voices = page.getByRole("dialog", { name: "Voice", exact: true });
+  await voices.getByRole("button", { name: "Irish Man", exact: true }).click();
+  await expect(row.getByRole("button", { name: "Voice · Irish Man" })).toBeVisible();
+  const saved = (await (await request.get("/api/voices")).json()) as {
+    voices: { id: number; name: string }[];
+    starters: string[];
+  };
+  expect(saved.starters).not.toContain("Irish Man");
+  const irish = saved.voices.find((v) => v.name === "Irish Man")!;
+  await request.delete(`/api/voices/${irish.id}`);
 });
 
 test("The speech composer's chip row holds still once it settles @shared", async ({ page }) => {

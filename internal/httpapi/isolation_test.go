@@ -33,6 +33,7 @@ var theirs = map[string]string{
 	"/api/assistant/next-steps/{id}":                "/api/assistant/next-steps/1",
 	"/api/assistant/recreate/{id}":                  "/api/assistant/recreate/1",
 	"/api/characters/{id}":                          "/api/characters/1",
+	"/api/voices/{id}":                              "/api/voices/1",
 	"/api/gallery/collections/{collection}":         "/api/gallery/collections/theirs",
 	"/api/gallery/views/{view}":                     "/api/gallery/views/theirs",
 	"/api/jobs/{id}":                                "/api/jobs/11",
@@ -129,6 +130,7 @@ var itemBodies = map[string]string{
 	"PUT /api/gallery/collections/{collection}":                              `{"name":"Taken"}`,
 	"PUT /api/gallery/views/{view}":                                          `{"name":"Taken","filters":{}}`,
 	"PUT /api/characters/{id}":                                               `{"name":"Taken","appearance":"short"}`,
+	"PUT /api/voices/{id}":                                                   `{"name":"Taken","media":-5,"transcript":"Taken"}`,
 	"PATCH /api/prompts/{id}":                                                `{"pinned":true}`,
 	"POST /api/queue/groups/{group}/retry-held":                              `{"switch":true}`,
 	"PUT /api/queue/groups/{group}/speed":                                    `{"speed":"full-speed"}`,
@@ -231,6 +233,10 @@ func newBesideAnother(t *testing.T, early, alone func(*besideAnother)) *besideAn
 		`INSERT INTO jobs(id,account_id,kind,model,request,status,error,created_at,updated_at,group_id,prompt) VALUES (12,?1,'image','fixture-image','{"prompt":"Private"}','failed','Private',1,1,11,'Private')`,
 		"UPDATE media SET set_id=1 WHERE ?1",
 		`UPDATE media SET settings='{"references":[{"id":1,"role":"reference"}]}' WHERE id=2 AND ?1`,
+		// Its ID is below those the test's own items count up from.
+		"INSERT INTO media(id,account_id,kind,path,mime,prompt,model,width,height,duration,created_at) VALUES (-5,?1,'audio','fixture/voice','audio/mpeg','Private','fixture',0,0,1,1)",
+		"INSERT INTO media(id,account_id,kind,path,mime,prompt,model,width,height,duration,created_at) SELECT -6,1,'audio','fixture/mine','audio/mpeg','Mine','fixture',0,0,1,1 WHERE ?1",
+		"INSERT INTO voices(id,account_id,name,media,transcript) VALUES (1,?1,'Private',-5,'Private')",
 		"INSERT INTO account_preferences VALUES (?1,'{\"chatInstructions\":\"Private\"}') ON CONFLICT DO UPDATE SET value=excluded.value",
 		"INSERT INTO queue_controls VALUES (?1,1)",
 		"INSERT INTO queue_model_holds VALUES (?1,11,'fixture-image','Private')",
@@ -454,6 +460,7 @@ func TestAnotherAccountsWorkIsNotFound(t *testing.T) {
 	s.picture(1, 4, "Mine")
 	for _, query := range []string{
 		"INSERT INTO characters(id,account_id,name,appearance) VALUES (2,1,'Mine','tall')",
+		"INSERT INTO voices(id,account_id,name,media,transcript) VALUES (2,1,'Mine',3,'Mine')",
 		"INSERT INTO gallery_collections(account_id,id,name) VALUES (1,'mine','Mine')",
 		"INSERT INTO chat_conversations(id,account_id,title,model,status,error,turn,updated_at) VALUES ('mine',1,'Mine','fixture-chat','idle','','',1)",
 		"INSERT INTO comparisons(id,account_id,title,prompt,created_at) VALUES (2,1,'Mine','Mine',1)",
@@ -472,6 +479,8 @@ func TestAnotherAccountsWorkIsNotFound(t *testing.T) {
 		{"POST", "/api/assistant/inspect", `{"mediaId":1}`},
 		{"POST", "/api/assistant/moodboard", `{"ids":[1,3,4]}`},
 		{"POST", "/api/assistant/more", `{"id":1,"model":"fixture-chat"}`},
+		{"PUT", "/api/voices/2", `{"name":"Mine","media":-5,"transcript":"Mine"}`},
+		{"POST", "/api/voices", `{"name":"Mine","media":-5,"transcript":"Mine"}`},
 		{"PUT", "/api/characters/2", `{"name":"Mine","appearance":"tall","face":1}`},
 		{"POST", "/api/gallery/collections/mine/media", `{"ids":[1]}`},
 		{"POST", "/api/media/join", `{"ids":[1,1]}`},
@@ -583,6 +592,8 @@ var toAsk = map[string]string{
 	"PATCH /api/preferences":                   `{"chatInstructions":"Mine"}`,
 	"POST /api/prompts":                        `{"prompt":"PRIVATE"}`,
 	"PUT /api/queue":                           `{"paused":false}`,
+	"POST /api/voices":                         `{"name":"PRIVATE","media":-6,"transcript":"Mine"}`,
+	"POST /api/voices/starter":                 `{"name":"Irish Man"}`,
 }
 
 // notAsked are the routes without an ID that are asked, but not for an answer, with why.

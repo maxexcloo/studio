@@ -260,7 +260,7 @@ test("Text just typed stays as the page changes to phone width @shared", async (
   });
   await messageBox(page).fill("Half and the rest");
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.getByRole("button", { name: "Chats", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Chat", exact: true })).toBeVisible();
   await expect(messageBox(page)).toHaveValue("Half and the rest");
   answer();
   await expect.poll(saved(request, chat)).toBe("Half and the rest");
@@ -375,7 +375,7 @@ test("A message that fails after a change of width is put back in the box @share
   await say(page, "Refused");
   await sending;
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.getByRole("button", { name: "Chats", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Chat", exact: true })).toBeVisible();
   await messageBox(page).fill("Typed since");
   fail.resolve();
   await expect(page.getByText(/Refused for now/).first()).toBeVisible();
@@ -490,7 +490,7 @@ test("A new chat that fails after a change of width says so beside its words, an
   const { id } = (await sent).postDataJSON();
   await expect(page).toHaveURL(new RegExp(`/chat/${id}$`));
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.getByRole("button", { name: "Chats", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Chat", exact: true })).toBeVisible();
   await messageBox(page).fill("Typed since");
   making.refuse();
   await expect(page).toHaveURL(/\/chat\/new$/);
@@ -630,7 +630,7 @@ test("What is attached stays with its chat, as an upload finishes after it is le
   await expect(picture).toBeVisible();
   // A change of width makes the message box anew.
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.getByRole("button", { name: "Chats", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Chat", exact: true })).toBeVisible();
   await expect(file).toBeVisible();
   const sent = page.waitForRequest(`**/conversations/${first.id}/messages`);
   await send(page).click();
@@ -649,7 +649,7 @@ test("A new chat's settings and file stay as the page changes width @shared", as
   await high.click();
   await attachText(page, "shots.md");
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.getByRole("button", { name: "Chats", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Chat", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Remove shots.md", exact: true })).toBeVisible();
   await settings.click();
   await expect(high).toHaveAttribute("aria-pressed", "true");

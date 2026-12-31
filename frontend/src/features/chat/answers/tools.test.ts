@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { runContext, toolInfo, toolLinks } from "./tool-info";
-import { toolOutcome } from "./tools";
+import { toolLine, toolOutcome } from "./tools";
 
 const resolve = {
   model: (id: string) => ({ "flux-2": "Flux 2", "ltx-2": "LTX 2" })[id] ?? id,
@@ -19,6 +19,9 @@ describe("toolLinks", () => {
     expect(
       toolLinks("gallery", '{"id":"QX7","name":"Gums","count":5,"kinds":{"image":2,"video":3}}'),
     ).toEqual([{ label: "Gums", href: "/videos?view=collection:QX7" }]);
+    expect(toolLinks("voices", '{"id":2,"name":"Ada","media":7,"transcript":"Hello."}')).toEqual([
+      { label: "Ada", href: "/videos/7" },
+    ]);
     expect(toolLinks("characters", '[{"id":2,"name":"Ada"}]')).toEqual([]);
   });
   it("opens nothing for a failure, another tool or a plugin whose reader isn't loaded", () => {
@@ -40,6 +43,22 @@ describe("toolOutcome", () => {
       '{"proposals":[{"id":7,"title":"Harbours","status":"open"}]}',
     ])
       expect(toolOutcome(records)).toMatchObject({ jobs: [], media: [] });
+  });
+});
+
+describe("toolLine", () => {
+  const line = (args: object) => toolLine(JSON.stringify(args), resolve.model);
+  it("names the models a call asked for as they show elsewhere", () => {
+    expect(line({ prompt: "A pier", generation_model: "flux-2", variations: 3 })).toBe(
+      "A pier · Flux 2 · 3",
+    );
+    expect(line({ models: ["flux-2", "ltx-2"], video_model: "ltx-2" })).toBe(
+      "Flux 2, LTX 2 · LTX 2",
+    );
+  });
+  it("keeps a model without a name, one given by number, and an ID that isn't a model's", () => {
+    expect(line({ model: "gone-1", query: "flux-2" })).toBe("gone-1 · flux-2");
+    expect(line({ model: 51370, sort: "newest" })).toBe("51370 · Newest");
   });
 });
 

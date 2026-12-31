@@ -317,6 +317,10 @@ export const PARTS: Record<string, Record<string, Part>> = {
       job: "Each output's draft: what it holds, the model it runs on, how it is saved, cleared and undone, and Studio's request for it.",
       open: ["character-prompt", "current", "draft", "library-record", "prompt-steps"],
     },
+    voices: {
+      job: "The Voice chip, and saving, changing and forgetting a voice to clone again.",
+      open: ["voice", "voice-form"],
+    },
     references: {
       job: "The References chip and strip, and the picker of gallery items and uploads that Chat and characters share.",
       open: ["reference-filters", "reference-grid"],

@@ -193,6 +193,30 @@ test("a delete removes the item everywhere and refreshes sets only when it had o
   expect(client.getQueryState(keys.sets)?.isInvalidated).toBe(true);
 });
 
+test("the saved voices are read again once one, or the clip it was saved from, goes or comes back", () => {
+  const client = new QueryClient();
+  const voices = () => {
+    client.setQueryData(keys.savedVoices, {
+      starters: [],
+      voices: [{ id: 1, media: 7, name: "Ada", transcript: "Hello." }],
+    });
+    return () => client.getQueryState(keys.savedVoices)?.isInvalidated;
+  };
+  let stale = voices();
+  send(client, { payload: { id: 8 }, type: "media.deleted" });
+  send(client, { payload: media(9), type: "media.created" });
+  expect(stale()).toBe(false);
+  for (const event of [
+    { payload: { id: 7 }, type: "media.deleted" },
+    { payload: media(7, { kind: "audio" }), type: "media.created" },
+    { payload: { id: 1 }, type: "voice.deleted" },
+  ] as StudioEvent[]) {
+    stale = voices();
+    send(client, event);
+    expect(stale()).toBe(true);
+  }
+});
+
 test("a new version or derived result refreshes the family it joins", () => {
   const client = new QueryClient();
   for (const id of [1, 8]) client.setQueryData(keys.versions(id), [media(id)]);

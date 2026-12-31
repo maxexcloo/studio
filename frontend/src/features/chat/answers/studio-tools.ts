@@ -183,6 +183,20 @@ function libraryInfo(args: Record<string, unknown>, value: unknown) {
   return undefined;
 }
 
+function voicesInfo(value: unknown) {
+  if (!isRecord(value) || !Array.isArray(value.voices)) return undefined;
+  const voices = value.voices.filter(isRecord);
+  const starters = Array.isArray(value.starters) ? value.starters.map(str).filter(Boolean) : [];
+  return finish({
+    badge: voices.length ? count(voices.length, "Voice") : "No Voices",
+    context: starters.length ? `Starters: ${starters.join(", ")}` : undefined,
+    rows: voices.map((v) => ({
+      title: str(v.name),
+      detail: str(v.transcript) ? clip(str(v.transcript)) : undefined,
+    })),
+  });
+}
+
 function charactersInfo(value: unknown) {
   if (Array.isArray(value)) {
     const chars = value.filter(isRecord);
@@ -493,5 +507,12 @@ export const studioTools: ToolReaders = {
   suggest_loras: assistant,
   suggest_negative: assistant,
   suggest_prompt: assistant,
+  voices: {
+    info: ({ value }) => voicesInfo(value),
+    links: ({ media, name }) =>
+      typeof media === "number" && typeof name === "string"
+        ? [{ label: name, href: `/videos/${media}` }]
+        : [],
+  },
   write_character: assistant,
 };
