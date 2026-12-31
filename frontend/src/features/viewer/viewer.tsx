@@ -48,6 +48,7 @@ import {
   drop,
   earlier,
   extend,
+  insert,
   later,
   loaded,
   loadNear,
@@ -240,10 +241,12 @@ export default function Viewer() {
     let i = items.findIndex((x) => x.id === m.id);
     if ((i < 0 || swap) && pswp) {
       i = swap ? pswp.currIndex : pswp.potentialIndex + 1;
-      items.splice(i, swap ? 1 : 0, m);
-      (pswp.options.dataSource as SlideData[]).splice(i, swap ? 1 : 0, slide(m));
+      if (swap) {
+        items[i] = m;
+        (pswp.options.dataSource as SlideData[])[i] = slide(m);
+        pswp.refreshSlideContent(i);
+      } else insert(pswp, items, i, m);
       setList([...items]);
-      for (let k = i; k < i + 3; k++) pswp.refreshSlideContent(k);
     }
     pswp?.goTo(i);
   };

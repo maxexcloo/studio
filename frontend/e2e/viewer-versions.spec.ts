@@ -1,5 +1,5 @@
 import { expect, generate, open, test, unique } from "./fixtures";
-import { viewerReady } from "./helpers";
+import { openResults, shown, tile, viewerReady } from "./helpers";
 
 test("Choosing a version in Details marks it in place without moving the panel @shared", async ({
   page,
@@ -41,4 +41,44 @@ test("Choosing a version in Details marks it in place without moving the panel @
   await expect(details.getByRole("link", { name: /^This/ })).toContainText("Recreated: rain");
   expect(await details.evaluate((el) => el.scrollTop)).toBe(before.top);
   expect((await sibling.boundingBox())!.y).toBe(before.y);
+});
+
+test("A version joining the viewer leaves each picture under its own details @shared", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("A counted quay");
+  await generate(request, { prompt, count: 5 });
+  await openResults(page, prompt, 5);
+  const ids = await page
+    .locator(`a[data-id]${shown}`)
+    .evaluateAll((all) => all.map((a) => Number((a as HTMLElement).dataset.id)));
+  // Its words are its own, so the search leaves it out of what the viewer pages through.
+  const [version] = (
+    await generate(request, { prompt: unique("Fog") }, "done", {
+      action: "recreate",
+      parentId: ids[0],
+    })
+  ).results;
+  const shows = async (id: number) => {
+    await expect(page).toHaveURL(new RegExp(`/images/${id}(\\?|$)`));
+    await expect(
+      page.locator(".pswp__item:not([aria-hidden='true']) .pswp__img:not(.pswp__img--placeholder)"),
+    ).toHaveAttribute("src", new RegExp(`/media/${id}/`));
+  };
+  const step = async (key: "ArrowLeft" | "ArrowRight", id: number) => {
+    await page.keyboard.press(key);
+    await shows(id);
+  };
+  await tile(page, ids[2]!).click();
+  await viewerReady(page);
+  await shows(ids[2]!);
+  await step("ArrowLeft", ids[1]!);
+  await step("ArrowLeft", ids[0]!);
+  await page
+    .getByRole("complementary", { name: "Details", exact: true })
+    .getByRole("link", { name: "Show Version 1", exact: true })
+    .click();
+  await shows(version!);
+  for (const id of ids.slice(1)) await step("ArrowRight", id);
 });

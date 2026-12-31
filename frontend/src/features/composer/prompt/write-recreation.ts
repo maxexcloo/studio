@@ -19,8 +19,8 @@ import { composer, referenceOf, stageRecreation } from "../draft/draft";
 
 const done = (data?: Recreation): data is AssistantRecreation => !!data && !("status" in data);
 
-/** The item's recreation for the model, once its answer or, while Studio writes it, its event. */
-export async function recreation(id: number, model: string) {
+/** The item's recreation for the model, once its answer or, while Studio writes it, its event, or never once `signal` ends the wait. */
+export async function recreation(id: number, model: string, signal?: AbortSignal) {
   const options = assistantQueries.recreation(id, model);
   // A written recreation is kept; one that failed, or never came, is asked for again.
   const kept = queryClient.getQueryData<Recreation>(options.queryKey);
@@ -34,6 +34,7 @@ export async function recreation(id: number, model: string) {
       else return;
       stop();
     });
+    signal?.addEventListener("abort", stop);
   });
   if (written.error) throw new Error(written.error);
   return written;
@@ -69,11 +70,17 @@ export function useRecreateWithAI() {
       const target = model(kind);
       if (!target) return;
       let cancelled = false;
+      const waiting = new AbortController();
+      /** Ends all it still waits for, so nothing comes over what the notice says next. */
+      const end = () => {
+        unfollow();
+        waiting.abort();
+      };
       const action = {
         label: "Stop",
         onClick: () => {
           cancelled = true;
-          unfollow();
+          end();
           toast.dismiss(toastId);
         },
       };
@@ -94,15 +101,17 @@ export function useRecreateWithAI() {
           ? referenceOf(m, 0)
           : Promise.resolve(m.id)
         : Promise.resolve(undefined);
-      void Promise.all([recreation(m.id, target).finally(unfollow), frame]).then(
-        ([written, refId]) => {
-          if (cancelled) return;
-          stageRecreation(m, written, refId, kind);
-          toast.dismiss(toastId);
-          openComposer();
-        },
-        (e: Error) => !cancelled && toast.error(e.message, { id: toastId, action: instead }),
-      );
+      void Promise.all([recreation(m.id, target, waiting.signal), frame])
+        .finally(end)
+        .then(
+          ([written, refId]) => {
+            if (cancelled) return;
+            stageRecreation(m, written, refId, kind);
+            toast.dismiss(toastId);
+            openComposer();
+          },
+          (e: Error) => !cancelled && toast.error(e.message, { id: toastId, action: instead }),
+        );
     },
   };
 }

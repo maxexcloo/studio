@@ -1,6 +1,7 @@
 // Which trail Iterate shows, apart from `composer/prompt/trail.ts` so the shell reads it without the composer's code.
 import { createSignal } from "solid-js";
 
+import { onAccountReset } from "../../lib/saved/account-reset";
 import { wide } from "../../lib/screen/viewport";
 
 /** Every trail's steps: sets of pictures, newest first. */
@@ -27,14 +28,23 @@ export const trailAt = (path: string) => {
   const id = /^\/iterate\/([\da-f-]{36}(:\d+)?)$/.exec(path)?.[1];
   return id && `trail:${id}`;
 };
-// The trail open in this tab, which its page opens again after a reload elsewhere.
-const kept = trailAt(location.pathname) ?? sessionStorage.getItem("iterate");
+const KEPT = "iterate";
+/** Keeps a trail as the one open in this tab, which its page opens again after a reload elsewhere. */
+export const keepTrail = (ref: string) => {
+  try {
+    sessionStorage.setItem(KEPT, ref);
+  } catch {
+    // Storage may be refused or full: the trail stays open until a reload.
+  }
+};
+const kept = trailAt(location.pathname) ?? sessionStorage.getItem(KEPT);
+onAccountReset(() => sessionStorage.removeItem(KEPT));
 /** The trail the page shows and adds to: an empty one until one is picked. */
 const [trail, setTrail] = createSignal(kept ?? fresh());
 export { trail };
 export const show = (ref: string) => {
   setTrail(ref);
-  sessionStorage.setItem("iterate", ref);
+  keepTrail(ref);
 };
 
 /** Whether the list of trails takes the open one's place, where there is no room to show it beside; a new session opens on it. */

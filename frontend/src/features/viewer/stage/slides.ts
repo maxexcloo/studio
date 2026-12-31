@@ -194,6 +194,7 @@ export function slideContent(
   );
   // Pictures that failed, by their slide's content, with what loads each again.
   const reloads = new WeakMap<object, () => void>();
+  const retries = new WeakMap<object, ReturnType<typeof setTimeout>>();
   viewer.on("contentActivate", ({ content }) => {
     syncSlideZoom(content.slide);
     const v = content.element?.querySelector("video") ?? undefined;
@@ -216,7 +217,10 @@ export function slideContent(
   });
   viewer.on("contentDeactivate", ({ content }) => content.element?.querySelector("video")?.pause());
   // A video dropped from PhotoSwipe's cache, or with the viewer, stops loading and frees its buffer.
-  viewer.on("contentDestroy", ({ content }) => releaseVideo(content.element));
+  viewer.on("contentDestroy", ({ content }) => {
+    clearTimeout(retries.get(content));
+    releaseVideo(content.element);
+  });
   // The exit animation keeps the slides on screen, so a playing video stops as closing starts.
   viewer.on("close", () => {
     pauseAll(viewer);
@@ -271,6 +275,7 @@ export function slideContent(
       content.load(false, true);
     };
     const timer = setTimeout(retry, 5000);
+    retries.set(content, timer);
     viewer.on("destroy", () => clearTimeout(timer));
     reloads.set(content, retry);
     if (content.slide?.isActive) setLoadState({ id: items()[content.index].id, retry });
