@@ -27,10 +27,10 @@ export function createDeck<C extends Dealt>(o: {
   /** Likes or unlikes what shows in the card's place, answering which, or nothing where it can't. */
   onDoubleTap?: () => boolean | undefined;
   /**
-   * Shows what the top card holds full screen in a way of its own, as a comparison's sides do in the
-   * viewer, answering whether it did; else the card itself fills the screen.
+   * How the top card shows what it holds full screen, where it has a way of its own, as a
+   * comparison's sides do in the viewer; else the card itself fills the screen.
    */
-  onFullScreen?: () => boolean;
+  fullScreen?: { has: () => boolean; open: () => void };
   /** Loads the pictures of the cards past the mounted ones, once the top card has settled. */
   warm: (ahead: C[]) => void;
   /** Called as another card takes the top, or this one is judged. */
@@ -43,7 +43,12 @@ export function createDeck<C extends Dealt>(o: {
   const [bare, setBare] = createSignal(false);
   const [details, setDetails] = createSignal(false);
   const [rested, setRested] = createSignal(false);
-  // Full Screen lasts from card to card until it is left.
+  // Full Screen lasts from card to card until it is left, or a card with one of its own comes up,
+  // which a swipe meant to page through would otherwise judge.
+  createEffect(
+    () => bare() && !!o.fullScreen?.has(),
+    (over) => void (over && setBare(false)),
+  );
   useDismiss(
     () => bare() && !!card(),
     () => setBare(false),
@@ -86,7 +91,8 @@ export function createDeck<C extends Dealt>(o: {
     return on;
   };
   const toggleBare = () => {
-    if (bare() || !o.onFullScreen?.()) setBare((b) => !b);
+    if (!bare() && o.fullScreen?.has()) o.fullScreen.open();
+    else setBare((b) => !b);
   };
   let stack: StackControl | undefined;
   return {
@@ -116,6 +122,8 @@ export function createDeck<C extends Dealt>(o: {
       const on = (o.onDoubleTap ?? toggleLiked)();
       if (on !== undefined) burst(e.clientX, e.clientY, on);
     },
+    /** Whether a tap waits to open the top card's own Full Screen, which a swipe after it is meant for. */
+    opening: () => tap !== undefined && !!o.fullScreen?.has(),
     /** Sends the top card off its way, answering whether it was double-tapped to like it. */
     fly: (to: Fling) => {
       const was = liked();
@@ -175,6 +183,7 @@ export function DeckFrame<C extends Dealt>(props: {
   const deck = props.deck;
   const { bare, card, controls } = deck;
   let bar: HTMLDivElement | undefined;
+  const locked = () => !!props.covered || deck.opening();
   const openDetails = () => {
     if (props.hasDetails) deck.setDetails(true);
   };
@@ -245,7 +254,7 @@ export function DeckFrame<C extends Dealt>(props: {
           cards={deck.cards()}
           control={deck.control}
           onRested={deck.setRested}
-          locked={props.covered}
+          locked={locked()}
           stamps={{
             right: props.review ? "Skipped." : props.approval ? "Approved." : "Kept.",
             left: props.approval ? "Redo." : "Not This.",

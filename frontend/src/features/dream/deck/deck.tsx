@@ -172,11 +172,7 @@ export function Deck(props: {
   const deck = createDeck<DeckCard>({
     cards: () => props.cards,
     active: () => props.active,
-    onFullScreen: () => {
-      const m = shownSide();
-      if (m) view(m);
-      return !!m;
-    },
+    fullScreen: { has: () => !!shownSide(), open: () => zoom() },
     onDoubleTap: (): boolean | undefined => {
       if (!showingOriginal()) return deck.toggleLiked();
       const p = liveParent()!;
@@ -193,7 +189,7 @@ export function Deck(props: {
   const judge = (action: Verdict, reason?: Reason) => {
     const c = card();
     if (!c || showingOriginal()) return;
-    // A drag still held as a viewer opens over the deck judges nothing.
+    // A card beneath a viewer is never judged, whatever asks.
     if (props.hold || overViewer()) return deck.settle();
     const liked = deck.fly(FLINGS[action]);
     props.onJudge(c, action, { liked, reason });
@@ -311,7 +307,7 @@ export function Deck(props: {
       face={face}
       onFling={(to) => judge(VERDICTS[to])}
       review={props.review}
-      covered={showingOriginal()}
+      covered={showingOriginal() || overViewer()}
       hasDetails={!!props.details}
       sheet={
         <Show when={card() && props.details}>

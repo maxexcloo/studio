@@ -8,8 +8,13 @@ test.use({ serviceWorkers: "block" });
 
 const LABELS = ["With ink", "Without ink", "With grain"];
 
-/** Dream with a comparison of three alone in its deck, and the verdicts sent for it. */
-async function comparisonDeck(page: Page, request: APIRequestContext, kind: string) {
+/** Dream with a comparison of three in its deck, after the cards `before` it, and the verdicts sent. */
+async function comparisonDeck(
+  page: Page,
+  request: APIRequestContext,
+  kind: string,
+  before: object[] = [],
+) {
   const ids = await Promise.all(
     LABELS.map((_, i) => upload(request, `${unique("Side")}.png`, [40 + i * 60, 90, 200])),
   );
@@ -24,6 +29,7 @@ async function comparisonDeck(page: Page, request: APIRequestContext, kind: stri
     route.fulfill({
       json: {
         cards: [
+          ...before,
           {
             axis: "lora",
             choices: null,
@@ -143,3 +149,76 @@ test("Sides of one size keep their zoom as they are flicked between @shared", as
   await turnTo(page, true, ids[1]!);
   await expect.poll(width).toBe(zoomed);
 });
+
+/** The card on top of the deck, and the middle of it. */
+async function topCard(page: Page) {
+  const front = page.locator("[class*='isolate touch-none'] > :not([inert])").first();
+  const box = (await front.boundingBox())!;
+  const middle: [number, number] = [box.x + box.width / 2, box.y + box.height / 2];
+  return { front, middle };
+}
+
+test("Swiping a card away in Full Screen leaves it as a comparison comes up", async ({
+  page,
+  request,
+}) => {
+  const alone = await upload(request, `${unique("Alone")}.png`, [200, 90, 40]);
+  const media = await (await request.get(`/api/media/${alone}`)).json();
+  const { ids, verdicts } = await comparisonDeck(page, request, "image", [
+    {
+      choices: null,
+      createdAt: 2,
+      format: "single",
+      id: 9100,
+      inputs: {},
+      jobs: [{ id: 9, model: "fixture-image", media: [{ ...media, title: "A lone lighthouse" }] }],
+      kind: "image",
+      members: 1,
+      prompt: "A lone lighthouse",
+      provider: "radiance",
+      reason: "",
+      source: "explore",
+      status: "ready",
+    },
+  ]);
+  const top = page.getByRole("button", { name: "Details" }).first();
+  const like = page.getByRole("button", { name: "Like", exact: true });
+  await expect(top).toContainText("A lone lighthouse");
+  await page.keyboard.press("c");
+  await expect(like).toBeHidden();
+  await drag(page, (await topCard(page)).middle, -200, 0);
+  await expect.poll(() => verdicts).toEqual([{ action: "dislike" }]);
+  // The bars are back, so its Full Screen is the viewer's.
+  await expect(like).toBeVisible();
+  await expect(page.getByRole("button", { name: /^LoRA With ink 1 of 3/ })).toBeVisible();
+  await page.keyboard.press("c");
+  await turnTo(page, true, ids[1]!);
+  await closeOver(page, /^\/dream$/);
+  await expect(page.getByRole("button", { name: /^LoRA Without ink 2 of 3/ })).toBeVisible();
+  expect(verdicts).toEqual([{ action: "dislike" }]);
+});
+
+for (const [way, dx, dy] of [
+  ["sideways", -200, 0],
+  ["down", 0, 250],
+  ["up", 0, -200],
+] as const) {
+  test(`A swipe ${way} as a tap opens a comparison's viewer neither judges it nor opens Details`, async ({
+    page,
+    request,
+  }) => {
+    const { ids, verdicts } = await comparisonDeck(page, request, "image");
+    await expect(page.getByRole("button", { name: /^LoRA With ink 1 of 3/ })).toBeVisible();
+    const { middle } = await topCard(page);
+    // The swipe starts while the tap still waits for a second one, and may outlast the wait.
+    await page.mouse.click(...middle);
+    await drag(page, middle, dx, dy);
+    await expect(page).toHaveURL(new RegExp(`/images/${ids[0]}\\?`));
+    await closeOver(page, /^\/dream$/);
+    // Longer than a card takes to fly off and its verdict to leave.
+    await page.waitForTimeout(500);
+    await expect(page.getByRole("button", { name: /^LoRA With ink 1 of 3/ })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Details", exact: true })).toHaveCount(0);
+    expect(verdicts).toEqual([]);
+  });
+}
