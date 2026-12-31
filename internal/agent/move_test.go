@@ -126,8 +126,8 @@ func TestModelFolders(t *testing.T) {
 }
 
 func TestModelFolderSetTwice(t *testing.T) {
-	// An agent that didn't start leaves its folders for the collector to close, and Windows won't remove them till then.
-	t.Cleanup(runtime.GC)
+	// The agent that doesn't start leaves its folders for the collector to close, and Windows won't remove them till then.
+	defer runtime.GC()
 	dir := t.TempDir()
 	if _, err := New(t.Context(), Config{Directories: map[string][]string{"loras": {t.TempDir()}, "models": {dir, dir + "/"}}}); err == nil {
 		t.Fatal("one folder was taken as two")
@@ -249,7 +249,7 @@ func TestRenameLeavesOtherFolders(t *testing.T) {
 		t.Fatal(err)
 	}
 	current, err := f.client.Fleet(t.Context())
-	if err != nil || current.Models[0].Model != filepath.Join(f.models, "model.rad") {
+	if err != nil || current.Models[0].Model != f.models+"/model.rad" {
 		t.Fatalf("fleet: %+v %v", current, err)
 	}
 }
