@@ -149,6 +149,29 @@ func TestBetweenDreamHoldsItsNextRun(t *testing.T) {
 	}
 }
 
+// The GPUs are idle only while no work runs or waits, Dream's included.
+func TestTheQueueIsIdleOnlyWithNothingToRun(t *testing.T) {
+	f := newAffinityFixture(t)
+	if !f.q.Idle(t.Context()) {
+		t.Error("an empty queue isn't idle")
+	}
+	f.admit("warm", "dream")
+	f.next()
+	if f.q.Idle(t.Context()) {
+		t.Error("idle during Dream's run")
+	}
+	f.admit("warm", "dream")
+	f.provider.finish <- struct{}{}
+	f.next()
+	f.provider.finish <- struct{}{}
+	// A run is taken off once its result is kept.
+	for ends := time.Now().Add(10 * time.Second); !f.q.Idle(t.Context()); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(ends) {
+			t.Fatal("not idle once Dream's runs ended")
+		}
+	}
+}
+
 // A job waiting for another model's run says about how long that run has left, from its pace.
 func TestWaitSaysHowLongTheRunHasLeft(t *testing.T) {
 	q := &Queue{active: map[int64]*run{}}

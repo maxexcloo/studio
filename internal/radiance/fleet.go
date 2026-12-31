@@ -34,6 +34,8 @@ type FleetModel struct {
 	// filling or yielding; empty while nothing. A model being restored has the state loading.
 	Doing  string `json:"doing"`
 	Pinned bool   `json:"pinned"`
+	// Priority is the fleet file's: a model makes room only for one of its own or a higher.
+	Priority int `json:"priority"`
 	// MaxNumSeqs is how many requests the model runs at once, 0 until Radiance knows.
 	MaxNumSeqs int `json:"max_num_seqs"`
 	// TP is how many cards the model spans while resident.

@@ -93,6 +93,16 @@ func (s *Store) OwnWorkWaits(ctx context.Context, paused string) (bool, error) {
 	return waits, err
 }
 
+// WorkWaits reports whether any Radiance image or video work, Dream's included, waits unheld for a model not in
+// paused, a JSON array.
+func (s *Store) WorkWaits(ctx context.Context, paused string) (bool, error) {
+	var waits bool
+	err := s.db.ReadDB.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM jobs WHERE status='queued'
+		AND provider='radiance' AND kind IN ('image','video') AND model NOT IN (SELECT value FROM json_each(?1))
+		AND NOT `+heldJob+`)`, paused).Scan(&waits)
+	return waits, err
+}
+
 // OwnWorkChanged is when anyone's own work last changed, in Unix milliseconds; 0 with none.
 func (s *Store) OwnWorkChanged(ctx context.Context) (int64, error) {
 	var at int64

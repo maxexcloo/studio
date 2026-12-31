@@ -9,6 +9,7 @@ import (
 	"math/rand/v2"
 	"net/url"
 	"slices"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -127,8 +128,9 @@ func newLane() lane {
 // (vision also only while no model runs anything, and inside the window or once nobody has used
 // Studio for the idle time), at most the rate cap between them, and each backing off while Radiance
 // is busy. A model that failed to load holds nothing, whatever waits for it. Only an embedding or
-// vision model may load, and only while that evicts nothing, except that inside a set window vision
-// work may have Radiance park idle models for it. Inside a task's hours it also takes turns with
+// vision model may load, and only while that evicts nothing, except that an embedding model may take the
+// room of idle ones while the GPUs have nothing to do (spared), and inside a set window vision work may
+// have Radiance park idle models for it. Inside a task's hours it also takes turns with
 // Dream (takeTurn), which otherwise keeps the fleet busy without end. It waits while the fleet can't
 // be read. Work for a cloud model goes through cloud instead, which has its own turns, rate cap and
 // backoff and no fleet to wait for.
@@ -161,6 +163,11 @@ type Background struct {
 	// Between holds Dream's next run and waits out its current one, until release
 	// (queue.BetweenDream); nil never does.
 	Between func(ctx context.Context) (release func(), ok bool)
+	// Idle reports whether nothing of Studio's runs on the GPUs or waits for them (queue.Idle), and Refresh has the
+	// next reading of the fleet made afresh (Client.InvalidateFleet): without both, idle models are never asked to
+	// make room.
+	Idle    func(ctx context.Context) bool
+	Refresh func()
 	// hours are the tasks' own windows; a task without one keeps window.
 	hours map[Task]Window
 	// waiting are the requests in Do, and running the tasks whose request Radiance has.
@@ -656,7 +663,7 @@ func (b *Background) check(ctx context.Context, work Work, model string) (wait t
 	if target == nil {
 		return b.poll, model + " is not in Radiance's fleet", true
 	}
-	if target.State != "resident" && !b.parks(ctx, *target, work) && (work == Text || !fleet.room(*target, work)) {
+	if target.State != "resident" && !b.parks(ctx, *target, work) && (work == Text || !fleet.room(*target, work)) && !b.spared(ctx, fleet, *target, work) {
 		return b.poll, target.ID + " is " + target.State, target.State == "failed"
 	}
 	if target.Waiting > 0 {
@@ -718,6 +725,58 @@ func (f Fleet) room(m FleetModel, work Work) bool {
 	}
 	need := cmp.Or(m.Charge, embeddingRoom)
 	return slices.ContainsFunc(f.Cards, func(c FleetCard) bool { return c.FreeBytes >= need })
+}
+
+// spareRoom is what a card keeps free past the embedding model's charge where idle models make its room, for what
+// engines allocate on first use.
+const spareRoom = 512 << 20
+
+// spares reports whether models that are only kept open would make room for m, of which Radiance takes no more than
+// it lacks. That is only while no model at all is at work or on its way in or out: how much more a clip under way
+// will need nobody says, and one it runs out of memory or slows costs far more than an embedding is worth. Pinned
+// models and those of a higher priority don't give way, and a parked model returns to the cards it was on.
+func (f Fleet) spares(m FleetModel) bool {
+	if m.TextServer || m.Charge == 0 || m.State != "cold" && m.State != "parked" {
+		return false
+	}
+	held := map[int]int64{}
+	for _, o := range f.Models {
+		if o.Adapter || o.ID == m.ID || o.TextServer {
+			continue
+		}
+		settled := o.State == "resident" || o.State == "cold" || o.State == "parked" || o.State == "failed"
+		if !settled || o.InFlight > 0 || o.Waiting > 0 || o.Doing != "" {
+			return false
+		}
+		if o.State == "resident" && !o.Pinned && o.Priority <= m.Priority {
+			for _, c := range f.Cards {
+				held[c.Card] += o.VRAMByCard[strconv.Itoa(c.Card)]
+			}
+		}
+	}
+	room := 0
+	for _, c := range f.Cards {
+		returns := m.State != "parked" || len(m.Cards) == 0 || slices.Contains(m.Cards, c.Card)
+		if returns && c.FreeBytes+held[c.Card] >= m.Charge+spareRoom {
+			room++
+		}
+	}
+	return room >= max(m.TP, 1)
+}
+
+// spared is spares for an embedding model while nothing waits for the GPUs either, as a clip would start in the
+// moment between two, and on a reading of the fleet made now, as the last may be from before one began.
+func (b *Background) spared(ctx context.Context, fleet Fleet, m FleetModel, work Work) bool {
+	if work != Embedding || b.Idle == nil || b.Refresh == nil || !fleet.spares(m) || !b.Idle(ctx) {
+		return false
+	}
+	b.Refresh()
+	fleet, err := b.load(ctx)
+	if err != nil {
+		return false
+	}
+	i := slices.IndexFunc(fleet.Models, func(o FleetModel) bool { return !o.Adapter && o.ID == m.ID })
+	return i >= 0 && fleet.spares(fleet.Models[i])
 }
 
 func (b *Background) finish(lane *lane, task Task, err error) {

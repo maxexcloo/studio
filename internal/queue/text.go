@@ -2,6 +2,7 @@ package queue
 
 import (
 	"context"
+	"log/slog"
 	"slices"
 	"time"
 
@@ -116,6 +117,21 @@ func (q *Queue) BetweenDream(ctx context.Context) (done func(), ok bool) {
 		}
 		timer.Stop()
 	}
+}
+
+// Idle reports whether no image or video work, anyone's or Dream's, runs on the GPUs or waits for them.
+func (q *Queue) Idle(ctx context.Context) bool {
+	q.mu.Lock()
+	busy := q.ownWorkInFlight() || q.dreamInFlight()
+	q.mu.Unlock()
+	if busy {
+		return false
+	}
+	waits, err := q.db.Jobs.WorkWaits(ctx, q.pausedModels())
+	if err != nil && ctx.Err() == nil {
+		slog.Error("read waiting work; the GPUs count as wanted", "error", err)
+	}
+	return !waits && err == nil
 }
 
 func (q *Queue) textWakeLocked() <-chan struct{} {

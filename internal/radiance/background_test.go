@@ -674,3 +674,66 @@ func TestCheckTellsAModelThatCannotRunFromOneThatWaits(t *testing.T) {
 		}
 	}
 }
+
+// The embedding model takes the room of models only kept open, and only while none is at work or on its way in or
+// out, by a reading made afresh: how much more a clip will need isn't known, so none is ever put at risk.
+func TestIdleModelsMakeRoomForTheEmbeddingModel(t *testing.T) {
+	t.Parallel()
+	const gib = 1 << 30
+	kept := func(card string, held int64) FleetModel {
+		return FleetModel{ID: "kept" + card, State: "resident", TP: 1, VRAMByCard: map[string]int64{card: held}}
+	}
+	alter := func(m FleetModel, change func(*FleetModel)) FleetModel { change(&m); return m }
+	small := FleetModel{ID: "small", State: "cold", Charge: 2 * gib}
+	clip := FleetModel{ID: "clip", State: "resident", TP: 2, VRAMByCard: map[string]int64{"0": 28 * gib, "1": 28 * gib}}
+	at := func(change func(*FleetModel)) []FleetModel {
+		return []FleetModel{small, alter(clip, change), kept("0", 9*gib), kept("1", 9*gib)}
+	}
+	for name, c := range map[string]struct {
+		models []FleetModel
+		goes   bool
+	}{
+		"kept open":            {[]FleetModel{small, kept("0", 28*gib)}, true},
+		"over both cards":      {[]FleetModel{small, clip}, true},
+		"beside a parked one":  {[]FleetModel{small, kept("0", 28*gib), {ID: "away", State: "parked"}}, true},
+		"a clip runs":          {at(func(m *FleetModel) { m.InFlight = 1 }), false},
+		"a clip waits":         {at(func(m *FleetModel) { m.Waiting = 1 }), false},
+		"a model fills":        {at(func(m *FleetModel) { m.Doing = "filling" }), false},
+		"a model closes":       {at(func(m *FleetModel) { m.State = "closing" }), false},
+		"one unnamed on cards": {at(func(m *FleetModel) { m.InFlight, m.VRAMByCard = 1, nil }), false},
+		"too little":           {[]FleetModel{small, kept("0", 2*gib)}, false},
+		"held where unknown":   {[]FleetModel{small, alter(clip, func(m *FleetModel) { m.VRAMByCard = nil })}, false},
+		"pinned":               {[]FleetModel{small, alter(kept("0", 28*gib), func(m *FleetModel) { m.Pinned = true })}, false},
+		"outranks it":          {[]FleetModel{small, alter(kept("0", 28*gib), func(m *FleetModel) { m.Priority = 5 })}, false},
+		"charge not known":     {[]FleetModel{alter(small, func(m *FleetModel) { m.Charge = 0 }), kept("0", 28*gib)}, false},
+		"over two cards":       {[]FleetModel{alter(small, func(m *FleetModel) { m.TP = 2 }), kept("0", 28*gib)}, false},
+		"parked elsewhere":     {[]FleetModel{alter(small, func(m *FleetModel) { m.State, m.Cards = "parked", []int{1} }), kept("0", 28*gib)}, false},
+	} {
+		read := func(models []FleetModel) func(context.Context) (Fleet, error) {
+			return func(context.Context) (Fleet, error) {
+				return Fleet{Models: models, Cards: []FleetCard{{Card: 0, FreeBytes: gib / 5}, {Card: 1, FreeBytes: gib / 5}}}, nil
+			}
+		}
+		b := NewBackground(read(c.models), Window{}, 60)
+		goes := func(work Work) bool {
+			wait, _, _ := b.check(t.Context(), work, "small")
+			return wait == 0
+		}
+		b.Idle, b.Refresh = func(context.Context) bool { return false }, func() {}
+		if goes(Embedding) {
+			t.Errorf("%s: went while work waits for the GPUs", name)
+		}
+		b.Idle = func(context.Context) bool { return true }
+		if goes(Embedding) != c.goes {
+			t.Errorf("%s: goes is %v", name, !c.goes)
+		}
+		if goes(Vision) {
+			t.Errorf("%s: a vision model took an idle one's room", name)
+		}
+		// A clip that began since the last reading is seen in time.
+		b.Refresh = func() { b.load = read(at(func(m *FleetModel) { m.InFlight = 1 })) }
+		if goes(Embedding) {
+			t.Errorf("%s: went as a clip began", name)
+		}
+	}
+}
