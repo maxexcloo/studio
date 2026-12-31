@@ -597,16 +597,27 @@ func (s *Store) PatchPreferences(ctx context.Context, account int64, patch Prefe
 // ResetPreferences puts the account's settings back to their defaults. What isn't a setting stays:
 // the unsent chat message, when unread tracking began and what was last seen.
 func (s *Store) ResetPreferences(ctx context.Context, account int64) (Preferences, error) {
-	prefs, err := s.Preferences(ctx, account)
-	if err != nil {
-		return Preferences{}, err
-	}
-	kept := Preferences{ChatDraft: prefs.ChatDraft, ChatReadFrom: prefs.ChatReadFrom,
-		SeenAudio: prefs.SeenAudio, SeenImages: prefs.SeenImages, SeenVideos: prefs.SeenVideos}
-	raw, err := json.Marshal(kept)
-	if err != nil {
-		return Preferences{}, err
-	}
-	_, err = s.db.WriteDB.ExecContext(ctx, `UPDATE account_preferences SET value=? WHERE account_id=?`, string(raw), account)
+	var kept Preferences
+	err := s.db.Write(ctx, func(tx *sql.Tx) error {
+		var raw []byte
+		err := tx.QueryRowContext(ctx, `SELECT value FROM account_preferences WHERE account_id=?`, account).Scan(&raw)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		var prefs Preferences
+		if err := json.Unmarshal(raw, &prefs); err != nil {
+			return err
+		}
+		kept = Preferences{ChatDraft: prefs.ChatDraft, ChatReadFrom: prefs.ChatReadFrom,
+			SeenAudio: prefs.SeenAudio, SeenImages: prefs.SeenImages, SeenVideos: prefs.SeenVideos}
+		if raw, err = json.Marshal(kept); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE account_preferences SET value=? WHERE account_id=?`, string(raw), account)
+		return err
+	})
 	return kept, err
 }
