@@ -75,7 +75,7 @@ const fresh = 5 * 60_000;
  * A listing keeps its pages, and so its place, for half an hour after it is left. It never refetches
  * by itself, which would ask Civitai for every page again; Refresh does.
  */
-const listed = { gcTime: 30 * 60_000, staleTime: Infinity };
+const listed = { gcTime: 30 * 60_000 };
 
 /** The most IDs one request takes. */
 const IDS = 200;
@@ -105,7 +105,6 @@ export const civitaiQueries = {
     queryOptions({
       queryFn: () => api.request("GET /api/plugins/civitai/enums"),
       queryKey: civitaiKeys.enums,
-      staleTime: Infinity,
     }),
   /** A creator by name: how they write it, their models' count and their picture. */
   creator: (name: string) =>
@@ -180,7 +179,6 @@ export const civitaiQueries = {
           params: { id: String(id) },
         }),
       queryKey: civitaiKeys.metadata(id),
-      staleTime: Infinity,
     }),
   model: (id: number) =>
     queryOptions({
