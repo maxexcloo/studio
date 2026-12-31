@@ -15,7 +15,7 @@
 //   - calls: the tools a model is offered, those only Chat has, and what is checked in a call before it runs.
 //   - origin: what Chat tells the rest of Studio, and what a chat asked for and made.
 //   - promptlist: the prompts a generate call lists, and which repeat or lean on others.
-//   - writer: all that text models write but a reply, such as scenes, titles, next messages and summaries.
+//   - writer: all that text models write but a reply, such as titles, next messages, summaries and new words for prompts that repeat.
 //   - briefing: a reply's instructions and what goes with them, and how much of the thread fits.
 //   - answering: getting a reply out of a model, waiting for it and trying again.
 //   - runner: running tool calls, queueing a generate call's prompts one by one and naming its run.

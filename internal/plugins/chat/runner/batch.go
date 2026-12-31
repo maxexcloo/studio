@@ -49,8 +49,8 @@ type Batch struct {
 	aside []string
 	// shared is what the tool keeps between the prompts' calls.
 	shared *generation.Batch
-	// writtenTo is the prompting guide the call's prompts are written to, where Studio writes or rewrites
-	// them (guided), which is set before any is ready.
+	// writtenTo is the prompting guide the call's prompts are written to, where Studio rewrites them
+	// (guided), which is set before any is ready.
 	writtenTo []string
 	guided    bool
 	// was is the title an unnamed run queues under until it is named.
@@ -191,30 +191,12 @@ func (b *Batch) Written() *writer.Writings { return b.written }
 // Steered reports whether a message of the person's ended the batch.
 func (b *Batch) Steered() bool { return errors.Is(context.Cause(b.ctx), errSteered) }
 
-// run writes a call's scenes, or takes the prompts it gives, queues each as it is ready and returns
-// what the model hears of the call. It fails only when a stop ends the turn.
-func (b *Batch) run(scenes int) (any, error) {
+// run queues each prompt of a whole call as it is ready and returns what the model hears of the call.
+// It fails only when a stop ends the turn.
+func (b *Batch) run() (any, error) {
 	defer b.close()
 	list := promptlist.Of(string(b.args))
 	b.total = len(list)
-	var brief writer.SceneBrief
-	if scenes > 0 {
-		b.total = scenes
-		// Titles name prompts the call gave, which scenes replace.
-		var args map[string]json.RawMessage
-		if json.Unmarshal(b.args, &args) == nil {
-			delete(args, "titles")
-			b.args, _ = json.Marshal(args)
-		}
-		var err error
-		if brief, err = b.s.writer.SceneBrief(b.ctx, b.a, b.c, b.args, scenes); err != nil {
-			if b.parent.Err() != nil {
-				return nil, context.Cause(b.parent)
-			}
-			return map[string]string{"error": err.Error()}, nil
-		}
-		b.writtenTo, b.guided = brief.Guides, true
-	}
 	if refusal := b.check(b.total); refusal != "" {
 		if b.parent.Err() != nil {
 			return nil, context.Cause(b.parent)
@@ -224,13 +206,10 @@ func (b *Batch) run(scenes int) (any, error) {
 	if b.how != nil {
 		return b.enhance(list)
 	}
-	if scenes == 0 {
-		for _, prompt := range list {
-			b.add(prompt)
-		}
-		return b.Finish(nil)
+	for _, prompt := range list {
+		b.add(prompt)
 	}
-	return b.Finish(b.s.writer.EachScene(b.ctx, b.a, b.c, brief, scenes, func(_ int, prompt string) { b.add(prompt) }))
+	return b.Finish()
 }
 
 // check has the tool check the call's settings for a number of prompts, and returns why it refuses
@@ -419,7 +398,6 @@ const (
 	cutShort     = "This call was cut short."
 	cutBySteer   = "The person sent a message while this call's prompts were being written, so it stopped there; follow their message."
 	cutByOrder   = "This call gave %s after its prompts, so those already queued run without it. Give every other argument before prompts."
-	cutByWriter  = "Studio could not write the rest of these scenes; write each prompt that is left yourself in prompts."
 	neverAgain   = " The prompts in queued will be made: never queue them again. Queue what is left only if the request still wants it."
 	noneCutSteer = "The person sent a message before any of these queued; follow their message."
 )
@@ -462,9 +440,9 @@ func (b *Batch) close() {
 	b.s.conversations.Wait(b.a.ID, b.c.ID, "")
 }
 
-// Finish ends the batch once every prompt is with it, wrote being why the rest could not be
-// written, and returns what the model hears of the call. It fails only when a stop ends the turn.
-func (b *Batch) Finish(wrote error) (any, error) {
+// Finish ends the batch once every prompt is with it and returns what the model hears of the call. It
+// fails only when a stop ends the turn.
+func (b *Batch) Finish() (any, error) {
 	b.close()
 	steered, late := b.Steered(), errors.Is(context.Cause(b.ctx), errLate)
 	jobs := b.shared.Jobs()
@@ -474,9 +452,6 @@ func (b *Batch) Finish(wrote error) (any, error) {
 	if b.parent.Err() != nil {
 		return nil, context.Cause(b.parent)
 	}
-	if wrote != nil && !steered {
-		slog.Warn("Chat could not write a batch's scenes", "conversation", b.c.ID, "error", wrote)
-	}
 	turnedDown := b.turnedDown()
 	switch {
 	case len(jobs) > 0 && steered && len(b.queued)+len(turnedDown) < max(b.total, len(b.given)):
@@ -485,8 +460,6 @@ func (b *Batch) Finish(wrote error) (any, error) {
 		return b.with(turnedDown, b.unfinished(jobs, fmt.Sprintf(cutByOrder, strings.Join(b.late.afterwards(), ", ")))), nil
 	case len(jobs) > 0 && errors.Is(context.Cause(b.ctx), errFirstStopped):
 		return b.with(turnedDown, b.unfinished(jobs, cutByFirst)), nil
-	case len(jobs) > 0 && wrote != nil:
-		return b.with(turnedDown, b.unfinished(jobs, cutByWriter)), nil
 	case len(jobs) > 0:
 		// Counting what is ahead of the last prompt's jobs can fail once they are saved.
 		out, ok := b.out.(map[string]any)
@@ -498,8 +471,6 @@ func (b *Batch) Finish(wrote error) (any, error) {
 		return b.with(turnedDown, out), nil
 	case steered:
 		return map[string]string{"error": noneCutSteer}, nil
-	case wrote != nil:
-		return map[string]string{"error": writer.ErrScenes.Error()}, nil
 	case b.refused != "":
 		return map[string]string{"error": b.refused}, nil
 	case len(turnedDown) == 1:

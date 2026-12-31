@@ -96,7 +96,7 @@ func (c streamedCall) queues() bool {
 	}
 	for name := range c.settings {
 		switch strings.ToLower(name) {
-		case "prompt", "prompts", "scenes", "dry_run":
+		case "prompt", "prompts", "dry_run":
 			return false
 		}
 	}

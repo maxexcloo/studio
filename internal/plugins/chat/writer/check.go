@@ -3,6 +3,7 @@ package writer
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"slices"
 
@@ -11,18 +12,14 @@ import (
 	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
-// Drafted are a generate call's arguments with its scenes written and its prompts checked, ready to
-// queue together; the conversation shows the prompts being written meanwhile.
-func (s *Service) Drafted(ctx context.Context, a accounts.Account, c wire.Conversation, args json.RawMessage, scenes int, check promptlist.Check) (json.RawMessage, error) {
+// Drafted are a generate call's arguments with its prompts checked, ready to queue together; the
+// conversation shows any being written again meanwhile.
+func (s *Service) Drafted(ctx context.Context, a accounts.Account, c wire.Conversation, args json.RawMessage, check promptlist.Check) json.RawMessage {
 	defer s.shows.Wait(a.ID, c.ID, "")
-	args, err := s.writeScenes(ctx, a, c, args, scenes)
-	if err != nil {
-		return args, err
-	}
 	if check.Flawed(c, string(args)) {
 		s.shows.Wait(a.ID, c.ID, WritingPrompts(0, 0))
 	}
-	return s.Checked(ctx, a, c, args, check), nil
+	return s.Checked(ctx, a, c, args, check)
 }
 
 // Checked are a generate call's arguments with prompts that repeat the thread's earlier ones varied
@@ -54,4 +51,16 @@ func (s *Service) Checked(ctx context.Context, a accounts.Account, c wire.Conver
 		}
 	}
 	return args
+}
+
+// WritingPrompts says a generate call's prompts are being written, with how many are done, of total
+// where that is known.
+func WritingPrompts(done, total int) string {
+	switch {
+	case total > 1:
+		return fmt.Sprintf("Writing prompts · %d of %d", done, total)
+	case done > 0 && total == 0:
+		return fmt.Sprintf("Writing prompts · %d done", done)
+	}
+	return "Writing prompts"
 }

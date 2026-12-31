@@ -19,6 +19,7 @@ func Tidied(name string, raw json.RawMessage) json.RawMessage {
 	if name == "generate" {
 		delete(args, "repeat")
 		delete(args, "same_person")
+		// An argument Chat once had, which a call kept from then may still give.
 		delete(args, "scenes")
 		// Some models write "model", as one ID or a list, however often the tool refuses it.
 		if _, named := args["models"]; !named {
