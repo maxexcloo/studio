@@ -413,15 +413,19 @@ func (s *Service) writeMotion(ctx context.Context, a accounts.Account, b animate
 	return written, err
 }
 
-// wantedMotion refuses a motion prompt an assistant wrote that names what Taste never includes.
-func (s *Service) wantedMotion(ctx context.Context, a accounts.Account, prompt string) error {
-	if !s.On("taste") || prompt == "" || generation.Typed(ctx) {
+// wantedMotion refuses what an assistant wrote of a clip where it names what Taste never includes, but for what
+// the prompts of the items it opens on name already.
+func (s *Service) wantedMotion(ctx context.Context, a accounts.Account, opening []items.Media, written string) error {
+	if !s.On("taste") || strings.TrimSpace(written) == "" || generation.Typed(ctx) {
 		return nil
 	}
-	never, _, err := s.Taste().Broken(ctx, a.ID, h3.Descriptive(prompt))
+	never, _, err := s.Taste().Broken(ctx, a.ID, h3.Descriptive(written))
 	if err != nil {
 		return err
 	}
+	never = slices.DeleteFunc(never, func(phrase string) bool {
+		return slices.ContainsFunc(opening, func(item items.Media) bool { return taste.Unwanted(item.Prompt, []string{phrase}) != "" })
+	})
 	if len(never) == 0 {
 		return nil
 	}
@@ -462,7 +466,7 @@ func (s *Service) Animate(ctx context.Context, a accounts.Account, input Animate
 	if err != nil {
 		return result, err
 	}
-	if err := s.wantedMotion(ctx, a, input.Prompt); err != nil {
+	if err := s.wantedMotion(ctx, a, items, input.Prompt+"\n"+input.Instruction); err != nil {
 		return result, err
 	}
 	// A raw prose prompt sent to a model with a format of its own (for example from Chat's animate

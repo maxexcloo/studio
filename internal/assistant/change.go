@@ -237,10 +237,12 @@ func (s *Service) pickChange(ctx context.Context, a accounts.Account, input Inpu
 
 // pick makes a Pick for Me choice for an item, by what it shows, the person's direction and their taste.
 func (s *Service) pick(ctx context.Context, a accounts.Account, model string, choice templates.Choice, item items.Media, direction string, images []string) (templates.Template, error) {
-	steering, _, err := s.Writing(ctx, a.ID, "suggestions", item.Prompt, direction)
+	steering, unwanted, err := s.Writing(ctx, a.ID, "suggestions", item.Prompt, direction)
 	if err != nil {
 		return templates.Template{}, err
 	}
+	// What is chosen then counts as the person's own words, so nothing Taste rules out is offered.
+	choice.Among = slices.DeleteFunc(slices.Clone(choice.Among), func(t templates.Template) bool { return unwanted(t.Name+"\n"+t.Instruction) != "" })
 	shown := prompts.Lines("What it shows: "+cmp.Or(prompts.MenuText(item.Caption, 600), "(not described)"), "Its prompt: "+cmp.Or(prompts.MenuText(item.Prompt, 2000), "(none recorded)"), strings.TrimSpace(direction), strings.TrimSpace(steering))
 	return choice.Make(ctx, shown, images, s.Texts().Asking(ctx, a, model))
 }

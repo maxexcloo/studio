@@ -41,6 +41,12 @@ func (s *Service) avoiding(ctx context.Context, account int64, own ...string) (s
 	}, own)
 }
 
+// neverBut is what the account's Taste never includes, but for what own names: the prompt being written again.
+func (s *Service) neverBut(ctx context.Context, account int64, own string) ([]string, error) {
+	steering, err := s.Always(ctx, account, "")
+	return steering.Allowing(own).Phrases(), err
+}
+
 type setAsideKey struct{}
 
 // settingAside is ctx for writing a prompt whose request goes against some of Taste's Always words, which its

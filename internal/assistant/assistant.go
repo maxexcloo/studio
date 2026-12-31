@@ -366,6 +366,9 @@ func (s *Service) drafted(ctx context.Context, a accounts.Account, input Input, 
 		area = "suggestions"
 	}
 	steering, unwanted, err := s.Writing(ctx, a.ID, area, input.Prompt, input.Context)
+	if input.Action == "avoid" {
+		steering, unwanted, err = s.avoiding(ctx, a.ID, input.Prompt, input.Context)
+	}
 	if err != nil {
 		return Draft{}, err
 	}
@@ -395,6 +398,9 @@ func (s *Service) drafted(ctx context.Context, a accounts.Account, input Input, 
 			}
 		} else if strings.TrimSpace(reply.Text) == "" {
 			return `Your reply had no "text".`
+		} else if input.Action == "brief" || input.Action == "style" {
+			// Every picture of the project is written from these. A list of what to avoid is there to name it.
+			return unwanted(reply.Text)
 		}
 		return ""
 	})

@@ -12,7 +12,6 @@ import (
 
 	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
-	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/plugins/dream/projects"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -72,20 +71,12 @@ func examples(list []string) []string {
 
 // overlaps keeps each new project's suggestion only while it is a new idea: one like a suggestion
 // waiting or declined goes, one like an archived project suggests bringing it back and one like
-// another project suggests widening that one. One naming what the account never wants goes too.
+// another project suggests widening that one.
 // Then two projects grown alike suggest a merge.
 func (s *Service) overlaps(ctx context.Context, a accounts.Account, drafted []wire.Proposal) ([]wire.Proposal, error) {
-	steering, err := s.Taste().Steering(ctx, a.ID, "dream")
-	if err != nil {
-		return nil, err
-	}
-	drafted = slices.DeleteFunc(drafted, func(p wire.Proposal) bool {
-		text := strings.Join([]string{p.Draft.Name, p.Draft.Brief.Description, p.Draft.Brief.Styles}, "\n")
-		return p.Kind == "project" && slices.ContainsFunc(steering.Phrases(), func(never string) bool { return taste.Mentions(text, never) })
-	})
 	var known []wire.Project
 	var others []string
-	err = s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
+	err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
 		if known, err = projects.AccountProjects(ctx, tx, a.ID); err != nil {
 			return err
 		}
@@ -153,11 +144,11 @@ func (s *Service) overlaps(ctx context.Context, a accounts.Account, drafted []wi
 		}
 		reply, err := askDraft(ctx, s, a, prompts.Lines("A new idea for Dream is close to an existing project. Widen the project's description so it holds the new idea too, keeping the person's intent and voice; if it already holds it, reply {\"skip\":true}.",
 			prompts.JSON(`{"description": "<the widened description>", "why": "<one short line>"}`), whySpelling, prompts.Data("the brief and idea below"))+
-			"\n"+strings.Join(p.Brief.Lines(), "\n")+"\nNew idea: "+projects.IdeaText(idea.Draft.Name, idea.Draft.Brief.Description),
+			"\n"+strings.Join(p.Brief.Lines(), "\n")+"\nNew idea: "+projects.IdeaText(idea.Draft.Name, idea.Draft.Brief.Description), []wire.Project{p},
 			func(r *struct {
 				Skip             bool
 				Description, Why string
-			}) string {
+			}, unwanted func(...string) string) string {
 				if r.Skip {
 					return ""
 				}
@@ -165,7 +156,7 @@ func (s *Service) overlaps(ctx context.Context, a accounts.Account, drafted []wi
 				if r.Description == "" || len(r.Description) > wire.MaxDescription {
 					return `Your reply had no usable "description".`
 				}
-				return ""
+				return unwanted(r.Description)
 			})
 		if errors.Is(err, asking.ErrUnusable) || err == nil && reply.Skip {
 			continue
@@ -212,14 +203,14 @@ func (s *Service) merging(ctx context.Context, a accounts.Account, known []wire.
 	reply, err := askDraft(ctx, s, a, prompts.Lines("Two Dream projects have grown alike. Write one project that holds both, keeping the person's intent and voice.",
 		prompts.JSON(`{"name": "<two or three words>", "description": "<a brief that holds both>", "styles": "<how they look>", "why": "<one short line>"}`),
 		whySpelling, prompts.Data("the two briefs below"))+
-		"\nFirst:\n"+strings.Join(k.Brief.Lines(), "\n")+"\nSecond:\n"+strings.Join(f.Brief.Lines(), "\n"),
-		func(r *struct{ Name, Description, Styles, Why string }) string {
+		"\nFirst:\n"+strings.Join(k.Brief.Lines(), "\n")+"\nSecond:\n"+strings.Join(f.Brief.Lines(), "\n"), []wire.Project{k, f},
+		func(r *struct{ Name, Description, Styles, Why string }, unwanted func(...string) string) string {
 			draft := k.Input()
 			draft.Name, draft.Brief.Description, draft.Brief.Styles = r.Name, r.Description, r.Styles
 			if !draft.Valid() {
 				return `Provide a non-empty "name" and "description" within their limits.`
 			}
-			return ""
+			return unwanted(r.Name, r.Description, r.Styles)
 		})
 	if errors.Is(err, asking.ErrUnusable) {
 		return wire.Proposal{}, false, nil

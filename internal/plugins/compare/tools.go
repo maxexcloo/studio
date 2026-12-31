@@ -76,6 +76,26 @@ func (s *service) toolCall(actions ...string) func(context.Context, accounts.Acc
 	}
 }
 
+// promptsOf are the prompts a call gives, before any it takes from the item it starts from.
+func promptsOf(prompt string, variants []variantInput, vary *variation, across *matrix) []string {
+	prompts := []string{prompt}
+	for _, v := range variants {
+		prompts = append(prompts, v.Settings.Prompt)
+	}
+	if vary != nil {
+		prompts = append(prompts, vary.Base.Settings.Prompt)
+		if vary.Axis == "prompt" {
+			for _, raw := range vary.Values {
+				prompts = append(prompts, string(raw))
+			}
+		}
+	}
+	if across != nil {
+		prompts = append(append(prompts, across.Base.Settings.Prompt), across.Prompts...)
+	}
+	return prompts
+}
+
 func (s *service) compareAction(ctx context.Context, a accounts.Account, raw json.RawMessage, actions []string) (any, error) {
 	var args struct {
 		Action   string         `json:"action"`
@@ -98,6 +118,9 @@ func (s *service) compareAction(ctx context.Context, a accounts.Account, raw jso
 	}
 	if !slices.Contains(actions, args.Action) {
 		return nil, plugin.Choose(actions)
+	}
+	if err := tools.WantedWords(ctx, s.Services, a, promptsOf(args.Prompt, args.Variants, args.Vary, args.Matrix)...); err != nil {
+		return nil, err
 	}
 	comparison := named{args.ID}
 	switch args.Action {
