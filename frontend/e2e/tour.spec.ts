@@ -483,7 +483,8 @@ const SCREENS: Screen[] = [
       if (step !== "Pictures") return expect(wizard).toBeVisible();
       await button(wizard, "Next").click();
       await button(wizard, "Make All").click();
-      await expect(wizard.getByRole("group", { name: "Pictures" }).locator("img")).toHaveCount(6, {
+      // Make All leaves out Three-Quarter and Expressions, which are made by hand.
+      await expect(wizard.getByRole("group", { name: "Pictures" }).locator("img")).toHaveCount(4, {
         timeout: 20_000,
       });
     },

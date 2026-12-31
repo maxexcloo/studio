@@ -1,5 +1,15 @@
+import type { APIRequestContext, Locator, Page } from "@playwright/test";
+
 import { chatRuns, expect, isPhone, open, test, unique, upload } from "./fixtures";
-import { chooseView, pick, searchGallery, shown, viewButton, viewerReady } from "./helpers";
+import {
+  chooseView,
+  closeViewer,
+  pick,
+  searchGallery,
+  shown,
+  viewButton,
+  viewerReady,
+} from "./helpers";
 import {
   chatWithReply,
   createChat,
@@ -321,6 +331,49 @@ test("The viewer steps from a chat result on through the chat's other results", 
   await viewerReady(page);
   await page.keyboard.press("ArrowRight");
   await expect(page).toHaveURL(new RegExp(`/images/${second}\\?`));
+});
+
+/** Presses `what`, has a reply far taller than the chat arrive below it, then lets go. */
+async function pressThrough(page: Page, request: APIRequestContext, id: string, what: Locator) {
+  const messages = log(page).locator("[data-message]");
+  const before = await messages.count();
+  await what.hover();
+  await page.mouse.down();
+  const lines = Array.from({ length: 60 }, (_, i) => `Line ${i + 1}.`).join("\n\n");
+  await request.post(`/api/plugins/chat/conversations/${id}/messages`, {
+    data: { content: `fixture:reply ${lines}` },
+  });
+  await expect(messages).toHaveCount(before + 2);
+  await expect(log(page)).not.toHaveAttribute("aria-busy", "true");
+  await expect(what).toBeInViewport();
+  await page.mouse.up();
+}
+
+test("A chat result pressed as a reply grows below it still opens", async ({ page, request }) => {
+  const title = unique("Kite Press");
+  const id = await chatRuns(request, title, [unique("A green kite")]);
+  await openChat(page, { id, title });
+  const result = log(page).locator(`a[data-id]${shown}`);
+  const made = await result.getAttribute("data-id");
+  await pressThrough(page, request, id, result);
+  await expect(page).toHaveURL(new RegExp(`/images/${made}\\?`));
+  // Going back returns to the picture.
+  await closeViewer(page, new RegExp(`^[^?]*/chat/${id}$`));
+  await expect(result).toBeInViewport();
+});
+
+test("A chat pressed as a reply grows goes on to its end once let go", async ({
+  page,
+  request,
+}) => {
+  const { id, title } = await createChat(request, "Kite Hold");
+  await openChat(page, { id, title });
+  await say(page, "fixture:reply A short answer.");
+  const answer = await withActions(page, "A short answer.");
+  await pressThrough(page, request, id, answer.getByText("A short answer.", { exact: true }));
+  await expect(
+    log(page).locator("[data-message]").last().getByText("Line 60.", { exact: true }),
+  ).toBeInViewport();
 });
 
 test("A generation's Open leads to what it made @shared", async ({ page, request }) => {

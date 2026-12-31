@@ -1,6 +1,6 @@
-import type { Locator, Page } from "@playwright/test";
+import type { APIRequestContext, Locator, Page } from "@playwright/test";
 
-import { chatRuns, expect, isPhone, open, test, unique } from "./fixtures";
+import { chatRuns, expect, generate, isPhone, open, test, unique } from "./fixtures";
 import { pick, shown, tab } from "./helpers";
 import { log, openChat, withActions } from "./helpers-chat";
 import {
@@ -625,4 +625,48 @@ test("Older steps load above without moving the step being read", async ({ page 
   await expect(region(first)).toBeAttached();
   await page.waitForTimeout(200);
   expect(Math.abs((await place()) - before)).toBeLessThan(2);
+});
+
+/** Opens a trail anew with one step, `name`, as a step sent in this tab stays below any others. */
+async function oneStep(page: Page, name: string) {
+  await freshTrail(page);
+  await send(page, name);
+  await expect(pictures(page, name).first()).toBeVisible();
+  await open(page, new URL(page.url()).pathname);
+  await expect(pictures(page, name).first()).toBeVisible();
+}
+
+/** Presses `what`, has steps far taller than the trail arrive below it, then lets go. */
+async function pressThrough(page: Page, request: APIRequestContext, what: Locator) {
+  const trail = `trail:${new URL(page.url()).pathname.split("/").pop()}`;
+  await what.hover();
+  const place = async () => Math.round((await what.boundingBox())!.y);
+  const before = await place();
+  await page.mouse.down();
+  const names = ["one", "two", "three", "four", "five"].map((n) => unique(`Pressed kite ${n}`));
+  for (const name of names) await generate(request, { prompt: name }, "done", { trail });
+  for (const name of names) await expect(pictures(page, name).first()).toBeAttached();
+  expect(await place()).toBe(before);
+  await page.mouse.up();
+  return names.at(-1)!;
+}
+
+test("A step's picture pressed as steps arrive below it still opens", async ({ page, request }) => {
+  const name = unique("Pressed Plum");
+  await oneStep(page, name);
+  const picture = pictures(page, name).first();
+  const made = await picture.getAttribute("data-id");
+  await pressThrough(page, request, picture);
+  await expect(page).toHaveURL(new RegExp(`/images/${made}\\?`));
+});
+
+test("A trail pressed as steps arrive goes on to its end once let go", async ({
+  page,
+  request,
+}) => {
+  const name = unique("Held Plum");
+  await oneStep(page, name);
+  const step = page.getByRole("region", { name, exact: true });
+  const last = await pressThrough(page, request, step.getByText(name).first());
+  await expect(pictures(page, last).first()).toBeInViewport();
 });

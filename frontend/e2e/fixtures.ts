@@ -218,7 +218,13 @@ export async function generate(
   api: APIRequestContext,
   request: Record<string, unknown>,
   expected = "done",
-  job: Partial<{ action: string; kind: string; model: string; parentId: number }> = {},
+  job: Partial<{
+    action: string;
+    kind: string;
+    model: string;
+    parentId: number;
+    trail: string;
+  }> = {},
 ) {
   const queued = await json<{ id: number }>(
     api.post("/api/jobs", {

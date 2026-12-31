@@ -38,6 +38,7 @@ export const PARTS: Record<string, Record<string, Part>> = {
       open: [
         "above",
         "document-scroll",
+        "pressing",
         "scroll-frame",
         "scrolling",
         "status-tap",

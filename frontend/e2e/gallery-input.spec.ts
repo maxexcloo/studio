@@ -191,22 +191,59 @@ test("A selection becomes a new collection the View menu opens", async ({ page, 
   await expect(tile(page, left!)).toBeVisible();
 });
 
-test("Uploads arriving while the list refreshes both show @shared", async ({ page, request }) => {
+test("Uploads show in their view as they arrive @shared", async ({ page, request }) => {
   const first = await upload(request, `${unique("A first kite")}.png`, randomColour());
   await open(page, "/images");
   await chooseView(page, "Uploads");
   await expect(tile(page, first)).toBeVisible();
-  // The list's refresh answers late, so the second upload's event arrives while it is under way.
-  // Only its first page waits, so a refresh takes as long however many pages Uploads holds.
-  await page.route("**/api/media?*", async (route) => {
-    if (!new URL(route.request().url()).searchParams.has("cursor"))
-      await new Promise((later) => setTimeout(later, 1500));
-    await route.continue();
-  });
   const second = await upload(request, `${unique("A second kite")}.png`, randomColour());
-  // Past the half-second batch of refreshes, so the third upload's refresh lands mid-fetch.
-  await page.waitForTimeout(1000);
+  await expect(tile(page, second)).toBeVisible();
   const third = await upload(request, `${unique("A third kite")}.png`, randomColour());
+  await expect(tile(page, third)).toBeVisible();
+  await expect(page.getByText("Couldn't load the gallery.")).toHaveCount(0);
+});
+
+test("An upload that lands while a search refreshes shows once it has @shared", async ({
+  page,
+  request,
+}) => {
+  const kite = unique("A landing kite");
+  const first = await upload(request, `${kite}.png`, randomColour());
+  await open(page, "/images");
+  await chooseView(page, "Uploads");
+  // Only Studio can say what a search finds, so each upload has the list read again.
+  await searchFor(page, kite, 1);
+  await expect(tile(page, first)).toBeVisible();
+  // The next refresh is answered before the third upload exists, and its answer held.
+  const answered = Promise.withResolvers<void>();
+  const held = Promise.withResolvers<void>();
+  let refreshes = 0;
+  await page.route(
+    (url) => url.pathname === "/api/media" && url.searchParams.get("q") === kite,
+    async (route) => {
+      if (refreshes++) return route.continue();
+      const response = await route.fetch();
+      answered.resolve();
+      await held.promise;
+      await route.fulfill({ response });
+    },
+  );
+  const counted = () =>
+    page.waitForResponse(
+      (r) =>
+        r.url().includes("/api/gallery/timeline?") &&
+        new URL(r.url()).searchParams.get("q") === kite,
+    );
+  const secondHeard = counted();
+  const second = await upload(request, `${kite} two.png`, randomColour());
+  await Promise.all([answered.promise, secondHeard]);
+  // The page has heard of the third once it reads the dates again, with the refresh still held.
+  const thirdHeard = counted();
+  const third = await upload(request, `${kite} three.png`, randomColour());
+  await thirdHeard;
+  expect(refreshes).toBe(1);
+  await expect(tile(page, second)).toBeHidden();
+  held.resolve();
   await expect(tile(page, second)).toBeVisible();
   await expect(tile(page, third)).toBeVisible();
   await expect(page.getByText("Couldn't load the gallery.")).toHaveCount(0);
