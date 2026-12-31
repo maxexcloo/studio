@@ -175,7 +175,7 @@ func (s *Service) callTool(ctx context.Context, a accounts.Account, c wire.Conve
 		}
 		return map[string]string{"error": "Tool call was stopped"}, nil
 	}
-	return map[string]string{"error": plugin.ToolRefusal(err)}, nil
+	return map[string]string{"error": tool.Refusal(a.Role == accounts.Administrator, args, err)}, nil
 }
 
 // preloadGenerateModel asks Radiance (non-evicting, async) to start loading the local media model a

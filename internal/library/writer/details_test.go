@@ -32,3 +32,30 @@ func TestSuggestLoraAsksWithWhatTheFileSays(t *testing.T) {
 		t.Errorf("suggestion: %+v", got)
 	}
 }
+
+// A role Studio doesn't have is asked for again, and left out once it is wrong twice, with the rest kept.
+func TestSuggestLoraLeavesOutARoleWrongTwice(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct{ second, want string }{
+		"wrong once":  {"style", "style"},
+		"wrong twice": {"mood", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			asked := 0
+			s := &Service{Assistant: &radiance.Assistant{Model: "cloud/writer",
+				CloudChat: func(context.Context, string, []radiance.ChatMessage) (string, error) {
+					asked++
+					role := "vibe"
+					if asked > 1 {
+						role = c.second
+					}
+					return `{"name":"Harbour Ink","description":"Ink wash harbours.","role":"` + role + `","tags":["ink"]}`, nil
+				}}}
+			got, err := s.Suggest(t.Context(), LoRA{ID: "harbour_ink", Roles: []string{"motion", "style"}}, false)
+			if err != nil || asked != 2 || got.Role != c.want || got.Description != "Ink wash harbours" || !slices.Equal(got.Tags, []string{"ink"}) {
+				t.Errorf("asked %d times: %+v, %v", asked, got, err)
+			}
+		})
+	}
+}

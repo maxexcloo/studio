@@ -1,6 +1,7 @@
 package mediafiles
 
 import (
+	"context"
 	"database/sql"
 	"net/http"
 	"slices"
@@ -14,7 +15,6 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
-	"github.com/maxexcloo/studio/internal/store/listing"
 )
 
 // exportPage is how many items a whole-gallery export reads at a time.
@@ -63,25 +63,7 @@ func (a API) Export(w http.ResponseWriter, r *http.Request, account accounts.Acc
 		if !plugin.Respond(w, err, "") {
 			return
 		}
-		a.Media.Export(r.Context(), w, "Studio Export", a.shown(r, owner, upscaled, func(yield func([]items.Media) error) error {
-			for page := range slices.Chunk(ids, exportPage) {
-				byID, err := a.DB.Items.MediaByID(r.Context(), owner, page)
-				if err != nil {
-					return err
-				}
-				// An item deleted since it was selected is left out.
-				items := make([]items.Media, 0, len(page))
-				for _, id := range page {
-					if item, ok := byID[id]; ok {
-						items = append(items, item)
-					}
-				}
-				if err := yield(items); err != nil {
-					return err
-				}
-			}
-			return nil
-		}))
+		a.Media.Export(r.Context(), w, "Studio Export", a.shown(r, owner, upscaled, a.paged(r.Context(), owner, ids)))
 	case len(chosen.IDs) > 0:
 		if !items.ValidSelection(chosen.IDs) {
 			plugin.Problem(w, 400, "Choose up to 100 unique media IDs")
@@ -99,30 +81,41 @@ func (a API) Export(w http.ResponseWriter, r *http.Request, account accounts.Acc
 			plugin.Problem(w, 400, "Invalid gallery filter")
 			return
 		}
-		// The archive's order doesn't matter, and newest first pages by time, so items
-		// arriving meanwhile shift nothing.
-		f.Sort, f.Seed = "newest", ""
+		// Chosen once, so a search runs once and items arriving meanwhile shift nothing.
+		ids, err := a.Gallery.Actions.Matching(r.Context(), owner, f, 0, nil)
+		if !plugin.Respond(w, err, "") {
+			return
+		}
+		// Newest first, near enough.
+		slices.Sort(ids)
+		slices.Reverse(ids)
 		name := map[string]string{"image": "Studio Images ", "video": "Studio Videos ", "audio": "Studio Audio "}[f.Kind]
 		if name == "" {
 			name = "Studio Gallery "
 		}
-		a.Media.Export(r.Context(), w, name+time.Now().Format(time.DateOnly), a.shown(r, owner, upscaled, func(yield func([]items.Media) error) error {
-			var cursor *listing.GalleryPosition
-			for {
-				items, err := a.DB.Listing.Gallery(r.Context(), owner, f, cursor, exportPage)
-				if err != nil {
-					return err
-				}
-				if len(items) == 0 {
-					return nil
-				}
-				if err := yield(items); err != nil {
-					return err
-				}
-				last := items[len(items)-1]
-				cursor = &listing.GalleryPosition{Time: last.CreatedAt, ID: last.ID}
+		a.Media.Export(r.Context(), w, name+time.Now().Format(time.DateOnly), a.shown(r, owner, upscaled, a.paged(r.Context(), owner, ids)))
+	}
+}
+
+// paged reads the items chosen a page at a time, leaving out any deleted since.
+func (a API) paged(ctx context.Context, owner int64, ids []int64) func(func([]items.Media) error) error {
+	return func(yield func([]items.Media) error) error {
+		for page := range slices.Chunk(ids, exportPage) {
+			byID, err := a.DB.Items.MediaByID(ctx, owner, page)
+			if err != nil {
+				return err
 			}
-		}))
+			found := make([]items.Media, 0, len(page))
+			for _, id := range page {
+				if item, ok := byID[id]; ok {
+					found = append(found, item)
+				}
+			}
+			if err := yield(found); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
 }
 
