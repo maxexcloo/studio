@@ -5,9 +5,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/maxexcloo/studio/internal/llm/motion"
-	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // Every Animate template asks for something to happen from the first frame, at real speed, to a
@@ -40,20 +37,6 @@ func TestAnimateTemplatesKeepClipsMoving(t *testing.T) {
 		}
 		if !regexp.MustCompile(`visibly different from the opening|what the action changed|End with something`).MatchString(s.Instruction) {
 			t.Errorf("%s has no changed ending: %s", s.ID, s.Instruction)
-		}
-		// The template's own words mustn't switch on what only a request may ask for.
-		b := motion.Brief{Model: "M", Audio: true, Seconds: 8, Theme: s.Instruction, Opening: &items.Media{Kind: "image"}}
-		got := b.Instruction()
-		for rule, lifted := range map[string][]string{
-			"one continuous take.":          nil,
-			"Let nothing impossible happen": {"animate:dolly-zoom", "animate:objects-alive", "animate:stop-motion"},
-			"not addressed to the camera":   {"animate:street-interview", "animate:to-camera"},
-			"not on the camera":             {"animate:dance-trend", "animate:outfit-reveal", "animate:street-interview", "animate:to-camera"},
-			"real-time 1x speed":            nil,
-		} {
-			if strings.Contains(got, rule) == slices.Contains(lifted, s.ID) {
-				t.Errorf("%s has the wrong rule %q", s.ID, rule)
-			}
 		}
 	}
 }

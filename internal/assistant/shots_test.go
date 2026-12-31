@@ -101,7 +101,7 @@ func TestStoryboardClipsTakeTheirModelsFormat(t *testing.T) {
 	if !strings.HasPrefix(got, h3.FirstFrame) || !motion.Adapted(got, models.Prompting{Format: h3.Sections}) || writer == "" || len(*asked) != 1 {
 		t.Fatalf("the clip runs %q by %q after %d asks", got, writer, len(*asked))
 	}
-	told(t, "clip", (*asked)[0][0].Content, []string{prompt, houseGuide, "one continuous take", "as calm or as wild as it is"}, []string{"Shape this clip as", "Lean toward this energy"})
+	told(t, "clip", (*asked)[0][0].Content, []string{prompt, houseGuide, "one continuous take.", "as calm or as wild as it is"}, []string{"Shape this clip as", "Lean toward this energy", "cuts are asked for", "on cuts", "[Shot 2]"})
 	if again, _ := clip("h3", got); again != got || len(*asked) != 1 {
 		t.Errorf("a prompt already in the format was written again: %q", again)
 	}

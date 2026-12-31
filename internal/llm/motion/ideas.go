@@ -17,9 +17,9 @@ import (
 func (b Brief) Ideas(base ideas.Brief) ideas.Brief {
 	seconds := b.clipSeconds()
 	least, most := Beats(seconds)
-	events := strconv.Itoa(least)
-	if least < most {
-		events = fmt.Sprintf("%d to %d", least, most)
+	events, few := fmt.Sprintf("up to %d", most), "One event that fills the clip is as good as several, and may"
+	if seconds >= LongSeconds {
+		events, few = fmt.Sprintf("%d to %d", least, most), "An event may"
 	}
 	from, opens := "starts from "+b.opening(), "The scene the clip opens on: "
 	continues := b.Opening != nil && b.Opening.Kind == "video"
@@ -31,9 +31,9 @@ func (b Brief) Ideas(base ideas.Brief) ideas.Brief {
 	case b.Opening != nil:
 		opens = "The picture that is the clip's first frame: "
 	}
-	goal := []string{fmt.Sprintf("Each idea is what happens in one clip of %s seconds that %s: %s events in time order, each set off by the one before and leaving things visibly further on, and how the camera follows them.",
+	goal := []string{fmt.Sprintf("Each idea is what happens in one clip of %s seconds that %s: %s events in time order, each set off by the one before, and how the camera follows them.",
 		strconv.FormatFloat(seconds, 'f', -1, 64), from, events),
-		"Keep its people, place, style and light, and play the idea at its own register, from quiet to wild. An event may be as small as a look that changes something; a camera move alone is none. Whoever comes in is an adult or an animal who belongs there."}
+		"Keep its people, place, style and light, and play the idea at its own register, from quiet to wild. " + few + " be as small as a look that changes something; a camera move alone is none. Whoever comes in is an adult or an animal who belongs there."}
 	if continues {
 		goal = append(goal, "Something new follows from where that clip left everyone, and nothing it showed happens again.")
 	}
@@ -51,14 +51,14 @@ func (b Brief) Ideas(base ideas.Brief) ideas.Brief {
 		goal = append(goal, "The clip ends on the closing image.")
 	}
 	if b.Directed {
-		goal = append(goal, "The request already says what happens, so every idea keeps all its events in order, and the ideas differ in how they play out and how they are filmed.")
+		goal = append(goal, "Whatever the request already says happens, every idea keeps, all of it in order; the ideas differ in the rest, in how it plays out and in how it is filmed.")
 	}
 	if b.chatLed() {
-		goal = append(goal, "The conversation leads the clip: each idea is a next moment of it.")
+		goal = append(goal, "Where the request doesn't say what happens, the conversation leads the clip: each idea is a next moment of it.")
 	}
 	switch {
 	case b.Audio && b.Decided.Silent:
-		goal = append(goal, "Nobody speaks, as the request asks.")
+		goal = append(goal, "Nobody speaks, as the theme or a modifier asks, unless the person's own words have someone speak.")
 	case !b.Audio || !b.Decided.Speech && !b.Talk:
 		goal = append(goal, Sound(b.Audio))
 	}

@@ -140,7 +140,7 @@ func (s *Service) Clip(ctx context.Context, a accounts.Account, clip domains.Cli
 	}
 	brief := animateBrief{Brief: motion.Brief{Model: clip.Model, Prompting: prompting, Audio: video.Audio, Seconds: float64(clip.Seconds),
 		Explicit: a.Access.Features["uncensoredModels"], Opening: &still, Theme: directedTheme + clip.Prompt, Directed: true,
-		Decided: motion.Named(clip.Prompt).With(motion.Parts{Events: true}), Modifiers: []string{"Film it as one continuous take."}}}
+		Decided: motion.Parts{Events: true}, OneTake: true}}
 	if brief.writerModel, err = s.Texts().TextModel(ctx, a, ""); err != nil {
 		return "", "", Answer(err)
 	}

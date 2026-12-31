@@ -244,8 +244,8 @@ func TestEachModifierChangesTheWrittenInstruction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(plain, "may cut") || !strings.Contains(brief(cuts), "cut") || strings.Contains(brief(cuts), "one continuous take from") {
-		t.Errorf("Quick Cuts should be what cuts a clip:\n%s", brief(cuts))
+	if !strings.Contains(plain, "where cuts are asked for") {
+		t.Errorf("only what is asked for should cut a clip:\n%s", plain)
 	}
 	if cuts.Suits(capability.Set{Kind: "video", Audio: true}) || !cuts.Suits(capability.Set{Kind: "video", Cuts: true}) {
 		t.Error("Quick Cuts needs a model that can cut")

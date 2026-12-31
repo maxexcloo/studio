@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -120,5 +121,35 @@ func TestAnimateEnforcesNeverAndCarriesWritingTasteNotes(t *testing.T) {
 	}
 	if parts := jobrequest.ClipParts(params); len(parts) != 1 || parts[0].Prompt != "The sailor lifts a coil of rope from a crate" {
 		t.Errorf("the part was written as %+v", parts)
+	}
+}
+
+// A clip the person directs is written at once, unless its writer finds that they said nothing of what
+// happens: that is then chosen as any other clip's is, and the clip written from it.
+func TestAnInstructionThatLeavesWhatHappensOpenGetsAnIdea(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		instruction string
+		replies     []string
+		calls       int
+		steps       []provenance.PromptStepKind
+	}{
+		"told": {"He throws the net.", []string{`{"prompt":"The sailor throws the net.","open":false}`}, 1, []provenance.PromptStepKind{provenance.StepWritten}},
+		"left open": {"Slow push in.", []string{`{"prompt":"The camera pushes in.","open":true}`, `{"prompt":"The camera pushes in as the net tears."}`}, 3,
+			[]provenance.PromptStepKind{provenance.StepIdea, provenance.StepWritten}},
+	} {
+		s, a, item, asked := openStudio(t, c.replies...)
+		res, err := s.Animate(t.Context(), a, AnimateInput{IDs: []int64{item.ID}, Model: "cloud/talker", GenerationModel: radiancefake.VideoModel, Instruction: c.instruction, Seconds: 5}, false)
+		if err != nil || res.Prompts[0].Error != "" {
+			t.Fatalf("%s: %+v %v", name, res, err)
+		}
+		var steps []provenance.PromptStepKind
+		for _, step := range res.Prompts[0].Steps {
+			steps = append(steps, step.Step)
+		}
+		last := (*asked)[len(*asked)-1][0].Content
+		if len(*asked) != c.calls || !slices.Equal(steps, c.steps) || !strings.Contains(c.replies[len(c.replies)-1], res.Prompts[0].Prompt) || !strings.Contains(last, c.instruction) {
+			t.Errorf("%s: %d calls, steps %v, wrote %q from:\n%s", name, len(*asked), steps, res.Prompts[0].Prompt, last)
+		}
 	}
 }

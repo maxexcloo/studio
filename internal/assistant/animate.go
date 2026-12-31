@@ -39,8 +39,8 @@ const recentMotionCount = 10
 // customTheme lets the person's instruction decide what happens.
 const customTheme = "custom"
 
-// directedTheme leads an instruction that says what happens.
-const directedTheme = "Custom: the person's instruction decides what happens. Make it happen with what is in the frame, bringing in only what it names, and build the beats, camera and any sound around it.\nInstruction: "
+// directedTheme leads the person's own instruction.
+const directedTheme = "Custom: the person's instruction. What it says happens does, with what is in the frame, bringing in only what it names, and the beats, camera and any sound are built around it. Where it only says how the clip is filmed or heard, what happens is yours to choose.\nInstruction: "
 
 const maxModifiers = 3
 
@@ -171,8 +171,6 @@ func (s *Service) animateBrief(ctx context.Context, a accounts.Account, models [
 	if theme == "" && input.Instruction != "" {
 		theme = customTheme
 	}
-	// What the person says themselves wins, then the template, then the modifiers.
-	brief.Decided = motion.Named(input.Instruction)
 	switch theme {
 	case "":
 		// With neither, the writer finds the scene in the image alone.
@@ -180,12 +178,7 @@ func (s *Service) animateBrief(ctx context.Context, a accounts.Account, models [
 		if strings.TrimSpace(input.Instruction) == "" {
 			return brief, fmt.Errorf("%w: describe what should happen", ErrInput)
 		}
-		if brief.Decided.Events {
-			brief.Directed = true
-			brief.Theme = directedTheme + input.Instruction
-		} else {
-			brief.Theme = "Custom: film it as the person's instruction says; what happens is yours to choose.\nInstruction: " + input.Instruction
-		}
+		brief.Directed, brief.Theme = true, directedTheme+input.Instruction
 	default:
 		style, err := s.style(ctx, a, "animate", theme)
 		if err != nil {
@@ -243,10 +236,6 @@ func (s *Service) animateBrief(ctx context.Context, a accounts.Account, models [
 		kept, own = append(kept, style), append(own, style.Instruction)
 		brief.Modifiers = append(brief.Modifiers, style.Instruction)
 		brief.Settle(style.Decides())
-	}
-	// Speech the person asks for themselves outlasts a modifier that rules it out.
-	if named := motion.Named(input.Instruction); named.Speech && !named.Silent {
-		brief.Decided.Silent = false
 	}
 	if err := s.steerMotion(ctx, a, &brief.Brief, own...); err != nil {
 		return brief, err
@@ -375,7 +364,8 @@ func (s *Service) openOn(ctx context.Context, a accounts.Account, b animateBrief
 }
 
 // clipIdeas chooses what n clips of the brief show (package ideas), apart from beside, the ideas of
-// others made at once. A single clip whose request says what happens needs none.
+// others made at once. A single clip the person directs needs none, unless its writer finds that their
+// words leave what happens open (motion.Written.Open).
 func (s *Service) clipIdeas(ctx context.Context, a accounts.Account, b animateBrief, n int, beside []string) (ideas.Plan, error) {
 	if b.Directed && n == 1 {
 		return ideas.Plan{}, nil
@@ -581,15 +571,33 @@ func (s *Service) Animate(ctx context.Context, a accounts.Account, input Animate
 					defer func() { <-slots }()
 					ctx, writers := asking.WithWriters(ctx)
 					written, err := s.writeMotion(ctx, a, takeBrief)
+					if err == nil && bool(written.Open) {
+						// What happens is open after all, so it is chosen as any other clip's is.
+						takeBrief.Directed = false
+						mu.Lock()
+						beside := slices.Clone(told)
+						mu.Unlock()
+						var chosen ideas.Plan
+						if chosen, err = s.clipIdeas(ctx, a, takeBrief, 1, beside); err == nil && len(chosen.Ideas) > 0 {
+							mu.Lock()
+							told = append(told, chosen.Ideas...)
+							mu.Unlock()
+							takeBrief.Concept, draft.Steps = chosen.Ideas[0], provenance.PromptHistory{chosen.Step(0)}
+							written, err = s.writeMotion(ctx, a, takeBrief)
+						}
+					}
 					if err != nil {
 						failed(draft, err)
 						return
 					}
 					draft.Prompt, draft.Writer = written.Prompt, writers.Last()
+					step := provenance.PromptStep{Step: provenance.StepWritten, Model: draft.Writer, Detail: detail, Prompt: draft.Prompt}
 					if len(draft.Steps) > 0 {
 						written.Note(&draft.Steps[0])
+					} else {
+						written.Note(&step)
 					}
-					draft.Steps = draft.Steps.With(provenance.PromptStep{Step: provenance.StepWritten, Model: draft.Writer, Detail: detail, Prompt: draft.Prompt})
+					draft.Steps = draft.Steps.With(step)
 					if itemBrief.picked != "" {
 						draft.Summary = strings.TrimSuffix(itemBrief.picked+": "+written.Summary, ": ")
 					}
