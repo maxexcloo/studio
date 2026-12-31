@@ -32,7 +32,10 @@ var outside = map[string]string{
 	"assistant/character.go":             "a character, for ideas",
 	"assistant/guide.go":                 "a prompting guide drafted from a model's page, for rewriting",
 	"assistant/loras.go":                 "which LoRAs suit a prompt, for suggesting",
+	"assistant/moodboard.go":             "what a board's pictures share, for seeing",
+	"assistant/next_steps.go":            "what to make next from an item, for suggesting",
 	"assistant/parts.go":                 "a long clip's parts, for motion",
+	"assistant/recreate.go":              "a prompt read from a picture, for seeing",
 	"assistant/reply.go":                 "what every writer in the assistant is told, for rewriting",
 	"assistant/shots.go":                 "a storyboard, for motion",
 	"assistant/together.go":              "a run's prompts rewritten together, for rewriting",
@@ -146,7 +149,8 @@ func called(call *ast.CallExpr) string {
 }
 
 // writes reports whether a file words messages for a text model, or asks one, be it through the assistant's
-// WriteAs or its Write, which alone of that name takes five values.
+// Written, WriteAs or its Write, which alone of that name takes five values, as Written does three, or down
+// choosing's order of models (InOrder).
 func writes(f *ast.File) bool {
 	found := false
 	is := func(n ast.Node, pkg string, names ...string) bool {
@@ -163,7 +167,7 @@ func writes(f *ast.File) bool {
 			found = found || ok && is(list.Elt, "radiance", "ChatMessage") || is(c.Type, "radiance", "ChatMessage") && instructs(c)
 		}
 		if call, ok := n.(*ast.CallExpr); ok {
-			found = found || slices.Contains([]string{"AskCloud", "AskVision", "AsPreset", "WriteAs"}, called(call)) || called(call) == "Write" && len(call.Args) == 5
+			found = found || slices.Contains([]string{"AskCloud", "AskVision", "AsPreset", "WriteAs", "InOrder"}, called(call)) || called(call) == "Write" && len(call.Args) == 5 || called(call) == "Written" && len(call.Args) == 3
 		}
 		found = found || is(n, "asking", "Ask", "See", "Write") || is(n, "radiance", "ChatSettings")
 		return !found
