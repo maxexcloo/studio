@@ -131,7 +131,12 @@ func (s *Service) ideasTool(ctx context.Context, a accounts.Account, raw json.Ra
 		return nil, err
 	}
 	brief.Request = strings.TrimSpace(args.Prompt)
-	guide, err := s.ideasFor(ctx, a, &brief, models, args.GenerationModel, nil, target.GuideRun{Kind: kind})
+	run := target.GuideRun{Kind: kind}
+	if len(args.References) > 0 {
+		// The ideas start from the pictures, which the run may or may not be given.
+		run = target.GuideRun{}
+	}
+	guide, err := s.ideasFor(ctx, a, &brief, models, args.GenerationModel, nil, run)
 	if err != nil {
 		return nil, err
 	}

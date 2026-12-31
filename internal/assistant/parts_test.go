@@ -112,18 +112,18 @@ func TestAMovedClipIsWrittenAgainForItsNewFamily(t *testing.T) {
 		want          string
 		asked         bool
 	}{
-		"from H3":            {jobs.Job{Action: "animate", Fallback: "Switched from Fixture Video Frames after a failure"}, h3, "A gull lands as waves hiss.", "A gull lands as waves hiss.", true},
-		"from the cloud":     {jobs.Job{Action: "animate", Fallback: "Switched from Grok Imagine Video 1.5 after a refusal"}, "A gull lands.", "The gull lands.", "The gull lands.", true},
-		"Dream's":            {jobs.Job{Origin: "dream", Fallback: "Switched from Grok Imagine Video 1.5 at the cloud limit"}, "A gull lands.", "The gull lands.", "The gull lands.", true},
-		"unwritten":          {jobs.Job{Action: "animate", Fallback: "Switched from Fixture Video Frames after a failure"}, h3, h3, "A gull lands. Waves.", true},
-		"unanswered":         {jobs.Job{Action: "animate", Fallback: "Switched from Fixture Video Frames after a failure"}, h3, "", "A gull lands. Waves.", true},
-		"prose, unanswered":  {jobs.Job{Action: "animate", Fallback: "Switched from Grok Imagine Video 1.5 after a refusal"}, "A gull lands.", "", "A gull lands.", true},
+		"from H3":            {jobs.Job{Action: "animate", Fallback: "Switched from Fixture Video Frames after a failure", History: provenance.PromptHistory{{Step: provenance.StepSwitched, From: radiancefake.FramesVideoModel}}}, h3, "A gull lands as waves hiss.", "A gull lands as waves hiss.", true},
+		"from the cloud":     {jobs.Job{Action: "animate", Fallback: "Switched from Grok Imagine Video 1.5 after a refusal", History: provenance.PromptHistory{{Step: provenance.StepSwitched, From: "grok-imagine-video-1.5"}}}, "A gull lands.", "The gull lands.", "The gull lands.", true},
+		"Dream's":            {jobs.Job{Origin: "dream", Fallback: "Switched from Grok Imagine Video 1.5 at the cloud limit", History: provenance.PromptHistory{{Step: provenance.StepSwitched, From: "grok-imagine-video-1.5"}}}, "A gull lands.", "The gull lands.", "The gull lands.", true},
+		"unwritten":          {jobs.Job{Action: "animate", Fallback: "Switched from Fixture Video Frames after a failure", History: provenance.PromptHistory{{Step: provenance.StepSwitched, From: radiancefake.FramesVideoModel}}}, h3, h3, "A gull lands. Waves.", true},
+		"unanswered":         {jobs.Job{Action: "animate", Fallback: "Switched from Fixture Video Frames after a failure", History: provenance.PromptHistory{{Step: provenance.StepSwitched, From: radiancefake.FramesVideoModel}}}, h3, "", "A gull lands. Waves.", true},
+		"prose, unanswered":  {jobs.Job{Action: "animate", Fallback: "Switched from Grok Imagine Video 1.5 after a refusal", History: provenance.PromptHistory{{Step: provenance.StepSwitched, From: "grok-imagine-video-1.5"}}}, "A gull lands.", "", "A gull lands.", true},
 		"same model":         {jobs.Job{Action: "animate"}, "A gull lands.", "", "A gull lands.", false},
-		"new default":        {jobs.Job{Action: "animate", Fallback: "Switched to Fixture Video"}, "A gull lands.", "", "A gull lands.", false},
+		"new default":        {jobs.Job{Action: "animate", Fallback: "Switched to Fixture Video", History: provenance.PromptHistory{{Step: provenance.StepSwitched}}}, "A gull lands.", "", "A gull lands.", false},
 		"H3's from Chat":     {jobs.Job{Origin: "chat"}, h3, "A gull lands as waves hiss.", "A gull lands as waves hiss.", true},
 		"H3's, unwritten":    {jobs.Job{Origin: "chat"}, h3, h3, "A gull lands. Waves.", true},
 		"H3's, adapted":      {jobs.Job{Origin: "mcp", Enhance: settings.EnhanceGuides}, h3, "A gull lands as waves hiss.", "A gull lands as waves hiss.", true},
-		"a prompt as it was": {jobs.Job{Fallback: "Switched from Grok Imagine Video 1.5 after a refusal"}, "A gull lands.", "", "A gull lands.", false},
+		"a prompt as it was": {jobs.Job{Fallback: "Switched from Grok Imagine Video 1.5 after a refusal", History: provenance.PromptHistory{{Step: provenance.StepSwitched, From: "grok-imagine-video-1.5"}}}, "A gull lands.", "", "A gull lands.", false},
 	} {
 		s, a := partsService(t)
 		asked := 0
@@ -138,7 +138,7 @@ func TestAMovedClipIsWrittenAgainForItsNewFamily(t *testing.T) {
 		prompt, _ := json.Marshal(c.prompt)
 		params := map[string]json.RawMessage{"prompt": prompt}
 		c.job.Kind, c.job.Model = "video", radiancefake.VideoModel
-		c.job.History = provenance.PromptHistory{{Step: provenance.StepAsked, Prompt: c.prompt}}
+		c.job.History = append(provenance.PromptHistory{{Step: provenance.StepAsked, Prompt: c.prompt}}, c.job.History...)
 		if err := s.expand(t.Context(), a, &c.job, params); err != nil {
 			t.Fatal(err)
 		}

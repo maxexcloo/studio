@@ -15,11 +15,11 @@ import (
 	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
-func TestLearntAvoidancesReachEveryDreamWriter(t *testing.T) {
+func TestNeverReachesEveryDreamWriter(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamtest.ScreenStore(t)
-	dreamtest.AvoidHats(t, db, a.ID)
+	dreamtest.NeverHats(t, db, a.ID)
 	steering, err := dreamtest.Tasted(db, nil).Taste().Steering(ctx, a.ID, "dream")
 	if err != nil {
 		t.Fatal(err)
@@ -51,5 +51,30 @@ func TestLearntAvoidancesReachEveryDreamWriter(t *testing.T) {
 	// H3's own section labels, such as its music line, are not what the clip shows.
 	if len(*sent) != 1 || !strings.Contains((*sent)[0], "anything equivalent, not even negated: hats, music") || c.Prompt != dreamtest.H3Prompt {
 		t.Errorf("the motion writer wasn't told, or a format label was refused: %d chats, %s", len(*sent), c.Prompt)
+	}
+}
+
+// A learnt avoidance is a dislike: writers keep off it, but it is no rule, and a project that asks for it has it.
+func TestALearntAvoidanceIsADislikeAndNoRule(t *testing.T) {
+	t.Parallel()
+	db, a := dreamtest.ScreenStore(t)
+	dreamtest.AvoidHats(t, db, a.ID)
+	steering, err := dreamtest.Tasted(db, nil).Taste().Steering(t.Context(), a.ID, "dream")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if never := steering.Phrases(); len(never) != 0 {
+		t.Errorf("it was learnt as a rule: %q", never)
+	}
+	w := writer.Writing{Template: "x", Kind: "image", Model: "m", Steering: steering.Lines(), Excluded: steering.Phrases(), Avoided: writer.SoftDislikes(steering)}
+	if sent := w.Messages(accounts.Account{}, "")[1].Content; !strings.Contains(sent, "Less of: hats") || strings.Contains(sent, "Never include") {
+		t.Errorf("the idea writer was told: %s", sent)
+	}
+	if w.Problem("A sailor in a wide hat.") == "" {
+		t.Error("an idea nobody asked for should keep off a dislike")
+	}
+	w.Project = &wire.Project{Brief: wire.Brief{Description: "Sailors in hats"}}
+	if problem := w.Problem("A sailor in a wide hat."); problem != "" {
+		t.Errorf("a project's own subject was refused: %s", problem)
 	}
 }

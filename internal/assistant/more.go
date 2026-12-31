@@ -76,6 +76,11 @@ func (s *Service) More(ctx context.Context, a accounts.Account, input MoreInput)
 		return nil, err
 	}
 	brief.Goal, brief.Rules, brief.Source, brief.Context, brief.Check = moreGoal+likesLead, moreRules, item.Prompt, origin, brief.Unwanted
+	brief.Images = s.pictureFor(ctx, a, input.Model, item)
+	if item.Kind == "video" && item.ParentID != nil {
+		// A clip is seen by the picture it opens on.
+		brief.Images = s.pictureOf(ctx, a, input.Model, *item.ParentID)
+	}
 	brief.Beside = earlier
 	brief.Recent = slices.DeleteFunc(brief.Recent, func(prompt string) bool { return prompt == item.Prompt })
 	brief.Prefer = func(prompt string) string {
@@ -90,7 +95,11 @@ func (s *Service) More(ctx context.Context, a accounts.Account, input MoreInput)
 			loras = append(loras, l.Name)
 		}
 	}
-	guide, err := s.ideasFor(ctx, a, &brief, s.known(ctx, a), model, loras, target.GuideRun{Kind: item.Kind, Opens: item.Kind == "video" && item.ParentID != nil})
+	run := target.GuideRun{Kind: item.Kind}
+	if item.Kind == "video" {
+		run = clipRun(item)
+	}
+	guide, err := s.ideasFor(ctx, a, &brief, s.known(ctx, a), model, loras, run)
 	if err != nil {
 		return nil, err
 	}

@@ -15,6 +15,8 @@ type PromptStep struct {
 	// makes the item. ModelName is its name, set as the steps are read.
 	Model     string `json:"model,omitempty"`
 	ModelName string `json:"modelName,omitempty"`
+	// From is the model a switch left, "" for a default no longer served.
+	From string `json:"-"`
 	// Detail says which: the Dream project, template, guide, LoRAs, characters or MCP client, or why
 	// the model switched.
 	Detail   string `json:"detail,omitempty"`
@@ -215,6 +217,7 @@ func (h PromptHistory) Shown(name func(model string) string) PromptHistory {
 type storedStep struct {
 	Step     PromptStepKind `json:"step"`
 	Model    string         `json:"model,omitempty"`
+	From     string         `json:"from,omitempty"`
 	Detail   string         `json:"detail,omitempty"`
 	Prompt   *string        `json:"prompt,omitempty"`
 	Negative *string        `json:"negative,omitempty"`
@@ -225,7 +228,7 @@ func (h PromptHistory) Column() string {
 	stored := make([]storedStep, 0, len(h))
 	prompt, negative := "", ""
 	for _, step := range h {
-		s := storedStep{Step: step.Step, Model: step.Model, Detail: step.Detail, Running: step.Running}
+		s := storedStep{Step: step.Step, Model: step.Model, From: step.From, Detail: step.Detail, Running: step.Running}
 		if step.Step != StepSwitched {
 			if step.Prompt != prompt {
 				s.Prompt = &step.Prompt
@@ -255,7 +258,7 @@ func ReadPromptHistory(column string) (PromptHistory, error) {
 		if s.Negative != nil {
 			negative = *s.Negative
 		}
-		step := PromptStep{Step: s.Step, Model: s.Model, Detail: s.Detail, Running: s.Running}
+		step := PromptStep{Step: s.Step, Model: s.Model, From: s.From, Detail: s.Detail, Running: s.Running}
 		if s.Step != StepSwitched {
 			step.Prompt, step.Negative = prompt, negative
 		}

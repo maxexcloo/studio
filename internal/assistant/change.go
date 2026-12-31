@@ -3,9 +3,11 @@ package assistant
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"regexp"
 	"slices"
@@ -215,19 +217,14 @@ Only when the person lists several separate changes to make one picture each of,
 	if err != nil {
 		return Draft{}, err
 	}
-	guides, err := s.Guides(ctx, a, models, input.GenerationModel)
+	// The composer's own change may take either form, so its writer isn't told of one.
+	run := target.GuideRun{}
+	if input.Mode != "" {
+		run = s.changeRun(ctx, a, input, capabilities.Kind)
+	}
+	about, err := s.aboutModel(ctx, a, models, input.GenerationModel, run)
 	if err != nil {
 		return Draft{}, err
-	}
-	// The composer's own change may take either form, so its writer sees the whole guide.
-	if input.Mode != "" {
-		run := target.GuideRun{Kind: capabilities.Kind}
-		if editing && capabilities.Kind == "image" {
-			run.Kind = "edit"
-		}
-		for i := range guides {
-			guides[i] = target.GuideFor(guides[i], run)
-		}
 	}
 	shape := ""
 	if input.Mode == ActionRecreate {
@@ -237,7 +234,7 @@ Only when the person lists several separate changes to make one picture each of,
 	}
 	messages := Written(a, prompts.Lines(`You rewrite a `+capabilities.Kind+` generation request for the model `+input.GenerationModel+` after the person asks for a change in their own words (the user message).`,
 		reply+`, from these: `+capabilities.Describe()+`. Leave out every setting the request doesn't ask to change.`,
-		form, prompts.KeepSubject, shape, target.Guide(input.GenerationModel, guides), loras, recent)+varying+steering+extraContext+`
+		form, prompts.KeepSubject, shape, about, loras, recent)+varying+steering+extraContext+`
 Current settings, as data: `+string(current), input.Change)
 	if len(visionImages) > 0 {
 		messages[1].Images = visionImages
@@ -291,6 +288,34 @@ Current settings, as data: `+string(current), input.Change)
 	return draft, nil
 }
 
+// changeRun is the run a changed or varied prompt is for. A clip made again opens and ends on the pictures it did.
+// Of a clip edited in place it says nothing, as a guide may hold that among its rules for videos or for edits.
+func (s *Service) changeRun(ctx context.Context, a accounts.Account, input Input, kind string) target.GuideRun {
+	switch {
+	case input.Mode == ActionEdit && kind == "image":
+		return target.GuideRun{Kind: "edit"}
+	case input.Mode == ActionEdit:
+		return target.GuideRun{}
+	case input.Mode == ActionAnimate && kind == "video":
+		return target.GuideRun{Kind: kind, Opens: true}
+	}
+	if id := cmp.Or(input.MediaID, input.SourceID); id > 0 && kind == "video" {
+		if item, err := s.Store.Items.Media(ctx, a.ID, id); err == nil && item.Kind == kind {
+			return clipRun(item)
+		}
+	}
+	return input.run(kind)
+}
+
+// clipRun is the run that made a clip, by the pictures it was given.
+func clipRun(item items.Media) target.GuideRun {
+	run := target.GuideRun{Kind: "video"}
+	for _, ref := range item.Settings.References {
+		run.Opens, run.Ends = run.Opens || ref.Role == "start", run.Ends || ref.Role == "end"
+	}
+	return run
+}
+
 // pictureFor is an image for the text model id to see, none where it reads no images.
 func (s *Service) pictureFor(ctx context.Context, a accounts.Account, id string, item items.Media) []string {
 	if item.Kind != "image" || s.Media == nil {
@@ -303,6 +328,21 @@ func (s *Service) pictureFor(ctx context.Context, a accounts.Account, id string,
 		return []string{image}
 	}
 	return nil
+}
+
+// pictureOf is pictureFor an item by its ID, none for 0 or an item purged since.
+func (s *Service) pictureOf(ctx context.Context, a accounts.Account, id string, media int64) []string {
+	if media == 0 {
+		return nil
+	}
+	item, err := s.Store.Items.Media(ctx, a.ID, media)
+	if err != nil {
+		if !errors.Is(err, sql.ErrNoRows) {
+			slog.Warn("A writer could not read the picture it writes from", "media", media, "error", err)
+		}
+		return nil
+	}
+	return s.pictureFor(ctx, a, id, item)
 }
 
 // pickChange has the writer choose Pick for Me's template for the picture a change is to.
