@@ -314,3 +314,23 @@ func TestAFinishedPromptIsAdaptedToTheModelItMovesTo(t *testing.T) {
 		}
 	}
 }
+
+// fallsBack is a cloud provider whose jobs a local model can take.
+type fallsBack struct{ oneFails }
+
+func (fallsBack) Fallback(_ context.Context, _ accounts.Account, job jobs.Job, _ string) (jobs.Job, bool) {
+	return jobs.Job{Kind: job.Kind, Provider: provenance.ProviderRadiance, Model: "sibling", Request: job.Request, Origin: job.Origin, AccountID: job.AccountID}, true
+}
+
+// A failed cloud job made again on a local model still leaves out what its request set aside.
+func TestACloudJobMovedLocallyKeepsWhatItsRequestSetAside(t *testing.T) {
+	t.Parallel()
+	f := newSwitchFixture(t, 0)
+	cloud := jobs.Job{Kind: "image", Provider: provenance.ProviderCloud, Model: "cloudy", Origin: "chat", AccountID: f.account.ID,
+		SetAside: []string{"film grain"}, Request: []byte(`{"prompt":"a gum tree"}`)}
+	f.q.providers[cloud.Route()] = fallsBack{oneFails{&f.mu, &f.runs, 0, &f.unlisted}}
+	moved, ok := f.q.Closest(t.Context(), f.account, cloud, nil)
+	if !ok || moved.Model != "sibling" || !slices.Equal(moved.SetAside, cloud.SetAside) {
+		t.Errorf("moved %t to %q setting aside %q", ok, moved.Model, moved.SetAside)
+	}
+}

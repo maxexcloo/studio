@@ -100,6 +100,9 @@ type Job struct {
 	// EnhanceAddOns are the Enhance add-ons the job runs with (see settings.AddOnGuides); nil follows the
 	// model's guide and writes nothing more.
 	EnhanceAddOns []string `json:"-"`
+	// SetAside are the words Taste always includes that the job's request goes against, which its prompt leaves
+	// out however it is rewritten.
+	SetAside []string `json:"-"`
 	// InParts says Chat can write the parts of a clip longer than its model makes in one go; never stored.
 	InParts bool `json:"-"`
 	// ResultTitle titles each result the job makes, in place of the describer's.
@@ -286,8 +289,8 @@ func jobFields(line, staged, title, notes string) string {
 
 // The columns after jobFields: all of a job, or without its request, which a list leaves out.
 const (
-	jobDetails = ", request, lora_triggers, upscale_after, upscale_model, upscale_size, upscale_strength, enhance, enhance_add_ons, result_title, draft, prompt_history"
-	jobSummary = ", 'null', '{}', 0, '', '', NULL, '', NULL, result_title, draft, '[]'"
+	jobDetails = ", request, lora_triggers, upscale_after, upscale_model, upscale_size, upscale_strength, enhance, enhance_add_ons, result_title, draft, prompt_history, set_aside"
+	jobSummary = ", 'null', '{}', 0, '', '', NULL, '', NULL, result_title, draft, '[]', '[]'"
 )
 
 var (
@@ -304,14 +307,14 @@ var (
 func scanJob(row database.Scanner) (Job, error) {
 	var j Job
 	var s JobRequestSummary
-	var results, loras, references, request, triggers, history, characters string
+	var results, loras, references, request, triggers, history, characters, aside string
 	var addOns sql.NullString
 	var upscale UpscaleAfter
 	var upscaleAfter bool
 	err := row.Scan(&j.ID, &j.AccountID, &j.Kind, &j.Provider, &j.Model, &j.ParentID, &j.Status, &j.Progress, &j.Error, &j.RadianceID, &results,
 		&j.CreatedAt, &j.UpdatedAt, &j.SetID, &j.Staged, &j.Line, &j.Moved, &j.Retryable, &j.GroupID, &j.Fallback, &j.Origin,
 		&j.OriginDetail, &j.OriginRef, &j.Action, &j.Prompt, &s.Size, &s.AspectRatio, &s.Seconds, &s.Seed, &s.Steps, &s.Count,
-		&s.NegativePrompt, &loras, &references, &j.Temporary, &j.RetryAt, &j.RetryAttempts, &j.Waiting, &j.ErrorDetail, &j.StartedAt, &j.RetryOf, &j.SetTitle, &j.SetNotes, &j.Speed, &j.ErrorCode, &characters, &request, &triggers, &upscaleAfter, &upscale.Model, &upscale.Size, &upscale.Strength, &j.Enhance, &addOns, &j.ResultTitle, &j.Draft, &history)
+		&s.NegativePrompt, &loras, &references, &j.Temporary, &j.RetryAt, &j.RetryAttempts, &j.Waiting, &j.ErrorDetail, &j.StartedAt, &j.RetryOf, &j.SetTitle, &j.SetNotes, &j.Speed, &j.ErrorCode, &characters, &request, &triggers, &upscaleAfter, &upscale.Model, &upscale.Size, &upscale.Strength, &j.Enhance, &addOns, &j.ResultTitle, &j.Draft, &history, &aside)
 	if err != nil {
 		return j, err
 	}
@@ -324,7 +327,7 @@ func scanJob(row database.Scanner) (Job, error) {
 		return j, err
 	}
 	err = errors.Join(json.Unmarshal([]byte(results), &j.Results), json.Unmarshal([]byte(loras), &s.Loras),
-		json.Unmarshal([]byte(references), &j.References), json.Unmarshal([]byte(triggers), &j.LoRATriggers), json.Unmarshal([]byte(characters), &j.Characters))
+		json.Unmarshal([]byte(references), &j.References), json.Unmarshal([]byte(triggers), &j.LoRATriggers), json.Unmarshal([]byte(characters), &j.Characters), json.Unmarshal([]byte(aside), &j.SetAside))
 	if addOns.Valid {
 		err = errors.Join(err, json.Unmarshal([]byte(addOns.String), &j.EnhanceAddOns))
 	}
