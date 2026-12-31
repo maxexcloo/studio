@@ -42,7 +42,7 @@ func TestPresetSetsUpARadianceRequest(t *testing.T) {
 		return sent["messages"].([]any)[0].(map[string]any)["content"].(string)
 	}
 	system := ask(&Preset{ChatPreset: settings.ChatPreset{Model: "writer", Instructions: "Be brief.", Variety: "high", Temperature: number(0), TopP: number(0.9)}})
-	if sent["temperature"] != 0.0 || sent["top_p"] != 0.9 || !strings.Contains(system, "Be brief.") || !strings.Contains(system, "clearly different") || !strings.HasSuffix(system, "Reply with JSON.") {
+	if sent["temperature"] != 0.0 || sent["top_p"] != 0.9 || !strings.Contains(system, "Be brief.") || !strings.Contains(system, strings.TrimSpace(Variety["high"])) || !strings.HasSuffix(system, "Reply with JSON.") {
 		t.Errorf("the preset's setup should be sent: %v", sent)
 	}
 	for name, p := range map[string]*Preset{
@@ -84,7 +84,7 @@ func TestUnattendedPresetFallsBack(t *testing.T) {
 			CloudChat: func(ctx context.Context, model string, messages []ChatMessage) (string, error) {
 				asked = append(asked, model)
 				ctx, messages = Prepared(Fit(ctx, Model{ID: model}), model, messages)
-				if !strings.Contains(messages[0].Content, "Be brief.") || !strings.Contains(messages[0].Content, "close to one another") ||
+				if !strings.Contains(messages[0].Content, "Be brief.") || !strings.Contains(messages[0].Content, strings.TrimSpace(Variety["low"])) ||
 					Temperature(ctx) == nil || *Temperature(ctx) != 0.3 || TopP(ctx) == nil || *TopP(ctx) != 0.8 || ReasoningEffort(ctx) != "high" {
 					t.Errorf("%s: %s was asked without the preset's setup: %q", name, model, messages[0].Content)
 				}

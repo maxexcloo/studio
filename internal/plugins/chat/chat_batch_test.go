@@ -432,7 +432,7 @@ func TestChatWritesEachOpenPictureFromAnIdea(t *testing.T) {
 			}
 			f := batchStudio(t, t.TempDir(), s.serve(t))
 			settled(t, f, ask(t, f))
-			if got := <-asked; !strings.Contains(got, "write every prompt yourself") || strings.Contains(got, "with scenes") {
+			if got := <-asked; !strings.Contains(got, "Write every prompt yourself") || strings.Contains(got, "with scenes") {
 				t.Errorf("the chat's model should be told to write every prompt itself: %s", got)
 			}
 			queued := slices.Sorted(slices.Values(promptsOf(jobsOf(t, f))))

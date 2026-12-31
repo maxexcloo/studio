@@ -55,7 +55,7 @@ func (s *Service) Tools() map[string]plugin.Tool {
 "model":{"type":"string","description":"list and info: the generation model."},
 "models":{"type":"array","items":{"type":"string"},"description":"list: several generation models at once, in place of model. Returns families, each with its models and its LoRAs once (a LoRA only some of them take names those in models), and skipped, the models without LoRAs."},
 "name":{"type":"string","description":"info: the LoRA."}`, `"action"`),
-			Description: "List the LoRAs models can use, or read one. For several models, pass them all as models in one list call, never one call each."},
+			Description: "List the LoRAs models can use, or read one. For several models, pass them all as models in one list call, never one call each. Call it before generate, never beside it, as generate takes the names it gives."},
 	}
 }
 

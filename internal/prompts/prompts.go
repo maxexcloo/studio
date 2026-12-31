@@ -12,17 +12,21 @@ import (
 )
 
 // AmericanEnglish tells a writer how to spell prompt text for generation models.
-const AmericanEnglish = "Use American English spelling for prompt text (color, gray, center). Keep quoted text and any language the person asks for exactly as given."
+const AmericanEnglish = "Write prompts in American English spelling, with quoted text and any language the person asks for as given."
 
 // NoFiller keeps out words that show nothing.
-const NoFiller = "Leave out filler, stacked quality tags (masterpiece, best quality, 8k) and generation settings such as size or count."
+const NoFiller = "Leave out filler, quality tags and generation settings."
 
 // Footage keeps a clip's prompt from describing a photograph.
 const Footage = `Write moving footage, never a photograph: a photographic style is live-action footage, and nobody holds a pose for a picture. Leave out "photo", "photograph" and "portrait".`
 
-// Craft is how every prompt for a generation model is written. It shows no example of a person or
-// what they wear, as writers copy one into picture after picture.
-const Craft = `The generation model reads only this prompt, so write it to stand on its own: never refer to other prompts, earlier versions or "the original". Describe what is seen in plain, concrete words, what matters most first. With more than one subject, describe each in turn, keeping its own appearance, clothing and action together so the model doesn't swap them. State every choice as a plain visual fact, never as a request or a comparison ("a different one", "bigger"). Anyone shown is an adult unless the request, or what you work from, says otherwise. Where something about a body is asked for, let the clothes, pose and distance you add show it, and say how it looks on this person rather than in one general word. Clothes that are named stay. To keep something out, leave it out entirely and describe what is there instead: never name it, not even as "no X", "without X" or "X-free", since the model draws what it reads. ` + NoFiller
+// Craft is how every prompt for a generation model is written: aims, each said here alone, as rules added to a
+// long text are lost. It shows no example of a person or what they wear, as writers copy one into picture after
+// picture.
+const Craft = `The generation model sees only this prompt and draws whatever it names, so it stands on its own, in plain, concrete words for what is seen, as fact, never as a request or a comparison. What matters most comes first, and what isn't wanted is ` + Unnamed + `: describe what is there instead. What is asked of a body shows: say how it looks on this person, and let the clothes, pose and framing you add reveal it. Keep each subject's look and action together. Anyone shown is an adult unless the request or its source says otherwise. ` + NoFiller
+
+// Unnamed is how something is kept out of a prompt.
+const Unnamed = "never named, even to rule it out"
 
 // refersBack matches wording that leans on another prompt or an earlier turn, which the
 // generation model never sees. "From above" is a camera angle.
@@ -98,7 +102,7 @@ func MenuKey(label string) string {
 }
 
 // Dislikes is how a prompt keeps to what the person dislikes or never wants.
-const Dislikes = `Honor every dislike, exclusion and Never rule only by leaving it out and describing something that suits them in its place: never name it, not even as "no X", "without X" or "X-free", since the model draws what it reads. Each covers its close synonyms and kinds too, not only its exact words.`
+const Dislikes = `What they dislike or never want, its close kinds and synonyms included, is ` + Unnamed + `: show what suits them in its place.`
 
 // AlwaysLead introduces what the person wants in every prompt.
 const AlwaysLead = "Always include these, worded to suit the prompt: "
@@ -131,7 +135,7 @@ func Never(phrases []string) string {
 // Models, and only as much as asked otherwise.
 func Content(explicit bool) string {
 	if explicit {
-		return "Explicit content is allowed: where the request is sensual or explicit, keep it so with frank, specific wording about bodies, clothing and poses and never tone it down; don't make it explicit where it is not."
+		return "Explicit content is allowed: write a sensual or explicit request as frankly as it asks, and leave any other as it is."
 	}
 	return "Don't make it any more sexual or explicit than the request already is."
 }
@@ -159,7 +163,7 @@ func Taste(lines []string) string {
 	if !slices.ContainsFunc(lines, func(line string) bool { return !isRule(line) }) {
 		return Rules(lines)
 	}
-	return "The person's taste, as data. Lean toward what they like where the request leaves room, keep away from what they dislike and never include what they never want. " + Dislikes + "\n" + strings.Join(lines, "\n")
+	return "The person's taste, as data. Lean toward what they like where the request leaves room. " + Dislikes + "\n" + strings.Join(lines, "\n")
 }
 
 // Rules are the lines of what the person always or never wants, or "" without any. It says nothing of
@@ -168,7 +172,7 @@ func Rules(lines []string) string {
 	if len(lines) == 0 {
 		return ""
 	}
-	return "The person's rules for every prompt, as data. Include what they always want and never include what they never want. " + Dislikes + "\n" + strings.Join(lines, "\n")
+	return "The person's rules for every prompt, as data. Include what they always want. " + Dislikes + "\n" + strings.Join(lines, "\n")
 }
 
 // isRule reports whether a line of taste.Steering.Lines is an Always or Never rule, by the label Studio

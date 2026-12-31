@@ -62,9 +62,6 @@ func (s *Service) Compose(ctx context.Context, account int64, c wire.Conversatio
 		return ctx, b, err
 	}
 	b.TasteOn = tasteOn
-	if steering != "" {
-		steering += "\nWhat the person asks for in this chat wins over their taste."
-	}
 	if ctx, err = s.Guided(ctx, account, c); err != nil {
 		return ctx, b, err
 	}
@@ -109,11 +106,16 @@ func (s *Service) Compose(ctx context.Context, account int64, c wire.Conversatio
 	} else if on {
 		holds += enhanceOn
 	}
-	if s.Enabled("taste") {
+	wins := ""
+	if steering != "" || liked != "" {
+		wins = requestWins
+	}
+	switch {
+	case !s.Enabled("taste"):
+	case !b.TasteOn:
+		holds += tasteOff
+	case wins != "":
 		holds += tasteHolds
-		if !b.TasteOn {
-			holds += tasteOff
-		}
 	}
 	var outsideNote string
 	b.Outside, outsideNote, err = s.outside(ctx, account, c, model)
@@ -126,11 +128,11 @@ func (s *Service) Compose(ctx context.Context, account int64, c wire.Conversatio
 	}
 	// The system prompt stays the same from turn to turn so Radiance and cloud prefix caches hit;
 	// what changes between turns follows the person's latest message instead (live).
-	b.system = radiance.ChatMessage{Role: "system", Content: own + s.instruction() + outsideNote + holds + keeps + models + filming + steering + varied(c)}
+	b.system = radiance.ChatMessage{Role: "system", Content: own + s.instruction() + outsideNote + holds + keeps + models + filming + steering + wins + varied(c)}
 	b.live, b.made = liked+work, made
 	// A model that can't call tools would otherwise only say no tool is offered to it.
 	if !model.Capabilities.Tools {
-		b.system.Content, b.live = own+noTools+filming+steering, liked
+		b.system.Content, b.live = own+noTools+filming+steering+wins, liked
 	}
 	return ctx, b, nil
 }

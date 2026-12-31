@@ -11,6 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
 	"github.com/maxexcloo/studio/internal/tools"
@@ -182,8 +183,12 @@ func (s *Service) animateTool(ctx context.Context, a accounts.Account, raw json.
 	if err := s.wantedAnimate(ctx, a, args.GenerationModel, args.IDs, loras); err != nil {
 		return Refused(nil, err)
 	}
-	return Refused(s.Animate(ctx, a, AnimateInput{IDs: args.IDs, Model: args.Model, GenerationModel: args.GenerationModel, Switched: switched, Theme: args.Theme,
-		Instruction: args.Instruction, Modifiers: args.Modifiers, Seconds: args.Seconds, Prompt: args.Prompt, Count: args.Count, LoRAs: loras}, true))
+	made, err := s.Animate(ctx, a, AnimateInput{IDs: args.IDs, Model: args.Model, GenerationModel: args.GenerationModel, Switched: switched, Theme: args.Theme,
+		Instruction: args.Instruction, Modifiers: args.Modifiers, Seconds: args.Seconds, Prompt: args.Prompt, Count: args.Count, LoRAs: loras}, true)
+	return Refused(struct {
+		animateResult
+		Note string `json:"note,omitempty"`
+	}{made, notMade(made.Jobs)}, err)
 }
 
 // clipModel is the video model that made every one of the items, so extending them stays on it,
@@ -244,8 +249,12 @@ func (s *Service) editTool(ctx context.Context, a accounts.Account, raw json.Raw
 	if err := s.wantedItem(ctx, a, args.ID, args.GenerationModel, args.Mode != "recreate", named); err != nil {
 		return Refused(nil, err)
 	}
-	return Refused(s.Edit(ctx, a, EditInput{ID: args.ID, Model: args.Model, GenerationModel: args.GenerationModel,
-		Template: args.Template, Change: args.Change, Mode: args.Mode, Count: args.Count, LoRAs: named, Area: args.Area}))
+	made, err := s.Edit(ctx, a, EditInput{ID: args.ID, Model: args.Model, GenerationModel: args.GenerationModel,
+		Template: args.Template, Change: args.Change, Mode: args.Mode, Count: args.Count, LoRAs: named, Area: args.Area})
+	return Refused(struct {
+		editResult
+		Note string `json:"note,omitempty"`
+	}{made, notMade(made.Jobs)}, err)
 }
 
 func (s *Service) moreTool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
@@ -271,7 +280,19 @@ func (s *Service) moreTool(ctx context.Context, a accounts.Account, raw json.Raw
 	if err := s.wantedItem(ctx, a, args.ID, args.GenerationModel, false, nil); err != nil {
 		return Refused(nil, err)
 	}
-	return Refused(s.More(ctx, a, args))
+	made, err := s.More(ctx, a, args)
+	return Refused(struct {
+		Jobs []jobs.Job `json:"jobs"`
+		Note string     `json:"note,omitempty"`
+	}{made, notMade(made)}, err)
+}
+
+// notMade is what a tool says beside the jobs it queued (tools.NotMade), or "" where it queued none.
+func notMade(queued []jobs.Job) string {
+	if len(queued) == 0 {
+		return ""
+	}
+	return tools.NotMade
 }
 
 func (s *Service) wantedAnimate(ctx context.Context, a accounts.Account, model string, ids []int64, loras []provenance.LoRA) error {
