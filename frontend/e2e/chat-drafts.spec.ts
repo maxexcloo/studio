@@ -304,6 +304,179 @@ test("A message that fails after a change of width is put back in the box @share
   await expect.poll(saved(request, chat)).toBe("Refused\n\nTyped since");
 });
 
+/** Holds what `path` is sent, to be refused, or let through, when the test says so. */
+async function holdSend(page: Page, path: string) {
+  const held = Promise.withResolvers<{ status: number; json: object } | undefined>();
+  await page.route(path, async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    const answer = await held.promise;
+    await (answer ? route.fulfill(answer) : route.fallback());
+  });
+  const sent = () =>
+    page.waitForRequest(
+      (r) => r.method() === "POST" && /\/conversations(\/[^/]+\/messages)?$/.test(r.url()),
+    );
+  return {
+    sent,
+    refuse: () => held.resolve({ status: 400, json: { error: "Refused for now" } }),
+    take: () => held.resolve(undefined),
+  };
+}
+/** Where a new chat is made. */
+const MAKES = "**/api/plugins/chat/conversations";
+/** Opens New Chat without the event stream, which could bring another spec's draft of it. */
+async function newChatAlone(page: Page) {
+  await page.route(/\/api\/events/, () => {});
+  await newChat(page);
+}
+const goTo = async (page: Page, chat: { title: string }) => {
+  const chats = page.getByRole("navigation", { name: "Chats", exact: true });
+  await chats.getByRole("link", { name: new RegExp(`^${chat.title} `) }).click();
+  await expect(page.getByRole("heading", { name: chat.title, exact: true })).toBeVisible();
+};
+const attachText = async (page: Page, name: string) => {
+  await page.getByRole("button", { name: "Attach Files", exact: true }).click();
+  const picker = page.getByRole("dialog", { name: "Attach Files", exact: true });
+  const stored = page.waitForResponse((r) => r.url().includes("/chat/files?") && r.ok());
+  const input = picker.getByLabel("Upload Files", { exact: true });
+  await input.focus();
+  await input.setInputFiles({ name, mimeType: "text/plain", buffer: Buffer.from("Shot one.") });
+  await stored;
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: `Remove ${name}`, exact: true })).toBeVisible();
+};
+
+test("A new chat that fails goes back to New Chat with its words, settings and file, and goes again @shared", async ({
+  page,
+}) => {
+  await newChatAlone(page);
+  const settings = page.getByRole("button", { name: "Chat Settings", exact: true });
+  const high = page
+    .getByRole("group", { name: "Variety", exact: true })
+    .getByRole("button", { name: /^High/ });
+  await settings.click();
+  await high.click();
+  await attachText(page, "shots.md");
+  const making = await holdSend(page, MAKES);
+  const first = making.sent();
+  await say(page, "Never made");
+  const body = (await first).postDataJSON();
+  expect(body).toMatchObject({ message: { content: "Never made" }, variety: "high" });
+  expect(body.message.files).toHaveLength(1);
+  // It opens at once as a chat of its own, which takes what is typed next.
+  await expect(page).toHaveURL(new RegExp(`/chat/${body.id}$`));
+  await expect(log(page).getByText("Never made", { exact: true })).toBeVisible();
+  await messageBox(page).fill("Typed since");
+  making.refuse();
+  await expect(page).toHaveURL(/\/chat\/new$/);
+  await expect(messageBox(page)).toHaveValue("Never made\n\nTyped since");
+  await expect(page.getByText("Refused for now", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Remove shots.md", exact: true })).toBeVisible();
+  await settings.click();
+  await expect(high).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
+  await page.unroute(MAKES);
+  const again = making.sent();
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  const retried = (await again).postDataJSON();
+  expect(retried).toMatchObject({
+    message: { content: "Never made\n\nTyped since", files: body.message.files },
+    variety: "high",
+  });
+  expect(retried.id).not.toBe(body.id);
+  await expect(page).toHaveURL(new RegExp(`/chat/${retried.id}$`));
+  await expect(messageBox(page)).toHaveValue("");
+  await expect(page.getByRole("button", { name: "Remove shots.md", exact: true })).toBeHidden();
+});
+
+test("A new chat that fails after moving to another waits in New Chat @shared", async ({
+  page,
+  request,
+}) => {
+  const other = await chatWithReply(request, "Moved On", "Two");
+  await newChatAlone(page);
+  const making = await holdSend(page, MAKES);
+  const sent = making.sent();
+  await say(page, "Never made");
+  await sent;
+  await goTo(page, other);
+  await messageBox(page).fill("Meant for the other");
+  making.refuse();
+  await expect(page.getByText(/waits in New Chat. Refused for now/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: other.title, exact: true })).toBeVisible();
+  await expect(messageBox(page)).toHaveValue("Meant for the other");
+  await expect(log(page).getByText(/Refused for now/)).toBeHidden();
+  await toNewChat(page);
+  await expect(messageBox(page)).toHaveValue("Never made");
+});
+
+test("A new chat that fails after a change of width goes back to New Chat @shared", async ({
+  page,
+}) => {
+  await newChatAlone(page);
+  const making = await holdSend(page, MAKES);
+  const sent = making.sent();
+  await say(page, "Never made");
+  const { id } = (await sent).postDataJSON();
+  await expect(page).toHaveURL(new RegExp(`/chat/${id}$`));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole("button", { name: "Chats", exact: true })).toBeVisible();
+  await messageBox(page).fill("Typed since");
+  making.refuse();
+  await expect(page).toHaveURL(/\/chat\/new$/);
+  await expect(page.getByText(/waits in New Chat. Refused for now/)).toBeVisible();
+  await expect(messageBox(page)).toHaveValue("Never made\n\nTyped since");
+});
+
+test("A message that fails puts its file back with its words, and Retry sends both @shared", async ({
+  page,
+  request,
+}) => {
+  const chat = await createChat(request, "File Back");
+  await openChat(page, chat);
+  await attachText(page, "shots.md");
+  const path = `**/conversations/${chat.id}/messages`;
+  const sending = await holdSend(page, path);
+  const first = sending.sent();
+  await say(page, "Refused");
+  const { files } = (await first).postDataJSON();
+  expect(files).toHaveLength(1);
+  const file = page.getByRole("button", { name: "Remove shots.md", exact: true });
+  await expect(file).toBeHidden();
+  sending.refuse();
+  await expect(file).toBeVisible();
+  await expect(messageBox(page)).toHaveValue("Refused");
+  await page.unroute(path);
+  const again = sending.sent();
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  expect((await again).postDataJSON()).toMatchObject({ content: "Refused", files });
+  await expect(file).toBeHidden();
+  await expect(messageBox(page)).toHaveValue("");
+});
+
+test("A message that goes once its chat is left leaves both chats' words alone @shared", async ({
+  page,
+  request,
+}) => {
+  const first = await chatWithReply(request, "Goes Later", "One");
+  const second = await chatWithReply(request, "Left For", "Two");
+  await openChat(page, first);
+  const sending = await holdSend(page, `**/conversations/${first.id}/messages`);
+  const sent = sending.sent();
+  await say(page, "fixture:reply Went.");
+  await sent;
+  await messageBox(page).fill("Typed next");
+  await goTo(page, second);
+  await messageBox(page).fill("Meant for the second");
+  sending.take();
+  await expect.poll(saved(request, first)).toBe("Typed next");
+  await expect(messageBox(page)).toHaveValue("Meant for the second");
+  await goTo(page, first);
+  await expect(messageBox(page)).toHaveValue("Typed next");
+  await answered(page, "Went.");
+  await expect(log(page).getByText("fixture:reply Went.", { exact: true })).toHaveCount(1);
+});
+
 test("Text typed in one tab shows in another, and what each then types stays @shared", async ({
   context,
   page,
