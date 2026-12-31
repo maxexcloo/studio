@@ -18,7 +18,6 @@ import { Icon } from "../../ui/marks/icon";
 import { Page } from "../../ui/pages/page";
 import { PullIndicator, usePullToRefresh } from "../../ui/pages/pull-to-refresh";
 import { HEADER_ROW, Layer, NavItem, SectionMenu } from "../../ui/pages/settings-frame";
-import { MOVED, useMoved } from "./moved";
 import type { Section } from "./sections";
 
 /**
@@ -42,7 +41,6 @@ export function Sections(props: {
   const [bodies, setBodies] = createSignal<Record<string, HTMLElement>>({});
   const params = useParams<{ section?: string }>();
   const navigate = useNavigate();
-  useMoved();
   const me = useMe();
   const deployment = useDeployment();
   // A layer keeps the one address.
@@ -70,16 +68,10 @@ export function Sections(props: {
     visible()[0];
   // An address naming no section here takes that of the one shown, once what shows is known.
   createEffect(
-    () => {
-      const at = `${props.base}/${params.section}`;
-      return params.section &&
-        !MOVED[at] &&
-        me.isSuccess &&
-        !deployment.isPending &&
-        current()?.id !== params.section
+    () =>
+      params.section && me.isSuccess && !deployment.isPending && current()?.id !== params.section
         ? current()?.id
-        : undefined;
-    },
+        : undefined,
     (id) => {
       if (id) navigate(`${props.base}/${id}`, { replace: true });
     },

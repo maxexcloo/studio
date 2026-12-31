@@ -135,10 +135,8 @@ jobs:
         uses: maxexcloo/dotfiles/.github/actions/deploy-kubelab@main
         with:
           body: Studio's Release workflow verified and published Studio ${{ env.VERSION }}.
-          branch: studio-release
           extra-images: ${{ steps.images.outputs.extra_images }}
           image: ${{ env.IMAGE_NAME }}
           title: ${{ steps.images.outputs.title }}
           token: ${{ secrets.KUBELAB_TOKEN }}
           version: ${{ env.VERSION }}
-          wait: true

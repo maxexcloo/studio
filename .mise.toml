@@ -52,6 +52,7 @@ depends = [
   "check:contract",
   "check:frontend",
   "check:go",
+  "check:shell",
   "test:go",
 ]
 
