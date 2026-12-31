@@ -118,10 +118,9 @@ func amend(ctx context.Context, tx *sql.Tx, kind, id, key string, value any, rep
 	if err := records.SetData(&e, key, value); err != nil {
 		return err
 	}
-	saved, err := records.Save(ctx, tx, e, 0)
-	if err != nil || e.Version == 0 {
+	if _, err := records.Save(ctx, tx, e, 0); err != nil || e.Version == 0 {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE library_items SET reviewed_version=version WHERE owner_id=0 AND kind=? AND id=? AND reviewed_version=?`, records.ModelKind, id, saved.Version-1)
+	_, err = tx.ExecContext(ctx, `UPDATE library_items SET reviewed_version=version WHERE owner_id=0 AND kind=? AND id=? AND reviewed_version=?`, records.ModelKind, id, e.Version)
 	return err
 }
