@@ -127,7 +127,8 @@ test("An enhanced prompt lands in the output Generate was pressed for @shared", 
   const enhancing = await holdFirst(page, (url) => url.pathname === "/api/assistant", {
     text: "a tall gum tree at noon",
   });
-  await page.getByRole("button", { name: "Generate Image", exact: true }).click();
+  // Generate says what it does while there is a prompt to check, and again once it is written.
+  await page.getByRole("button", { name: "Check Prompt", exact: true }).click();
   await enhancing.asked;
   await output(page, "Video");
   await prompt(page).fill("a tide coming in");
@@ -136,4 +137,5 @@ test("An enhanced prompt lands in the output Generate was pressed for @shared", 
   await expect(prompt(page)).toHaveValue("a tide coming in");
   await output(page, "Image");
   await expect(prompt(page)).toHaveValue("a tall gum tree at noon");
+  await expect(page.getByRole("button", { name: "Generate Image", exact: true })).toBeVisible();
 });

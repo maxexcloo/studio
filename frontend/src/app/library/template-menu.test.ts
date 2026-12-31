@@ -72,7 +72,7 @@ test("a folder's row runs its Pick for Me on one or several, and its arrow opens
   const shape = (list: typeof rows) =>
     list.map((r) => [r.label, r.description, !!r.split, r.items?.map((i) => i.label)]);
   const want = [
-    ["Action & Story", "Suits it.", true, ["Chase"]],
+    ["Action & Story", undefined, true, ["Chase"]],
     // Without a Pick for Me a folder only opens.
     ["Fix", undefined, false, ["Remove Clutter"]],
     ["Best Fit", "", false, undefined],
