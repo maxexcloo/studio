@@ -158,12 +158,16 @@ func TestAChangeKeepsTheSubject(t *testing.T) {
 		}
 	}
 	first, second := (*asked)[0], (*asked)[1]
-	if first[1].Content != direction || !strings.HasPrefix(direction, "First see who or what the picture shows") || strings.Count(first[0].Content, prompts.KeepSubject) != 1 {
+	lead, err := templates.Template{Kind: "change"}.Direction(t.Context(), s.Store, a, "", nil)
+	if err != nil || lead == "" {
+		t.Fatalf("a change with no words of its own leads with %q: %v", lead, err)
+	}
+	if first[1].Content != direction || !strings.HasPrefix(direction, lead) || strings.Count(first[0].Content, prompts.KeepSubject) != 1 {
 		t.Fatalf("the writer wasn't told once whose picture it is and how they act: %+v", first)
 	}
 	// Two prompts changed the same way share all but themselves, for prefix caching.
-	lead, _, found := strings.Cut(first[0].Content, redShed)
-	if !found || !strings.HasPrefix(second[0].Content, lead) || !strings.Contains(lead, prompts.KeepSubject) {
+	start, _, found := strings.Cut(first[0].Content, redShed)
+	if !found || !strings.HasPrefix(second[0].Content, start) || !strings.Contains(start, prompts.KeepSubject) {
 		t.Errorf("the two writers share no prefix up to their prompts:\n%s", first[0].Content)
 	}
 }

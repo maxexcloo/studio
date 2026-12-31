@@ -12,14 +12,14 @@ const (
 	timed   = `Time the move to what is really happening, which is under way from the first frame at real-time speed and at the picture's own energy. The move never drifts past a scene where nothing happens, and the last frame shows what the action changed.`
 	shared  = `Both take part from the first frame, at real-time speed and at the picture's own energy. Give them one or two short quoted lines about what is in front of them. With one person in the picture, an adult who belongs there comes in and joins them. With nobody, let its animals or objects play it out in what they do. End with something changed between or around them, however small.`
 
-	relit      = `Say where the light sits and its color, which side of the face, which folds of clothing, and which surfaces it catches, and where the shadows fall. Use only that one light logic and make the change plain at a glance. ` + keepLit
-	keepLit    = `Change nothing else: the face, hair, build, expression, pose, outfit, place, and framing stay exactly as they are.`
-	redressed  = `Name each garment with its fabric, cut, and color, plus shoes and one accessory, fitted to the pose with real folds. Change nothing else: the face, hair, build, expression, pose, place, lighting, and framing stay exactly as they are.`
-	resettled  = `Give the place its ground, its nearest wall or horizon, a few things that belong there, and its own light on the subject, who touches it by leaning, sitting, holding, or standing in it. Change nothing else: the face, hair, build, outfit, visual style, and shot size stay exactly as they are.`
-	reposed    = `They are caught in the act, not posing: show where their weight is, what each hand does, and how hair and clothing follow. Change nothing else: the face, hair, build, outfit, place, lighting, and style stay exactly as they are.`
-	reframed   = `State the shot size, the camera's height, how wide or long the lens feels, and what is sharp and what is soft. Change nothing else: the subject, outfit, action, place, and lighting stay exactly as they are.`
+	relit      = `Say where the light sits, its color, what it falls on, and what it leaves dark. ` + keepLit
+	keepLit    = `Change nothing else.`
+	redressed  = `Describe only the clothing this framing shows, by its finished look, worn naturally in this pose. Change nothing else.`
+	resettled  = `Give the place its own depth and light, and put the subject in it as they would really be there. Who or what they are, what they wear, and the style stay as they are.`
+	reposed    = `Show them caught in it, with their weight where a real body would put it. Change nothing else.`
+	reframed   = `Say how near and how high the camera is, and what is in focus. Change nothing else.`
 	remade     = `Commit to that one craft and let it simplify the detail the way the medium really would. Keep the subject, pose, composition, place, and action recognizable.`
-	shot       = `Keep real skin and surface texture. Keep the subject's identity, pose, outfit, setting, and action, and add no borders, date stamps, or text.`
+	shot       = `Keep natural surface texture, and keep the subject and all that is going on as they are. Add no borders, date stamps, or text.`
 	unlettered = `Add no logos, buttons, captions, or made-up lettering.`
 	titled     = `Leave a clean space for the title and add no lettering unless the person gives the words.`
 	themselves = `Keep the subject's identity, face, and build.`
@@ -186,9 +186,9 @@ var systemTemplates = []Template{
 
 	// Edit & Recreate: top level
 	{ID: "change:best-fit", Name: "Best Fit", Description: "Brings out what's there.", Kind: "change", Dynamic: true, Open: true,
-		Instruction: `Make this picture the best version of itself. Read its subject, place, light, mood, style, and medium, find the two or three things in it that hold it back or are only hinted at, and carry them through with real detail: light with a clear source and direction, materials you could touch, a setting with depth, colors that belong together, and a gesture and expression that say what the moment already says. Keep its own mood, calm or wild, and its own style and medium. The subject's identity, face, and build, and what is going on, stay as they are, and nothing comes in that the picture doesn't suggest. Write it rich and specific, naming each result in concrete visual terms.`},
+		Instruction: `Make this picture the best version of itself. Read what is really in it, find the two or three things that hold it back or are only hinted at, and carry them through in concrete visual terms. Its own mood, calm or wild, its style and medium, its subject, and what is going on stay as they are, and nothing comes in that the picture doesn't suggest.`},
 	{ID: "change:surprise-me", Name: "Surprise Me", Description: "Somewhere you wouldn't expect.", Kind: "change", Dynamic: true, Open: true, Fresh: true,
-		Instruction: `Take this picture somewhere nobody would guess from looking at it, and make it feel right once seen. Read its subject, place, light, mood, style, and medium, set aside the first ideas that come to mind and any that would fit another picture just as well, and commit to one bold idea that grows out of a detail only this picture has. It may turn the place, the hour, the season, the scale, the outfit, the action, or the medium, and everything it touches follows: the light, the surfaces, the clothing, and what surrounds the subject. The subject's identity, face, and build stay recognizable. Write it rich and specific, naming each thing that changes by its finished look, its material, its color, and how the light falls on it.`},
+		Instruction: `Take this picture somewhere nobody would guess from looking at it, and make it feel right once seen. Set aside the first ideas that come to mind and any that would fit another picture just as well, and commit to one bold idea that grows out of a detail only this picture has, with everything it touches following. Who or what the picture shows stays recognizable. Name what changes in concrete visual terms.`},
 
 	// Edit & Recreate: Fix
 	{ID: "change:clean-up", Name: "Remove Clutter", Description: "Clears what competes with them.", Kind: "change", Actions: []string{"edit"}, Group: GroupFix,
@@ -202,19 +202,19 @@ var systemTemplates = []Template{
 	{ID: "change:pick-outfit", Name: "Pick for Me", Description: "What suits this picture best.", Kind: "change", Group: GroupOutfit, Dynamic: true, Pick: true,
 		Instruction: choose},
 	{ID: "change:wardrobe-swap", Name: "Evening Wear", Description: "Dressed for later tonight.", Kind: "change", Group: GroupOutfit, Dynamic: true,
-		Instruction: `Dress the subject head to toe for an occasion later tonight that suits them and this place, led by one saturated color the scene does not have yet. ` + redressed},
+		Instruction: `Dress the subject for an occasion later tonight that suits them and this place, led by one saturated color the scene does not have yet. ` + redressed},
 	{ID: "change:retro-look", Name: "Retro Look", Description: "A past decade that suits them.", Kind: "change", Group: GroupOutfit, Dynamic: true,
-		Instruction: `Dress the subject head to toe in a real outfit from the past decade that suits them best, in two of that decade's colors, with hair to match. ` + `Name each garment with its fabric, cut, and color, plus shoes and one accessory, fitted to the pose with real folds. Change nothing else: the face, build, expression, pose, place, lighting, and framing stay exactly as they are.`},
+		Instruction: `Dress the subject in a real outfit from the past decade that suits them best, in two of that decade's colors, with hair to match. ` + redressed},
 	{ID: "change:sports-gear", Name: "Sports Gear", Description: "Kitted out and in use.", Kind: "change", Group: GroupOutfit, Dynamic: true,
-		Instruction: `Dress the subject head to toe in gear for a sport or outdoor pursuit that suits this place, showing signs of use, with one bright color. ` + redressed},
+		Instruction: `Dress the subject in gear for a sport or outdoor pursuit that suits this place, showing signs of use, with one bright color. ` + redressed},
 	{ID: "change:streetwear", Name: "Streetwear", Description: "Layered, current, worn their way.", Kind: "change", Group: GroupOutfit, Dynamic: true,
-		Instruction: `Dress the subject head to toe in current streetwear chosen for them: a strong outer layer, a relaxed cut, sneakers, and one piece that stands out. ` + redressed},
+		Instruction: `Dress the subject in current streetwear that suits them and this place. ` + redressed},
 
 	// Edit & Recreate: Outfit & Pose, poses
 	{ID: "change:mid-laugh", Name: "Laughing", Description: "The whole face in it.", Kind: "change", Group: GroupOutfit, Dynamic: true,
 		Instruction: `Catch the subject laughing at something in this scene, with the whole face and shoulders in it. ` + reposed},
 	{ID: "change:sitting-down", Name: "Sitting Down", Description: "Settling onto something here.", Kind: "change", Group: GroupOutfit, Dynamic: true,
-		Instruction: `Seat the subject on something this place really has, caught as they settle, one hand taking some of the weight. ` + reposed},
+		Instruction: `Seat the subject on something this place really has, caught as they settle. ` + reposed},
 	{ID: "change:new-pose", Name: "Walking", Description: "One foot off the ground.", Kind: "change", Group: GroupOutfit, Dynamic: true,
 		Instruction: `Catch the subject walking through the place, one foot off the ground, looking where they are going. ` + reposed},
 
@@ -240,7 +240,7 @@ var systemTemplates = []Template{
 	{ID: "change:city-street", Name: "City Street", Description: "Shopfronts, traffic, passers-by.", Kind: "change", Actions: []string{"recreate"}, Group: GroupScene, Dynamic: true,
 		Instruction: `Move the subject, as they are, to a busy city street that suits them, with shopfronts, traffic, and adults passing behind. ` + resettled},
 	{ID: "change:close-up", Name: "Close-Up", Description: "Near enough for texture.", Kind: "change", Actions: []string{"recreate"}, Group: GroupScene, Dynamic: true,
-		Instruction: `Show the same moment from very close, on the face or on the hands and what they hold, whichever says more here. ` + reframed},
+		Instruction: `Show the same moment from very close, on whatever says the most here. ` + reframed},
 	{ID: "change:from-above", Name: "From Above", Description: "Looking straight down on it.", Kind: "change", Actions: []string{"recreate"}, Group: GroupScene, Dynamic: true,
 		Instruction: `Show the same moment from above, looking down from somewhere this place would let a person stand. ` + reframed},
 	{ID: "change:reframe", Name: "Low Angle", Description: "From the ground, looking up.", Kind: "change", Actions: []string{"recreate"}, Group: GroupScene, Dynamic: true,
@@ -260,37 +260,37 @@ var systemTemplates = []Template{
 	{ID: "change:magazine-cover", Name: "Magazine Cover", Description: "A posed cover shot.", Kind: "change", Group: GroupSocial, Dynamic: true,
 		Instruction: `Make it a magazine cover photograph: a confident pose, a strong look straight at the lens, one bold background color, and crisp studio light. Frame it from the chest up, with the whole head in the middle third of the picture's height and only that plain background filling the top quarter, where the masthead goes. ` + themselves + " " + titled},
 	{ID: "change:miniature-world", Name: "Miniature World", Description: "A tiny handmade model.", Kind: "change", Group: GroupSocial, Dynamic: true,
-		Instruction: `Rebuild the whole scene as a tiny handmade model on a tabletop: painted figures, card and foam buildings, bits of moss and wire, visible glue and brush marks, and shallow focus that gives its size away. Keep who and what is in it recognizable. ` + unlettered},
+		Instruction: `Rebuild the whole scene as a tiny handmade model on a tabletop, each part made of what a model maker would use for it, with shallow focus that gives its size away. Keep who and what is in it recognizable. ` + unlettered},
 	{ID: "change:movie-poster", Name: "Movie Poster", Description: "One dramatic scene from a film.", Kind: "change", Group: GroupSocial, Dynamic: true,
 		Instruction: `Make the picture one dramatic scene from a film it could belong to: the subject at the height of a crisis or a triumph, a looming background, heavy atmosphere, and two strong contrasting colors. ` + themselves + " " + titled},
 	{ID: "change:paparazzi", Name: "Paparazzi", Description: "Caught by a long lens and flash.", Kind: "change", Group: GroupSocial, Dynamic: true, Aspect: "9:16",
-		Instruction: `Catch the subject on the move by a paparazzi photographer: a long lens from across the street, hard flash, one hand half raised, a blurred shoulder or car door in the foreground, and slightly missed framing. ` + themselves + " " + unlettered},
+		Instruction: `Catch the subject on the move by a paparazzi photographer: a long lens from across the street, hard flash, something close and blurred at the edge of the frame, and slightly missed framing. ` + themselves + " " + unlettered},
 	{ID: "change:thumbnail", Name: "Thumbnail", Description: "Readable at a tiny size.", Kind: "change", Group: GroupSocial, Dynamic: true, Aspect: "16:9",
 		Instruction: `Make it a video thumbnail that reads at a tiny size: the subject's face large with a huge expression, one clear object that tells the story held up or pointed at, strong contrast, saturated color, and a simple background. ` + themselves + " " + unlettered},
 
 	// Edit & Recreate: Social & Creative, recreate only
 	{ID: "change:mirror-selfie", Name: "Mirror Selfie", Description: "Phone in hand, room and all.", Kind: "change", Actions: []string{"recreate"}, Group: GroupSocial, Dynamic: true, Aspect: "9:16",
-		Instruction: `Make it a mirror selfie, and say plainly that the whole picture is a reflection in a mirror this place would have. The mirror's frame runs around all four sides of the picture. Inside it the subject faces the glass and holds up a phone at chest height, its back and camera facing the lens and its screen turned toward them, their eyes on that screen, with the room reflected behind them and a few smudges on the glass. Show only one of them, and nobody in front of the mirror. ` + themselves + " " + unlettered},
+		Instruction: `Make it a mirror selfie, and say plainly that the whole picture is a reflection in a mirror this place would have. The mirror's frame runs around all four sides of the picture. Inside it the subject faces the glass and holds up a phone at chest height, its back and camera facing the lens and its screen turned toward them, their eyes on that screen, with the room reflected behind them. Show only one of them, and nobody in front of the mirror. ` + themselves + " " + unlettered},
 
 	// Edit & Recreate: Style, photographs
 	{ID: "change:black-and-white", Name: "Black & White Photo", Description: "Deep blacks, visible grain.", Kind: "change", Group: GroupStyle,
 		Instruction: `Render the same scene as a black-and-white photograph with deep blacks, bright highlights, a full range of grays, and visible grain. ` + shot},
 	{ID: "change:cinema-film", Name: "Cinematic Still", Description: "A frame from a film.", Kind: "change", Group: GroupStyle,
-		Instruction: `Render the same scene as a still from a feature film: 35mm film, cool shadows against warm lamps, a red glow around bright lights, fine grain, and shallow focus. ` + shot},
+		Instruction: `Render the same scene as a still from a feature film on 35mm, lit and colored as a film of this scene would be, with fine grain and shallow focus. ` + shot},
 	{ID: "change:film-look", Name: "Film Photo", Description: "Warm, soft 35mm.", Kind: "change", Group: GroupStyle,
-		Instruction: `Render the same scene as a candid 35mm photograph on warm color negative film: soft pastel highlights, visible grain, and corners that fall softer and dimmer. ` + shot},
+		Instruction: `Render the same scene as a 35mm photograph on warm color negative film: soft pastel highlights, visible grain, and corners that fall softer and dimmer. ` + shot},
 	{ID: "change:phone-snapshot", Name: "Phone Snapshot", Description: "Ordinary, sharp, unposed.", Kind: "change", Group: GroupStyle,
 		Instruction: `Render the same scene as an ordinary phone snapshot: everything in focus, plain available light, true everyday color, slightly careless framing, and no styling at all. ` + shot},
 	{ID: "change:studio-photo", Name: "Studio Photo", Description: "Clean backdrop, shaped light.", Kind: "change", Group: GroupStyle,
-		Instruction: `Render the same subject as a studio photograph: a seamless backdrop in one plain color, a large soft key light from one side, a thin rim light, and crisp detail. ` + `Keep real skin and surface texture. Keep the subject's identity, pose, outfit, and any prop in use, and add no borders or text.`},
+		Instruction: `Render the same subject as a studio photograph: a seamless backdrop in one plain color, light shaped to suit the subject, and crisp detail. Keep natural surface texture, and keep the subject and any prop in use as they are. Add no borders or text.`},
 
 	// Edit & Recreate: Style, art
 	{ID: "change:cartoon-3d", Name: "3D Cartoon", Description: "A frame from an animated film.", Kind: "change", Group: GroupStyle,
-		Instruction: `Remake the same scene as a frame from a 3D animated film: rounded, simplified shapes, large expressive eyes, soft subsurface skin, tactile cloth, and warm, colorful light. ` + remade},
+		Instruction: `Remake the same scene as a frame from a 3D animated film: rounded, simplified shapes, surfaces that look touchable, and light that suits the scene. ` + remade},
 	{ID: "change:anime", Name: "Anime", Description: "Clean lines, painted skies.", Kind: "change", Group: GroupStyle,
-		Instruction: `Remake the same scene as a hand-drawn anime frame: clean ink lines, flat cel shading with one hard shadow, expressive eyes, and a painted background. ` + remade},
+		Instruction: `Remake the same scene as a hand-drawn anime frame: clean ink lines, flat cel shading with one hard shadow, and a painted background. ` + remade},
 	{ID: "change:clay", Name: "Clay Animation", Description: "Figures on a handmade set.", Kind: "change", Group: GroupStyle,
-		Instruction: `Remake the same scene as a stop-motion set of clay figures: rounded forms with fingerprints in them, hand-built props, and small-scale studio light. ` + remade},
+		Instruction: `Remake the same scene as a stop-motion set of clay figures: hand-sculpted forms, hand-built props, and small-scale studio light. ` + remade},
 	{ID: "change:comic-book", Name: "Comic Book", Description: "Bold inks and halftone dots.", Kind: "change", Group: GroupStyle,
 		Instruction: `Remake the same scene as a single comic book panel: bold black inks of varied weight, flat bright colors, halftone dots in the shadows, and dramatic spotted blacks, with no speech balloons or lettering. ` + remade},
 	{ID: "change:new-visual-treatment", Name: "Oil Painting", Description: "Thick knife and brush marks.", Kind: "change", Group: GroupStyle,
