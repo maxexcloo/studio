@@ -35,7 +35,7 @@ var rewriteInstruction = prompts.Lines(`Some of the person's visual generation p
 var closeInstruction = prompts.Lines(`Some of the person's visual generation prompts repeat earlier ones word for word. Rewrite each with one or two small details changed, such as pose, expression or lighting, no two alike, and keep everything else as written.`,
 	keepAsked, eachRewritten)
 
-var standaloneInstruction = prompts.Lines(`Some of the person's visual generation prompts refer to another prompt or an earlier turn, such as "the same woman" or "as before". The generation model sees each prompt alone. Rewrite each so it is complete on its own: spell out the subject, setting, style and details it refers to, taking them from the earlier prompts, and keep everything else as written.`,
+var standaloneInstruction = prompts.Lines(`Some of the person's visual generation prompts refer to another prompt or an earlier turn, such as "the same woman" or "as before". The generation model sees each prompt alone. Rewrite each so it is complete on its own: spell out the subject, setting, style and details it refers to, taking them from the earlier prompts, a person's age, face and features word for word as they first gave them, and keep everything else as written.`,
 	eachRewritten)
 
 // theirWords is what a rewriter is told of what the person asked for: their messages, oldest first and

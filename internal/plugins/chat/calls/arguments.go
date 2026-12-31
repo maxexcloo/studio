@@ -55,7 +55,7 @@ var chatArguments = []struct{ name, schema, description string }{
 	{"characters", "", "Saved characters the results show, by name, whose appearance and pictures Studio adds. Omit for those this chat keeps, if any; [] for none."},
 	{"count", "", "Copies of each prompt on each model, so a call makes prompts × models × count results. For several different images pass one prompt each and count 1; a higher count only when this request asks for copies of the same image. Never copy a count from an earlier call."},
 	{"repeat", `{"type":"boolean"}`, "True only when the user asks for the same prompt again; otherwise Studio rewrites any prompt that repeats an earlier one of the chat."},
-	{"prompt", "", "One finished, standalone prompt (never referring to earlier prompts or turns)."},
+	{"prompt", "", "For one picture: a finished, standalone prompt (never referring to earlier prompts or turns). Several pictures go together in prompts, never in a call each."},
 	{"total", "", "With prompts: how many images they make in all, counting other calls for the same request. Give it after every other argument and before prompts."},
 	{"prompts", "", "Several distinct, standalone prompts, always the last argument: each starts as soon as you finish writing it."},
 }
