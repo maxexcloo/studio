@@ -10,11 +10,13 @@ import (
 	"maps"
 	"net/http"
 	"os"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/media"
@@ -175,8 +177,9 @@ type besideAnother struct {
 
 // newBesideAnother calls early while the queue is at work, when the other account has two pictures and a character.
 // The rest comes once Studio's own work has ended, so whatever changes after it is a request's: the second picture
-// is then made with the first as its reference.
-func newBesideAnother(t *testing.T, early func(*besideAnother)) *besideAnother {
+// is then made with the first as its reference. A test with nothing to do early may be called alone instead, once
+// that work has ended and before the other account has anything.
+func newBesideAnother(t *testing.T, early, alone func(*besideAnother)) *besideAnother {
 	t.Helper()
 	s := &besideAnother{t: t}
 	radiance := radiancefake.New()
@@ -201,14 +204,20 @@ func newBesideAnother(t *testing.T, early func(*besideAnother)) *besideAnother {
 		t.Fatal(err)
 	}
 	s.other = account.ID
-	// A token's secret is sealed with its ID, so one made here becomes theirs. Asking for the models reads them in.
-	s.token = apitest.ReadJSON[struct{ ID string }](t, apitest.Request(t, f, "POST", "/api/plugins/mcp/tokens", `{"label":"Agent"}`, nil, 201)).ID
+	// Asking for the models reads them in.
 	apitest.Request(t, f, "GET", "/api/models", "", nil, 200).Body.Close()
+	if alone != nil {
+		f.Stop()
+		alone(s)
+	}
+	// A token's secret is sealed with its ID, so one made here becomes theirs.
+	s.token = apitest.ReadJSON[struct{ ID string }](t, apitest.Request(t, f, "POST", "/api/plugins/mcp/tokens", `{"label":"Agent"}`, nil, 201)).ID
 	s.picture(s.other, 1, "Private garden")
 	s.picture(s.other, 2, "Private garden at dusk")
 	apitest.Exec(t, f, "INSERT INTO characters(id,account_id,name,appearance) VALUES (1,?,'Private','tall')", s.other)
-	early(s)
-
+	if early != nil {
+		early(s)
+	}
 	f.Stop()
 	for _, query := range []string{
 		"INSERT INTO gallery_collections(account_id,id,name) VALUES (?1,'theirs','Private')",
@@ -321,8 +330,7 @@ func (s *besideAnother) remember(but int64) {
 	s.before, s.writes = rowsBut(s.t, s.Fixture, but), s.written()
 }
 
-// unchanged fails unless every row but the account's is as remembered, reading them only after a write. A row new to
-// a table that doesn't say whose it is, such as a project's first version, may be the account's.
+// unchanged fails unless every row but the account's is as remembered, reading them only after a write.
 func (s *besideAnother) unchanged(but int64, by string) {
 	s.t.Helper()
 	now := s.written()
@@ -332,14 +340,11 @@ func (s *besideAnother) unchanged(but int64, by string) {
 	s.writes = now
 	was, rows := strings.Split(s.before, "\n"), strings.Split(rowsBut(s.t, s.Fixture, but), "\n")
 	gone := slices.DeleteFunc(slices.Clone(was), func(row string) bool { return slices.Contains(rows, row) })
-	added := slices.DeleteFunc(rows, func(row string) bool { return slices.Contains(was, row) || but != 0 && strings.HasPrefix(row, unowned) })
+	added := slices.DeleteFunc(rows, func(row string) bool { return slices.Contains(was, row) })
 	if len(gone)+len(added) > 0 {
 		s.t.Errorf("%s changed %q\nto %q", by, gone, added)
 	}
 }
-
-// unowned marks the rows of a table that doesn't say whose they are.
-const unowned = "of no one: "
 
 // Another account's things answer as if they weren't there, on every route that names one, even to an
 // administrator, and stay as they are. The routes come from the contract, so a new one fails until it is said
@@ -358,7 +363,7 @@ func TestAnotherAccountsWorkIsNotFound(t *testing.T) {
 		}); err != nil || shows != "[]" {
 			t.Fatalf("a job shows another account's character: %s %v", shows, err)
 		}
-	})
+	}, nil)
 	f, ctx := s.Fixture, t.Context()
 
 	contract, err := os.ReadFile("../../frontend/src/api/types.gen.ts")
@@ -536,14 +541,15 @@ func TestAnotherAccountsWorkIsNotFound(t *testing.T) {
 }
 
 // toAsk are what the routes without an ID need so that they answer: a query, which starts with ?, or a body. Where
-// a thing is named, it takes the name of the other account's.
+// a thing is named, it takes the name of the other account's, in capitals: names that differ in case alone are one
+// name to Studio, and an answer that says Private is then showing the other's.
 var toAsk = map[string]string{
-	"POST /api/characters":                     `{"name":"Private","appearance":"tall"}`,
+	"POST /api/characters":                     `{"name":"PRIVATE","appearance":"tall"}`,
 	"POST /api/estimate":                       `{"kind":"image","model":"fixture-image","request":{"prompt":"Mine"}}`,
-	"POST /api/gallery/collections":            `{"name":"Private"}`,
+	"POST /api/gallery/collections":            `{"name":"PRIVATE"}`,
 	"GET /api/gallery/collections/holding":     "?id=1",
 	"GET /api/gallery/counts":                  "?kind=image",
-	"POST /api/gallery/views":                  `{"name":"Private","filters":{}}`,
+	"POST /api/gallery/views":                  `{"name":"PRIVATE","filters":{}}`,
 	"POST /api/jobs/check":                     `{"kind":"image","model":"fixture-image","request":{"prompt":"Mine"}}`,
 	"GET /api/library/loras":                   "?model=fixture-image",
 	"GET /api/library/loras/info":              "?id=fixture-adapter&model=fixture-image",
@@ -553,20 +559,20 @@ var toAsk = map[string]string{
 	"PUT /api/me/features":                     `{"uncensoredModels":false}`,
 	"POST /api/media/bulk":                     `{"action":"delete","query":"kind=image"}`,
 	"POST /api/plugins/civitai/bookmarks":      `{"items":[{"kind":"model","id":5}],"remove":true}`,
-	"POST /api/plugins/civitai/lists":          `{"name":"Private"}`,
+	"POST /api/plugins/civitai/lists":          `{"name":"PRIVATE"}`,
 	"PUT /api/plugins/dream/allocation":        `{"imageLimit":3}`,
 	"DELETE /api/plugins/dream/discarded":      "?all=true",
-	"POST /api/plugins/dream/projects":         `{"name":"Private","brief":{"description":"Mine"},"constraints":{},"enabled":true}`,
+	"POST /api/plugins/dream/projects":         `{"name":"PRIVATE","brief":{"description":"Mine"},"constraints":{},"enabled":true}`,
 	"PUT /api/plugins/dream/settings":          `{"pauseAfterUnseenImages":5}`,
-	"POST /api/plugins/mcp/tokens":             `{"label":"Private"}`,
+	"POST /api/plugins/mcp/tokens":             `{"label":"PRIVATE"}`,
 	"PUT /api/plugins/push/preferences":        `{"chatReply":false,"dreamPaused":false,"dreamQuota":false,"jobDone":false,"jobFailed":false}`,
-	"PUT /api/plugins/reddit/feeds":            `{"feeds":[{"id":"theirs","name":"Private","subreddits":["pics"]}]}`,
-	"POST /api/plugins/storyboard/storyboards": `{"title":"Private"}`,
-	"POST /api/plugins/taste/notes":            `{"text":"Private"}`,
+	"PUT /api/plugins/reddit/feeds":            `{"feeds":[{"id":"theirs","name":"PRIVATE","subreddits":["pics"]}]}`,
+	"POST /api/plugins/storyboard/storyboards": `{"title":"PRIVATE"}`,
+	"POST /api/plugins/taste/notes":            `{"text":"PRIVATE"}`,
 	"PATCH /api/plugins/taste/profile":         `{"likes":{"refs":[],"text":"Mine"}}`,
 	"POST /api/plugins/taste/prompts":          `{"model":"fixture-chat"}`,
 	"PATCH /api/preferences":                   `{"chatInstructions":"Mine"}`,
-	"POST /api/prompts":                        `{"prompt":"Private"}`,
+	"POST /api/prompts":                        `{"prompt":"PRIVATE"}`,
 	"PUT /api/queue":                           `{"paused":false}`,
 }
 
@@ -607,12 +613,16 @@ var notAsked = map[string]string{
 	"POST /api/reference-assets/upload":       "takes in a file",
 }
 
-// Nothing of another account's is in any list or count, and nothing done to everything of one's own reaches it. The
-// routes are the contract's for anyone signed in that name nothing by an ID.
-func TestListsAndChangesLeaveAnotherAccountOut(t *testing.T) {
-	t.Parallel()
-	s := newBesideAnother(t, func(*besideAnother) {})
-	var reads, changes []string
+// ofEveryone are the routes without an ID whose answer or work takes in every account's, with whose it is for.
+var ofEveryone = map[string]map[string]string{
+	"GET /api/models/times":     {accounts.Administrator: "how long each model takes here, whoever asked", accounts.User: "how long each model takes here, whoever asked"},
+	"GET /api/usage-statistics": {accounts.Administrator: "every account's, for an administrator"},
+	"POST /api/queue/cancel":    {accounts.Administrator: "stops every account's, for an administrator"},
+}
+
+// withoutID are the contract's routes for anyone signed in that name nothing by an ID, those that read and those
+// that change, what takes something away last.
+func withoutID() (reads, changes []string) {
 	for _, route := range routesFor[signedIn] {
 		switch {
 		case strings.Contains(route, "{"), route == "GET /api/events": // TestAStreamEndsWithItsSession follows events.
@@ -622,34 +632,137 @@ func TestListsAndChangesLeaveAnotherAccountOut(t *testing.T) {
 			changes = append(changes, route)
 		}
 	}
-	ask := func(route, role string) {
-		t.Helper()
-		method, path, _ := strings.Cut(route, " ")
-		body := toAsk[route]
-		if strings.HasPrefix(body, "?") {
-			path, body = path+body, ""
-		}
-		if body == "" && method != "GET" {
-			body = "{}"
-		}
-		if status, answer := s.ask(method, path, body); status >= 400 && notAsked[route] == "" {
-			t.Errorf("%s answered %s %d: %s", route, role, status, answer)
-		}
-	}
-	for _, role := range []string{accounts.Administrator, accounts.User} {
-		apitest.Exec(t, s.Fixture, "UPDATE accounts SET role=? WHERE id=1", role)
-		for _, route := range reads {
-			ask(route, role)
-		}
-	}
-	// The user has an item to choose, and what the changes make of theirs has the words of the other's.
-	s.remember(1)
-	s.picture(1, 3, "Mine")
-	s.found.Store(true)
 	slices.SortStableFunc(changes, func(a, b string) int { return strings.Count(a, "DELETE ") - strings.Count(b, "DELETE ") })
-	for _, route := range changes {
-		ask(route, accounts.User)
-		s.unchanged(1, route)
+	return reads, changes
+}
+
+// askWithoutID asks a route as toAsk says, and fails if it doesn't answer, unless notAsked says why it won't.
+func (s *besideAnother) askWithoutID(route, role string) (int, string) {
+	s.t.Helper()
+	method, path, _ := strings.Cut(route, " ")
+	body := toAsk[route]
+	if strings.HasPrefix(body, "?") {
+		path, body = path+body, ""
+	}
+	if body == "" && method != "GET" {
+		body = "{}"
+	}
+	status, answer := s.ask(method, path, body)
+	if status >= 400 && notAsked[route] == "" {
+		s.t.Errorf("%s answered %s %d: %s", route, role, status, answer)
+	}
+	return status, answer
+}
+
+// Every read that names nothing by an ID answers the same whether another account has things or not, so none is in a
+// list, a count, a yes or no, or an ID. Each is asked three times, before the other account has anything, beside
+// it and once it is gone, as some answers change by themselves, such as how much memory Studio uses.
+func TestReadsAreTheSameBesideAnotherAccount(t *testing.T) {
+	t.Parallel()
+	reads, _ := withoutID()
+	roles := []string{accounts.Administrator, accounts.User}
+	everyRead := func(s *besideAnother) map[string]any {
+		t.Helper()
+		answers := map[string]any{}
+		for _, role := range roles {
+			apitest.Exec(t, s.Fixture, "UPDATE accounts SET role=? WHERE id=1", role)
+			// What was kept of an earlier answer would be answered again.
+			apitest.Exec(t, s.Fixture, "INSERT INTO media_revisions VALUES (1,1) ON CONFLICT DO UPDATE SET revision=revision+1")
+			apitest.Exec(t, s.Fixture, "DELETE FROM dream_mornings WHERE account_id=1")
+			for _, route := range reads {
+				status, answer := s.askWithoutID(route, role)
+				var said any
+				if json.Unmarshal([]byte(answer), &said) != nil {
+					said = answer
+				}
+				answers[route+" asked by "+role] = map[string]any{"status": status, "said": said}
+			}
+		}
+		return answers
+	}
+	var before map[string]any
+	s := newBesideAnother(t, nil, func(s *besideAnother) { before = everyRead(s) })
+	// More that only a count, a tag or an ID would show: a finished job of today's with its picture, and a chat read.
+	now := time.Now().UnixMilli()
+	for _, query := range []string{
+		`INSERT INTO jobs(id,account_id,kind,model,request,status,created_at,started_at,updated_at,prompt) VALUES (13,?1,'image','fixture-image','{"prompt":"Private"}','done',?2,?2,?2+1000,'Private')`,
+		`INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,job_id,tags) VALUES (?1,'image','theirs.png',64,64,0,'image/png','Private','fixture-image',?2,13,'["theirs"]')`,
+		"INSERT INTO chat_reads(account_id,conversation_id,at,message_id) VALUES (?1,'theirs',?2,1)",
+	} {
+		apitest.Exec(t, s.Fixture, query, s.other, now)
+	}
+	beside := everyRead(s)
+	apitest.Exec(t, s.Fixture, "DELETE FROM accounts WHERE id=?", s.other)
+	after := everyRead(s)
+	for _, role := range roles {
+		for _, route := range reads {
+			if ofEveryone[route][role] != "" {
+				continue
+			}
+			asked := route + " asked by " + role
+			if shown := differences("", beside[asked], before[asked], after[asked]); len(shown) > 0 {
+				t.Errorf("%s differs beside another account at %s: %.600v, not %.600v", asked, strings.Join(shown, ", "), beside[asked], before[asked])
+			}
+		}
+	}
+}
+
+// differences are the places in an answer that differ from both of two others, leaving out those that change by
+// themselves, where the two others differ too. A list of another length than both, which are of one, counts.
+func differences(at string, answer, first, last any) (places []string) {
+	if reflect.DeepEqual(answer, first) || reflect.DeepEqual(answer, last) {
+		return nil
+	}
+	object, isObject := answer.(map[string]any)
+	firstObject, firstIs := first.(map[string]any)
+	lastObject, lastIs := last.(map[string]any)
+	if isObject && firstIs && lastIs {
+		names := maps.Clone(object)
+		maps.Copy(names, firstObject)
+		for _, name := range slices.Sorted(maps.Keys(names)) {
+			places = append(places, differences(at+"."+name, object[name], firstObject[name], lastObject[name])...)
+		}
+		return places
+	}
+	list, isList := answer.([]any)
+	firstList, firstIs := first.([]any)
+	lastList, lastIs := last.([]any)
+	if isList && firstIs && lastIs && len(firstList) == len(lastList) {
+		if len(list) != len(firstList) {
+			return []string{at}
+		}
+		for i := range list {
+			places = append(places, differences(fmt.Sprint(at, "[", i, "]"), list[i], firstList[i], lastList[i])...)
+		}
+		return places
+	}
+	if reflect.DeepEqual(first, last) {
+		return []string{at}
+	}
+	return nil
+}
+
+// Nothing done to everything of one's own reaches another account's, as an administrator or a user, and nothing of
+// theirs is shown or sent to a model by doing it.
+func TestChangesLeaveAnotherAccountOut(t *testing.T) {
+	t.Parallel()
+	_, changes := withoutID()
+	for _, role := range []string{accounts.Administrator, accounts.User} {
+		t.Run(role, func(t *testing.T) {
+			t.Parallel()
+			s := newBesideAnother(t, nil, nil)
+			apitest.Exec(t, s.Fixture, "UPDATE accounts SET role=? WHERE id=1", role)
+			// There is an item to choose.
+			s.picture(1, 3, "Mine")
+			s.remember(1)
+			for _, route := range changes {
+				if ofEveryone[route][role] != "" {
+					continue
+				}
+				s.askWithoutID(route, role)
+				s.unchanged(1, route+" asked by "+role)
+			}
+		})
 	}
 }
 
@@ -693,7 +806,8 @@ func TestAdministratorsReadTheJobsUnfinishedItemsLists(t *testing.T) {
 	}
 }
 
-// rowsBut are every row but the account's.
+// rowsBut are every row but the account's. A table that doesn't say whose its rows are, such as a project's versions,
+// has the account's where they belong to something of the account's and to nothing of another's.
 func rowsBut(t *testing.T, f apitest.Fixture, account int64) string {
 	t.Helper()
 	var out strings.Builder
@@ -711,16 +825,39 @@ func rowsBut(t *testing.T, f apitest.Fixture, account int64) string {
 		if err != nil {
 			return err
 		}
+		// belongs are the columns of each table that name a row of a table that does say.
+		type link struct{ from, table, to string }
+		belongs := map[string][]link{}
+		for _, table := range tables {
+			if table.owned {
+				continue
+			}
+			rows, err := tx.QueryContext(t.Context(), `SELECT f."from",f."table",f."to" FROM pragma_foreign_key_list(?) f
+				WHERE EXISTS(SELECT 1 FROM pragma_table_info(f."table") WHERE name='account_id') ORDER BY f.id,f.seq`, table.name)
+			if err != nil {
+				return err
+			}
+			if belongs[table.name], err = database.Collect(rows, func(rows *sql.Rows) (v link, err error) { return v, rows.Scan(&v.from, &v.table, &v.to) }); err != nil {
+				return err
+			}
+		}
 		for _, table := range tables {
 			query := fmt.Sprintf("SELECT * FROM %q", table.name)
-			if table.owned {
-				query += fmt.Sprint(" WHERE account_id<>", account)
-			}
-			if table.name == "accounts" {
+			switch links := belongs[table.name]; {
+			case table.name == "accounts":
 				query += fmt.Sprint(" WHERE id<>", account)
+			case table.owned:
+				query += fmt.Sprint(" WHERE account_id<>", account)
+			case len(links) > 0:
+				var own, another []string
+				for _, l := range links {
+					of := fmt.Sprintf("EXISTS(SELECT 1 FROM %q p WHERE p.%q=%q.%q AND p.account_id", l.table, l.to, table.name, l.from)
+					own, another = append(own, fmt.Sprint(of, "=", account, ")")), append(another, fmt.Sprint(of, "<>", account, ")"))
+				}
+				query += " WHERE NOT ((" + strings.Join(own, " OR ") + ") AND NOT (" + strings.Join(another, " OR ") + "))"
 			}
 			if rows, err = tx.QueryContext(t.Context(), query); err != nil {
-				return err
+				return fmt.Errorf("%s: %w", query, err)
 			}
 			columns, err := rows.Columns()
 			if err != nil {
@@ -732,11 +869,7 @@ func rowsBut(t *testing.T, f apitest.Fixture, account int64) string {
 					into[i] = &values[i]
 				}
 				err := rows.Scan(into...)
-				whose := ""
-				if !table.owned {
-					whose = unowned
-				}
-				return whose + fmt.Sprintln(table.name, values), err
+				return fmt.Sprintln(table.name, values), err
 			})
 			if err != nil {
 				return err
