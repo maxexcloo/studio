@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/generation"
 	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
@@ -34,6 +35,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
+	"github.com/maxexcloo/studio/internal/store/statistics"
 	"github.com/maxexcloo/studio/internal/wording"
 )
 
@@ -329,16 +331,16 @@ func (s *Service) characterMaker(ctx context.Context, a accounts.Account, v snap
 	if err != nil {
 		return m, err
 	}
-	work, err := s.Store.Settings.ShownWork(ctx, a, v.state.Work)
-	if err != nil {
-		return m, err
+	own, resolved := "", generation.Resolution{}
+	if prefs.ImageModel != nil && *prefs.ImageModel != "" {
+		own = *prefs.ImageModel
+		resolved, err = generation.Service{Services: s.Services}.ResolveModel(ctx, a, generation.RoleImage, "")
+		// With nothing to run in its place, the choice is left to Dream's.
+		if _, none := errors.AsType[generation.Unavailable](err); err != nil && !none {
+			return m, err
+		}
 	}
-	versions, err := s.Store.Settings.UncensoredVersions(ctx, a)
-	if err != nil {
-		return m, err
-	}
-	work = work.For(prefs).Prefer(versions, func(_, model string) bool { return slices.Contains(models, model) })
-	usual, models := characterModels(work, models, func(id string) string { return m.Cards[id].Speed })
+	usual, models := characterModels(own, resolved, models, func(id string) string { return m.Cards[id].Speed })
 	switch {
 	case len(models) == 0:
 	case slices.Contains(models, model):
@@ -358,18 +360,23 @@ func (s *Service) characterMaker(ctx context.Context, a accounts.Account, v snap
 	return m, nil
 }
 
-// characterModels is the model the account chose for its images, where it can make a character, and
-// else those to choose between: its chosen class's, or every one where it chose neither, as how fast a
-// model is says nothing of how well it draws a character.
-func characterModels(work settings.WorkDefaults, models []string, speed func(string) string) (chosen string, among []string) {
-	chosen = work.ImageModel
-	if settings.IsSpeed(chosen) {
-		class := slices.DeleteFunc(slices.Clone(models), func(id string) bool { return speed(id) != chosen })
-		if chosen = work.OfSpeed("image", chosen); !slices.Contains(models, chosen) && len(class) > 0 {
-			return "", class
-		}
+// characterModels is the model the account's own choice for its images, a model or a class, resolved to, where that
+// can make a character, and else those to choose between: its chosen class's, or every one where it chose neither,
+// as how fast a model is says nothing of how well it draws a character. One Studio picked itself, as the best ready,
+// gives way to that choice, as does an uncensored version that can't make one to the model it stands in for.
+func characterModels(own string, resolved generation.Resolution, models []string, speed func(string) string) (chosen string, among []string) {
+	switch {
+	case own == "":
+		return "", models
+	case resolved.Reason != statistics.ReasonReady && slices.Contains(models, resolved.Model):
+		return resolved.Model, models
+	case slices.Contains(models, own):
+		return own, models
 	}
-	return chosen, models
+	if class := slices.DeleteFunc(slices.Clone(models), func(id string) bool { return speed(id) != own }); settings.IsSpeed(own) && len(class) > 0 {
+		return "", class
+	}
+	return "", models
 }
 
 // newCharacter writes a card's character: the person its words describe, or without a card someone
