@@ -9,6 +9,7 @@ import type {
   StoreMedia,
   StoreRecipe,
   StoreSettings,
+  StoreVoice,
 } from "../../../api/types.gen";
 import { persisted } from "../../../lib/saved/persisted";
 import { fetchItem } from "../../../queries/media/media";
@@ -499,6 +500,17 @@ export const addVoices = (
     {
       voices: [...new Set([...kept, ...items.map((m) => m.id)])],
       transcripts: saidBy(items),
+    },
+    "audio",
+  );
+
+/** Has a saved voice speak the audio draft, in place of any other. */
+export const speakAs = (v: Pick<StoreVoice, "media" | "transcript">) =>
+  updateDraft(
+    {
+      voice: "",
+      voices: [v.media],
+      transcripts: { ...snapshot(composer.audio.transcripts), [v.media]: v.transcript },
     },
     "audio",
   );

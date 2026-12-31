@@ -31,12 +31,13 @@ import { iterating, leaveModes } from "./prompt/trail";
 import { WriterChip } from "./prompt/writer";
 import { ReferenceStrip } from "./references/reference-strip";
 import { ReferencesChip } from "./references/references";
-import { Instructions, VoiceChip } from "./settings/audio";
+import { Instructions } from "./settings/audio";
 import { ModelChip, ModeSwitch } from "./settings/model-chip";
 import { CountChip, LengthChip, SeedChip, SettingsChip } from "./settings/settings-chip";
 import { SizeChip } from "./settings/size-chip";
 import { Estimate } from "./submit/estimate";
 import { error, label, sent, SENT_FOR, useGenerate } from "./submit/submit";
+import { VoiceChip } from "./voices/voice-chip";
 
 /**
  * The expanded composer under the prompt: one shared chip layout across Image, Video and Audio

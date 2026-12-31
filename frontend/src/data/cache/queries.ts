@@ -62,6 +62,7 @@ export const keys = {
   queueJobs: ["queue-jobs"],
   preferences: ["preferences"],
   pushDevices: ["push-devices"],
+  savedVoices: ["saved-voices"],
   services: ["services"],
   sets: ["sets"],
   /** Every list of runs read whole rather than page by page. */
@@ -249,6 +250,12 @@ export const queries = {
       queryFn: () => api.request("GET /api/models/times"),
       queryKey: keys.modelTimes,
       staleTime: 10 * 60_000,
+    }),
+  /** The voices saved to clone again, and the names of Studio's starters not yet saved. */
+  savedVoices: () =>
+    queryOptions({
+      queryFn: () => api.request("GET /api/voices"),
+      queryKey: keys.savedVoices,
     }),
   /** The library voices Radiance offers an audio model. */
   voices: (model: string) =>

@@ -78,6 +78,16 @@ describe("withInputs", () => {
     });
   });
 
+  it("reads a call that names saved voices as audio, keeping them as it changes", () => {
+    const json = JSON.stringify({ prompt: "Good morning", voices: ["Mara"] });
+    const before = callInputs("generate", json)!;
+    expect(before).toMatchObject({ kind: "audio", voices: ["Mara"] });
+    expect(withInputs("generate", json, before, { ...before, model: "b" })).toMatchObject({
+      models: ["b"],
+      voices: ["Mara"],
+    });
+  });
+
   it("reads an audio call's voices and settings, and keeps each transcript with its voice", () => {
     const json = JSON.stringify({
       kind: "audio",

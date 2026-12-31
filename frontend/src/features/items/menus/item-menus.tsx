@@ -1,5 +1,5 @@
 import { useLocation, useNavigate } from "@solidjs/router";
-import { Hash, ImagePlus, Layers, ScanSearch, Sparkles, Speech } from "lucide";
+import { AudioLines, Hash, ImagePlus, Layers, ScanSearch, Sparkles, Speech } from "lucide";
 import { flush } from "solid-js";
 
 import { api } from "../../../api/client";
@@ -41,6 +41,7 @@ import {
 } from "../../composer/draft/draft";
 import { askMask } from "../../composer/mask/mask-ask";
 import { useSaveAsRecipe } from "../../composer/settings/recipes";
+import { openVoice } from "../../composer/voices/voice";
 import { type Checked, reviewPrompt } from "../dialogs/review-prompt";
 import { chatOf, ofChats, stacked } from "../facts/stands-for";
 import { asked, proposeChange, queueChange, type ChangeAsk } from "../runs/change";
@@ -321,6 +322,13 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
             if (model.id !== own) chooseModel(model);
             addVoices([m], []);
           }),
+      },
+      {
+        id: "save-voice",
+        label: "Save Voice…",
+        description: "Keeps it to clone again.",
+        icon: <Icon of={AudioLines} />,
+        onSelect: () => openVoice({ media: m.id, transcript: m.prompt }),
       },
     ];
   };

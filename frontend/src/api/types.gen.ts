@@ -466,6 +466,14 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
+  "DELETE /api/voices/{id}": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: void;
+    transport: "json";
+  };
   "GET /api/admin": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -615,7 +623,7 @@ export interface StudioRoutes {
     query: { "model"?: string; };
     headers: Record<string, never>;
     request: void;
-    response: HttpapiVoices;
+    response: HttpapiLibraryVoices;
     transport: "json";
   };
   "GET /api/auth/callback": {
@@ -1720,6 +1728,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: Array<StoreUsageRecord> | null;
+    transport: "json";
+  };
+  "GET /api/voices": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: HttpapiSavedVoices;
     transport: "json";
   };
   "GET /mcp/export": {
@@ -2874,6 +2890,22 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
+  "POST /api/voices": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: HttpapiVoiceFieldsInput;
+    response: StoreVoice;
+    transport: "json";
+  };
+  "POST /api/voices/starter": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: HttpapiStarterVoiceInput;
+    response: StoreVoice;
+    transport: "json";
+  };
   "POST /mcp": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -3298,6 +3330,14 @@ export interface StudioRoutes {
     response: StoreGallerySet;
     transport: "json";
   };
+  "PUT /api/voices/{id}": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: HttpapiVoiceFormInput;
+    response: StoreVoice;
+    transport: "json";
+  };
 }
 
 export interface StudioEventMap {
@@ -3394,6 +3434,8 @@ export interface StudioEventMap {
   "taste.changed": PluginTasteChange;
   "taste.refreshing": Record<string, never>;
   "update.changed": UpdaterStatus;
+  "voice.deleted": EventsRemovedID;
+  "voice.saved": StoreVoice;
 }
 
 export const STUDIO_EVENT_NAMES = [
@@ -3490,6 +3532,8 @@ export const STUDIO_EVENT_NAMES = [
   "taste.changed",
   "taste.refreshing",
   "update.changed",
+  "voice.deleted",
+  "voice.saved",
 ] as const satisfies readonly StudioEventName[];
 
 /** The tools each plugin gives the assistant, by its ID. */
@@ -4046,6 +4090,8 @@ export type HttpapiJobSettings = { "characters": Array<number> | null; "mask"?: 
 
 export type HttpapiJoinFormInput = { "ids": Array<number> | null; };
 
+export type HttpapiLibraryVoices = { "voices": Array<string> | null; };
+
 export type HttpapiMaintainFormInput = { "action": string; "ids": Array<number> | null; };
 
 export type HttpapiMarksFormInput = { "review"?: string | null; "viewed"?: boolean | null; };
@@ -4100,6 +4146,8 @@ export type HttpapiReferenceFormInput = { "at"?: number | null; "mediaId": numbe
 
 export type HttpapiReportFormInput = { "issue": string; };
 
+export type HttpapiSavedVoices = { "starters": Array<string> | null; "voices": Array<StoreVoice> | null; };
+
 export type HttpapiServiceDiagnostic = { "failed": number; "id": string; "loading": number; "models": number; "parked": number; "paused"?: boolean; "queued": number; "resident": number; "running": number; "state": string; };
 
 export type HttpapiSetFormInput = { "notes"?: string | null; "pinned"?: boolean | null; "title"?: string | null; };
@@ -4107,6 +4155,8 @@ export type HttpapiSetFormInput = { "notes"?: string | null; "pinned"?: boolean 
 export type HttpapiSignInOptions = { "mode": string; "password": boolean; "setUp": boolean; };
 
 export type HttpapiSpeedFormInput = { "speed": string; };
+
+export type HttpapiStarterVoiceInput = { "name": string; };
 
 export type HttpapiSubmitProblem = { "field": string; "message": string; };
 
@@ -4122,7 +4172,9 @@ export type HttpapiVideoEditFormInput = { "edit": string; };
 
 export type HttpapiViewFormInput = { "filters": StoreGalleryFilterInput; "name": string; };
 
-export type HttpapiVoices = { "voices": Array<string> | null; };
+export type HttpapiVoiceFieldsInput = { "media": number; "name": string; "transcript"?: string; };
+
+export type HttpapiVoiceFormInput = { "media": number; "name": string; "transcript"?: string; };
 
 export type HttpapiWorkFormInput = { "imageCount": number; "videoSeconds": number; };
 
@@ -4553,6 +4605,8 @@ export type StoreUpscale = { "createdAt": number; "height": number; "id": number
 export type StoreUsageRecord = { "completed": number; "day": string; "failed": number; "kind": string; "marked": number; "milliseconds": number; "model": string; "modelName": string; "origin": string; "outputs": number; "provider": StoreProvider; "starred": number; };
 
 export type StoreView = { "count": number; "filters": JSONValue; "id": string; "name": string; };
+
+export type StoreVoice = { "id": number; "media": number; "name": string; "transcript": string; };
 
 export type StoreWaitCode = "card" | "idle" | "images" | "memory" | "model" | "paused" | "prompt" | "storage" | "work";
 

@@ -16,6 +16,7 @@ import type { HttpapiUploadResult, StoreMedia } from "../../../api/types.gen";
 import { ReferencePreview } from "../../../app/pages/slots";
 import { createSearch } from "../../../lib/lists/search";
 import { useUploadReferences } from "../../../queries/jobs/references";
+import { Button } from "../../../ui/buttons/button";
 import { Segmented } from "../../../ui/buttons/segmented";
 import { Stepper } from "../../../ui/fields/stepper";
 import { TextArea } from "../../../ui/fields/text-field";
@@ -42,6 +43,8 @@ import {
   updateDraft,
   type ReferenceField,
 } from "../draft/draft";
+import { useSavedVoices } from "../voices/queries";
+import { openVoice } from "../voices/voice";
 import {
   fresh,
   listOf,
@@ -171,7 +174,7 @@ export const FIELDS = {
   voices: {
     label: "Voices",
     want: "audio",
-    note: "The voice heard here speaks, in place of one from the voice library.",
+    note: "The voice heard here speaks, in place of one chosen by name.",
   },
 } as const;
 
@@ -194,6 +197,7 @@ function Picker(props: {
 }) {
   const { current } = useCurrent();
   const upload = useUploadReferences();
+  const { voices } = useSavedVoices();
   // The same signals for the chip's life, so reading them once loses nothing.
   const {
     search: [typed, q, setQ],
@@ -443,14 +447,29 @@ function Picker(props: {
                     <Show when={k().value === "voices"}>
                       <For each={draft().voices.slice(0, rolesOf("voices").length)} keyed>
                         {(id, i) => (
-                          <TextArea
-                            label={`${rolesOf("voices")[i()]} Transcript`}
-                            value={draft().transcripts[id] ?? ""}
-                            onChange={(text) =>
-                              updateDraft({ transcripts: { ...draft().transcripts, [id]: text } })
-                            }
-                            placeholder="What it says, word for word…"
-                          />
+                          <div class="space-y-2">
+                            <TextArea
+                              label={`${rolesOf("voices")[i()]} Transcript`}
+                              value={draft().transcripts[id] ?? ""}
+                              onChange={(text) =>
+                                updateDraft({ transcripts: { ...draft().transcripts, [id]: text } })
+                              }
+                              placeholder="What it says, word for word…"
+                            />
+                            <Show when={!voices().some((v) => v.media === id)}>
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                onClick={() => {
+                                  const transcript = draft().transcripts[id] ?? "";
+                                  props.close();
+                                  openVoice({ media: id, transcript });
+                                }}
+                              >
+                                Save Voice…
+                              </Button>
+                            </Show>
+                          </div>
                         )}
                       </For>
                     </Show>

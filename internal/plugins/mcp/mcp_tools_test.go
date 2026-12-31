@@ -234,7 +234,16 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	if got := string(apitest.RequestOf(t, f, cloned.Jobs[0].ID)["references"]); got != `[{"text":"song"},{"text":"la la"}]` {
 		t.Fatalf("generate queued the voices as %s", got)
 	}
+	// A saved voice is cloned by its name, ahead of the clips the call names, and renamed without losing its words.
+	ok("voices", fmt.Sprintf(`{"action":"save","name":"Mara","id":%d,"transcript":"tra la"}`, song.ID), &struct{}{})
+	ok("voices", `{"action":"save","name":"Mara","new_name":"Ann"}`, &struct{}{})
+	ok("generate", fmt.Sprintf(`{"prompt":"hello","models":[%q],"voices":["ann"],"references":[%d]}`, radiancefake.SpeechModel, song.ID), &cloned)
+	if got := string(apitest.RequestOf(t, f, cloned.Jobs[0].ID)["references"]); got != `[{"text":"tra la"},{"text":"song"}]` {
+		t.Fatalf("generate queued the saved voice as %s", got)
+	}
 	for _, args := range []string{
+		`{"prompt":"hello","kind":"image","voices":["Ann"]}`,
+		fmt.Sprintf(`{"prompt":"hello","models":[%q],"voices":["Mara"]}`, radiancefake.SpeechModel),
 		fmt.Sprintf(`{"prompt":"hello","kind":"audio","models":[%q],"references":[%d]}`, radiancefake.MusicModel, song.ID),
 		fmt.Sprintf(`{"prompt":"hello","kind":"audio","models":[%q],"references":[%d],"transcripts":["a","b"]}`, radiancefake.SpeechModel, song.ID),
 		fmt.Sprintf(`{"prompt":"a gum tree","kind":"video","models":[%q],"references":[%d],"transcripts":["a"]}`, radiancefake.FramesVideoModel, made.ID),

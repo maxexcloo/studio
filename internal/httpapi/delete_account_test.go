@@ -99,6 +99,7 @@ func TestDeleteUserErasesEverythingOfTheirs(t *testing.T) {
 		name := fmt.Sprintf("a%d", id)
 		for _, query := range []string{
 			"INSERT INTO characters(account_id,name,appearance) VALUES (?1,?2,'tall')",
+			"INSERT INTO voices(account_id,name,media,transcript) SELECT ?1,?2,min(id),'t' FROM media WHERE account_id=?1 HAVING count(*)>0",
 			"INSERT INTO account_preferences VALUES (?1,'{}') ON CONFLICT DO NOTHING",
 			"INSERT INTO chat_conversations(id,account_id,title,model,status,error,turn,updated_at) VALUES (?2,?1,'A chat','m','idle','','',1)",
 			"INSERT INTO chat_messages(conversation_id,turn,role,value) SELECT ?2,'t','user','{}' WHERE ?1",

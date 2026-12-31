@@ -1,5 +1,5 @@
 // Package generate is asking Studio to make something: the models an account may choose, a request's checks and
-// estimate, submitting it, upscales, and the saved characters it may show, as routes for the web app and as tools
+// estimate, submitting it, upscales, the saved characters it may show and the voices it may clone, as routes for the web app and as tools
 // for Chat and MCP. Both hand the request to internal/generation, which chooses and checks alike for every
 // caller, and put its answer, or refusal, in their own form. How a model is chosen or a request mended belongs
 // there, not here.
@@ -33,12 +33,12 @@ type API struct {
 	Generation generation.Service
 }
 
-// Routes are the models there are to choose from, then what is asked of them, then the characters it may show.
+// Routes are the models there are to choose from, then what is asked of them, then the characters it may show and the voices it may clone.
 func (a API) Routes() []core.Route {
 	return []core.Route{
 		{Pattern: "GET /api/models", Handler: plugin.Handle(a.models)},
 		{Pattern: "GET /api/models/times", Handler: plugin.Handle(a.modelTimes)},
-		{Pattern: "GET /api/audio/voices", Handler: plugin.Handle(a.voices)},
+		{Pattern: "GET /api/audio/voices", Handler: plugin.Handle(a.libraryVoices)},
 		{Pattern: "GET /api/upscale", Handler: plugin.Handle(a.upscaleOptions)},
 		{Pattern: "POST /api/jobs", Handler: plugin.Raw[jobForm, jobs.Job]("json", a.createJob)},
 		{Pattern: "POST /api/jobs/check", Handler: withJob(a.checkJob)},
@@ -48,6 +48,11 @@ func (a API) Routes() []core.Route {
 		{Pattern: "POST /api/characters/pictures", Handler: plugin.HandleStatus(http.StatusAccepted, a.createCharacterPicture)},
 		{Pattern: "PUT /api/characters/{id}", Handler: plugin.Handle(a.saveCharacter)},
 		{Pattern: "DELETE /api/characters/{id}", Handler: plugin.Handle(a.deleteCharacter)},
+		{Pattern: "GET /api/voices", Handler: plugin.Handle(a.savedVoices)},
+		{Pattern: "POST /api/voices", Handler: plugin.Handle(a.createVoice)},
+		{Pattern: "POST /api/voices/starter", Handler: plugin.Handle(a.addStarterVoice)},
+		{Pattern: "PUT /api/voices/{id}", Handler: plugin.Handle(a.saveVoice)},
+		{Pattern: "DELETE /api/voices/{id}", Handler: plugin.Handle(a.deleteVoice)},
 	}
 }
 
