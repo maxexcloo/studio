@@ -49,14 +49,13 @@ func Tidied(name string, raw json.RawMessage) json.RawMessage {
 }
 
 // chatArguments are what Chat says of generate's arguments in place of the tool's own words, in the
-// order it offers them, last of all: repeat and scenes, which only Chat reads, and those that keep
+// order it offers them, last of all: repeat, which only Chat reads, and those that keep
 // each prompt apart and let it queue as it is written.
 var chatArguments = []struct{ name, schema, description string }{
 	{"characters", "", "Saved characters the results show, by name, whose appearance and pictures Studio adds. Omit for those this chat keeps, if any; [] for none."},
 	{"count", "", "Copies of each prompt on each model, so a call makes prompts × models × count results. For several different images pass one prompt each and count 1; a higher count only when this request asks for copies of the same image. Never copy a count from an earlier call."},
 	{"repeat", `{"type":"boolean"}`, "True only when the user asks for the same prompt again; otherwise Studio rewrites any prompt that repeats an earlier one of the chat."},
-	{"scenes", `{"type":"integer","minimum":1,"maximum":100}`, "For new pictures whose scene the person leaves open, a single one included: exactly as many as they ask for, always with prompt, and no prompts. Studio then writes each scene's prompt on its own, from an idea of its own. Write prompts yourself instead when the person describes the scenes."},
-	{"prompt", "", "With scenes: brief, and only what the user explicitly set for every picture, in their own words, with anything they want kept out; never empty. Leave out whatever they left open, such as props, staging, outfits, setting, framing, camera or medium, and never copy wording from their taste: each scene's writer settles these and is given the taste and rules that apply. Without scenes: one finished, standalone prompt (never referring to earlier prompts or turns)."},
+	{"prompt", "", "One finished, standalone prompt (never referring to earlier prompts or turns)."},
 	{"total", "", "With prompts: how many images they make in all, counting other calls for the same request. Give it after every other argument and before prompts."},
 	{"prompts", "", "Several distinct, standalone prompts, always the last argument: each starts as soon as you finish writing it."},
 }

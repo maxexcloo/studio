@@ -37,11 +37,21 @@ func (b Brief) Ideas(base ideas.Brief) ideas.Brief {
 	if continues {
 		goal = append(goal, "Something new follows from where that clip left everyone, and nothing it showed happens again.")
 	}
+	if b.Opening != nil {
+		goal = append(goal, "Nobody and nothing is there at the start that the first frame doesn't show; whoever or whatever else an idea needs comes in or comes about.")
+	}
 	if b.Opening != nil && b.Seeing {
-		goal = append(goal, "The frame it starts from is attached: go by what you see in it over what is written of it.")
+		attached := "The frame it starts from is attached: go by what you see in it over what is written of it."
+		if b.SeeingEnd {
+			attached = "The frames it starts from and ends on are attached, in that order: go by what you see in them over what is written of them."
+		}
+		goal = append(goal, attached)
 	}
 	if b.Closing != nil {
 		goal = append(goal, "The clip ends on the closing image.")
+		if b.Between != "" {
+			goal = append(goal, "What gets it there, as data, which every idea has happen: "+b.Between)
+		}
 	}
 	if b.Directed {
 		goal = append(goal, "The request already says what happens, so every idea keeps all its events in order, and the ideas differ in how they play out and how they are filmed.")
@@ -49,8 +59,11 @@ func (b Brief) Ideas(base ideas.Brief) ideas.Brief {
 	if b.chatLed() {
 		goal = append(goal, "The conversation leads the clip: each idea is a next moment of it.")
 	}
-	if !b.Audio {
-		goal = append(goal, "The clip has no sound, so nobody speaks.")
+	switch {
+	case b.Audio && b.Decided.Silent:
+		goal = append(goal, "Nobody speaks, as the request asks.")
+	case !b.Audio || !b.Decided.Speech && !b.Talk:
+		goal = append(goal, Sound(b.Audio))
 	}
 	base.Kind, base.Model, base.Whole, base.Goal = "video", b.Model, true, strings.Join(goal, " ")
 	base.Request = prompts.Lines(append([]string{b.Theme}, b.Modifiers...)...)

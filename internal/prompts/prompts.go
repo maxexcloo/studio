@@ -16,11 +16,11 @@ const AmericanEnglish = "Use American English spelling for prompt text (color, g
 const NoFiller = "Leave out filler, stacked quality tags (masterpiece, best quality, 8k) and generation settings such as size or count."
 
 // Footage keeps a clip's prompt from describing a photograph.
-const Footage = `Write moving footage, never a photograph: a photographic style is live-action footage, and nobody holds a pose for a picture. Leave out "photo", "photograph", "portrait" and "still".`
+const Footage = `Write moving footage, never a photograph: a photographic style is live-action footage, and nobody holds a pose for a picture. Leave out "photo", "photograph" and "portrait".`
 
 // Craft is how every prompt for a generation model is written. It shows no example of a person or
 // what they wear, as writers copy one into picture after picture.
-const Craft = `The generation model reads only this prompt, so write it to stand on its own: never refer to other prompts, earlier versions or "the original". Describe what is seen in concrete, specific, positive words, most important first: the subject and what they are doing, the setting, the light, the lens or medium, the palette and the mood. With more than one subject, describe each in turn, keeping its own appearance, clothing and action together so the model doesn't swap them. State every choice as a plain visual fact, never as a request or a comparison ("a different one", "bigger"). Anyone shown is an adult unless the request, or what you work from, says otherwise. To keep something out, leave it out entirely and describe what is there instead: never name it, not even as "no X", "without X" or "X-free", since the model draws what it reads. ` + NoFiller
+const Craft = `The generation model reads only this prompt, so write it to stand on its own: never refer to other prompts, earlier versions or "the original". Describe what is seen in plain, concrete words, what matters most first. With more than one subject, describe each in turn, keeping its own appearance, clothing and action together so the model doesn't swap them. State every choice as a plain visual fact, never as a request or a comparison ("a different one", "bigger"). Anyone shown is an adult unless the request, or what you work from, says otherwise. To keep something out, leave it out entirely and describe what is there instead: never name it, not even as "no X", "without X" or "X-free", since the model draws what it reads. ` + NoFiller
 
 // refersBack matches wording that leans on another prompt or an earlier turn, which the
 // generation model never sees. "From above" is a camera angle.
@@ -60,7 +60,7 @@ func MenuKey(label string) string {
 }
 
 // Dislikes is how a prompt keeps to what the person dislikes or never wants.
-const Dislikes = `Honor every dislike, exclusion and Never rule only by leaving it out and describing something that suits them in its place: never name it, not even as "no X", "without X" or "X-free", since the model draws what it reads. Each covers its close synonyms too, above all in fit, clothing and hair: someone who dislikes baggy clothes gets nothing oversized, loose or boxy, but garments described by their fitted cut.`
+const Dislikes = `Honor every dislike, exclusion and Never rule only by leaving it out and describing something that suits them in its place: never name it, not even as "no X", "without X" or "X-free", since the model draws what it reads. Each covers its close synonyms and kinds too, not only its exact words.`
 
 // AlwaysLead introduces what the person wants in every prompt.
 const AlwaysLead = "Always include these, worded to suit the prompt: "

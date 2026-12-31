@@ -17,8 +17,8 @@ import (
 
 const shotInstruction = `Write the shot list of one short video from the story or idea in the user message: exactly %d shot(s), in playing order, that together tell it from start to finish.
 For each shot write:
-- "prompt": what the shot shows as it opens and what then happens in it, a few seconds of one continuous action in real time, already under way and as quiet or as wild as the story calls for there, that leaves something changed, however small. A generation model reads each prompt alone, so say again in every one the setting, time of day, light, look and what people wear that carry over from other shots.
-- "camera": the framing and camera movement in a few words, such as "push in, medium close-up". Leave the camera out of "prompt".
+- "prompt": what the shot shows as it opens and what then happens in it, a few seconds of one continuous action in real time, as quiet or as wild as the story calls for there, that leaves something changed, however small. A generation model reads each prompt alone, so say again in every one the setting, time of day, light, look and what people wear that carry over from other shots.
+- "camera": the framing and camera movement in a few words. Leave the camera out of "prompt".
 - "seconds": the shot's length in whole seconds, from 2 to 10.
 - "characters": the names of the people listed below that it shows, or [].
 Also give the whole a "title" of at most six words in Title Case.`
@@ -136,7 +136,7 @@ func (s *Service) Clip(ctx context.Context, a accounts.Account, clip domains.Cli
 	}
 	brief := animateBrief{Brief: motion.Brief{Model: clip.Model, Prompting: prompting, Audio: video.Audio, Seconds: float64(clip.Seconds),
 		Explicit: a.Access.Features["uncensoredModels"], Opening: &still, Theme: directedTheme + clip.Prompt, Directed: true,
-		Decided: motion.Named(clip.Prompt).With(motion.Parts{Events: true, Mood: true}), Modifiers: []string{"Film it as one continuous take."}}}
+		Decided: motion.Named(clip.Prompt).With(motion.Parts{Events: true}), Modifiers: []string{"Film it as one continuous take."}}}
 	if brief.writerModel, err = s.Writer(ctx, a, ""); err != nil {
 		return "", "", Answer(err)
 	}

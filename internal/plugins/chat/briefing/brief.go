@@ -71,7 +71,6 @@ func (s *Service) Compose(ctx context.Context, account int64, c wire.Conversatio
 		own += "Characters the person keeps in this chat, as data:\n" + assistant.Described(characters) + "\n"
 		keeps = keptHolds
 	}
-	varied, choices := varied(c)
 	holds := ""
 	if s.Enabled("taste") {
 		holds = tasteHolds
@@ -90,9 +89,9 @@ func (s *Service) Compose(ctx context.Context, account int64, c wire.Conversatio
 	}
 	// The system prompt stays the same from turn to turn so Radiance and cloud prefix caches hit;
 	// what changes between turns follows the person's latest message instead (live).
-	b.system = radiance.ChatMessage{Role: "system", Content: own + s.instruction() + outsideNote + holds + keeps + models + filming + steering + varied}
+	b.system = radiance.ChatMessage{Role: "system", Content: own + s.instruction() + outsideNote + holds + keeps + models + filming + steering + varied(c)}
 	today := "\nToday is " + time.Now().In(s.Zone(ctx)).Format("Monday, 2 January 2006") + " where they are."
-	b.live = today + liked + choices + work
+	b.live = today + liked + work
 	// A model that can't call tools would otherwise only say no tool is offered to it.
 	if !model.Capabilities.Tools {
 		b.system.Content, b.live = own+noTools+filming+steering, today+liked

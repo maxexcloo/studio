@@ -155,6 +155,10 @@ func (s *Service) WriteLoveClip(ctx context.Context, a accounts.Account, c *wire
 	if len(in.References) > 0 {
 		take.Clip.Opening = in.References[0]
 	}
+	// A new take of a clip between two pictures still ends on the second.
+	if i := slices.Index(in.Roles, "end"); i >= 0 && i < len(in.References) {
+		take.Clip.Closing = in.References[i]
+	}
 	if err := s.writer.WriteClip(ctx, a, &take, cards, seconds, longClips); err != nil && s.Assistant != nil && s.Radiance != nil {
 		return err
 	}

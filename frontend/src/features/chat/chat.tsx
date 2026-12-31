@@ -138,7 +138,8 @@ function Dialogs() {
       onConfirm={(list) => {
         if (list.some((c) => c.id === current())) {
           setCurrent(undefined);
-          navigate("/chat", { replace: true, scroll: false });
+          // Straight to New Chat where it shows, as `/chat` would only get there once Studio answers.
+          navigate(wide() ? "/chat/new" : "/chat", { replace: true, scroll: false });
         }
         const ids = list.map((c) => c.id);
         void remove.mutate(list).then((results) =>

@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"log/slog"
 	"slices"
 	"sync"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/listing"
 )
 
@@ -69,7 +71,6 @@ func LoadFamilies(ctx context.Context, rad *radiance.Client, db *store.Store) Fa
 // says whether it read all it set out to.
 func buildModelFamilies(ctx context.Context, cards json.RawMessage, db *store.Store) (Families, bool) {
 	f := Families{byModel: map[string]string{}, labels: map[string]string{}}
-	whole := true
 	if len(cards) > 0 {
 		var catalogue struct{ Data []radiance.Model }
 		if json.Unmarshal(cards, &catalogue) == nil {
@@ -89,61 +90,65 @@ func buildModelFamilies(ctx context.Context, cards json.RawMessage, db *store.St
 			}
 		}
 	}
-	if db != nil {
-		err := db.Read(ctx, func(tx *sql.Tx) error {
-			if rows, err := tx.QueryContext(ctx, "SELECT id, data FROM library_items WHERE owner_id=0 AND kind=?", records.ModelKind); err != nil {
-				whole = false
-			} else {
-				defer rows.Close()
-				for rows.Next() {
-					var id string
-					var data []byte
-					if rows.Scan(&id, &data) != nil {
-						continue
-					}
-					var held struct {
-						Family  string   `json:"family"`
-						Aliases []string `json:"aliases"`
-					}
-					_ = json.Unmarshal(data, &held)
-					fam := cmp.Or(f.Family(id), held.Family)
-					if fam == "" {
-						continue
-					}
-					if f.byModel[id] == "" {
-						f.byModel[id] = fam
-					}
-					for _, alias := range held.Aliases {
-						if alias != "" && f.byModel[alias] == "" {
-							f.byModel[alias] = fam
-						}
-					}
-				}
-			}
-			if rows, err := tx.QueryContext(ctx, "SELECT alias, id FROM library_names WHERE kind='model'"); err != nil {
-				whole = false
-			} else {
-				defer rows.Close()
-				for rows.Next() {
-					var alias, id string
-					if rows.Scan(&alias, &id) != nil {
-						continue
-					}
-					if fam := cmp.Or(f.Family(id), f.Family(alias)); fam != "" {
-						if f.byModel[id] == "" {
-							f.byModel[id] = fam
-						}
-						if f.byModel[alias] == "" {
-							f.byModel[alias] = fam
-						}
-					}
-				}
-			}
-			return nil
-		})
-		whole = whole && err == nil && ctx.Err() == nil
+	if db == nil {
+		return f, true
 	}
-	return f, whole
+	err := db.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, "SELECT id, data FROM library_items WHERE owner_id=0 AND kind=?", records.ModelKind)
+		if err != nil {
+			return err
+		}
+		if _, err := database.Collect(rows, func(rows *sql.Rows) (none struct{}, err error) {
+			var id string
+			var data []byte
+			if err := rows.Scan(&id, &data); err != nil {
+				return none, err
+			}
+			var held struct {
+				Family  string   `json:"family"`
+				Aliases []string `json:"aliases"`
+			}
+			_ = json.Unmarshal(data, &held)
+			fam := cmp.Or(f.Family(id), held.Family)
+			if fam == "" {
+				return none, nil
+			}
+			if f.byModel[id] == "" {
+				f.byModel[id] = fam
+			}
+			for _, alias := range held.Aliases {
+				if alias != "" && f.byModel[alias] == "" {
+					f.byModel[alias] = fam
+				}
+			}
+			return none, nil
+		}); err != nil {
+			return err
+		}
+		if rows, err = tx.QueryContext(ctx, "SELECT alias, id FROM library_names WHERE kind='model'"); err != nil {
+			return err
+		}
+		_, err = database.Collect(rows, func(rows *sql.Rows) (none struct{}, err error) {
+			var alias, id string
+			if err := rows.Scan(&alias, &id); err != nil {
+				return none, err
+			}
+			if fam := cmp.Or(f.Family(id), f.Family(alias)); fam != "" {
+				if f.byModel[id] == "" {
+					f.byModel[id] = fam
+				}
+				if f.byModel[alias] == "" {
+					f.byModel[alias] = fam
+				}
+			}
+			return none, nil
+		})
+		return err
+	})
+	if err != nil && ctx.Err() == nil {
+		slog.Warn("read the Library's model families", "error", err)
+	}
+	return f, err == nil && ctx.Err() == nil
 }
 
 // Family returns the family key for model, or "" when none is known.

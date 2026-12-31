@@ -1,6 +1,7 @@
 package h3
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -66,6 +67,42 @@ func TestAlignedLeavesOneLineBehindTriggerWords(t *testing.T) {
 	} {
 		if got := Aligned(prompt, true, false, 0, 0); got != FirstFrame+"\n\n"+want {
 			t.Errorf("Aligned(%q) = %q, want it to end %q", prompt, got, want)
+		}
+	}
+}
+
+// A prompt as it was sent, with a line for whichever pictures it had, describes the same without it, and
+// goes again with one line that names the pictures the clip has now.
+func TestASentPromptGoesAgainWithOneLine(t *testing.T) {
+	t.Parallel()
+	pictured := func(first, last string) string {
+		return strings.Replace(strings.Replace(clip, "she walks.", "she walks from "+first+" to "+last+".", 1), " to .", ".", 1)
+	}
+	for name, c := range map[string]struct {
+		start, end bool
+		had, has   int
+		again      string
+	}{
+		"start, more references":    {true, false, 1, 2, pictured("<Picture 3>", "")},
+		"start, no references left": {true, false, 2, 0, pictured("<Picture 1>", "")},
+		"both, more references":     {true, true, 0, 2, pictured("<Picture 3>", "<Picture 4>")},
+		"both, the same":            {true, true, 1, 1, pictured("<Picture 2>", "<Picture 3>")},
+		"end, more references":      {false, true, 0, 1, pictured("<Picture 2>", "")},
+	} {
+		first, last := fmt.Sprintf("<Picture %d>", c.had+1), ""
+		if c.start && c.end {
+			last = fmt.Sprintf("<Picture %d>", c.had+2)
+		}
+		sent := Aligned(pictured(first, last), c.start, c.end, c.had, 5)
+		if got := Descriptive(sent); strings.Contains(got, "target video") {
+			t.Errorf("%s: describes %q", name, got)
+		}
+		if got := Shown(sent); strings.Contains(got, "target video") || !strings.Contains(got, "she walks") {
+			t.Errorf("%s: shows %q", name, got)
+		}
+		got := Aligned(sent, c.start, c.end, c.has, 5)
+		if _, body, _ := strings.Cut(got, "\n\n"); body != c.again || strings.Count(got, "target video") > 3 || !Led(got) && got[:len(FirstFrame)] != FirstFrame {
+			t.Errorf("%s: went again as %q, want it to end %q", name, got, c.again)
 		}
 	}
 }

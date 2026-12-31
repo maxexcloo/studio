@@ -52,7 +52,7 @@ jobs:
           echo "image=$image" >> "$GITHUB_OUTPUT"
           windows=true
           # What the Windows job tests; main always runs it.
-          grep -qE '^((cmd/studio(-agent)?|internal/(config|media|store|updater))/|go\.(mod|sum)$|\.github/workflows/studio\.yaml$)' <<< "$files" || windows=false
+          grep -qE '^((cmd/studio(-agent)?|internal/(agent|config|disk|media|store|updater))/|go\.(mod|sum)$|\.github/workflows/studio\.yaml$)' <<< "$files" || windows=false
           echo "windows=$windows" >> "$GITHUB_OUTPUT"
           # Unit tests and docs change nothing a browser sees, so they choose no specs.
           files="$(grep -vE '(_test\.go|\.test\.tsx?|\.md)$' <<< "$files" || true)"
@@ -399,7 +399,7 @@ jobs:
           go-version-file: go.mod
       - name: Install FFmpeg
         run: choco install ffmpeg --no-progress
-      - run: go test -vet=off -timeout 5m ./internal/store/... ./internal/config ./internal/media ./internal/updater ./cmd/studio ./cmd/studio-agent
+      - run: go test -vet=off -timeout 5m ./internal/store/... ./internal/agent ./internal/config ./internal/disk ./internal/media ./internal/updater ./cmd/studio ./cmd/studio-agent
 
   verified:
     name: Verified
