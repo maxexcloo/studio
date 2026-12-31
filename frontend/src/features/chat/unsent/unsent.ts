@@ -28,11 +28,22 @@ const typed = new Map<string, { text: string; stored: boolean }>();
  * another device may have saved more since.
  */
 const accountHad = new Map<string, string>();
+/** Text put back in a chat after a failed send, until its message box shows it as this person's own. */
+const returned = new Map<string, string>();
+/** Notes text put back in a chat, which then stays in its open message box as if typed there. */
+export const noteReturned = (id: string, text: string) => void returned.set(id, text);
+/** Whether `text`, as a chat's message box now shows it, was put back there; told once. */
+export function takeReturned(id: string, text: string) {
+  const own = returned.get(id) === text;
+  returned.delete(id);
+  return own;
+}
 /** A chat whose text was put back after a failed send, for the message box now open on it to show. */
 export const [putBack, setPutBack] = createSignal<{ chat: string }>();
 onAccountReset(() => {
   typed.clear();
   accountHad.clear();
+  returned.clear();
   setPutBack(undefined);
 });
 

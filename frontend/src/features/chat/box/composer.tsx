@@ -76,7 +76,7 @@ export function Composer(props: {
   createEffect(
     () => props.id,
     (id) => {
-      typing.moved();
+      typing.flush();
       lastPicked = "";
       moved(id);
       if (!touchOnly) focus(box);

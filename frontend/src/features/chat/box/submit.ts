@@ -16,7 +16,7 @@ import {
   type useAttachments,
 } from "../unsent/attachments";
 import { saveUnsentNow, type useTyping } from "../unsent/typing";
-import { forgetUnsent, saveUnsent, setPutBack, unsentText } from "../unsent/unsent";
+import { forgetUnsent, noteReturned, saveUnsent, setPutBack, unsentText } from "../unsent/unsent";
 
 /** A failed send, shown in the chat it was sent from ("new" for one that never started). */
 export type Failure = { chat: string; message: string; retry: () => void };
@@ -105,6 +105,7 @@ export function useSubmit(
     const restore = () => {
       flush();
       const back = joined(content, unsentText(id));
+      noteReturned(id, back);
       saveUnsentNow(id, back);
       return back;
     };
@@ -152,7 +153,9 @@ export function useSubmit(
     /** Puts the message back in New Chat, with what was typed in either chat since. */
     const restore = () => {
       flush();
-      saveUnsentNow("new", joined(content, unsentText(id), unsentText("new")));
+      const back = joined(content, unsentText(id), unsentText("new"));
+      noteReturned("new", back);
+      saveUnsentNow("new", back);
       forgetUnsent(id);
     };
     // Once, as in `send`.
