@@ -203,7 +203,7 @@ func TestPickForMeOffersItsWholeFolder(t *testing.T) {
 			}
 		}
 	}
-	if picks != 7 {
+	if picks != 8 {
 		t.Errorf("found %d Pick for Me templates", picks)
 	}
 	// A name that isn't there is asked for once more, then fails rather than standing for another.

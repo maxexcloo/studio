@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/llm/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/tools"
 	"github.com/maxexcloo/studio/internal/wording"
 )
@@ -29,6 +30,8 @@ const (
 type motionAsk struct {
 	// silent is a model that makes no sound.
 	silent bool
+	// extends is a clip carried on from its last frame, rather than an image brought to life.
+	extends bool
 	// seconds is the clip's length, and cuts says its model and length hold more than one shot.
 	seconds float64
 	cuts    bool
@@ -40,9 +43,12 @@ type motionAsk struct {
 
 // motionAsk paces a menu's ideas to the clip the account's Animate menu makes, and keeps them apart
 // from the menu's last ones.
-func (s *Service) motionAsk(ctx context.Context, a accounts.Account, key savedKey) *motionAsk {
+func (s *Service) motionAsk(ctx context.Context, a accounts.Account, key savedKey, item items.Media) *motionAsk {
 	s.recall(ctx, key)
-	ask := &motionAsk{seconds: animatedSeconds, shown: s.saved.ideas(key), clips: s.recentMotions(ctx, a.ID)}
+	ask := &motionAsk{seconds: animatedSeconds, shown: s.saved.ideas(key), clips: s.recentMotions(ctx, a.ID), extends: item.Kind == "video"}
+	if shown := motion.ActionPreview(item.Prompt); ask.extends && shown != "" {
+		ask.clips = append(ask.clips, shown)
+	}
 	if s.Queue == nil || s.Radiance == nil {
 		return ask
 	}
@@ -88,9 +94,13 @@ func (m *motionAsk) instruction() string {
 	if m.silent {
 		sound, speech = "", "The clip has no sound, so nobody speaks."
 	}
+	opens := "opens on this image as its first frame"
+	if m.extends {
+		opens = "carries on from this one's last frame, without repeating what it already showed"
+	}
 	return strings.Join([]string{
-		fmt.Sprintf(`Under "motion", name %d ideas for a %s second video clip%s that opens on this image as its first frame; Studio shows the person the %d that differ most. Each is a small scene in which something happens, played at the picture's own register, from quiet to wild:`,
-			motionIdeasAsked, strconv.FormatFloat(m.seconds, 'f', -1, 64), sound, motionIdeasCount),
+		fmt.Sprintf(`Under "motion", name %d ideas for a %s second video clip%s that %s; Studio shows the person the %d that differ most. Each is a small scene in which something happens, played at the picture's own register, from quiet to wild:`,
+			motionIdeasAsked, strconv.FormatFloat(m.seconds, 'f', -1, 64), sound, opens, motionIdeasCount),
 		`- "beats": ` + m.count() + ` in time order, each one present-tense sentence of 8 to 16 words showing one clear event, which takes 2 to 3 seconds to see. Each happens because of the one before, and one that fills the clip is as good as several. A glance can be one where it means something here; a camera move alone never is.`,
 		"- Everyone's look and outfit, the place, style and light stay. Whoever comes in is an adult or an animal who belongs there. " + speech,
 		`- "camera": one sentence starting "The camera" that says how it follows this action. ` + take,

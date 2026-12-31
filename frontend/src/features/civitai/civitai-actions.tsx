@@ -2,7 +2,6 @@ import { useNavigate } from "@solidjs/router";
 import { CopyPlus } from "lucide";
 import { createSignal, flush } from "solid-js";
 
-import { api } from "../../api/client";
 import type {
   CivitaiGeneration,
   CivitaiItem,
@@ -15,6 +14,7 @@ import { leftText, matchInstalledLora, stripLoraTags } from "../../app/browse/br
 import { setBrowsing } from "../../app/browse/browsing";
 import { narrow, openNarrowed } from "../../app/gallery/gallery-state";
 import { dataOf } from "../../app/library/library-data";
+import type { Wanted } from "../../app/openers/project-downloads";
 import { openEditor } from "../../app/openers/record-editor";
 import { useOpenComposer } from "../../app/viewer/over";
 import { queries } from "../../data/cache/queries";
@@ -38,6 +38,7 @@ import type { Mine } from "./civitai-mine";
 import { installable } from "./civitai-options";
 import { mediaName } from "./civitai-tiles";
 import { cloneLoras } from "./clone-plan";
+import { wantedFrom } from "./project-wants";
 import { importCivitaiMedia } from "./queries";
 
 /** The image or video the Clone sheet makes again while open. */
@@ -60,7 +61,8 @@ export const refsOf = (item: CivitaiItem) => {
 };
 
 /** Images and videos to add to a project, each imported as it is added. */
-export const mediaToAdd = (items: CivitaiItem[]): ToAdd => ({
+export const mediaToAdd = (items: CivitaiItem[], wants?: ToAdd["wants"]): ToAdd => ({
+  wants,
   title: mediaName(items[0]!),
   prompts: items.map((i) => i.generation?.prompt || mediaName(i)),
   sources: () =>
@@ -160,6 +162,20 @@ export function useHandoff(mine: Mine) {
       missing,
       left: used ? leftText(missing, unfit) : "Couldn't read its LoRAs",
     };
+  };
+  /** The LoRAs and models items used that aren't here, each to be asked about. */
+  const wantsOf = async (items: CivitaiItem[]): Promise<Wanted[]> => {
+    if (!installs() || !mine.settled()) return [];
+    const full = await Promise.all(items.map(load));
+    return wantedFrom(
+      full.map(({ item, used }) => ({
+        base: item.baseModel,
+        loras: cloneLoras(item.generation, used ?? [], mine.loras()),
+        used: (used ?? []).filter((u) => !mine.serving(u.modelId)),
+      })),
+      "civitai",
+      (base) => !!mine.takers(base).length,
+    );
   };
   /** Says what recreating an item left out, with Clone for LoRAs it could install. */
   const tell = (item: CivitaiItem, { left, missing }: { left: string; missing: number }) => {
@@ -331,40 +347,54 @@ export function useHandoff(mine: Mine) {
     /** Continue in Iterate for an image, imported first. */
     toIterate: (item: CivitaiItem) => toIterate(() => taken(item)),
     /** Add to Dream Project for images and videos, each imported as it is added. */
-    mediaToProject: (items: CivitaiItem[]) => toProject(mediaToAdd(items)),
+    mediaToProject: (items: CivitaiItem[]) => toProject(mediaToAdd(items, () => wantsOf(items))),
     /**
-     * Add to Dream Project for a model's version: the LoRA installed here, else installed first where the
-     * account may, else added as one the project goes without.
+     * Add to Dream Project for a model's version: the LoRA installed here, else offered to install where
+     * the account may, else added as one the project goes without.
      */
-    modelToProject: (m: Model, v: CivitaiModelVersion | undefined) =>
-      toProject({
+    modelToProject(m: Model, v: CivitaiModelVersion | undefined) {
+      const lora = installable(m.type);
+      const source = () => ({
+        kind: lora ? "lora" : "model",
+        site: "civitai",
+        title: m.name,
+        link: `https://civitai.com/models/${m.id}`,
+        name: !lora
+          ? mine.serving(m.id)
+          : mine.lora(v?.libraryId)?.installed
+            ? v?.libraryId
+            : mine.installed(m.id)?.id,
+        picture: v?.images?.[0]?.thumbnail,
+      });
+      // A LoRA to install joins once its own Install is pressed, by the name it lands under.
+      const waits = () => lora && !source().name && !!v && !v.earlyAccess && installs();
+      return toProject({
         title: m.name,
         prompts: [m.name],
-        sources: async (project) => {
-          const lora = installable(m.type);
-          let name = !lora
-            ? mine.serving(m.id)
-            : mine.lora(v?.libraryId)?.installed
-              ? v?.libraryId
-              : mine.installed(m.id)?.id;
-          if (!name && lora && v && !v.earlyAccess && installs() && !project.tryOff) {
-            const d = await api.request("POST /api/library/install", {
-              body: { link: `https://civitai.com/models/${m.id}?modelVersionId=${v.id}` },
-            });
-            name = d.name.replace(/\.[^.]+$/, "");
-          }
-          return [
-            {
-              kind: lora ? "lora" : "model",
-              site: "civitai",
-              title: m.name,
-              link: `https://civitai.com/models/${m.id}`,
-              name,
-              picture: v?.images?.[0]?.thumbnail,
-            },
-          ];
+        sources: (project) => Promise.resolve(waits() && !project.tryOff ? [] : [source()]),
+        wants: () => {
+          const base = v?.baseModel;
+          const model: Wanted[] =
+            base && !source().name && installs() && !mine.takers(base).length
+              ? [{ kind: "model", name: base, from: base }]
+              : [];
+          return Promise.resolve(
+            waits()
+              ? [
+                  ...model,
+                  {
+                    kind: "lora",
+                    name: m.name,
+                    from: `https://civitai.com/models/${m.id}?modelVersionId=${v!.id}`,
+                    source: source(),
+                    picked: true,
+                  },
+                ]
+              : model,
+          );
         },
-      }),
+      });
+    },
     /** Use in Composer for an installed LoRA: none where the account can't use LoRAs or no model here runs it. */
     useLora(id?: string): (() => void) | undefined {
       const entry = mine.lora(id);

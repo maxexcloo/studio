@@ -6,8 +6,7 @@ import { importEach } from "../browse/bulk-import";
 import { SelectingBar } from "../browse/frame";
 import type { Hides } from "../browse/hides";
 import { SelectedActions } from "../browse/selected-actions";
-import { useAddToProject } from "../items/send/add-to-project";
-import { mediaToAdd } from "./civitai-actions";
+import type { Handoff } from "./civitai-actions";
 import type { Saved } from "./civitai-lists";
 import { hideOf, refOf, type Entry } from "./civitai-menu";
 import { importCivitaiMedia } from "./queries";
@@ -18,6 +17,7 @@ export function SelectedBar(props: {
   /** How many there are to choose from. */
   total: number;
   saved: Saved;
+  handoff: Handoff;
   hides: Hides;
   onAll: () => void;
   onDone: () => void;
@@ -26,7 +26,6 @@ export function SelectedBar(props: {
 }) {
   const [busy, setBusy] = createSignal(false);
   const media = () => props.entries.flatMap((e) => ("item" in e ? [e] : []));
-  const toProject = useAddToProject();
   // Those already imported stay as they are, so nothing arrives twice.
   const fresh = () => media().filter((m) => !m.item.mediaId);
   const refs = () => props.entries.map(refOf);
@@ -64,7 +63,7 @@ export function SelectedBar(props: {
         }}
         collections={() => props.saved.rows(refs())}
         hides={() => props.entries.map((e) => hideOf(props.hides, e))}
-        project={media().length ? toProject(mediaToAdd(media().map((m) => m.item))) : []}
+        project={media().length ? props.handoff.mediaToProject(media().map((m) => m.item)) : []}
         onDone={props.onDone}
       />
     </SelectingBar>

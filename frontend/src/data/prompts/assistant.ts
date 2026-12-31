@@ -29,6 +29,8 @@ export const assistantKeys = {
   nextSteps: (id: number, mode: string, context = "") =>
     ["assistant", "next-steps", id, mode, context] as const,
   recreation: (id: number, model: string) => ["assistant", "recreation", id, model],
+  /** The LoRAs that suit a written prompt on a model. */
+  suitedLoras: (model: string, prompt: string) => ["assistant", "suited-loras", model, prompt],
   trailStep: (trail: string, key: string) => ["assistant", "trail-step", trail, key],
 } as const;
 

@@ -4232,7 +4232,7 @@ export type LibrarySuggestedEntry = { "entry": AgentFleetModel; "text": string; 
 
 export type LibraryTemplate = { "actions"?: Array<string>; "aspect"?: string; "description": string; "dynamic"?: boolean; "fresh"?: boolean; "group"?: LibraryTemplateGroup; "id": string; "instruction": string; "kind": string; "modifier"?: boolean; "name": string; "needs"?: LibraryNeed; "open"?: boolean; "opposes"?: string; "pick"?: boolean; "speech"?: LibrarySpeech; "uncensored"?: boolean; "unreviewed"?: boolean; "video"?: string; };
 
-export type LibraryTemplateGroup = "Action & Story" | "Camera" | "Fix" | "Outfit & Pose" | "People" | "Scene" | "Social & Creative" | "Style";
+export type LibraryTemplateGroup = "Action & Story" | "Camera" | "Fix" | "Outfit & Pose" | "People" | "Scene" | "Social & Creative" | "Style" | "What Happens Next";
 
 export type LibraryTemplateList = { "items": Array<LibraryTemplate> | null; };
 

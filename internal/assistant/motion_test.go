@@ -229,6 +229,15 @@ func TestMotionIdeasInstructionAsksForScenes(t *testing.T) {
 			t.Errorf("next steps lack %q:\n%s", want, ideas)
 		}
 	}
+	clip := nextStepsInstruction(items.Media{Kind: "video", Prompt: "lighthouse keeper at dusk"}, rewriting.ActionAnimate, &motionAsk{seconds: 5, extends: true}, true, "")
+	for _, want := range []string{"The attached picture is the frame it ends on", "carries on from this one's last frame, without repeating"} {
+		if !strings.Contains(clip, want) {
+			t.Errorf("a clip's next steps lack %q:\n%s", want, clip)
+		}
+	}
+	if strings.Contains(clip, "first frame") {
+		t.Errorf("a clip is taken for an image:\n%s", clip)
+	}
 	if strings.Contains(ideas, "14 to 35 words") {
 		t.Errorf("motion ideas are cut to change-sized requests:\n%s", ideas)
 	}

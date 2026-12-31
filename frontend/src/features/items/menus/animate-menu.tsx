@@ -3,7 +3,13 @@ import { Clapperboard, PenLine, SlidersHorizontal, Timer } from "lucide";
 import type { AssistantAnimateInputInput, StoreMedia } from "../../../api/types.gen";
 import { useItemChoices } from "../../../app/items/item-choices";
 import { useReviewFirst } from "../../../app/items/review-first";
-import { joining, suits, templateGroups, toggled } from "../../../app/library/template-menu";
+import {
+  allows,
+  joining,
+  suits,
+  templateGroups,
+  toggled,
+} from "../../../app/library/template-menu";
 import { ready } from "../../../queries/client/client";
 import { useTemplates } from "../../../queries/library/library";
 import { offered, useMediaModels } from "../../../queries/models/models";
@@ -145,10 +151,15 @@ export function useAnimateMenu(
       : [];
   };
   // Without the assistant only templates with a video direction can run.
-  const themes = () => all().filter((t) => !t.modifier && (writing() || t.video));
+  const themes = (m: StoreMedia) =>
+    all().filter(
+      (t) =>
+        !t.modifier &&
+        (writing() || t.video) &&
+        allows(t, m.kind === "video" ? "extend" : "animate"),
+    );
   const menu = (m: StoreMedia): MenuItem[] => {
-    const ideas =
-      m.kind === "image" ? suggestions.items("motion", m) : { options: [], refresh: [] };
+    const ideas = suggestions.items("motion", m);
     return [
       ...menuSection([
         ...animating.settings(m),
@@ -156,7 +167,7 @@ export function useAnimateMenu(
         ...(writing() ? [...modifiers(m), reviewRow(animating.review)] : []),
       ]),
       ...ideaSections(
-        templateGroups(themes(), (t) => ({
+        templateGroups(themes(m), (t) => ({
           onSelect: () =>
             writing() ? animating.run(m, { theme: t.id }) : animating.motion(m, t.video!),
           several: (batch) => ({

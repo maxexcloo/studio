@@ -489,6 +489,7 @@ export default function Civitai() {
       refreshing={view.saved ? savedEntries.refreshing() : (byId() ? owned : source()).isRefetching}
       selection={
         <SelectedBar
+          handoff={handoff}
           entries={entries().filter((e) => selected()?.has(e.key))}
           total={entries().length}
           saved={saved}

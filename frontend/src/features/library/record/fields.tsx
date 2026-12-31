@@ -28,9 +28,14 @@ const SHOWN = [
   { value: "edit", label: "Edit" },
   { value: "recreate", label: "Recreate" },
 ];
+const ANIMATES = [
+  { value: "both", label: "Animate & Extend" },
+  { value: "animate", label: "Animate" },
+  { value: "extend", label: "Extend" },
+];
 /** The folders each type of template sits in, as Studio takes them. */
 const FOLDERS: Record<string, LibraryTemplateGroup[]> = {
-  animate: ["Action & Story", "Camera", "People", "Social & Creative"],
+  animate: ["Action & Story", "Camera", "People", "Social & Creative", "What Happens Next"],
   change: ["Fix", "Outfit & Pose", "Scene", "Social & Creative", "Style"],
 };
 /** Whether a template still needs a folder: every one but a modifier, an uncensored one, an Improve Prompt one or one that leads its menu. */
@@ -196,6 +201,7 @@ export function Fields(props: {
                 modifier: on || undefined,
                 ...(on
                   ? {
+                      actions: undefined,
                       dynamic: undefined,
                       fresh: undefined,
                       group: undefined,
@@ -206,6 +212,16 @@ export function Fields(props: {
               })
             }
           />
+          <Show when={!d().modifier}>
+            <Labelled label="Show In">
+              <Segmented
+                label="Show In"
+                value={d().actions?.length === 1 ? d().actions![0] : "both"}
+                options={ANIMATES}
+                onChange={(v) => props.set({ actions: v === "both" ? undefined : [v] })}
+              />
+            </Labelled>
+          </Show>
           <AnimateFields id={props.id} data={d()} set={props.set} />
         </Show>
         <Show when={!d().modifier && FOLDERS[kind()]}>

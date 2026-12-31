@@ -45,7 +45,7 @@ func (s *Service) nextStepsItem(ctx context.Context, a accounts.Account, input I
 	if item.Hidden && item.Origin != "dream" || item.Kind != "image" && item.Kind != "video" {
 		return items.Media{}, savedKey{}, sql.ErrNoRows
 	}
-	if item.Kind == "video" && input.Mode != "" {
+	if item.Kind == "video" && input.Mode != "" && input.Mode != rewriting.ActionAnimate {
 		return items.Media{}, savedKey{}, plugin.ErrToolArguments
 	}
 	return item, savedKey{account: a.ID, media: item.ID, mode: input.Mode}, nil
@@ -91,8 +91,8 @@ func (s *Service) nextSteps(ctx context.Context, a accounts.Account, input Input
 	}
 }
 
-// writeNextSteps suggests changes to an item or, for an image's animate mode, what animating it
-// could show, and keeps them for the viewer's menus. When cloudOnly is true (speculative preload),
+// writeNextSteps suggests changes to an item or, in animate mode, what animating an image or
+// extending a clip could show, and keeps them for the viewer's menus. When cloudOnly is true (speculative preload),
 // it will not fall back onto a local Radiance chat model.
 func (s *Service) writeNextSteps(ctx context.Context, a accounts.Account, item items.Media, key savedKey, gen uint64, model string, cloudOnly bool) (Draft, error) {
 	ctx, done := asking.WithCall(asking.WithJob(s.WriteFor(ctx, a), "next-steps"))
@@ -111,6 +111,10 @@ func (s *Service) writeNextSteps(ctx context.Context, a accounts.Account, item i
 	if item.Kind == "image" && s.Media != nil {
 		image, _ = s.Media.ThumbnailURL(item, 1<<20)
 	}
+	if item.Kind == "video" && key.mode == rewriting.ActionAnimate && s.Media != nil {
+		// A clip is continued from the frame it ends on; without it the ideas go by its details.
+		image, _ = s.Media.LastFrameURL(ctx, item, 1<<20)
+	}
 	// On refresh, move away from what the menus last offered.
 	s.recall(ctx, key)
 	before, _ := s.saved.get(key)
@@ -124,7 +128,7 @@ func (s *Service) writeNextSteps(ctx context.Context, a accounts.Account, item i
 	offered, count := before.Steps, nextStepsCount
 	var motion *motionAsk
 	if key.mode == rewriting.ActionAnimate {
-		motion = s.motionAsk(ctx, a, key)
+		motion = s.motionAsk(ctx, a, key, item)
 		offered, count = motion.shown, motionIdeasCount
 	}
 	build := func(seeing bool) string {
@@ -358,7 +362,10 @@ func (s *Service) PreloadNextSteps(account int64, payload any) {
 
 func nextStepsInstruction(item items.Media, mode rewriting.Action, motion *motionAsk, seeing bool, extraContext string) string {
 	lead := "You suggest changes to a finished " + item.Kind + " a person made in a media studio, drawn from its details below, including what it shows and its tags, and its prompt (the user message)."
-	if seeing {
+	switch {
+	case seeing && item.Kind == "video":
+		lead = "You suggest what happens next in a finished video a person made in a media studio. The attached picture is the frame it ends on: go by what you see in it, with the video's details and prompt (the user message) as extra context."
+	case seeing:
 		lead = "You suggest changes to the attached finished " + item.Kind + " a person made in a media studio. Go by what you see in it, with its details and prompt (the user message) as extra context."
 	}
 	parts := []string{lead}

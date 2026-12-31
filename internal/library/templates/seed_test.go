@@ -138,13 +138,19 @@ func TestRetiredBuiltInsRemoveUneditedAndKeepCustomAndNonBuiltIns(t *testing.T) 
 		t.Fatal(err)
 	}
 	all := accounts.Account{Access: accounts.Access{Features: map[string]bool{"uncensoredModels": true}}}
-	items, err := records.Entries(ctx, db, 0, "styles", "", "", all, 100)
-	if err != nil {
-		t.Fatal(err)
-	}
 	byID := map[string]records.Entry{}
-	for _, e := range items {
-		byID[e.ID] = e
+	for after := ""; ; {
+		page, err := records.Entries(ctx, db, 0, "styles", "", after, all, 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range page {
+			byID[e.ID] = e
+		}
+		if len(page) < 100 {
+			break
+		}
+		after = page[len(page)-1].ID
 	}
 	if _, ok := byID[unedited]; ok {
 		t.Fatalf("unedited retired built-in %q should have been removed", unedited)
