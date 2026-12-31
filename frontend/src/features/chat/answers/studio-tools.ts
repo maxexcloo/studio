@@ -334,7 +334,12 @@ function preferencesInfo(
   });
 }
 
-function assistantInfo(name: string, value: unknown, resolve: ToolResolvers) {
+function assistantInfo(
+  name: string,
+  args: Record<string, unknown>,
+  value: unknown,
+  resolve: ToolResolvers,
+) {
   if (!isRecord(value)) return undefined;
   if (name === "suggest_loras") {
     const picks = list(value.loras).filter(isRecord);
@@ -371,6 +376,13 @@ function assistantInfo(name: string, value: unknown, resolve: ToolResolvers) {
       })),
     });
   }
+  const versions = strings(value.variations);
+  if (name === "rewrite_prompt" && versions.length)
+    return finish({
+      context: clip(str(args.vary), 48) || undefined,
+      badge: count(versions.length, "Version"),
+      lines: versions.map((text, i) => [`Version ${i + 1}`, text]),
+    });
   if (name === "rewrite_prompt" || name === "suggest_negative") {
     return finish({
       badge: name === "rewrite_prompt" ? "Rewritten" : "Ready",
@@ -380,6 +392,40 @@ function assistantInfo(name: string, value: unknown, resolve: ToolResolvers) {
       ],
     });
   }
+  if (name === "recreate_prompt") {
+    const model = str(value.model) || str(args.generation_model);
+    const seconds = num(value.seconds);
+    return finish({
+      context: model ? resolve.model(model) : undefined,
+      badge: "Ready",
+      lines: [
+        ["Prompt", str(value.prompt)],
+        ["Negative", str(value.negative)],
+        ["Size", str(value.size).replace("x", " × ")],
+        ["Length", seconds ? `${seconds} s` : ""],
+        [
+          "LoRAs",
+          list(value.loras)
+            .filter(isRecord)
+            .map((l) => {
+              const strength = num(l.strength);
+              const title = str(l.title) || resolve.lora(str(l.name));
+              return strength === undefined ? title : `${title} (${strength})`;
+            })
+            .join(", "),
+        ],
+      ],
+    });
+  }
+  if (name === "write_character")
+    return finish({
+      context: str(value.name) || undefined,
+      badge: "Not Saved",
+      lines: [
+        ["Name", str(value.name)],
+        ["Appearance", str(value.appearance)],
+      ],
+    });
   if (name === "inspect_image") {
     const issue = str(value.issue);
     return finish({
@@ -412,7 +458,7 @@ const preferences: ToolReader = {
   info: ({ name, args, value, resolve }) => preferencesInfo(name, args, value, resolve),
 };
 const assistant: ToolReader = {
-  info: ({ name, value, resolve }) => assistantInfo(name, value, resolve),
+  info: ({ name, args, value, resolve }) => assistantInfo(name, args, value, resolve),
 };
 /** How the tools of Studio's own and Chat's are read; any other's answer reads as whatever it holds. */
 export const studioTools: ToolReaders = {
@@ -441,9 +487,11 @@ export const studioTools: ToolReaders = {
   models: { info: ({ args, value, resolve }) => modelsInfo(args, value, resolve) },
   preferences,
   queue,
+  recreate_prompt: assistant,
   rewrite_prompt: assistant,
   set_preferences: preferences,
   suggest_loras: assistant,
   suggest_negative: assistant,
   suggest_prompt: assistant,
+  write_character: assistant,
 };

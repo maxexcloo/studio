@@ -11,11 +11,13 @@ import (
 	"slices"
 
 	libraryguides "github.com/maxexcloo/studio/internal/library/guides"
+	libraryloras "github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/library/modelrecords"
 	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/ideas"
 	"github.com/maxexcloo/studio/internal/llm/motion"
+	"github.com/maxexcloo/studio/internal/llm/prompts"
 	"github.com/maxexcloo/studio/internal/llm/target"
 	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -68,8 +70,9 @@ func (s *Service) draftKind(ctx context.Context, a accounts.Account, generation,
 type promptsForm struct {
 	Model  string `json:"model"`
 	Prompt string `json:"prompt,omitempty"`
-	// GenerationModel and ReferenceIDs are the draft's, which the ideas are written for.
+	// GenerationModel, LoRAs and ReferenceIDs are the draft's, which the ideas are written for.
 	GenerationModel string   `json:"generationModel,omitempty"`
+	LoRAs           []string `json:"loras,omitempty"`
 	ReferenceIDs    []int64  `json:"referenceIds,omitempty"`
 	Offered         []string `json:"offered,omitempty"`
 }
@@ -146,7 +149,7 @@ func (s *Service) Write(ctx context.Context, a accounts.Account, in promptsForm)
 	}
 	brief.Request, brief.Beside = in.Prompt, in.Offered
 	brief.Goal = writer.Goal(in.Prompt, len(references))
-	guide, err := s.ideasGuide(ctx, a, &brief, in.GenerationModel, len(references) > 0)
+	guide, err := s.ideasGuide(ctx, a, &brief, in.GenerationModel, in.LoRAs, len(references) > 0)
 	if err != nil {
 		return promptIdeas{}, err
 	}
@@ -171,9 +174,14 @@ func (s *Service) Write(ctx context.Context, a accounts.Account, in promptsForm)
 	return out, nil
 }
 
-// ideasGuide adds what the Library says of the draft's generation model to a brief, and returns its
+// ideasGuide adds what the Library says of the draft's generation model and LoRAs to a brief, and returns its
 // prompting guide's name and version. A draft with pictures doesn't say what each is for.
-func (s *Service) ideasGuide(ctx context.Context, a accounts.Account, b *ideas.Brief, model string, pictures bool) (string, error) {
+func (s *Service) ideasGuide(ctx context.Context, a accounts.Account, b *ideas.Brief, model string, loras []string, pictures bool) (string, error) {
+	about, err := libraryloras.About(ctx, s.Store, a, loras)
+	if err != nil {
+		return "", err
+	}
+	b.About = target.LoRASelection(about, nil)
 	if model == "" {
 		return "", nil
 	}
@@ -194,7 +202,7 @@ func (s *Service) ideasGuide(ctx context.Context, a accounts.Account, b *ideas.B
 	if pictures {
 		run = target.GuideRun{}
 	}
-	b.Model, b.About, b.Guide = model, target.Strengths(model, strengths), target.GuideIn(model, guides, run)
+	b.Model, b.About, b.Guide = model, prompts.Lines(b.About, target.Strengths(model, strengths)), target.GuideIn(model, guides, run)
 	prompting, err := s.Store.Models.Prompting(ctx, kin)
 	if err != nil {
 		return "", err

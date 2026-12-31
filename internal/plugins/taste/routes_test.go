@@ -114,6 +114,47 @@ func TestTastePromptsKeepToNever(t *testing.T) {
 	}
 }
 
+// The writer of prompt ideas is told of the LoRAs the draft runs with, whether or not it names a model.
+func TestPromptIdeasAreWrittenForTheDraftsLoRAs(t *testing.T) {
+	t.Parallel()
+	for name, body := range map[string]string{
+		"with a model":    `{"model":"cloud/text","generationModel":"` + radiancefake.ImageModel + `","loras":["netting"]}`,
+		"without a model": `{"model":"cloud/text","loras":["netting"]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			upstream := httptest.NewServer(radiancefake.New())
+			t.Cleanup(upstream.Close)
+			var mu sync.Mutex
+			told, asked := 0, 0
+			cloud := &plugin.Cloud{Chat: func(_ context.Context, _ string, messages []radiance.ChatMessage) (string, error) {
+				mu.Lock()
+				defer mu.Unlock()
+				asked++
+				for _, m := range messages {
+					if strings.Contains(m.Content, "Knotted rope textures") && strings.Contains(m.Content, "kn0t") {
+						told++
+						break
+					}
+				}
+				return tastetest.Answered(messages), nil
+			}}
+			s, a := tasteStore(t, func(deps *plugin.Services) { deps.Radiance, deps.Cloud = radiance.New(upstream.URL, ""), cloud })
+			tastetest.Write(t, s.Store, func(tx *sql.Tx) error {
+				_, err := tx.Exec(`INSERT INTO library_items(owner_id,kind,id,name,description,data,version,uncensored)
+					VALUES (0,'loras','netting','Netting','Knotted rope textures','{"triggers":["kn0t"]}',1,0)`)
+				return err
+			})
+			a.Access = accounts.Access{AllModels: true, Features: map[string]bool{"promptAssistant": true, "cloudModels": true}}
+			w := httptest.NewRecorder()
+			plugin.Handle(s.promptideas.Write).Serve(w, httptest.NewRequest(http.MethodPost, "/prompts", strings.NewReader(body)), a)
+			if w.Code != 200 || asked == 0 || told != asked {
+				t.Errorf("status %d, %d of %d requests told of the LoRA: %s", w.Code, told, asked, w.Body)
+			}
+		})
+	}
+}
+
 // Prompt ideas leave a Radiance model that has to load to the cloud, unasked, and turn to Radiance
 // only without a cloud or once it is out, found out before or during the call.
 func TestPromptIdeasLeaveAColdModelUnasked(t *testing.T) {
