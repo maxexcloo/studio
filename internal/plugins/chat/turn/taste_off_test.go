@@ -21,12 +21,15 @@ func TestChatLeavesTasteAloneWhereOff(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct{ on, tools bool }{{true, true}, {false, true}, {true, false}, {false, false}} {
 		on := c.on
-		var system string
+		var system, all string
 		var offered []string
 		turns := make(chan plugin.ChatTurn, 8)
 		s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, tools []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
 			if strings.HasPrefix(messages[0].Content, "You are the Studio assistant.") {
-				system, offered = messages[0].Content, nil
+				system, all, offered = messages[0].Content, "", nil
+				for _, m := range messages {
+					all += m.Content
+				}
 				for _, tool := range tools {
 					offered = append(offered, tool.Function.Name)
 				}
@@ -68,7 +71,7 @@ func TestChatLeavesTasteAloneWhereOff(t *testing.T) {
 		if strings.Contains(deferred, "taste") == on {
 			t.Errorf("on %t: to be found are %q", on, deferred)
 		}
-		if strings.Contains(system, "The user has Taste turned off for Chats") == on || strings.Contains(system, "Lean toward what they like") != on || !strings.Contains(system, "linen") {
+		if strings.Contains(system, "The user has Taste turned off for Chats") == on || strings.Count(all, "Lean toward what they like") != map[bool]int{true: 1}[on] || !strings.Contains(system, "linen") {
 			t.Errorf("on %t: told %s", on, system)
 		}
 	}

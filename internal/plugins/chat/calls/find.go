@@ -22,7 +22,7 @@ const findTool = "find_tools"
 const mostFound = 8
 
 var findDefinition = radiance.ChatTool{Type: "function", Function: radiance.ToolDefinition{Name: findTool,
-	Description: "Find additional Studio tools and the person's connected tools (names with two underscores) by what they do. Those found are offered to you from your next step.",
+	Description: "Find additional Studio tools and the person's connected tools (names with two underscores) by what they do, or the rest of an offered tool's arguments by its name. Those found are offered to you, whole, from your next step.",
 	Parameters:  json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"query":{"type":"string","description":"A few words on what the tool should do, such as \"civitai\", \"dream project\", \"settings\", or \"turn on a light\"."}},"required":["query"]}`)}}
 
 // find offers the searchable tools whose names and descriptions have the most words that are or

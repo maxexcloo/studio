@@ -43,7 +43,14 @@ func (s *Service) Offer(a accounts.Account, model radiance.Capabilities, withToo
 			step.DeferredBuiltins = append(step.DeferredBuiltins, name)
 			continue
 		}
-		step.Offered = append(step.Offered, shown(name, tool, a))
+		offered := shown(name, tool, a)
+		if deferBuiltins && rare[name] != nil {
+			// Found, it stays where it was, with every argument.
+			if step.Searchable[name] = further(name, tool); !slices.Contains(found, name) {
+				offered = brief(name, offered)
+			}
+		}
+		step.Offered = append(step.Offered, offered)
 	}
 	step.Offered = append(step.Offered, standingDefinition, enhanceDefinition, charactersDefinition, memoryDefinition, askDefinition, planDefinition, todayDefinition)
 	// Past a handful, infrequent built-in and connected tools are found by search rather than all sent each step.
@@ -60,7 +67,7 @@ func (s *Service) Offer(a accounts.Account, model radiance.Capabilities, withToo
 	}
 	for _, name := range found {
 		_, theirs := outside[name]
-		if tool, ok := step.Searchable[name]; ok && (!theirs || manyOutside) {
+		if tool, ok := step.Searchable[name]; ok && rare[name] == nil && (!theirs || manyOutside) {
 			step.Offered = append(step.Offered, shown(name, tool, a))
 		}
 	}

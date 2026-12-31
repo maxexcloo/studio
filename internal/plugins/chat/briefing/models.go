@@ -9,28 +9,26 @@ import (
 	"github.com/maxexcloo/studio/internal/generation"
 	"github.com/maxexcloo/studio/internal/llm/target"
 	"github.com/maxexcloo/studio/internal/modelnames"
-	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
-	"github.com/maxexcloo/studio/internal/tools"
 )
 
-// startModel is the model the account's new work of a kind starts on (tools.ResolveModel), or "" where
+// startModel is the model the account's new work of a kind starts on where a call names none (generation.Service.Unnamed), or "" where
 // none can be picked.
 func (s *Service) startModel(ctx context.Context, a accounts.Account, kind string) (string, error) {
 	if s.Radiance == nil {
 		return "", nil
 	}
-	model, err := tools.ResolveModel(ctx, s.Services, a, generation.Role(kind), "")
+	model, _, err := generation.Service{Services: s.Services}.Unnamed(ctx, a, kind, "")
 	if err != nil {
 		// A Studio with no model of the kind has none to name.
-		if _, none := errors.AsType[plugin.ToolError](err); !none {
+		if _, none := errors.AsType[generation.Unavailable](err); !none {
 			slog.Warn("Chat could not pick the default model", "kind", kind, "error", err)
 		}
 		return "", nil
 	}
-	return model.Model, nil
+	return model, nil
 }
 
 // GenerationModels names the models the account's images and videos start on for the system prompt,

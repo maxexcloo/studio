@@ -27,6 +27,8 @@ func TestACardsPromptKeepsWhereItBeganAndWhoWroteIt(t *testing.T) {
 			want: []string{"dream  Coast: a reef", "varied writer : a coral reef"}},
 		"a remake left as it was": {card: Card{Source: "remaster", Prompt: "a fern"}, in: Inputs{Unadapted: true}, source: source, made: made,
 			want: []string{"typed  : fern", "enhanced helper : a fern", "skipped  Not adapted to the model, as no text model could rewrite it: a fern"}},
+		"a clip nobody could script": {card: Card{Source: "taste", Prompt: "a reef"}, in: Inputs{Unscripted: true},
+			want: []string{"dream  Coast: a reef", "skipped  Runs its prompt as it is, as no text model could write how it moves: a reef"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got := []string{}

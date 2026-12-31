@@ -222,6 +222,41 @@ func (s Service) resolveTier(ctx context.Context, a accounts.Account, kind, tier
 	return s.pickClass(ctx, a, kind, speed, defaults)
 }
 
+// Unnamed is the model of a kind (image, edit or video) that an assistant's work runs on where it names none: the
+// class's it asks for, else the account's default. One the account's Taste never uses, which WantedSettings would
+// refuse, gives way to Studio's pick of the rest, of that class where one is asked for.
+func (s Service) Unnamed(ctx context.Context, a accounts.Account, kind, tier string) (string, bool, error) {
+	s = s.Once(ctx, a)
+	model, switched, err := s.resolveTier(ctx, a, kind, tier)
+	if err != nil || model == "" {
+		return model, switched, err
+	}
+	never, facts, err := s.never(ctx, a)
+	if err != nil || !neverModel(never, facts, model) {
+		return model, switched, err
+	}
+	output := kind
+	if kind == "edit" {
+		output = "image"
+	}
+	entries, err := s.catalogue(ctx, a, output)
+	if err != nil {
+		return "", false, err
+	}
+	entries = slices.DeleteFunc(entries, func(m ModelEntry) bool { return neverModel(never, facts, m.ID) })
+	speeds := capability.Speeds
+	if speed := capability.SpeedOf(tier); speed != "" {
+		speeds = []string{speed}
+	}
+	for _, speed := range speeds {
+		if other, err := s.pickSpeed(ctx, entries, kind, speed); err != nil || other != "" {
+			return other, false, err
+		}
+	}
+	// With nothing else to run, the refusal says why.
+	return model, switched, nil
+}
+
 func (s Service) resolveText(ctx context.Context, a accounts.Account) (Resolution, error) {
 	defaults, err := s.defaults(ctx, a)
 	if err != nil {

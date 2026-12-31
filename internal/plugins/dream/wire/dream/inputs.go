@@ -75,6 +75,8 @@ type Inputs struct {
 	Writer string `json:"writer,omitempty"`
 	// Unadapted says a remade clip keeps its prompt though its model reads another form.
 	Unadapted bool `json:"unadapted,omitempty"`
+	// Unscripted says a clip keeps its prompt, as no text model wrote how it moves.
+	Unscripted bool `json:"unscripted,omitempty"`
 }
 
 // SavedInput is an item the person saved on an outside site, which Dream makes something of without

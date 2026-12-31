@@ -424,6 +424,20 @@ func TestWriteClipWritesTheMotionPromptForTheModel(t *testing.T) {
 		!strings.Contains((*chosen)[1], "Theme: Catch a breath.") || strings.Contains((*chosen)[1], "Chase") {
 		t.Fatalf("Pick for Me should run what it chose for the picture: %v %v", err, *chosen)
 	}
+	if in := wire.ReadInputs(c.Inputs); !strings.Contains(in.Ideas[0].Detail, "Pick for Me chose Pause") {
+		t.Errorf("Prompt History doesn't name what Pick for Me chose: %+v", in.Ideas)
+	}
+
+	// Once no model could look at the picture, the rest of the clip is written without waiting for one again.
+	models, err := p.Radiance.Catalogue(ctx, p.Store.Models, a2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	*chosen = nil
+	if theme, pictures, err := p.pickTheme(ctx, a2, models, picking, motion.Brief{Opening: &items.Media{Kind: "image", Caption: "A quiet pier."}}, []string{"data:image/png;base64,AA=="}); err != nil ||
+		theme.Name != "Pause" || pictures != nil || len(*chosen) != 1 || strings.Contains((*chosen)[0], "base64") {
+		t.Fatalf("chose %q with %d pictures left, %v: %v", theme.Name, len(pictures), err, *chosen)
+	}
 
 	// Without a theme an animate card whose writer fails returns false rather than falling back to
 	// a static still-image prompt.

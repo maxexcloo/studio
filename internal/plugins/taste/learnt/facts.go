@@ -2,6 +2,7 @@ package learnt
 
 import (
 	"context"
+	"log/slog"
 
 	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/library/modelrecords"
@@ -25,9 +26,13 @@ func ReadFacts(ctx context.Context, deps plugin.Services) (taste.Facts, error) {
 	if deps.Cloud != nil && deps.Cloud.Kind != nil {
 		f.Listed = func(model string) bool { return deps.Cloud.Kind(model) != "" }
 	}
-	// While Radiance doesn't answer, no model has a family or traits to match.
+	// While Radiance doesn't answer, no model has a family or traits to match, so the log says likes and rules about
+	// them don't hold.
 	models, err := deps.Radiance.Catalogue(ctx, deps.Store.Models, everyModel)
 	if err != nil {
+		if ctx.Err() == nil {
+			slog.Warn("Taste knows no model's family or traits while Radiance can't be read, so nothing liked or ruled out by them counts", "error", err)
+		}
 		return f, nil
 	}
 	cards, err := modelrecords.Capabilities(ctx, deps.Store, models)

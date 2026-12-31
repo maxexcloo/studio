@@ -64,6 +64,8 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 	if w.Modifier != "" {
 		brief.Modifiers = []string{w.Modifier}
 	}
+	// notes say in Prompt History what the clip was written without, and what Pick for Me chose.
+	var notes []string
 	brief.Seconds, _ = core.Number(in.Params["seconds"])
 	loaded := learn.Names(learn.StackOf(in.Params["loras"]))
 	known, about := s.hydrateLoRAAbout(ctx, a, w.Known, append(slices.Clone(loaded), learn.Names(w.Offered)...))
@@ -96,6 +98,7 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 	}
 	if brief.Guides, err = guides.Texts(ctx, s.Store, a, radiance.Kin(models, in.Model)); err != nil {
 		slog.Warn("Dream's motion writer could not read the model's prompting guide", "model", in.Model, "error", err)
+		notes = append(notes, "Written without the model's prompting guide, which couldn't be read")
 	}
 	if w.Opening != 0 {
 		item, err := s.Store.Items.Media(ctx, a.ID, w.Opening)
@@ -128,7 +131,8 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 	}
 	brief.Fresh = true
 	if w.Choice.Open() && brief.Opening != nil {
-		theme, err := s.pickTheme(ctx, a, models, w.Choice, brief, pictures)
+		var theme templates.Template
+		theme, pictures, err = s.pickTheme(ctx, a, models, w.Choice, brief, pictures)
 		if err != nil {
 			slog.Warn("Dream could not choose what suits the clip's picture", "error", err)
 			resetLong()
@@ -136,6 +140,7 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 		}
 		brief.Theme = theme.Direction()
 		brief.Settle(theme.Decides())
+		notes = append(notes, "Pick for Me chose "+theme.Name)
 	}
 	// A slow vision model leaves the text writer part of the wait, and once it fails the text writer
 	// takes the rest of the calls, so the clip still gets its motion.
@@ -170,7 +175,7 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 			if !errors.Is(err, choosing.ErrNoModel) {
 				slog.Warn("Dream's vision writer failed; falling back to text writer", "error", err)
 			}
-			pictures = nil
+			pictures, notes = nil, append(notes, unseen)
 		}
 		return s.WriterReply(ctx, a, models, messages)
 	}
@@ -209,6 +214,11 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 	}
 	c.Prompt = core.TrimPrompt(written.Prompt)
 	written.Note(&in.Ideas[0])
+	for _, note := range notes {
+		if !strings.Contains(in.Ideas[0].Detail, note) {
+			in.Ideas[0].Detail = strings.TrimPrefix(in.Ideas[0].Detail+" · "+note, " · ")
+		}
+	}
 	if stack := chosen(w.Offered, known, written.LoRAs, written.Prompt); len(stack) > 0 {
 		in.Params["loras"] = stack
 		if c.Source == "animate" {
@@ -302,15 +312,19 @@ func (s *Service) clipIdea(ctx context.Context, a accounts.Account, models []rad
 	}
 	steps, err := s.choose(ctx, a, models, brief.Ideas(base), 1)
 	if err == nil && brief.Opening != nil {
-		steps[0].Detail = strings.TrimPrefix(steps[0].Detail+" · Written from the picture's description, not from looking at it", " · ")
+		steps[0].Detail = strings.TrimPrefix(steps[0].Detail+" · "+unseen, " · ")
 	}
 	return steps, nil, err
 }
 
+// unseen says a clip's writer had only words for the picture it opens on.
+const unseen = "Written from the picture's description, not from looking at it"
+
 // pickTheme makes a project's Pick for Me choice for the picture a clip opens on, with a model that sees it, else
-// from what is written of it.
-func (s *Service) pickTheme(ctx context.Context, a accounts.Account, models []radiance.Model, choice templates.Choice, brief motion.Brief, pictures []string) (templates.Template, error) {
-	return choice.Make(ctx, prompts.Lines(brief.Source(), brief.Context, taste.Taste(brief.Taste)), pictures, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
+// from what is written of it. It returns the picture for what is asked next, or none once no model could look at it,
+// so a slow vision model is waited for once.
+func (s *Service) pickTheme(ctx context.Context, a accounts.Account, models []radiance.Model, choice templates.Choice, brief motion.Brief, pictures []string) (templates.Template, []string, error) {
+	theme, err := choice.Make(ctx, prompts.Lines(brief.Source(), brief.Context, taste.Taste(brief.Taste)), pictures, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
 		if len(pictures) > 0 {
 			looking, cancel := context.WithTimeout(ctx, WriterWait/3)
 			reply, err := s.Assistant.AnswerSeeing(s.Writing(looking, a), s.Radiance, models, messages)
@@ -318,11 +332,13 @@ func (s *Service) pickTheme(ctx context.Context, a accounts.Account, models []ra
 			if err == nil || asking.Declined("", err) || ctx.Err() != nil {
 				return reply, err
 			}
-			messages = slices.Clone(messages)
-			messages[1].Images = nil
+			pictures = nil
 		}
+		messages = slices.Clone(messages)
+		messages[1].Images = pictures
 		return s.WriterReply(ctx, a, models, messages)
 	})
+	return theme, pictures, err
 }
 
 // framePicture is the picture a clip opens on, for a model that reads images: an image's
