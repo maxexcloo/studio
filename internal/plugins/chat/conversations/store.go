@@ -18,6 +18,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 const fields = `id,title,model,status,error,turn,updated_at,context_from,instructions,thinking,variety,temperature,top_p,fallback_model,servers,next,pinned,
@@ -48,7 +49,7 @@ func matchedLine(text, query string) string {
 		if start := at - 60; start > 0 {
 			line = "…" + strings.TrimLeftFunc(strings.ToValidUTF8(line[start:], ""), unicode.IsSpace)
 		}
-		return radiance.Truncate(strings.TrimSpace(line), 160)
+		return wording.Truncate(strings.TrimSpace(line), 160)
 	}
 	return ""
 }

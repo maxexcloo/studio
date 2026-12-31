@@ -12,8 +12,8 @@ import (
 	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // loraSummary builds the concise LoRA brief passed to Dream writers: name, description, role,
@@ -66,7 +66,7 @@ func loraSummary(id string, known loras.LoRAs, guide string) string {
 	if len(guidance) > 0 {
 		parts = append(parts, "prompting guide: "+strings.Join(guidance, " "))
 	}
-	return radiance.Line(strings.Join(parts, "; "), loraCharacters)
+	return wording.Line(strings.Join(parts, "; "), loraCharacters)
 }
 
 // hydrateLoRAAbout reads what Library says of each LoRA (loraSummary), with the LoRAs' records where

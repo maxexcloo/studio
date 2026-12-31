@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 const (
@@ -73,7 +74,7 @@ func (s *Service) WriteSaved(ctx context.Context, a accounts.Account, c *wire.Ca
 		return err
 	}
 	c.Prompt = core.TrimPrompt(written.Prompt)
-	in.Title, in.Guides = radiance.Line(written.Title, 80), []string{named}
+	in.Title, in.Guides = wording.Line(written.Title, 80), []string{named}
 	if stack := chosen(w.Offered, w.Known, written.LoRAs, written.Prompt); len(stack) > 0 {
 		if in.Params == nil {
 			in.Params = map[string]any{}

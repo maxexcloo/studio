@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/assistant"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // A prompt repeats another when it swaps at most fewNew of its words and still shares samePrompt of
@@ -26,8 +26,8 @@ func verbatim(a, b string) bool {
 // scene is a prompt's distinct words, but for minor ones.
 func scene(prompt string) map[string]bool {
 	out := map[string]bool{}
-	for _, word := range assistant.Words(prompt) {
-		if !assistant.MinorWords[word] {
+	for _, word := range wording.Words(prompt) {
+		if !wording.MinorWords[word] {
 			out[word] = true
 		}
 	}

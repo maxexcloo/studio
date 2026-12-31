@@ -20,6 +20,7 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // WriteIdea replaces a new idea's template with one a chat model writes, off the GPU path
@@ -105,7 +106,7 @@ func (s *Service) WriteIdea(ctx context.Context, a accounts.Account, c *wire.Car
 			in.Characters = append(in.Characters, x.ID)
 		}
 	}
-	in.Title = radiance.Line(written.Title, 80)
+	in.Title = wording.Line(written.Title, 80)
 	if !w.OnCloud && !w.Sized && w.Shape.Width > 0 && w.Shape.Height > 0 {
 		if ratio, ok := core.ParseAspect(written.Aspect); ok {
 			if w.Lean.Lean("shapes", taste.Orientation(ratio, 1)) > 0 {

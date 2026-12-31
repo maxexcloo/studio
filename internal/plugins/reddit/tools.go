@@ -8,8 +8,8 @@ import (
 
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // The actions of Reddit's tools.
@@ -78,9 +78,9 @@ type toolMedia struct {
 
 func shortPost(p post, text int) toolPost {
 	out := toolPost{ID: p.ID, Title: p.Title, Author: p.Author, Subreddit: p.Subreddit, Created: p.Created, Score: p.Score,
-		Comments: p.Comments, Flair: p.Flair, NSFW: p.NSFW, Link: p.Link, Text: radiance.Truncate(plainText(p.Text), text)}
+		Comments: p.Comments, Flair: p.Flair, NSFW: p.NSFW, Link: p.Link, Text: wording.Truncate(plainText(p.Text), text)}
 	if p.Metadata != nil {
-		out.Prompt = radiance.Truncate(p.Metadata.Prompt, 500)
+		out.Prompt = wording.Truncate(p.Metadata.Prompt, 500)
 	}
 	for _, m := range p.Media {
 		out.Media = append(out.Media, toolMedia{Kind: m.Kind, Caption: m.Caption, MediaID: m.MediaID})
@@ -124,7 +124,7 @@ func (s *service) readTool(ctx context.Context, a accounts.Account, raw json.Raw
 		}
 		comments := shown.Comments[:min(len(shown.Comments), 30)]
 		for i := range comments {
-			comments[i].Body = radiance.Truncate(plainText(comments[i].Body), 500)
+			comments[i].Body = wording.Truncate(plainText(comments[i].Body), 500)
 		}
 		return map[string]any{"post": shortPost(*shown.Post, 3000), "comments": comments}, nil
 	case "comments":
@@ -133,7 +133,7 @@ func (s *service) readTool(ctx context.Context, a accounts.Account, raw json.Raw
 			return nil, err
 		}
 		for i := range page.Items {
-			page.Items[i].Body = radiance.Truncate(plainText(page.Items[i].Body), 500)
+			page.Items[i].Body = wording.Truncate(plainText(page.Items[i].Body), 500)
 		}
 		return map[string]any{"items": page.Items, "next": page.Next}, nil
 	case "subreddits":
@@ -405,12 +405,12 @@ func makeLookPost(p post, textLimit int, mediaRecords []lookMedia) lookPost {
 		Subreddit:  p.Subreddit,
 		Title:      p.Title,
 		Author:     p.Author,
-		Text:       radiance.Truncate(plainText(p.Text), textLimit),
+		Text:       wording.Truncate(plainText(p.Text), textLimit),
 		MediaCount: len(p.Media),
 		Media:      mediaRecords,
 	}
 	if p.Metadata != nil {
-		out.Prompt = radiance.Truncate(p.Metadata.Prompt, 500)
+		out.Prompt = wording.Truncate(p.Metadata.Prompt, 500)
 	}
 	return out
 }

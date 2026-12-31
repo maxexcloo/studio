@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
@@ -101,7 +102,7 @@ func (s Service) presetRuns(ctx context.Context, a accounts.Account, id string) 
 		return false
 	}
 	return slices.ContainsFunc([]string{p.Model, p.FallbackModel}, func(model string) bool {
-		if model == "" || radiance.CloudModel(model) {
+		if model == "" || modelnames.IsCloud(model) {
 			return model != "" && s.cloudAllowed(ctx, a, "chat", model)
 		}
 		models, err := s.catalogue(ctx, a, "chat")
@@ -127,7 +128,7 @@ func (s Service) pickFrom(ctx context.Context, a accounts.Account, kind, chosen 
 		chosen = ""
 	}
 	switchedCloud := false
-	if chosen != "" && (radiance.CloudModel(chosen) || s.Queue.ProviderOf(kind, chosen) == provenance.ProviderCloud) {
+	if chosen != "" && (modelnames.IsCloud(chosen) || s.Queue.ProviderOf(kind, chosen) == provenance.ProviderCloud) {
 		if s.cloudAllowed(ctx, a, kind, chosen) {
 			return chosen, false, nil
 		}
@@ -163,7 +164,7 @@ func (s Service) pickFrom(ctx context.Context, a accounts.Account, kind, chosen 
 		assistant := cmp.Or(s.Assistant, &radiance.Assistant{})
 		ctx = radiance.WithAccount(ctx, a)
 		set, usual := assistant.Default(ctx)
-		if radiance.CloudModel(usual) && !assistant.CloudOut(ctx) && a.Access.Features["cloudModels"] &&
+		if modelnames.IsCloud(usual) && !assistant.CloudOut(ctx) && a.Access.Features["cloudModels"] &&
 			s.Cloud != nil && s.Cloud.Converse != nil {
 			blocked := false
 			if !a.Access.Features["uncensoredModels"] {

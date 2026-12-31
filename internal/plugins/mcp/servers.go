@@ -17,10 +17,10 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/wording"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -332,7 +332,7 @@ func (s *service) outsideCall(o outsideServer, name string) func(context.Context
 		}
 		text := resultText(result)
 		if result.IsError {
-			return nil, plugin.ToolError{Message: o.Name + ": " + radiance.Truncate(text, 1000)}
+			return nil, plugin.ToolError{Message: o.Name + ": " + wording.Truncate(text, 1000)}
 		}
 		// Pictures it returns reach a model that reads them, as Studio's own tools' do.
 		var images []plugin.Image
@@ -371,7 +371,7 @@ func resultText(result *sdk.CallToolResult) string {
 	if text == "" {
 		return "The tool returned no text"
 	}
-	if short := radiance.Truncate(text, maxToolText); len(short) < len(text) {
+	if short := wording.Truncate(text, maxToolText); len(short) < len(text) {
 		return short + "\n… cut here, as the rest is too long"
 	}
 	return text

@@ -8,6 +8,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library/librarytest"
 	"github.com/maxexcloo/studio/internal/library/records"
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/items"
@@ -118,7 +119,7 @@ func TestNormaliseRewritesOrphansOncePerCatalogue(t *testing.T) {
 	if err != nil || read.Model != "lighthouse-iq8r" || read.Settings.LoRAs[0].Name != "film-grain" || read.LoRANames["film-grain"] != "Film Grain" {
 		t.Fatalf("moved: %+v %v", read, err)
 	}
-	if read, _ := db.Items.Media(ctx, account.ID, kept.ID); read.Model != "harbour-i8" || read.ModelName != radiance.ModelName("harbour-i8") {
+	if read, _ := db.Items.Media(ctx, account.ID, kept.ID); read.Model != "harbour-i8" || read.ModelName != modelnames.FromID("harbour-i8") {
 		t.Fatalf("an ambiguous ID changed or wasn't read as words: %q %q", read.Model, read.ModelName)
 	}
 

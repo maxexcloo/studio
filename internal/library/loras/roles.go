@@ -10,6 +10,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -247,7 +248,7 @@ func (k LoRAs) Name(id string) string {
 	if l := k[id]; len(l.names) == 2 && l.names[1] != "" {
 		return l.names[1]
 	}
-	return radiance.ModelName(id)
+	return modelnames.FromID(id)
 }
 
 // Range is the strengths the LoRA takes: its record's, else -2 to 2.

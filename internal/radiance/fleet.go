@@ -8,6 +8,8 @@ import (
 	"net/url"
 	"slices"
 	"time"
+
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // FleetModel is one row of Radiance's fleet: its state, the requests it is running and the requests
@@ -218,7 +220,7 @@ func (c *Client) logFailedLoads(fleet Fleet) {
 				c.failedLoads = map[string]string{}
 			}
 			c.failedLoads[m.ID] = why
-			slog.Warn("Radiance failed to load a model", "model", m.ID, "code", m.ErrorCode, "error", Truncate(m.Error, 2000))
+			slog.Warn("Radiance failed to load a model", "model", m.ID, "code", m.ErrorCode, "error", wording.Truncate(m.Error, 2000))
 		}
 	}
 }

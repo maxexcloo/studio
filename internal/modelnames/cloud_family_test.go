@@ -1,4 +1,4 @@
-package radiance
+package modelnames
 
 import (
 	"encoding/json"

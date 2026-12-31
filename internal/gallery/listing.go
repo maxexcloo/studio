@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/listing"
 )
@@ -152,7 +152,7 @@ func (a Actions) Facets(ctx context.Context, account int64, f listing.GalleryFil
 	// each model of a value the old app stored several in by its own name.
 	facets.Models = slices.Clone(facets.Models)
 	if len(facets.Models) > 0 {
-		nameOf := radiance.ModelNamer(ctx, a.DB.Models)
+		nameOf := modelnames.Namer(ctx, a.DB.Models)
 		for i, v := range facets.Models {
 			if v.Label == v.Value {
 				parts := strings.Split(v.Value, ", ")

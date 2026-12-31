@@ -12,6 +12,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/maxexcloo/studio/internal/modelnames"
 )
 
 // Busy reports whether err means Radiance or the cloud gateway is busy (429, 503), did not answer,
@@ -268,7 +270,7 @@ func (b *Background) wakeChan() <-chan struct{} {
 // call's error, or ctx's while waiting. It holds its lane's turn while it reads the fleet, so the
 // fleet never shows that lane's own requests, but not while it waits.
 func (b *Background) Do(ctx context.Context, work Work, model string, call func(context.Context) error) error {
-	if b.cloud != nil && CloudModel(model) {
+	if b.cloud != nil && modelnames.IsCloud(model) {
 		return b.cloud.Do(ctx, work, model, call)
 	}
 	lane := b.lane(work)
@@ -508,7 +510,7 @@ type TaskState struct {
 
 // State is what task is doing now on model. A cloud model needs no hours for embeddings.
 func (b *Background) State(task Task, model string) TaskState {
-	if b.cloud != nil && CloudModel(model) {
+	if b.cloud != nil && modelnames.IsCloud(model) {
 		state := b.cloud.State(task, "")
 		if task != Embeddings {
 			state.Next = b.State(task, "").Next

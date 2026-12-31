@@ -15,6 +15,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/generation"
 	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/failures"
@@ -115,7 +116,7 @@ func (a API) models(ctx context.Context, account accounts.Account, _ plugin.None
 		model := o.Model
 		var familyName string
 		if model.Metadata.FamilyName != "" {
-			familyName = cmp.Or(brands[model.Metadata.FamilyName], radiance.ModelName(model.Metadata.FamilyName))
+			familyName = cmp.Or(brands[model.Metadata.FamilyName], modelnames.FromID(model.Metadata.FamilyName))
 		}
 		var loraBases []string
 		if !model.NoLoRAs() {
@@ -269,7 +270,7 @@ type jobHistory struct {
 // one in Activity, and a chat's run.
 func (a API) jobHistory(ctx context.Context, account accounts.Account, in jobID) (jobHistory, error) {
 	steps, err := a.DB.Jobs.JobPromptHistory(ctx, account.ID, in.ID)
-	out := jobHistory{Steps: radiance.ShownHistory(ctx, a.DB.Models, steps)}
+	out := jobHistory{Steps: modelnames.ShownHistory(ctx, a.DB.Models, steps)}
 	if out.Steps == nil {
 		out.Steps = provenance.PromptHistory{}
 	}

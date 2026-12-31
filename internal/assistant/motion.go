@@ -8,13 +8,13 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode"
 
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/tools"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // motionIdeasCount is how many motion ideas a menu shows, chosen from motionIdeasAsked.
@@ -98,31 +98,18 @@ func (m *motionAsk) instruction() string {
 	}, "\n")
 }
 
-// Words are text's lowercase words.
-func Words(text string) []string {
-	return strings.FieldsFunc(strings.ToLower(text), func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsNumber(r) && r != '-'
-	})
-}
-
 // quotes reports whether text quotes a spoken line.
 func quotes(text string) bool {
 	return strings.Count(text, `"`) >= 2 || strings.Contains(text, "“") || strings.Contains(text, "<d>")
 }
-
-// MinorWords carry no idea of their own, so two ideas sharing them still differ.
-var MinorWords = map[string]bool{"a": true, "an": true, "and": true, "as": true, "at": true, "her": true, "his": true,
-	"in": true, "into": true, "is": true, "it": true, "its": true, "of": true, "on": true, "the": true, "their": true,
-	"then": true, "to": true, "with": true, "while": true, "from": true, "by": true, "over": true, "up": true,
-	"camera": true, "shot": true, "cuts": true, "cut": true, "close-up": true}
 
 // Overlap is the share of two texts' distinct content words they have in common (Jaccard), leaving
 // out the words to ignore.
 func Overlap(a, b string, ignore map[string]bool) float64 {
 	set := func(text string) map[string]bool {
 		out := map[string]bool{}
-		for _, word := range Words(text) {
-			if !MinorWords[word] && !ignore[word] {
+		for _, word := range wording.Words(text) {
+			if !wording.MinorWords[word] && !ignore[word] {
 				out[word] = true
 			}
 		}

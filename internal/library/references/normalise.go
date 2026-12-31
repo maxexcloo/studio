@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/library/records"
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -75,7 +76,7 @@ func (c catalogue) has(kind, id string) bool {
 	if kind == "lora" {
 		id, _ = strength(id)
 	}
-	return c.known[kind][id] || kind == "model" && (radiance.CloudModel(id) || radiance.HostedFamily(id) != "")
+	return c.known[kind][id] || kind == "model" && (modelnames.IsCloud(id) || modelnames.HostedFamily(id) != "")
 }
 
 // strength splits a LoRA as a request names it, "name:0.8", into its name and ":0.8".
@@ -110,7 +111,7 @@ func (c catalogue) match(kind, id string) string {
 		return to
 	}
 	if kind == "model" {
-		if to := radiance.HostedNamed(Fold(id)); to != "" {
+		if to := modelnames.HostedNamed(Fold(id)); to != "" {
 			return to
 		}
 		if parts := strings.Split(id, ","); len(parts) > 1 {
@@ -271,7 +272,7 @@ func (s *Service) catalogue(ctx context.Context) (catalogue, error) {
 			c.runs[member] = card.ID
 		}
 	}
-	for _, family := range radiance.HostedFamilies() {
+	for _, family := range modelnames.HostedFamilies() {
 		c.add("model", family)
 		c.add("guide", family)
 	}

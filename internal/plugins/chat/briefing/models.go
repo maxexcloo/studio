@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -53,7 +54,7 @@ func (s *Service) GenerationModels(ctx context.Context, account int64, video boo
 			(!a.Access.Features["cloudModels"] || s.Cloud == nil || s.Cloud.Generation == nil) {
 			continue
 		}
-		out.WriteString("\n" + picked.label + " run on " + radiance.NameOfModel(ctx, s.Store.Models, picked.id) + " (model ID " + picked.id + ") unless you name another model.")
+		out.WriteString("\n" + picked.label + " run on " + modelnames.Of(ctx, s.Store.Models, picked.id) + " (model ID " + picked.id + ") unless you name another model.")
 		if models == nil {
 			if models, err = s.Radiance.Catalogue(ctx, s.Store.Models, a); err != nil {
 				slog.Warn("Chat could not look up the prompting guides", "error", err)

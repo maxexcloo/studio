@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // motionCase is an image to animate with sound, and what its motion prompt must ground in.
@@ -64,9 +65,9 @@ var cameraMoves = []string{"push in", "push-in", "pushes in", "pushing in", "dol
 
 // names reports whether text says one of terms as whole words.
 func names(text string, terms []string) bool {
-	text = " " + strings.Join(Words(text), " ") + " "
+	text = " " + strings.Join(wording.Words(text), " ") + " "
 	return slices.ContainsFunc(terms, func(term string) bool {
-		return strings.Contains(text, " "+strings.Join(Words(term), " ")+" ")
+		return strings.Contains(text, " "+strings.Join(wording.Words(term), " ")+" ")
 	})
 }
 

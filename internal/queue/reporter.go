@@ -13,9 +13,9 @@ import (
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/queue/fleet"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/models"
@@ -364,7 +364,7 @@ func (r *Reporter) Stage(ctx context.Context, input media.Input) error {
 		input.Body = media.WithParameters(input.Body, media.Parameters(input.Record, func(kind, id string) string {
 			// A cloud model is named from its ID, as the Library names it once an item holds it.
 			if kind == "model" && r.queue.cloudMakes(id) != "" {
-				return radiance.CloudModelName(id)
+				return modelnames.FromCloudID(id)
 			}
 			return r.queue.db.Models.LibraryName(ctx, kind, id)
 		}))

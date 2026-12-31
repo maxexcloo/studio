@@ -10,6 +10,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library/core"
 	"github.com/maxexcloo/studio/internal/library/modelrecords"
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -185,7 +186,7 @@ func (s *Service) loraTakers(ctx context.Context, a accounts.Account) (loraTaker
 	}
 	cards, err := modelrecords.Capabilities(ctx, s.Store, models)
 	return loraTakers{models, cards, func(model string) bool {
-		return radiance.CloudModel(model) || slices.ContainsFunc(provenance.Kinds, func(kind string) bool {
+		return modelnames.IsCloud(model) || slices.ContainsFunc(provenance.Kinds, func(kind string) bool {
 			return s.Queue.ProviderOf(kind, model) == provenance.ProviderCloud
 		})
 	}}, err

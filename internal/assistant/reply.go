@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/maxexcloo/studio/internal/library/modelrecords"
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -50,13 +51,13 @@ func Kept(ctx context.Context) context.Context { return context.WithValue(ctx, k
 // named is kept for a Radiance model someone named to write with, and ctx for one Studio chose
 // itself, which the browser names in its calls too.
 func (s *Service) named(ctx context.Context, a accounts.Account, model string) context.Context {
-	if model == "" || radiance.CloudModel(model) {
+	if model == "" || modelnames.IsCloud(model) {
 		return ctx
 	}
 	if usual, _ := s.TextModel(ctx, a, ""); usual == model {
 		return ctx
 	}
-	if model = s.modelID(ctx, a, model); model == "" || radiance.CloudModel(model) {
+	if model = s.modelID(ctx, a, model); model == "" || modelnames.IsCloud(model) {
 		return ctx
 	}
 	return Kept(ctx)
@@ -65,15 +66,15 @@ func (s *Service) named(ctx context.Context, a accounts.Account, model string) c
 // spare is the cloud model that writes for the account while Radiance's model m isn't ready, and why
 // it would: the account's own writer, else Studio's. It is empty where m is kept or the cloud's, or no cloud model the account may use is there and answering.
 func (s *Service) spare(ctx context.Context, a accounts.Account, m radiance.Model) (radiance.Model, statistics.ModelReason) {
-	if radiance.CloudModel(m.ID) || ctx.Value(keptKey{}) != nil || s.Assistant == nil || s.Cloud == nil || s.Cloud.Converse == nil || !a.Access.Features["cloudModels"] {
+	if modelnames.IsCloud(m.ID) || ctx.Value(keptKey{}) != nil || s.Assistant == nil || s.Cloud == nil || s.Cloud.Converse == nil || !a.Access.Features["cloudModels"] {
 		return radiance.Model{}, ""
 	}
 	own := s.OwnWriter(ctx, a)
-	if radiance.CloudModel(own.ID) {
+	if modelnames.IsCloud(own.ID) {
 		return own, own.Why
 	}
 	ctx = radiance.WithPreferred(radiance.WithAccount(ctx, a), radiance.Model{})
-	if id, _ := s.Assistant.For(ctx); radiance.CloudModel(id) && !s.Assistant.CloudOut(ctx) {
+	if id, _ := s.Assistant.For(ctx); modelnames.IsCloud(id) && !s.Assistant.CloudOut(ctx) {
 		if usual, err := s.Model(ctx, a, s.Assistant.Named(ctx, id)); err == nil {
 			return usual, statistics.ReasonDefault
 		}
@@ -95,7 +96,7 @@ func (s *Service) reply(ctx context.Context, a accounts.Account, m radiance.Mode
 		return s.answer(radiance.WithPreset(ctx, p), a, m, messages)
 	}
 	waits := wait
-	if !radiance.CloudModel(m.ID) && ctx.Value(keptKey{}) == nil {
+	if !modelnames.IsCloud(m.ID) && ctx.Value(keptKey{}) == nil {
 		waits = leave
 	}
 	reply, err := s.replyOf(radiance.WithPreset(ctx, p), m, messages, waits)
@@ -194,7 +195,7 @@ type patience int
 func (s *Service) replyOf(ctx context.Context, m radiance.Model, messages []radiance.ChatMessage, waits patience) (string, error) {
 	limit := radiance.LoadLimit
 	switch {
-	case radiance.CloudModel(m.ID):
+	case modelnames.IsCloud(m.ID):
 		limit = radiance.CloudWait
 	case waits == leave:
 		limit = radiance.LocalWait

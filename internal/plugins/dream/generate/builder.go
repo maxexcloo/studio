@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/library/templates"
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
@@ -163,7 +164,7 @@ func (b builder) finish(c *wire.Card) {
 
 // trying is why a card runs on a model exploring drew.
 func (b builder) trying(model string) string {
-	name := cmp.Or(b.names[model], radiance.ModelName(model))
+	name := cmp.Or(b.names[model], modelnames.FromID(model))
 	switch {
 	case b.mix.IsNew(model):
 		return "Testing " + name + ", a newer model"

@@ -11,6 +11,7 @@ import (
 	"slices"
 
 	"github.com/maxexcloo/studio/internal/library/modelrecords"
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -39,7 +40,7 @@ func (s *Service) Model(ctx context.Context, a accounts.Account, id string) (rad
 		m.Preset = p
 		return m, err
 	}
-	if radiance.CloudModel(id) {
+	if modelnames.IsCloud(id) {
 		models, err := s.CloudModels(ctx, a)
 		if err != nil {
 			return radiance.Model{}, err
@@ -100,7 +101,7 @@ func (s *Service) Chat(ctx context.Context, model string, messages []radiance.Ch
 	if settings.IsPreset(model) {
 		return radiance.ChatMessage{}, ErrModel
 	}
-	if !radiance.CloudModel(model) {
+	if !modelnames.IsCloud(model) {
 		return s.Radiance.Chat(ctx, model, messages, tools, delta)
 	}
 	if s.Cloud.Converse == nil {
@@ -269,7 +270,7 @@ func (s *Service) ServeModels(ctx context.Context, a accounts.Account, _ plugin.
 		return cmp.Compare(a.(map[string]any)["name"].(string), b.(map[string]any)["name"].(string))
 	})
 	for _, m := range clouds {
-		list = append(list, map[string]any{"id": m.ID, "name": radiance.CloudModelName(m.ID), "cloud": true, "unreviewed": unreviewed[m.ID], "disabled": disabled[m.ID],
+		list = append(list, map[string]any{"id": m.ID, "name": modelnames.FromCloudID(m.ID), "cloud": true, "unreviewed": unreviewed[m.ID], "disabled": disabled[m.ID],
 			"max_model_len": m.MaxModelLen, "capabilities": map[string]bool{"documents": m.Capabilities.Documents, "image": m.Capabilities.ImageInput,
 				"reasoning": m.Capabilities.Reasoning}})
 	}

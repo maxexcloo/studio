@@ -8,6 +8,7 @@ import (
 	"slices"
 	"sync"
 
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -381,9 +382,9 @@ func (s Service) runs(ctx context.Context, a accounts.Account, entries func() []
 		output = "image"
 	}
 	switch {
-	case kind == "chat" && radiance.CloudModel(model):
+	case kind == "chat" && modelnames.IsCloud(model):
 		return s.cloudAllowed(ctx, a, kind, model) && s.Assistant.Answers(ctx, model)
-	case radiance.CloudModel(model) || s.Queue.ProviderOf(output, model) == provenance.ProviderCloud:
+	case modelnames.IsCloud(model) || s.Queue.ProviderOf(output, model) == provenance.ProviderCloud:
 		if !s.cloudAllowed(ctx, a, output, model) {
 			return false
 		}

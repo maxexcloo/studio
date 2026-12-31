@@ -8,9 +8,9 @@ import (
 	"slices"
 	"sync"
 
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/taste/writer"
-	"github.com/maxexcloo/studio/internal/radiance"
 )
 
 // Service reads what each account's ratings and creations teach.
@@ -75,7 +75,7 @@ func (s *Service) Explanation(ctx context.Context, account int64) (Learnt, error
 	for _, side := range [][]trait{out.Liked, out.Disliked} {
 		for i, t := range side {
 			if t.Kind == "models" {
-				side[i].ModelName = radiance.NameOfModel(ctx, s.Store.Models, t.Name)
+				side[i].ModelName = modelnames.Of(ctx, s.Store.Models, t.Name)
 			}
 		}
 	}

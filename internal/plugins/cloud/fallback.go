@@ -20,6 +20,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // Fallback offers a local job for a cloud job: past the provider's account or billing limit or
@@ -68,23 +69,23 @@ func userError(err error) error {
 	}
 	switch {
 	case radiance.IsBillingError(upstream.Status, upstream.Message, upstream.Detail):
-		slog.Warn("Cloud provider billing or account error", "status", upstream.Status, "detail", radiance.Truncate(upstream.Detail, 500))
+		slog.Warn("Cloud provider billing or account error", "status", upstream.Status, "detail", wording.Truncate(upstream.Detail, 500))
 		return failures.Reason{Text: radiance.BillingErrorMessage}
 	case upstream.Status == 502 || upstream.Status == 503 || upstream.Status == 504:
-		slog.Warn("Cloud provider gateway error", "status", upstream.Status, "detail", radiance.Truncate(upstream.Detail, 500))
+		slog.Warn("Cloud provider gateway error", "status", upstream.Status, "detail", wording.Truncate(upstream.Detail, 500))
 		return failures.Reason{Text: radiance.GatewayErrorMessage}
 	case upstream.Status == 401:
-		slog.Warn("Cloud provider authentication error", "status", upstream.Status, "detail", radiance.Truncate(upstream.Detail, 500))
+		slog.Warn("Cloud provider authentication error", "status", upstream.Status, "detail", wording.Truncate(upstream.Detail, 500))
 		return failures.Reason{Text: "The cloud provider refused Studio's credentials"}
 	case upstream.Status >= 500:
-		slog.Warn("Cloud provider error", "status", upstream.Status, "detail", radiance.Truncate(upstream.Detail, 500))
+		slog.Warn("Cloud provider error", "status", upstream.Status, "detail", wording.Truncate(upstream.Detail, 500))
 		return failures.Reason{Text: "The cloud provider could not complete this request"}
 	case upstream.Status >= 400 && upstream.Status < 500:
-		said := cmp.Or(radiance.Truncate(radiance.SafeMessage(upstream.Message), 240), "no reason given")
+		said := cmp.Or(wording.Truncate(radiance.SafeMessage(upstream.Message), 240), "no reason given")
 		if refusal(err) == queue.FallbackRefused {
 			return fmt.Errorf("%w: %s", failures.ErrContent, said)
 		}
-		slog.Warn("Cloud provider refusal", "status", upstream.Status, "detail", radiance.Truncate(upstream.Detail, 500))
+		slog.Warn("Cloud provider refusal", "status", upstream.Status, "detail", wording.Truncate(upstream.Detail, 500))
 		return failures.Reason{Text: "The cloud provider refused this request — check its settings", Err: errors.New(said)}
 	}
 	return err

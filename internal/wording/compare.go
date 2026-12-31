@@ -1,52 +1,11 @@
-package prompts
+package wording
 
 import (
 	"maps"
-	"math/rand/v2"
 	"slices"
 	"strings"
 	"unicode"
 )
-
-// Sample is up to n of items drawn at random, in their order, so a long list rotates.
-func Sample[T any](rng *rand.Rand, items []T, n int) []T {
-	if len(items) <= n {
-		return items
-	}
-	picked := map[int]bool{}
-	for _, i := range rng.Perm(len(items))[:n] {
-		picked[i] = true
-	}
-	out := make([]T, 0, n)
-	for i, item := range items {
-		if picked[i] {
-			out = append(out, item)
-		}
-	}
-	return out
-}
-
-// Unlike is up to n of texts, each after the first the least like those before it, in the order given
-// where several are.
-func Unlike(texts []string, n int) []string {
-	var out []string
-	nearest := make([]float64, len(texts))
-	for len(out) < min(n, len(texts)) {
-		best := -1
-		for i := range texts {
-			if nearest[i] <= 1 && (best < 0 || nearest[i] < nearest[best]) {
-				best = i
-			}
-		}
-		out = append(out, texts[best])
-		for i := range texts {
-			nearest[i] = max(nearest[i], Likeness(texts[i], texts[best], ""))
-		}
-		// Taken.
-		nearest[best] = 2
-	}
-	return out
-}
 
 // Overlap is how alike two prompts are, as the Jaccard similarity of their content words other
 // than base's, so variations of one prompt compare by what they change.

@@ -8,6 +8,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library/guides"
 	"github.com/maxexcloo/studio/internal/library/modelrecords"
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -61,7 +62,7 @@ func (s *Service) DraftGuideTool(ctx context.Context, a accounts.Account, body j
 	if err != nil {
 		return Refused(nil, err)
 	}
-	return map[string]any{"kind": "guides", "id": kin[0], "name": radiance.ModelName(kin[0]),
+	return map[string]any{"kind": "guides", "id": kin[0], "name": modelnames.FromID(kin[0]),
 		"data": map[string]string{"instruction": draft.Text, "negative": strings.TrimSpace(draft.Negative)},
 		"note": "A draft: nothing is saved. Show it to the user; once they approve, an administrator saves it as this Library guides record."}, nil
 }

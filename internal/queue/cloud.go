@@ -1,7 +1,7 @@
 package queue
 
 import (
-	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -14,7 +14,7 @@ func (q *Queue) SetCloud(kind func(model string) string, resolutions func(model 
 // cloudMakes is the kind of media a cloud model makes, by its name for one only the cloud serves and
 // else as the gateway lists it, "" for a local one.
 func (q *Queue) cloudMakes(model string) string {
-	if kind := radiance.HostedKind(model); kind != "" || q == nil || q.cloudKind == nil {
+	if kind := modelnames.HostedKind(model); kind != "" || q == nil || q.cloudKind == nil {
 		return kind
 	}
 	return q.cloudKind(model)

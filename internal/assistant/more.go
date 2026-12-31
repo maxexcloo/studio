@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/listing"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // MoreInput asks for new results like one item (scope image) or like its whole set (scope set),
@@ -182,16 +183,16 @@ func freshVariations(source string, earlier, offered []string, count int) (kept 
 		}
 		// One that only rearranges the source's words changes none to compare by, so it compares whole.
 		known := source
-		if prompts.Added(p, source) == 0 {
+		if wording.Added(p, source) == 0 {
 			known = ""
 		}
 		alike := func(limit float64) func(string) bool {
 			return func(other string) bool {
-				return strings.EqualFold(p, strings.TrimSpace(other)) || prompts.Overlap(p, other, known) >= limit
+				return strings.EqualFold(p, strings.TrimSpace(other)) || wording.Overlap(p, other, known) >= limit
 			}
 		}
 		switch {
-		case prompts.Overlap(p, source, "") >= 0.72 && prompts.Added(p, source) < fewNewWords || strings.EqualFold(p, strings.TrimSpace(source)):
+		case wording.Overlap(p, source, "") >= 0.72 && wording.Added(p, source) < fewNewWords || strings.EqualFold(p, strings.TrimSpace(source)):
 			problem = "One of your prompts stays too close to the source prompt; reimagine the setting, pose, framing and lighting more boldly."
 		case slices.ContainsFunc(earlier, alike(0.75)):
 			problem = "One of your prompts repeats an earlier variation; write a fresh direction instead."

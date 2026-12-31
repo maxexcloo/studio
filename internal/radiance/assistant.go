@@ -8,10 +8,10 @@ import (
 	"log/slog"
 	"net"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/settings"
@@ -105,7 +105,7 @@ func (a *Assistant) loads(ctx context.Context, away bool) bool {
 // the usual cloud one where it fails, or for an uncensored version isn't loaded, unless that is out
 // too. It is ErrNoModel without either.
 func (a *Assistant) Answer(ctx context.Context, client *Client, list func(context.Context) ([]Model, error), messages []ChatMessage, waiting bool) (string, error) {
-	if model, _ := a.For(ctx); CloudModel(model) {
+	if model, _ := a.For(ctx); modelnames.IsCloud(model) {
 		if reply, ok, err := a.AskCloud(Fit(ctx, Model{ID: model}), messages); err != nil || ok {
 			return reply, err
 		}
@@ -124,7 +124,7 @@ func (a *Assistant) Answer(ctx context.Context, client *Client, list func(contex
 	}
 	preferred := a.Preferred(ctx)
 	own := preferred.ID
-	if usual, _ := a.usual(ctx); own != "" && !CloudModel(own) && CloudModel(usual) && a.CloudChat != nil && !a.resting(usual) {
+	if usual, _ := a.usual(ctx); own != "" && !modelnames.IsCloud(own) && modelnames.IsCloud(usual) && a.CloudChat != nil && !a.resting(usual) {
 		chose(ctx, own, preferred.why())
 		// One the account chose is waited on as it loads.
 		limit, leave := LocalWait, true
@@ -228,8 +228,8 @@ func (a *Assistant) Status(ctx context.Context) AssistantStatus {
 	model, away := a.For(WithBackground(ctx))
 	away = away || a.Unattended != nil && a.Unattended(ctx)
 	status := AssistantStatus{Away: away, Model: model}
-	if CloudModel(model) {
-		status.Name = CloudModelName(model)
+	if modelnames.IsCloud(model) {
+		status.Name = modelnames.FromCloudID(model)
 	}
 	a.counted.Lock()
 	if a.day == time.Now().UTC().Unix()/86400 {
@@ -253,17 +253,13 @@ func (a *Assistant) took(model string, away bool) {
 	slog.Debug("The away assistant model takes background work", "model", model)
 }
 
-// CloudModel reports whether a chat model ID names a cloud model ("cloud/…") rather than a
-// Radiance one.
-func CloudModel(id string) bool { return strings.HasPrefix(id, "cloud/") }
-
 // AskCloud answers messages with the call's model (For) when it is a cloud one. ok is false when
 // it isn't or it is out (it took over CloudWait, was unreachable, rate limited or failed upstream
 // within its rest), and a Radiance model chosen by Local answers instead. Other failures, such as
 // a rejected key, return.
 func (a *Assistant) AskCloud(ctx context.Context, messages []ChatMessage) (reply string, ok bool, err error) {
 	if own := a.Preferred(ctx); own.ID != "" {
-		if !CloudModel(own.ID) {
+		if !modelnames.IsCloud(own.ID) {
 			return "", false, nil
 		}
 		if reply, ok, err := a.askPreferred(ctx, own.ID, messages); ok || err != nil || ctx.Err() != nil {
@@ -278,7 +274,7 @@ func (a *Assistant) AskCloud(ctx context.Context, messages []ChatMessage) (reply
 // answers while the model is out too, so ok is false only once both are.
 func (a *Assistant) askAsPreset(ctx context.Context, model string, away bool, chosen statistics.ModelReason, messages []ChatMessage) (reply string, ok bool, err error) {
 	p := a.preset(ctx, model)
-	if p == nil || !CloudModel(model) {
+	if p == nil || !modelnames.IsCloud(model) {
 		return a.ask(ctx, model, away, chosen, messages)
 	}
 	reply, ok, err = a.ask(WithPreset(ctx, p), model, away, chosen, messages)
@@ -314,7 +310,7 @@ func (a *Assistant) AskVision(ctx context.Context, messages []ChatMessage) (repl
 		return "", false, nil
 	}
 	if own := a.Preferred(ctx); own.Capabilities.ImageInput {
-		if !CloudModel(own.ID) {
+		if !modelnames.IsCloud(own.ID) {
 			return "", false, nil
 		}
 		if reply, ok, err := a.askPreferred(ctx, own.ID, messages); ok || err != nil || ctx.Err() != nil {
@@ -322,7 +318,7 @@ func (a *Assistant) AskVision(ctx context.Context, messages []ChatMessage) (repl
 		}
 	}
 	model, away := a.usual(ctx)
-	if !CloudModel(model) || a.CloudModels == nil {
+	if !modelnames.IsCloud(model) || a.CloudModels == nil {
 		return "", false, nil
 	}
 	listed, err := a.CloudModels(ctx)
@@ -357,7 +353,7 @@ func (a *Assistant) Sees(ctx context.Context, models []Model) (string, statistic
 	if model, ok := a.LocalVision(ctx, models, true); ok {
 		return model, statistics.ReasonReady
 	}
-	if _, model := a.Default(ctx); CloudModel(model) && a.CloudChat != nil && a.CloudModels != nil {
+	if _, model := a.Default(ctx); modelnames.IsCloud(model) && a.CloudChat != nil && a.CloudModels != nil {
 		if listed, err := a.CloudModels(ctx); err == nil {
 			if ModelNamed(listed, model).Capabilities.ImageInput {
 				return model, statistics.ReasonDefault
@@ -416,7 +412,7 @@ func (a *Assistant) ask(ctx context.Context, model string, away bool, chosen sta
 	a.mu.Lock()
 	resting := time.Now().Before(a.until[model])
 	a.mu.Unlock()
-	if !CloudModel(model) || a.CloudChat == nil || resting {
+	if !modelnames.IsCloud(model) || a.CloudChat == nil || resting {
 		return "", false, nil
 	}
 	noteWriterModel(ctx, model)
@@ -459,11 +455,11 @@ func (a *Assistant) cloudChat(ctx context.Context, model string, messages []Chat
 // CloudOut reports whether AskCloud skips the cloud now: there is no cloud assistant model, or it
 // is out with no cloud fallback of its preset's ready, and the account prefers no other (Preferred).
 func (a *Assistant) CloudOut(ctx context.Context) bool {
-	if CloudModel(a.Preferred(ctx).ID) {
+	if modelnames.IsCloud(a.Preferred(ctx).ID) {
 		return false
 	}
 	model, p := a.chosen(ctx, a.text())
-	ready := func(model string) bool { return CloudModel(model) && a.CloudChat != nil && !a.resting(model) }
+	ready := func(model string) bool { return modelnames.IsCloud(model) && a.CloudChat != nil && !a.resting(model) }
 	return !ready(model) && (p == nil || !ready(p.FallbackModel))
 }
 
@@ -478,7 +474,7 @@ func (a *Assistant) Local(ctx context.Context, models []Model, preferred string,
 		return own.ID, true
 	}
 	model, away := a.usual(ctx)
-	if a.loads(ctx, away) && !CloudModel(model) && slices.ContainsFunc(models, func(m Model) bool { return m.ID == model && m.Capabilities.Chat }) {
+	if a.loads(ctx, away) && !modelnames.IsCloud(model) && slices.ContainsFunc(models, func(m Model) bool { return m.ID == model && m.Capabilities.Chat }) {
 		a.took(model, away)
 		chose(ctx, model, why(ctx, away))
 		return model, true
@@ -486,7 +482,7 @@ func (a *Assistant) Local(ctx context.Context, models []Model, preferred string,
 	if !waiting && a.here(ctx) {
 		return "", false
 	}
-	if !CloudModel(model) {
+	if !modelnames.IsCloud(model) {
 		preferred = cmp.Or(model, preferred)
 	}
 	if open, ok := ResidentChat(models, preferred); ok {
@@ -510,7 +506,7 @@ func (a *Assistant) Local(ctx context.Context, models []Model, preferred string,
 // cold is the Radiance model loaded for a person who waits while no chat model is resident: the
 // away model, where it is Radiance's.
 func (a *Assistant) cold(ctx context.Context) string {
-	if awayModel, _ := a.chosen(ctx, a.away()); !CloudModel(awayModel) {
+	if awayModel, _ := a.chosen(ctx, a.away()); !modelnames.IsCloud(awayModel) {
 		return awayModel
 	}
 	return ""
@@ -536,7 +532,7 @@ func (a *Assistant) LocalVision(ctx context.Context, models []Model, waiting boo
 	}
 	want, away := a.usual(ctx)
 	reads := func(id string) bool {
-		return id != "" && !CloudModel(id) && slices.ContainsFunc(models, func(m Model) bool {
+		return id != "" && !modelnames.IsCloud(id) && slices.ContainsFunc(models, func(m Model) bool {
 			return m.ID == id && m.Capabilities.Chat && m.Capabilities.ImageInput
 		})
 	}

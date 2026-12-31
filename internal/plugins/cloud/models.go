@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
 )
@@ -183,7 +184,7 @@ func (m *gatewayModels) fetch(ctx context.Context) ([]radiance.Model, error) {
 		models[i].Capabilities.Video = slices.Contains(out, "video")
 		models[i].Capabilities.Embedding = slices.Equal(out, []string{"embeddings"}) && slices.Contains(listed.Architecture.InputModalities, "text")
 		if len(out) == 0 {
-			switch radiance.CloudKind(listed.ID) {
+			switch modelnames.CloudKind(listed.ID) {
 			case "image":
 				models[i].Capabilities.Image = true
 			case "video":
@@ -209,7 +210,7 @@ func (m *gatewayModels) kind(id string) string {
 
 // mediaKind returns "image", "video", or "" for a model returned by a cloud gateway.
 func mediaKind(m radiance.Model) string {
-	switch kind := radiance.HostedKind(m.ID); {
+	switch kind := modelnames.HostedKind(m.ID); {
 	case kind != "":
 		return kind
 	case m.Capabilities.Video:

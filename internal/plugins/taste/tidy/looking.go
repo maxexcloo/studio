@@ -13,12 +13,12 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/library/loras"
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/taste/learnt"
 	"github.com/maxexcloo/studio/internal/plugins/taste/preferences"
 	"github.com/maxexcloo/studio/internal/plugins/taste/writer"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
 )
@@ -283,7 +283,7 @@ func (t *tidying) candidates() []Suggestion {
 			var c Change
 			e.remove(&c)
 			what := map[string]string{"models": "model", "loras": "LoRA"}[e.ref.Kind]
-			name := cmp.Or(t.names[e.ref.Kind][e.ref.ID], radiance.ModelName(e.ref.ID))
+			name := cmp.Or(t.names[e.ref.Kind][e.ref.ID], modelnames.FromID(e.ref.ID))
 			add("remove", "gone:"+e.key(), "Remove "+quote(name), "That "+what+" is no longer in Studio.", 1, c)
 		}
 	}

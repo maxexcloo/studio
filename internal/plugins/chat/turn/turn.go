@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/assistant"
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugins/chat/answering"
 	"github.com/maxexcloo/studio/internal/plugins/chat/briefing"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
@@ -61,7 +62,7 @@ func (s *Service) begin(ctx context.Context, a accounts.Account, id, model strin
 	work, cancel := context.WithCancelCause(radiance.WithTrace(radiance.WithLoading(s.Context, loading)))
 	s.running[c.ID] = cancel
 	s.wg.Go(func() {
-		if !radiance.CloudModel(c.Model) {
+		if !modelnames.IsCloud(c.Model) {
 			slog.Info("Chat reply goes to Radiance", "conversation", c.ID, "model", c.Model, "trace", radiance.Trace(work))
 		}
 		last, err := s.reply(jobrequest.WithRequest(work), a, c, chosen)

@@ -23,6 +23,7 @@ import (
 	"github.com/maxexcloo/studio/internal/library/details"
 	"github.com/maxexcloo/studio/internal/library/fleet"
 	"github.com/maxexcloo/studio/internal/library/records"
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -150,7 +151,7 @@ func (s *Service) List(ctx context.Context, a accounts.Account, _ plugin.None) (
 	brands := radiance.Brands(models)
 	for _, m := range models {
 		if m.Metadata.FamilyName != "" {
-			families[m.ID] = cmp.Or(brands[m.Metadata.FamilyName], radiance.ModelName(m.Metadata.FamilyName))
+			families[m.ID] = cmp.Or(brands[m.Metadata.FamilyName], modelnames.FromID(m.Metadata.FamilyName))
 		}
 	}
 	byFile := map[string]string{}

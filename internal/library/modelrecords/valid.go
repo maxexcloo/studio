@@ -7,9 +7,9 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/library/records"
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/capability"
-	"github.com/maxexcloo/studio/internal/radiance"
 )
 
 // Valid checks what a model's record says, for one about to be saved.
@@ -42,7 +42,7 @@ func validCloud(says json.RawMessage) error {
 	}
 	decoder := json.NewDecoder(bytes.NewReader(says))
 	decoder.DisallowUnknownFields()
-	var takes radiance.CloudTakes
+	var takes modelnames.CloudTakes
 	if err := decoder.Decode(&takes); err != nil {
 		return plugin.InputError("A model's cloud settings are edit, references, startFrame, endFrame, audio, length, aspects, qualities, resolutions and endResolutions")
 	}

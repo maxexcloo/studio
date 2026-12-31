@@ -21,6 +21,7 @@ import (
 	"github.com/maxexcloo/studio/internal/library/templates"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 var (
@@ -90,7 +91,7 @@ func Because(what, reason string) string {
 	if reason = radiance.SafeMessage(reason); reason == "" {
 		return what
 	}
-	return what + "\n" + radiance.Truncate(reason, 300)
+	return what + "\n" + wording.Truncate(reason, 300)
 }
 
 // Refused turns the assistant's own refusals into messages a tool caller can act on.

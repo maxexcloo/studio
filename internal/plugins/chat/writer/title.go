@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/assistant"
+	"github.com/maxexcloo/studio/internal/modelnames"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -46,7 +47,7 @@ type Hold struct {
 func afterTurn[T any](ctx context.Context, s *Service, a accounts.Account, c wire.Conversation, messages []radiance.ChatMessage, check func(*T) string, h Hold) error {
 	ctx, done := radiance.WithCall(radiance.WithBackground(ctx))
 	defer done()
-	if !radiance.CloudModel(c.Model) && s.Radiance != nil && !radiance.CloudModel(s.Assistant.Preferred(ctx).ID) {
+	if !modelnames.IsCloud(c.Model) && s.Radiance != nil && !modelnames.IsCloud(s.Assistant.Preferred(ctx).ID) {
 		err := afterTurnLocal(ctx, s, a, c, messages, check, h)
 		if err == nil || ctx.Err() != nil || errors.Is(err, radiance.ErrRefused) {
 			return err

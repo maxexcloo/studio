@@ -10,7 +10,6 @@ import (
 
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/motion"
-	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -19,6 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // prepare settles a job's enhancement, and says whether a text model can write a long clip's parts.
@@ -194,7 +194,7 @@ func (s *Service) writeParts(ctx context.Context, a accounts.Account, job jobs.J
 			if problem := b.Check(w); problem != "" {
 				return problem
 			}
-			if i > 0 && prompts.Overlap(h3.Descriptive(w.Prompt), h3.Descriptive(parts[i-1].Prompt), "") >= 0.6 {
+			if i > 0 && wording.Overlap(h3.Descriptive(w.Prompt), h3.Descriptive(parts[i-1].Prompt), "") >= 0.6 {
 				return "Your prompt repeats the part before; carry on from its last frame into what happens next."
 			}
 			return ""

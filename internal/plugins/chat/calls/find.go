@@ -11,6 +11,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // findTool searches additional Studio tools and the person's connected tools, which a step offers
@@ -61,7 +62,7 @@ func find(tools map[string]plugin.Tool, raw string, found *[]string) any {
 	listed := []map[string]string{}
 	for _, m := range matches[:min(len(matches), mostFound)] {
 		*found = Discovered(*found, m.name)
-		listed = append(listed, map[string]string{"name": m.name, "description": radiance.Truncate(tools[m.name].Description, 300)})
+		listed = append(listed, map[string]string{"name": m.name, "description": wording.Truncate(tools[m.name].Description, 300)})
 	}
 	if len(listed) == 0 {
 		return map[string]string{"error": "No matching tool found; try other words"}

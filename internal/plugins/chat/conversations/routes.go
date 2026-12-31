@@ -18,6 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/settings"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 func (s *Service) List(ctx context.Context, a accounts.Account, in wire.ConversationQuery) (wire.ConversationPage, error) {
@@ -243,7 +244,7 @@ func (s *Service) Fork(ctx context.Context, a accounts.Account, in wire.ForkRequ
 		return c, err
 	}
 	const suffix = " (fork)"
-	f := wire.Conversation{ID: rand.Text(), Title: radiance.Truncate(c.Title, 160-len(suffix)) + suffix, Model: c.Model, Status: "idle",
+	f := wire.Conversation{ID: rand.Text(), Title: wording.Truncate(c.Title, 160-len(suffix)) + suffix, Model: c.Model, Status: "idle",
 		UpdatedAt: time.Now().UnixMilli(), Instructions: c.Instructions, Thinking: c.Thinking, Variety: c.Variety, Servers: c.Servers, Characters: c.Characters,
 		Temperature: c.Temperature, TopP: c.TopP, FallbackModel: c.FallbackModel}
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {

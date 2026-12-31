@@ -9,7 +9,7 @@ import (
 	"unicode"
 
 	"github.com/maxexcloo/studio/internal/plugin/taste"
-	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // maxWords is how many words a learnt phrase holds; a longer one is a description, not a pattern.
@@ -171,7 +171,7 @@ func clause(list []string) []string {
 
 // Requested reads from a person's words what they ask to leave out and what they ask for.
 func Requested(text string) (avoid, want []string) {
-	list := tokens(radiance.Truncate(text, 4000))
+	list := tokens(wording.Truncate(text, 4000))
 	avoid = named(list, avoidCues)
 	return avoid, named(list, wantCues)
 }
@@ -179,7 +179,7 @@ func Requested(text string) (avoid, want []string) {
 // Described reads a prompt the person wrote: what it says to leave out, and the short descriptions
 // it lists between commas. Learnt words already cover single ones.
 func Described(prompt string) (avoid, want []string) {
-	list := tokens(radiance.Truncate(prompt, 4000))
+	list := tokens(wording.Truncate(prompt, 4000))
 	avoid = named(list, avoidCues)
 	for at := 0; at < len(list); at++ {
 		if !taste.IsWord(list[at]) {
@@ -200,7 +200,7 @@ func Described(prompt string) (avoid, want []string) {
 // Described reads them, plus standalone single-word tags or titles (outside prose sentences), since
 // outside items have no gallery rows for Taste's word counter to score.
 func BrowsedPhrases(prompt string) []string {
-	list := tokens(radiance.Truncate(prompt, 4000))
+	list := tokens(wording.Truncate(prompt, 4000))
 	_ = named(list, avoidCues)
 	var out []string
 	for at := 0; at < len(list); at++ {

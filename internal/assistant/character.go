@@ -9,9 +9,9 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue/capability"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/characters"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // writeCharacter names a character and writes their appearance from the person's words, pictures of
@@ -72,7 +72,7 @@ func (s *Service) writeCharacter(ctx context.Context, a accounts.Account, input 
 	messages[1].Images = images
 	var draft Draft
 	_, err = WriteAs(ctx, s, a, input.Model, messages, func(reply *struct{ Name, Appearance string }) string {
-		draft.Name, draft.Text = radiance.Line(reply.Name, 80), radiance.Line(reply.Appearance, 1000)
+		draft.Name, draft.Text = wording.Line(reply.Name, 80), wording.Line(reply.Appearance, 1000)
 		if draft.Text == "" {
 			return `Your reply had no "appearance".`
 		}
@@ -117,7 +117,7 @@ func (s *Service) inventPerson(ctx context.Context, a accounts.Account, input In
 func Described(characters []characters.Character) string {
 	var b strings.Builder
 	for _, c := range characters {
-		b.WriteString("- " + c.Name + ": " + radiance.Line(c.Appearance, 2000) + "\n")
+		b.WriteString("- " + c.Name + ": " + wording.Line(c.Appearance, 2000) + "\n")
 	}
 	return b.String()
 }

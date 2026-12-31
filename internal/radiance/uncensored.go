@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/settings"
@@ -43,7 +44,7 @@ func (m Model) why() statistics.ModelReason { return cmp.Or(m.Why, statistics.Re
 // background work while someone is here.
 func (a *Assistant) Preferred(ctx context.Context) Model {
 	model, _ := ctx.Value(preferredKey{}).(Model)
-	if model.ID == "" || a.resting(model.ID) || !CloudModel(model.ID) && a.here(ctx) {
+	if model.ID == "" || a.resting(model.ID) || !modelnames.IsCloud(model.ID) && a.here(ctx) {
 		return Model{}
 	}
 	return model
@@ -75,7 +76,7 @@ func (a *Assistant) resting(model string) bool {
 // reports whether err is an outage.
 func (a *Assistant) Rest(model string, err error) bool {
 	rest, out := cloudOut(err)
-	if !out || !CloudModel(model) {
+	if !out || !modelnames.IsCloud(model) {
 		return false
 	}
 	a.mu.Lock()
@@ -168,7 +169,7 @@ func (a *Assistant) Prefers(ctx context.Context, client Catalogue, chosen *setti
 func (a *Assistant) ready(ctx context.Context, client Catalogue, db *models.Store, account accounts.Account, id string, loads bool) Model {
 	switch {
 	case id == "":
-	case CloudModel(id):
+	case modelnames.IsCloud(id):
 		if a.CloudChat != nil && a.CloudModels != nil && account.Access.Features["cloudModels"] && !a.resting(id) {
 			return a.listed(ctx, id)
 		}

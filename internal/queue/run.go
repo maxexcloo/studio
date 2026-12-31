@@ -18,6 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/statistics"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 type run struct {
@@ -292,7 +293,7 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 		return q.ctx.Err()
 	}
 	slog.Warn("generation job failed", "id", job.ID, "trace", radiance.Trace(ctx), "error", err)
-	job.Status, job.ErrorDetail, job.Temporary = "failed", radiance.Truncate(err.Error(), 2000), !failures.Recurs(err)
+	job.Status, job.ErrorDetail, job.Temporary = "failed", wording.Truncate(err.Error(), 2000), !failures.Recurs(err)
 	job.Error, job.ErrorCode = failures.Explain(err)
 	return q.fail(active, job, err)
 }

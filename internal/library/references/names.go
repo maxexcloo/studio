@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/maxexcloo/studio/internal/library/records"
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/models"
 )
@@ -54,8 +55,8 @@ func (s *Service) refreshNames(ctx context.Context) {
 				continue
 			}
 			// A cloud model's record named by its ID is unnamed: the cloud's own name stands.
-			if name == id && radiance.HostedFamily(id) != "" {
-				name = radiance.CloudModelName(id)
+			if name == id && modelnames.HostedFamily(id) != "" {
+				name = modelnames.FromCloudID(id)
 			}
 			saved[id] = name
 			for _, alias := range append([]string{id}, held.Aliases...) {
@@ -80,7 +81,7 @@ func (s *Service) refreshNames(ctx context.Context) {
 					}
 					name, recorded := saved[card.ID]
 					if !recorded {
-						name = cmp.Or(card.Metadata.Name, radiance.ModelName(card.ID))
+						name = cmp.Or(card.Metadata.Name, modelnames.FromID(card.ID))
 					}
 					for _, alias := range append([]string{card.ID}, card.Pool...) {
 						if _, own := saved[alias]; alias == card.ID || !own {
@@ -91,8 +92,8 @@ func (s *Service) refreshNames(ctx context.Context) {
 			}
 		}
 	}
-	for _, family := range radiance.HostedFamilies() {
-		add("model", family, family, radiance.CloudModelName(family))
+	for _, family := range modelnames.HostedFamilies() {
+		add("model", family, family, modelnames.FromCloudID(family))
 	}
 	stored, err := s.store.Models.MediaSpellings(ctx)
 	if err != nil {
@@ -103,11 +104,11 @@ func (s *Service) refreshNames(ctx context.Context) {
 	// since removed from Radiance.
 	for _, s := range stored {
 		if s.Kind == "model" && !strings.Contains(s.Alias, ",") {
-			add("model", s.Alias, s.Alias, radiance.CloudModelName(strings.TrimSuffix(s.Alias, ".safetensors")))
+			add("model", s.Alias, s.Alias, modelnames.FromCloudID(strings.TrimSuffix(s.Alias, ".safetensors")))
 		}
 		// The insert keeps a record's own spelling, which came first.
 		if s.Kind == "lora" {
-			add("lora", s.Alias, s.Alias, radiance.ModelName(strings.TrimSuffix(s.Alias, ".safetensors")))
+			add("lora", s.Alias, s.Alias, modelnames.FromID(strings.TrimSuffix(s.Alias, ".safetensors")))
 		}
 	}
 	if err := s.store.Models.ReplaceLibraryNames(ctx, names); err != nil {

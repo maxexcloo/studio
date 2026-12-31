@@ -9,14 +9,15 @@ import (
 	"sync"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/modelnames"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
 func (s *Service) displayModelName(ctx context.Context, id string) string {
-	if radiance.CloudModel(id) {
-		return radiance.CloudModelName(id)
+	if modelnames.IsCloud(id) {
+		return modelnames.FromCloudID(id)
 	}
 	return s.ModelName(ctx, id)
 }

@@ -1,9 +1,6 @@
-package prompts
+package wording
 
-import (
-	"slices"
-	"testing"
-)
+import "testing"
 
 func TestTakesUp(t *testing.T) {
 	t.Parallel()
@@ -23,16 +20,6 @@ func TestTakesUp(t *testing.T) {
 	} {
 		if got := TakesUp(test.prompt, test.idea, test.request); got != test.want {
 			t.Errorf("%s: %v, want %v", name, got, test.want)
-		}
-	}
-}
-
-func TestUnlikeThinsNearCopies(t *testing.T) {
-	t.Parallel()
-	texts := []string{"a lighthouse in fog", "a lighthouse in thick fog", "a baker dusting loaves", "a lighthouse at dusk"}
-	for n, want := range map[int][]string{0: nil, 2: {texts[0], texts[2]}, 9: {texts[0], texts[2], texts[3], texts[1]}} {
-		if got := Unlike(texts, n); !slices.Equal(got, want) {
-			t.Errorf("%d: %q, want %q", n, got, want)
 		}
 	}
 }

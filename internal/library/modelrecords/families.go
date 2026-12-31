@@ -10,13 +10,14 @@ import (
 	"sync"
 
 	"github.com/maxexcloo/studio/internal/library/records"
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/listing"
 )
 
 // Families maps model IDs to their family key and each family key to its display name,
-// discovered at runtime from Radiance's cards, Library records/names and radiance.HostedFamilies.
+// discovered at runtime from Radiance's cards, Library records/names and modelnames.HostedFamilies.
 type Families struct {
 	byModel map[string]string
 	labels  map[string]string
@@ -64,7 +65,7 @@ func LoadFamilies(ctx context.Context, rad *radiance.Client, db *store.Store) Fa
 }
 
 // buildModelFamilies builds a runtime model-to-family map from Radiance cards, Library records
-// and known model aliases. Without cards it falls back to Library and radiance.HostedFamilies. It also
+// and known model aliases. Without cards it falls back to Library and modelnames.HostedFamilies. It also
 // says whether it read all it set out to.
 func buildModelFamilies(ctx context.Context, cards json.RawMessage, db *store.Store) (Families, bool) {
 	f := Families{byModel: map[string]string{}, labels: map[string]string{}}
@@ -84,7 +85,7 @@ func buildModelFamilies(ctx context.Context, cards json.RawMessage, db *store.St
 						f.byModel[member] = fam
 					}
 				}
-				f.labels[fam] = cmp.Or(brands[fam], radiance.ModelName(fam))
+				f.labels[fam] = cmp.Or(brands[fam], modelnames.FromID(fam))
 			}
 		}
 	}
@@ -153,7 +154,7 @@ func (f Families) Family(model string) string {
 	if fam := f.byModel[model]; fam != "" {
 		return fam
 	}
-	return radiance.HostedFamily(model)
+	return modelnames.HostedFamily(model)
 }
 
 // Label returns the human-readable display name for a family key.
@@ -164,10 +165,10 @@ func (f Families) Label(family string) string {
 	if label := f.labels[family]; label != "" {
 		return label
 	}
-	if radiance.HostedFamily(family) == family {
-		return radiance.CloudModelName(family)
+	if modelnames.HostedFamily(family) == family {
+		return modelnames.FromCloudID(family)
 	}
-	return radiance.ModelName(family)
+	return modelnames.FromID(family)
 }
 
 // Distinct keeps one key of each label from families: one of chosen where it holds one, else the first.
@@ -194,7 +195,7 @@ func (f Families) Resolve(families []string) (models, prefixes []string) {
 	for _, fam := range families {
 		label := f.Label(fam)
 		want[label] = true
-		for _, hosted := range radiance.HostedFamilies() {
+		for _, hosted := range modelnames.HostedFamilies() {
 			if label == f.Label(hosted) && !slices.Contains(prefixes, hosted) {
 				prefixes = append(prefixes, hosted)
 			}

@@ -18,7 +18,6 @@ import (
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
-	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -28,6 +27,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
 	"github.com/maxexcloo/studio/internal/tools"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 const recentMotionCount = 10
@@ -379,7 +379,7 @@ func (s *Service) writeMotion(ctx context.Context, a accounts.Account, b animate
 			if strings.EqualFold(strings.Join(strings.Fields(got), " "), strings.Join(strings.Fields(prev), " ")) {
 				return w.Refuse(repeats)
 			}
-			if problem == "" && prompts.Overlap(got, prev, "") >= 0.45 {
+			if problem == "" && wording.Overlap(got, prev, "") >= 0.45 {
 				return repeats
 			}
 		}
@@ -606,7 +606,7 @@ func (s *Service) Animate(ctx context.Context, a accounts.Account, input Animate
 // direction is what the motion writer was asked for: the person's instruction, else the theme.
 func (s *Service) direction(ctx context.Context, a accounts.Account, input AnimateInput) (string, error) {
 	if input.Prompt != "" || input.Instruction != "" || input.Theme == "" || input.Theme == customTheme {
-		return radiance.Truncate(input.Instruction, maxChange), nil
+		return wording.Truncate(input.Instruction, maxChange), nil
 	}
 	theme, err := s.style(ctx, a, "animate", input.Theme)
 	return theme.Name, err

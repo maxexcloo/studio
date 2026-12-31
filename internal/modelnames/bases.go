@@ -1,4 +1,4 @@
-package radiance
+package modelnames
 
 import (
 	"slices"
@@ -65,17 +65,6 @@ var kindWords = map[string]string{
 }
 
 func saysKind(token string) bool { return kindWords[token] != "" }
-
-// MayTakeBase reports whether a model with these capabilities could run a LoRA made for base, as
-// far as what each makes says: one for images never runs on a model that makes only videos, nor
-// one for videos on a model that makes only images.
-func (c Capabilities) MayTakeBase(base string) bool {
-	if c.Image == c.Video {
-		return true
-	}
-	kind := BaseKind(base)
-	return kind == "" || (kind == "image") == c.Image
-}
 
 // isVersionToken reports whether s is a numeric version token such as "1", "2" or "2.1",
 // so a bare family name like "Flux" does not falsely match versioned bases like "Flux.1 D" or "Flux.2 D".

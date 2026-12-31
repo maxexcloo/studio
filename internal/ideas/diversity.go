@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/prompts"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // Diversity is how varied a set of ideas or prompts is. It only measures, so tests and evaluations can
@@ -32,7 +32,7 @@ func (c Compiler) Measure(ctx context.Context, b Brief, texts []string) Diversit
 	pairs, opened := 0, map[string]bool{}
 	for i, text := range texts {
 		for j := range i {
-			d.Alike += prompts.Likeness(text, texts[j], b.Request)
+			d.Alike += wording.Likeness(text, texts[j], b.Request)
 			pairs++
 		}
 		words := strings.Fields(strings.ToLower(text))
@@ -45,7 +45,7 @@ func (c Compiler) Measure(ctx context.Context, b Brief, texts []string) Diversit
 	if pairs > 0 {
 		d.Alike /= float64(pairs)
 	}
-	d.Motifs = prompts.Recurring(texts, b.Request)
+	d.Motifs = wording.Recurring(texts, b.Request)
 	copies, _ := c.Copies(ctx, b, texts)
 	d.Kept = 1 - float64(len(copies))/float64(len(texts))
 	return d

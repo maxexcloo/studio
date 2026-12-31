@@ -11,6 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/chat/promptlist"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // videoWords are the words that turn a chat to video, whose prompting guide it then carries.
@@ -60,7 +61,7 @@ func Trim(records []wire.Message, generates, mutates func(tool string) bool) []r
 			out[i].Content = withoutPrompts(m.Content, promptlist.Of(call.Arguments))
 		// Taste holds for the rest of a chat once read.
 		case i < previous && len(m.Content) > longLookup && call.Name != "taste" && !mutates(call.Name):
-			out[i].Content = radiance.Truncate(m.Content, keptLookup) + "… (cut short; call " + call.Name + " again for the rest)"
+			out[i].Content = wording.Truncate(m.Content, keptLookup) + "… (cut short; call " + call.Name + " again for the rest)"
 		}
 	}
 	return out

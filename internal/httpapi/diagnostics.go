@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -175,7 +176,7 @@ func (a API) usage(ctx context.Context, account accounts.Account, in plugin.Usag
 		return nil, err
 	}
 	rows, err := a.DB.Statistics.Usage(ctx, owner, days)
-	nameOf := radiance.ModelNamer(ctx, a.DB.Models)
+	nameOf := modelnames.Namer(ctx, a.DB.Models)
 	for i := range rows {
 		rows[i].ModelName = nameOf(rows[i].Model)
 	}
@@ -190,7 +191,7 @@ func (a API) stats(ctx context.Context, account accounts.Account, in plugin.Stat
 	}
 	stats, err := a.DB.Statistics.Stats(ctx, account.ID, zone)
 	if err == nil && stats.Model != "" {
-		stats.ModelName = radiance.NameOfModel(ctx, a.DB.Models, stats.Model)
+		stats.ModelName = modelnames.Of(ctx, a.DB.Models, stats.Model)
 	}
 	return stats, err
 }

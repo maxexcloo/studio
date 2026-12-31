@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/library/records"
-	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
@@ -58,7 +58,7 @@ func (s *Service) WithInstalled(ctx context.Context, a accounts.Account, items [
 		if uncensored && !a.Access.Features["uncensoredModels"] {
 			continue
 		}
-		name := radiance.ModelName(id)
+		name := modelnames.FromID(id)
 		if id > after && (query == "" || strings.Contains(strings.ToLower(name+" "+id), strings.ToLower(query))) {
 			items = append(items, records.Entry{Kind: "loras", ID: id, Name: name, Data: json.RawMessage("{}"), Uncensored: uncensored, Installed: new(true), Source: sources[id]})
 		}

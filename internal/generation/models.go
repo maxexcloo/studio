@@ -12,6 +12,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library/guides"
 	"github.com/maxexcloo/studio/internal/library/modelrecords"
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
@@ -309,7 +310,7 @@ func (s Service) cloudModels(ctx context.Context, a accounts.Account, kind strin
 		if restricted.Has(id) {
 			continue
 		}
-		entry := ModelEntry{ID: id, Source: sourceCloud, Family: radiance.CloudFamilyOf(id), Tier: card.Speed, Capabilities: card, Edits: card.Edit, kin: radiance.Kin(nil, id), name: radiance.CloudModelName(id)}
+		entry := ModelEntry{ID: id, Source: sourceCloud, Family: modelnames.CloudFamilyOf(id), Tier: card.Speed, Capabilities: card, Edits: card.Edit, kin: radiance.Kin(nil, id), name: modelnames.FromCloudID(id)}
 		entry.DefaultFor = chosen.roles(card.Kind, id)
 		out = append(out, entry)
 	}

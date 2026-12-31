@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sync"
 
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/store/statistics"
 )
 
@@ -179,7 +180,7 @@ func Write[T any](ctx context.Context, messages []ChatMessage, ask func(context.
 // while local Radiance models only receive hints their card advertises. A preset that chose m
 // (WithPreset) sets how hard it thinks instead, in any call; other calls' ctx is returned as it is.
 func Fit(ctx context.Context, m Model) context.Context {
-	cloud := CloudModel(m.ID)
+	cloud := modelnames.IsCloud(m.ID)
 	effort := presetEffort(ctx, m.ID)
 	if effort != "" && (m.Capabilities.Reasoning || cloud) {
 		ctx = WithReasoningEffort(ctx, effort)
@@ -203,7 +204,7 @@ func FitTo(ctx context.Context, models []Model, id string) context.Context {
 	if i := slices.IndexFunc(models, func(m Model) bool { return m.ID == id }); i >= 0 {
 		return Fit(ctx, models[i])
 	}
-	if CloudModel(id) {
+	if modelnames.IsCloud(id) {
 		return Fit(ctx, Model{ID: id})
 	}
 	noteWriterModel(ctx, id)

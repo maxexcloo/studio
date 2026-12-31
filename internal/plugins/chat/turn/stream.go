@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugins/chat/answering"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
 	"github.com/maxexcloo/studio/internal/plugins/chat/runner"
@@ -118,7 +119,7 @@ func (t *turnState) write(ctx context.Context, step turnStep, history []radiance
 			deltas.Add(text)
 		}
 		out.reply, out.err = s.answering.Answer(replying, t.account, t.c, t.opening, held, history, step.Offered, write, begins)
-		if !radiance.CloudModel(t.c.Model) {
+		if !modelnames.IsCloud(t.c.Model) {
 			if out.err == nil {
 				t.opening = ""
 			} else if radiance.MadeWay(out.err) {

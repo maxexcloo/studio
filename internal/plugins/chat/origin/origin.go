@@ -15,9 +15,9 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
 	"github.com/maxexcloo/studio/internal/plugins/chat/files"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 const (
@@ -71,7 +71,7 @@ func (s *Service) Direction(ctx context.Context, account int64, chat string, ite
 		refused, err = database.Collect(rows, func(rows *sql.Rows) (string, error) {
 			var prompt, issue string
 			err := rows.Scan(&prompt, &issue)
-			line := "- " + radiance.Line(h3.Descriptive(prompt), 160)
+			line := "- " + wording.Line(h3.Descriptive(prompt), 160)
 			if issue != "" {
 				line += " (" + issue + ")"
 			}
@@ -121,7 +121,7 @@ func (s *Service) Direction(ctx context.Context, account int64, chat string, ite
 	}
 	add(assistant.ChatReply, strings.Join(strings.Fields(led.Reply), " "))
 	for _, m := range led.Followed {
-		add(plugin.ChatFollowed, radiance.Line(s.request(ctx, account, m), followUpRunes))
+		add(plugin.ChatFollowed, wording.Line(s.request(ctx, account, m), followUpRunes))
 	}
 	add("Turned down in the chat:\n", strings.Join(refused, "\n"))
 	return parts, nil
@@ -148,9 +148,9 @@ func (s *Service) request(ctx context.Context, account int64, m wire.Message) st
 	var attached []string
 	for _, id := range m.Images {
 		if picture, err := s.Store.Items.Media(ctx, account, id); err == nil {
-			shows := radiance.Line(picture.Caption, 300)
+			shows := wording.Line(picture.Caption, 300)
 			if shows == "" {
-				shows = radiance.Line(h3.Descriptive(picture.Prompt), 300)
+				shows = wording.Line(h3.Descriptive(picture.Prompt), 300)
 			}
 			attached = append(attached, strings.TrimSuffix("a picture: "+shows, ": "))
 		}

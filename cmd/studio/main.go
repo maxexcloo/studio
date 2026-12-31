@@ -37,6 +37,7 @@ import (
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/library/modelrecords"
 	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins"
 	"github.com/maxexcloo/studio/internal/queue"
@@ -523,7 +524,7 @@ func without(cfg config.Config, waiting map[string]string) config.Config {
 	}
 	if waiting["cloud"] != "" {
 		for _, model := range []*string{&cfg.Models.Text, &cfg.Models.BackgroundText, &cfg.Models.Embedding} {
-			if radiance.CloudModel(*model) {
+			if modelnames.IsCloud(*model) {
 				*model = ""
 			}
 		}
@@ -541,10 +542,10 @@ func withCore(cfg config.Config) map[string]plugin.Plugin {
 
 // assistantCloud checks a cloud assistant or embedding model has the Cloud plugin's chat gateway.
 func assistantCloud(cfg config.Config, gateway *plugin.Cloud) error {
-	if (radiance.CloudModel(cfg.Models.Text) || radiance.CloudModel(cfg.Models.BackgroundText)) && gateway == nil {
+	if (modelnames.IsCloud(cfg.Models.Text) || modelnames.IsCloud(cfg.Models.BackgroundText)) && gateway == nil {
 		return errors.New("models.text and models.background-text: a cloud model needs plugins.cloud.chat")
 	}
-	if radiance.CloudModel(cfg.Models.Embedding) && (gateway == nil || gateway.Gateway == nil) {
+	if modelnames.IsCloud(cfg.Models.Embedding) && (gateway == nil || gateway.Gateway == nil) {
 		return errors.New("models.embedding: a cloud model needs plugins.cloud.chat")
 	}
 	return nil

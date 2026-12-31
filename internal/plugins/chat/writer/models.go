@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/maxexcloo/studio/internal/assistant"
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/statistics"
@@ -23,7 +24,7 @@ func (s *Service) writerModel(ctx context.Context, a accounts.Account, conversat
 // says why it was chosen.
 func (s *Service) choreModel(ctx context.Context, a accounts.Account, conversationModel string) (context.Context, string) {
 	ctx = radiance.WithAccount(ctx, a)
-	if !radiance.CloudModel(conversationModel) {
+	if !modelnames.IsCloud(conversationModel) {
 		return assistant.Kept(ctx), conversationModel
 	}
 	if own := s.OwnWriter(radiance.WithBackground(ctx), a); own.ID != "" {
@@ -45,7 +46,7 @@ func (s *Service) choreModel(ctx context.Context, a accounts.Account, conversati
 	}
 	if s.Assistant != nil {
 		model, away := s.Assistant.For(radiance.WithBackground(ctx))
-		if model != "" && (!radiance.CloudModel(model) || !s.Assistant.CloudOut(ctx)) {
+		if model != "" && (!modelnames.IsCloud(model) || !s.Assistant.CloudOut(ctx)) {
 			if _, err := s.Model(ctx, a, model); err == nil {
 				why := statistics.ReasonDefault
 				if away {

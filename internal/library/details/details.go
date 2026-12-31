@@ -22,6 +22,7 @@ import (
 	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/library/writer"
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -132,7 +133,7 @@ func (s *Service) FillRecord(ctx context.Context, e records.Entry, waiting bool)
 		given, _ := marks[key].(map[string]any)
 		return value == "" || given["by"] == "found" && given["value"] == value
 	}
-	untidy := e.Name == radiance.ModelName(e.ID) || open("name", e.Name)
+	untidy := e.Name == modelnames.FromID(e.ID) || open("name", e.Name)
 	if title := tidyTitle(records.FirstOf(source.Name, header["modelspec.title"], header["ss_output_name"])); title != "" && untidy && title != e.Name {
 		e.Name = title
 		mark("name", title, true)
@@ -342,7 +343,7 @@ func matchBase(base string, bases map[string]string) (string, string) {
 	}
 	best := ""
 	for _, taken := range slices.Sorted(maps.Keys(bases)) {
-		if radiance.BaseSuits(base, taken) && (best == "" || !radiance.BaseSuits(best, taken)) {
+		if modelnames.BaseSuits(base, taken) && (best == "" || !modelnames.BaseSuits(best, taken)) {
 			best = taken
 		}
 	}
@@ -371,7 +372,7 @@ func headerBase(header map[string]string, bases map[string]string) string {
 			if base, _ := matchBase(name, bases); base != "" {
 				return base
 			}
-			kind = radiance.BaseKind(name)
+			kind = modelnames.BaseKind(name)
 		}
 	}
 	base, _ := matchBase(headerNames[strings.ToLower(records.FirstOf(architecture, version))], bases)
@@ -400,7 +401,7 @@ func (s *Service) Fill(ctx context.Context, a accounts.Account, in LoRAID) (Fill
 	}
 	e, err := records.Get(ctx, s.Store, 0, "loras", in.ID)
 	if errors.Is(err, sql.ErrNoRows) {
-		e, err = records.Entry{Kind: "loras", ID: in.ID, Name: radiance.ModelName(in.ID), Data: json.RawMessage("{}")}, nil
+		e, err = records.Entry{Kind: "loras", ID: in.ID, Name: modelnames.FromID(in.ID), Data: json.RawMessage("{}")}, nil
 	}
 	if err != nil {
 		return Filled{}, plugin.Refuse(http.StatusInternalServerError, "Studio could not read the LoRA")
@@ -412,7 +413,7 @@ func (s *Service) Fill(ctx context.Context, a accounts.Account, in LoRAID) (Fill
 // Bare is a new LoRA's record with only what its source said of it: its name, which version it
 // is and whether it is uncensored.
 func Bare(listing agent.Listing, id string) records.Entry {
-	e := records.Entry{Kind: "loras", ID: id, Name: radiance.ModelName(id), Data: json.RawMessage("{}")}
+	e := records.Entry{Kind: "loras", ID: id, Name: modelnames.FromID(id), Data: json.RawMessage("{}")}
 	i := slices.IndexFunc(listing.Files, func(f agent.File) bool { return f.Directory == "loras" && f.Name == id+".safetensors" })
 	if i < 0 {
 		return e

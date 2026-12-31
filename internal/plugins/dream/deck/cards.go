@@ -15,10 +15,10 @@ import (
 
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/library/modelrecords"
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream/projects"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/items"
@@ -265,7 +265,7 @@ func (s *Service) cardsView(ctx context.Context, a accounts.Account, view string
 			f.familyModels, f.familyPrefixes = modelFamilies.Resolve([]string{f.family})
 		}
 	}
-	nameOf := radiance.ModelNamer(ctx, s.Store.Models)
+	nameOf := modelnames.Namer(ctx, s.Store.Models)
 	out := wire.CardPage{Cards: []wire.Card{}}
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		var err error

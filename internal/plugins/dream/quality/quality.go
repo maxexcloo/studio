@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/maxexcloo/studio/internal/gallery"
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
@@ -25,6 +26,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/statistics"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // Quality: the vision model marks each image Dream made for defects and for how fully it shows
@@ -88,8 +90,8 @@ func qualityCheck(prompt string, projectBrief *wire.Brief, wantCaption bool) str
 
 func cleanDescription(title, caption string, tags []string) (items.Description, bool) {
 	d := items.Description{
-		Title:   radiance.Truncate(strings.TrimSpace(title), 80),
-		Caption: radiance.Truncate(strings.TrimSpace(caption), 600),
+		Title:   wording.Truncate(strings.TrimSpace(title), 80),
+		Caption: wording.Truncate(strings.TrimSpace(caption), 600),
 		Tags:    []string{},
 	}
 	seen := map[string]bool{}
@@ -258,7 +260,7 @@ func (s *Service) Step(ctx context.Context, account int64) error {
 		}
 		err = s.Store.Write(ctx, tryAgain)
 	} else {
-		briefNote := radiance.Truncate(strings.TrimSpace(reply.BriefNote), 300)
+		briefNote := wording.Truncate(strings.TrimSpace(reply.BriefNote), 300)
 		err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 			if err := saveMarks(ctx, tx, mediaID, reply.Marks, reply.PlacementFault, now); err != nil {
 				return err
@@ -307,7 +309,7 @@ func saveMarks(ctx context.Context, tx *sql.Tx, media int64, m wire.Marks, fault
 		placement=excluded.placement,lettering=excluded.lettering,sharpness=excluded.sharpness,composition=excluded.composition,
 		adherence=excluded.adherence,placement_fault=excluded.placement_fault,scored_at=excluded.scored_at`,
 		media, m.Artefacts, m.Anatomy, m.Placement, m.Lettering, m.Sharpness, m.Composition, m.Adherence,
-		radiance.Truncate(fault, 300), at.UnixMilli())
+		wording.Truncate(fault, 300), at.UnixMilli())
 	return err
 }
 
@@ -462,7 +464,7 @@ func (s *Service) Report(ctx context.Context, a accounts.Account, _ plugin.None)
 	})
 	report := qualityReport(items)
 	for i, q := range report {
-		report[i].ModelName = radiance.NameOfModel(ctx, s.Store.Models, q.Model)
+		report[i].ModelName = modelnames.Of(ctx, s.Store.Models, q.Model)
 	}
 	return wire.QualityAnswer{Models: report, Steering: s.QualitySteering}, err
 }

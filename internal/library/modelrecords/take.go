@@ -10,7 +10,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/library/references"
-	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/models"
@@ -76,7 +76,7 @@ func takeDreams(ctx context.Context, tx *sql.Tx, dreams []string, listed bool) e
 	use := map[string]bool{}
 	for _, id := range dreams {
 		use[id] = true
-		if err := amend(ctx, tx, radiance.HostedKind(id), id, "dream", true, true); err != nil {
+		if err := amend(ctx, tx, modelnames.HostedKind(id), id, "dream", true, true); err != nil {
 			return err
 		}
 	}
@@ -103,7 +103,7 @@ func takeDreams(ctx context.Context, tx *sql.Tx, dreams []string, listed bool) e
 func amend(ctx context.Context, tx *sql.Tx, kind, id, key string, value any, replace bool) error {
 	e, err := records.Shared(ctx, tx, records.ModelKind, id)
 	if errors.Is(err, sql.ErrNoRows) {
-		e = records.Entry{Kind: records.ModelKind, ID: id, Name: radiance.CloudModelName(id), Uncensored: models.NamedUncensored(id), Review: true}
+		e = records.Entry{Kind: records.ModelKind, ID: id, Name: modelnames.FromCloudID(id), Uncensored: models.NamedUncensored(id), Review: true}
 		e.Data, _ = json.Marshal(map[string]string{"kind": cmp.Or(kind, "image")})
 	} else if err != nil {
 		return err

@@ -8,11 +8,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 )
@@ -151,7 +151,7 @@ func (s *Service) LikeRates(ctx context.Context, a accounts.Account, _ plugin.No
 		return err
 	})
 	for i, p := range out.Profiles {
-		out.Profiles[i].ModelName = radiance.NameOfModel(ctx, s.Store.Models, p.Name)
+		out.Profiles[i].ModelName = modelnames.Of(ctx, s.Store.Models, p.Name)
 	}
 	return out, err
 }
