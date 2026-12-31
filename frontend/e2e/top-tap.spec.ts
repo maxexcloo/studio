@@ -75,7 +75,7 @@ test("A tap on the active tab returns to the default subpage, then scrolls to th
   await scrollDown(page);
   await tab(page, "Chat").tap();
   await expect(page).toHaveURL(/\/chat$/);
-  const search = page.getByRole("textbox", { name: "Search Chats", exact: true });
+  const search = page.getByRole("textbox", { name: "Search Chat", exact: true });
   await expect(search).toBeInViewport();
   // Chat comes back as it was left, at its list.
   await tab(page, "Images").click();
@@ -123,7 +123,7 @@ test("A header page that scrolls with the window holds it only while it shows, b
   // The top bar stays at the top, the page in the flow beneath it.
   await expect.poll(async () => (await bar.boundingBox())?.y).toBe(0);
   await tab(page, "Chat").click();
-  await expect(page.getByRole("textbox", { name: "Search Chats", exact: true })).toBeInViewport();
+  await expect(page.getByRole("textbox", { name: "Search Chat", exact: true })).toBeInViewport();
   await expect(page.getByRole("region", { name: "Dream" })).toBeHidden();
   await tab(page, "Dream").click();
   await expect(html).toHaveAttribute("data-scroll", "page");
@@ -165,7 +165,7 @@ test("The gallery scrolls with the window on a phone, keeps its place and goes t
     page.locator(`a[data-id="${id}"]${shown}`).evaluate((el) => el.getBoundingClientRect().top);
   const place = await top();
   await tab(page, "Chat").click();
-  await expect(page.getByRole("textbox", { name: "Search Chats", exact: true })).toBeInViewport();
+  await expect(page.getByRole("textbox", { name: "Search Chat", exact: true })).toBeInViewport();
   await tab(page, "Images").click();
   await expect.poll(top).toBe(place);
   expect(await offset()).toBeGreaterThan(0);

@@ -38,9 +38,7 @@ const popup = (page: Page) => page.getByRole("dialog", { name: /^Add to / });
 
 /** Opens a list's one Add popup at a kind, such as Shape. */
 async function addKind(page: Page, name: string, kind: string) {
-  await list(page, name)
-    .getByRole("button", { name: name === "Never" ? "Add Word" : "Add", exact: true })
-    .click();
+  await list(page, name).getByRole("button", { name: "Add", exact: true }).click();
   await popup(page).getByRole("button", { name: /^Kind/ }).click();
   await page.getByRole("option", { name: kind, exact: true }).click();
   await expect(page.getByRole("option")).toHaveCount(0);
@@ -69,8 +67,8 @@ test("Taste leads with Always and Never, apart from Likes and Dislikes @shared",
   ]);
   // Only a prompt can always include something, so Always takes words alone.
   const always = list(page, "Always");
-  await expect(always.getByRole("button", { name: /^Add/ })).toHaveText(["Add Word"]);
-  await always.getByRole("button", { name: "Add Word", exact: true }).click();
+  await expect(always.getByRole("button", { name: /^Add/ })).toHaveText(["Add"]);
+  await always.getByRole("button", { name: "Add", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Add Word to Always", exact: true });
   await dialog.getByRole("textbox", { name: "Word or Phrase", exact: true }).fill("film grain");
   await dialog.getByRole("button", { name: "Add", exact: true }).click();

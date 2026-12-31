@@ -1,5 +1,5 @@
 import type { ComponentProps, JSX } from "@solidjs/web";
-import { ArrowUpRight } from "lucide";
+import { ArrowUpRight, Library } from "lucide";
 import { For, Show } from "solid-js";
 
 import { Button } from "../buttons/button";
@@ -118,6 +118,18 @@ export const DetailLink = (props: ComponentProps<"a">) => (
   >
     <span class="truncate">{props.children}</span>
     <Icon of={ArrowUpRight} class="size-3.5 shrink-0 text-muted" />
+  </a>
+);
+
+/** Leads to the Library record of what a detail's row names, for administrators: an icon at the row's end, so the row keeps one line. */
+export const RecordLink = (props: { href: string }) => (
+  <a
+    href={props.href}
+    aria-label="Library Record"
+    title="Library Record"
+    class="-mr-1.25 grid size-6 shrink-0 place-items-center rounded-sm text-muted outline-none hover:text-foreground focus-visible:status-focused pointer-coarse:-mr-3 pointer-coarse:size-11"
+  >
+    <Icon of={Library} class="size-3.5 pointer-coarse:size-5" />
   </a>
 );
 

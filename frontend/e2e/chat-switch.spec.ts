@@ -131,7 +131,7 @@ test("A search result still opens at its message when the last one's couldn't be
   const lost = await pagedChat(page, request, "Lost Pages", `Bake the ${word} slowly.`);
   const found = await pagedChat(page, request, "Found Pages", `Poach the ${word} gently.`);
   await open(page, "/chat");
-  await page.getByRole("textbox", { name: "Search Chats", exact: true }).fill(word);
+  await page.getByRole("textbox", { name: "Search Chat", exact: true }).fill(word);
   // The unfiltered list holds both too, and opens them at their end.
   for (const { title } of [lost, found]) await expect(row(page, title)).toContainText(word);
   await row(page, lost.title).click();

@@ -28,8 +28,6 @@ type Props = {
   refs: TasteRef[];
   /** Adds each one that isn't there and takes off each that is. */
   onToggle: (refs: TasteRef[]) => void;
-  /** The button's own words, instead of Add. */
-  label?: string;
   /** Offers only Add Word. */
   wordsOnly?: boolean;
 };
@@ -107,20 +105,20 @@ export function AddRefs(props: Props) {
         props.refs.some((r) => r.kind === "words" && r.id.toLowerCase() === text.toLowerCase()) ||
         props.onToggle([{ kind: "words", id: text }]),
     });
-  const trigger = (label: string) => (p: object) => (
+  const trigger = (p: object) => (
     <Button {...p} size="sm" variant="ghost" class="shrink-0 whitespace-nowrap">
       <Icon of={Plus} />
-      {label}
+      Add
     </Button>
   );
   return (
-    <Show when={!props.wordsOnly} fallback={trigger("Add Word")({ onClick: word })}>
+    <Show when={!props.wordsOnly} fallback={trigger({ onClick: word })}>
       <Popup
         title={`Add to ${props.title}`}
         class="w-96"
         placement="bottom-end"
         tall
-        trigger={trigger(props.label ?? "Add")}
+        trigger={trigger}
         footer={(close) => (
           <Button
             size="sm"
