@@ -8,33 +8,46 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/radiancefake"
 )
 
+// A load that keeps talking outlasts Silence, and a silent one ends at it. Both run on a clock and a network of the
+// test's own, so a busy machine can't make a keepalive late.
 func TestChatWaitsWhileRadianceLoadsTheModel(t *testing.T) {
-	upstream := httptest.NewServer(radiancefake.Cold(300*time.Millisecond, 10*time.Millisecond))
-	defer upstream.Close()
-	client := New(upstream.URL, "fixture-key")
-	client.Silence = 50 * time.Millisecond
-	var loading []string
-	ctx := WithLoading(context.Background(), func(model string) { loading = append(loading, model) })
-	reply, err := client.Chat(ctx, radiancefake.ChatModel, []ChatMessage{{Role: "user", Content: "fixture:reply Ready."}}, nil, ChatSettings{}, nil)
-	if err != nil || reply.Content != "Ready." {
-		t.Fatalf("chat through a cold load: %q %v", reply.Content, err)
+	const load, silence = 300 * time.Millisecond, 50 * time.Millisecond
+	cold := func(t *testing.T, keepalive time.Duration) *Client {
+		client := New("http://radiance", "fixture-key")
+		client.Silence = silence
+		client.http = httptest.NewTestServer(t, radiancefake.Cold(load, keepalive)).Client()
+		return client
 	}
-	if len(loading) != 1 || loading[0] != radiancefake.ChatModel {
-		t.Fatalf("loading reports: %v", loading)
-	}
-
-	silent := httptest.NewServer(radiancefake.Cold(300*time.Millisecond, time.Second))
-	defer silent.Close()
-	client = New(silent.URL, "fixture-key")
-	client.Silence = 50 * time.Millisecond
-	if _, err := client.Vision(context.Background(), radiancefake.ChatModel, "Describe this.", []string{"data:image/png;base64,AA=="}, ChatSettings{MaxTokens: 400, Effort: "none"}); err != errSilent {
-		t.Fatalf("a silent load: %v", err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		client, start := cold(t, 10*time.Millisecond), time.Now()
+		var loading []string
+		ctx := WithLoading(context.Background(), func(model string) { loading = append(loading, model) })
+		reply, err := client.Chat(ctx, radiancefake.ChatModel, []ChatMessage{{Role: "user", Content: "fixture:reply Ready."}}, nil, ChatSettings{}, nil)
+		if err != nil || reply.Content != "Ready." {
+			t.Fatalf("chat through a cold load: %q %v", reply.Content, err)
+		}
+		if waited := time.Since(start); waited < load {
+			t.Errorf("answered after %v, before the load ended", waited)
+		}
+		if len(loading) != 1 || loading[0] != radiancefake.ChatModel {
+			t.Fatalf("loading reports: %v", loading)
+		}
+	})
+	synctest.Test(t, func(t *testing.T) {
+		client, start := cold(t, time.Second), time.Now()
+		if _, err := client.Vision(context.Background(), radiancefake.ChatModel, "Describe this.", []string{"data:image/png;base64,AA=="}, ChatSettings{MaxTokens: 400, Effort: "none"}); err != errSilent {
+			t.Fatalf("a silent load: %v", err)
+		}
+		if waited := time.Since(start); waited != silence {
+			t.Errorf("gave up after %v, not %v", waited, silence)
+		}
+	})
 }
 
 func TestChatPassesReasoningToThinking(t *testing.T) {
