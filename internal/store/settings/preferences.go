@@ -347,9 +347,10 @@ func ShownPresets(a accounts.Account, presets []ChatPreset) []ChatPreset {
 	})
 }
 
-// What a chat or preset may set, "" for the default.
+// What a chat or preset may set, "" for the default. Thinkings are least first, by the names Radiance and cloud
+// providers give a reasoning effort, but for off, which they call none.
 var (
-	Thinkings = []string{"", "off", "low", "medium", "high"}
+	Thinkings = []string{"", "off", "minimal", "low", "medium", "high", "xhigh", "max"}
 	Varieties = []string{"", "low", "high"}
 )
 

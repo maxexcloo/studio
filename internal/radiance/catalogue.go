@@ -158,6 +158,9 @@ type Capabilities struct {
 	Documents bool `json:"documents"`
 	// Reasoning is a chat model that thinks before it answers, at a reasoning effort.
 	Reasoning bool `json:"reasoning"`
+	// ReasoningEfforts are the only efforts its template takes, none among them; empty where it takes any word
+	// or the card doesn't say.
+	ReasoningEfforts []string `json:"reasoning_efforts"`
 	// Grammar is a chat model that holds its reply to a JSON object on request (response_format).
 	Grammar   bool `json:"grammar"`
 	Embedding bool `json:"embedding"`

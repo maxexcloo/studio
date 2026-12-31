@@ -25,13 +25,13 @@ import {
 import { useChatModelLists } from "../../models/chat-model-options";
 import type { Preset } from "../../models/chat-presets";
 import { ModelSelect } from "../../models/model-select";
+import { levelAt, thinkingOptions } from "../../models/thinking";
 
 const LEVELS = [
   { value: "low", label: "Low" },
   { value: "medium", label: "Medium" },
   { value: "high", label: "High" },
 ];
-const THINKING = [{ value: "", label: "Default" }, { value: "off", label: "Off" }, ...LEVELS];
 /** Medium is a chat's Variety until it is changed, which is saved as none. */
 const VARIETY = LEVELS.map((l) => (l.value === "medium" ? { ...l, value: "" } : l));
 
@@ -203,6 +203,7 @@ function SetupFields(props: {
   const lists = useChatModelLists();
   const models = useChatModels();
   const writers = () => [...lists.local(), ...lists.cloud()];
+  const levels = () => ready(models)?.find((m) => m.id === props.preset.model)?.thinking ?? [];
   return (
     <>
       <TextArea
@@ -236,7 +237,7 @@ function SetupFields(props: {
             onChange={(fallbackModel) => props.onChange({ fallbackModel })}
           />
         </Row>
-        <Show when={ready(models)?.find((m) => m.id === props.preset.model)?.reasoning}>
+        <Show when={levels().length}>
           <Row
             label="Thinking"
             hint={
@@ -249,8 +250,8 @@ function SetupFields(props: {
             <Select
               hideLabel
               label="Thinking"
-              value={props.preset.thinking ?? ""}
-              options={THINKING}
+              value={levelAt(levels(), props.preset.thinking ?? "")}
+              options={[{ value: "", label: "Default" }, ...thinkingOptions(levels())]}
               onChange={(thinking) => props.onChange({ thinking })}
             />
           </Row>

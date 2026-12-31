@@ -133,7 +133,7 @@ func (c *Client) chat(ctx context.Context, model string, messages []ChatMessage,
 		}
 	}
 	defer done()
-	ctx, messages = Prepared(ctx, c.known(model), messages)
+	ctx, messages = Prepared(c.thinking(ctx, model), c.known(model), messages)
 	limit := Room(ctx, cmp.Or(MaxTokens(ctx), usualRoom+thinkingRoom[ReasoningEffort(ctx)]))
 	if limit == uncapped {
 		limit = 0
@@ -248,7 +248,7 @@ func WithCalling(ctx context.Context, calling func(ChatCall)) context.Context {
 type callingKey struct{}
 
 // WithReasoningEffort sets the reasoning_effort of chat calls made with ctx, as OpenAI names it:
-// none, low, medium or high.
+// none, minimal, low, medium, high, xhigh or max.
 func WithReasoningEffort(ctx context.Context, effort string) context.Context {
 	return context.WithValue(ctx, effortKey{}, effort)
 }

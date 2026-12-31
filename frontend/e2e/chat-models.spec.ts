@@ -64,7 +64,7 @@ test("A reasoning model's picker sets how hard the chat thinks @shared", async (
   // The fake Radiance's chat model doesn't reason, so its card says so here.
   await page.route("**/api/assistant/models", async (route) => {
     const models = await (await route.fetch()).json();
-    for (const m of models.data) m.capabilities = { ...m.capabilities, reasoning: true };
+    for (const m of models.data) m.thinking = ["off", "low", "medium", "high"];
     await route.fulfill({ json: models });
   });
   const chat = await createChat(request, "Thinking");
@@ -77,6 +77,31 @@ test("A reasoning model's picker sets how hard the chat thinks @shared", async (
   await thinking.getByRole("radio", { name: "High", exact: true }).click({ force: true });
   expect((await saved).postDataJSON().thinking).toBe("high");
   await expect(thinking.getByRole("radio", { name: "High", exact: true })).toBeChecked();
+});
+
+test("A model with more than four levels lists them, and shows the nearest it has to the one chosen", async ({
+  page,
+  request,
+}) => {
+  await page.route("**/api/assistant/models", async (route) => {
+    const models = await (await route.fetch()).json();
+    for (const m of models.data) m.thinking = ["off", "low", "medium", "xhigh", "max"];
+    await route.fulfill({ json: models });
+  });
+  const chat = await createChat(request, "Thinking Levels");
+  await request.put(`/api/plugins/chat/conversations/${chat.id}`, { data: { thinking: "high" } });
+  await openChat(page, chat);
+  await page.getByRole("button", { name: "Fixture Chat", exact: true }).click();
+  const picker = page.getByRole("dialog", { name: "Model", exact: true });
+  const thinking = picker.getByRole("button", { name: /Thinking/ });
+  await expect(thinking).toContainText("Medium");
+  const saved = page.waitForRequest(
+    (r) => r.method() === "PUT" && r.url().endsWith(`/conversations/${chat.id}`),
+  );
+  await thinking.click();
+  await page.getByRole("option", { name: "Extra High", exact: true }).click();
+  expect((await saved).postDataJSON().thinking).toBe("xhigh");
+  await expect(thinking).toContainText("Extra High");
 });
 
 test("A long model name is cut short, so the message box's controls keep one row", async ({

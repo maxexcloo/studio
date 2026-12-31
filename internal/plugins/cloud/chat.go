@@ -20,6 +20,7 @@ import (
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/settings"
 	"github.com/maxexcloo/studio/internal/store/statistics"
 )
 
@@ -169,11 +170,7 @@ func (g chatGateway) cloud(samples *statistics.Store) (*plugin.Cloud, func(conte
 			if effort == "" {
 				return send(ctx, target)
 			}
-			otherwise := []string{""}
-			if effort == "none" {
-				otherwise = thinkingLeast
-			}
-			return atEffort(taken, target, effort, otherwise, mayRefuseEffort, func(effort string) (radiance.ChatMessage, error) {
+			return atEffort(taken, target, effort, mayRefuseEffort, func(effort string) (radiance.ChatMessage, error) {
 				return send(radiance.WithReasoningEffort(ctx, effort), target)
 			})
 		}
@@ -227,23 +224,24 @@ func (g chatGateway) cloud(samples *statistics.Store) (*plugin.Cloud, func(conte
 type efforts struct{ instead sync.Map }
 
 // atEffort sends a request to model at an effort, or at what it was found to take in its place. One it refuses is
-// sent again at each of otherwise in turn, until one isn't, which is remembered.
-func atEffort[T any](taken *efforts, model, effort string, otherwise []string, refused func(error) bool, send func(effort string) (T, error)) (T, error) {
+// sent again at each of insteadOf in turn, until one isn't, which is remembered. A refusal that doesn't name the
+// effort may be about anything, so another level isn't tried for it, but for one asked not to think.
+func atEffort[T any](taken *efforts, model, effort string, refused func(error) bool, send func(effort string) (T, error)) (T, error) {
 	key := model + " " + effort
 	if other, known := taken.instead.Load(key); known {
 		return send(other.(string))
 	}
 	reply, err := send(effort)
-	for _, other := range otherwise {
+	for _, other := range insteadOf(effort) {
 		if effort == "" || !refused(err) {
 			break
-		}
-		if other == effort {
-			continue
 		}
 		if errors.Is(err, errThought) {
 			// It is known by now, whatever becomes of the next.
 			taken.instead.Store(model+" none", "low")
+		}
+		if other != "" && effort != "none" && !namesEffort(err) {
+			continue
 		}
 		if reply, err = send(other); err == nil {
 			slog.Info("A cloud model doesn't take a reasoning effort", "model", model, "effort", effort, "instead", other)
@@ -253,9 +251,22 @@ func atEffort[T any](taken *efforts, model, effort string, otherwise []string, r
 	return reply, err
 }
 
-// thinkingLeast is what a model that refuses not to think is asked at: low, the least there is, before no effort at
-// all, as it then thinks at its own, which may be its most.
-var thinkingLeast = []string{"low", ""}
+// insteadOf is what a model that refuses an effort is asked at: each level below it that thinks, the hardest first,
+// or low for none, the least there is; and last no effort at all, as the model then thinks at its own, which may be
+// its most.
+func insteadOf(effort string) []string {
+	below := []string{}
+	for _, level := range settings.Thinkings[:max(0, slices.Index(settings.Thinkings, effort))] {
+		if !slices.Contains([]string{"", "off", "minimal"}, level) {
+			below = append(below, level)
+		}
+	}
+	slices.Reverse(below)
+	if effort == "none" || effort == "minimal" {
+		below = append(below, "low")
+	}
+	return append(below, "")
+}
 
 var (
 	// effortWords match a refusal that names the reasoning effort, or the word for none.
@@ -359,7 +370,7 @@ func ask(client *remote.Client, listed *gatewayModels, samples *statistics.Store
 			return retry(ctx, chatDelay, func() (string, error) { return post(ctx, client, samples, model, body) })
 		}
 		return radiance.Whole(ctx, model, func(ctx context.Context) (string, error) {
-			return atEffort(taken, model, effort, append([]string{"none"}, thinkingLeast...), namesEffort, func(effort string) (string, error) { return send(ctx, effort) })
+			return atEffort(taken, model, effort, namesEffort, func(effort string) (string, error) { return send(ctx, effort) })
 		})
 	}
 }
