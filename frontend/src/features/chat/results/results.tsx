@@ -18,14 +18,13 @@ import { listing, opening, useOpenViewer, viewerPath } from "../../../app/viewer
 import { keys } from "../../../data/cache/queries";
 import { cachedJob } from "../../../data/items/jobs";
 import { follow, ownControls } from "../../../lib/history/link";
-import { eachFrame } from "../../../lib/screen/each-frame";
 import { desktop, sideways } from "../../../lib/screen/viewport";
 import { duration } from "../../../lib/values/format";
 import { queryClient } from "../../../queries/client/client";
 import { useObserved } from "../../../queries/client/observed";
 import { same, useJobs } from "../../../queries/jobs/job-batch";
 import { useCancel } from "../../../queries/jobs/jobs";
-import { cachedMedia, readMedia, useItems, useShownItem } from "../../../queries/media/media";
+import { cachedMedia, readMedia, useItems } from "../../../queries/media/media";
 import { tileGap } from "../../../theme/presets";
 import { Icon } from "../../../ui/marks/icon";
 import { LoadingSign, useLoading } from "../../../ui/marks/loading-sign";
@@ -37,8 +36,10 @@ import { TilePlay, TileThumbs } from "../../gallery/tile/tile-actions";
 import { useItemActions } from "../../items/menus/actions";
 import { ratio } from "../../models/profile";
 import { CardActions, without } from "./card-actions";
+import { eachFrame } from "./each-frame";
 import { menuOpen } from "./menu-open";
 import { Pending, pendingCount } from "./pending";
+import { useShownItem } from "./queries";
 import { hasWork, RunControls } from "./run-controls";
 import { placed } from "./tiles";
 

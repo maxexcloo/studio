@@ -5,7 +5,7 @@ import { Show } from "solid-js";
 import type { StoreMedia } from "../../../api/types.gen";
 import { useOpenViewer } from "../../../app/viewer/viewer-link";
 import { desktop } from "../../../lib/screen/viewport";
-import { cachedMedia, useShownItem } from "../../../queries/media/media";
+import { cachedMedia } from "../../../queries/media/media";
 import { Button } from "../../../ui/buttons/button";
 import { Icon, LIKE } from "../../../ui/marks/icon";
 import { Menu, type MenuItem, MoreButton } from "../../../ui/menus/menu";
@@ -14,6 +14,7 @@ import { animateDefault, animateItems } from "../../items/menus/selection-menus"
 import type { Mode } from "../../items/runs/suggestions";
 import { showVersions } from "../../viewer/bars/strip";
 import type { menuOpen } from "./menu-open";
+import { useShownItem } from "./queries";
 
 type Actions = ReturnType<typeof useItemActions>;
 type Watch = ReturnType<typeof menuOpen>[1];
