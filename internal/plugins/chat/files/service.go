@@ -4,7 +4,6 @@ package files
 
 import (
 	"sync"
-	"sync/atomic"
 
 	"github.com/maxexcloo/studio/internal/assistant"
 )
@@ -12,7 +11,6 @@ import (
 // Service keeps the files. Chat has one, for the lock.
 type Service struct {
 	*assistant.Service
-	lastCleaned atomic.Int64
 	// disk is held while a file is kept or removed, so none goes as another upload of it arrives.
 	disk sync.Mutex
 }

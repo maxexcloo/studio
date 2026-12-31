@@ -153,7 +153,9 @@ func ReadMix(ctx context.Context, tx *sql.Tx, account int64, kind string) (Mix, 
 			return none, err
 		}
 		var loras []string
-		_ = json.Unmarshal(raw, &loras)
+		if err := json.Unmarshal(raw, &loras); err != nil {
+			return none, err
+		}
 		for _, key := range append([]string{"model:" + model}, prefixed("lora:", loras)...) {
 			t := m.Judged[key]
 			t.Total++

@@ -3,6 +3,7 @@ package generate
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"slices"
 	"time"
 
@@ -62,11 +63,10 @@ func (b builder) remake(clipID int64) (wire.Card, string, error) {
 	clips, err := database.Collect(rows, func(rows *sql.Rows) (clip, error) {
 		var c clip
 		var refs, roles, muted []byte
-		err := rows.Scan(&c.id, &c.prompt, &c.model, &c.width, &c.height, &refs, &roles, &muted, &c.projectID)
-		_ = json.Unmarshal(refs, &c.refs)
-		_ = json.Unmarshal(roles, &c.roles)
-		_ = json.Unmarshal(muted, &c.muted)
-		return c, err
+		if err := rows.Scan(&c.id, &c.prompt, &c.model, &c.width, &c.height, &refs, &roles, &muted, &c.projectID); err != nil {
+			return c, err
+		}
+		return c, errors.Join(json.Unmarshal(refs, &c.refs), json.Unmarshal(roles, &c.roles), json.Unmarshal(muted, &c.muted))
 	})
 	if err != nil {
 		return wire.Card{}, "", err

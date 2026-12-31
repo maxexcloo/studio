@@ -48,24 +48,25 @@ func TestPerfMigrationKeepsWhatWasThere(t *testing.T) {
 	if got := chattest.ReadString(t, db, "SELECT json_group_array(message_id||':'||file_id) FROM chat_message_files"); got != `["1:1","4:2"]` {
 		t.Errorf("attached %s", got)
 	}
-	s := newService(assistant.New(plugin.Services{Store: db, DataDir: t.TempDir()}))
+	s := New(assistant.New(plugin.Services{Store: db, DataDir: t.TempDir()}))
+	kept := files.New(s.Service)
 	list, _, err := s.page(ctx, 1, false, listing{Query: "ALMANAC"}, "", 10)
 	if err != nil || len(list) != 1 || list[0].Preview != "Read the almanac" || list[0].Match == nil || list[0].Match.MessageID != 1 {
 		t.Errorf("search found %+v (%v)", list, err)
 	}
-	w := chattest.Fetch(t, s.files.Serve, 1, 1, nil)
+	w := chattest.Fetch(t, kept.Serve, 1, 1, nil)
 	if w.Code != 200 || w.Body.String() != "Tide at six." || w.Header().Get("ETag") == "" {
 		t.Errorf("the file in the database came back %d %q", w.Code, w.Body)
 	}
-	attached, err := s.files.Attached(ctx, 1, []int64{1})
+	attached, err := kept.Attached(ctx, 1, []int64{1})
 	if err != nil || attached[0].Size != 12 {
 		t.Errorf("attached %+v (%v)", attached, err)
 	}
 	m := wire.Message{Files: []wire.File{{ID: 1}}}
-	if err := s.files.AddTo(ctx, 1, &m, false); err != nil || !strings.Contains(m.ChatMessage.Content, "Tide at six.") {
+	if err := kept.AddTo(ctx, 1, &m, false); err != nil || !strings.Contains(m.ChatMessage.Content, "Tide at six.") {
 		t.Errorf("the model read %q (%v)", m.ChatMessage.Content, err)
 	}
-	s.files.Sweep(ctx)
+	kept.Clear(ctx)
 	if got := chattest.ReadString(t, db, "SELECT count(*) FROM chat_files"); got != "2" {
 		t.Errorf("%s files remain", got)
 	}
@@ -78,7 +79,8 @@ func TestUnusedFilesLeaveTheDisk(t *testing.T) {
 	db := chattest.NewStore(t)
 	exec := chattest.Exec(t, db)
 	exec(`INSERT INTO accounts(id,subject,name,role) VALUES (1,'owner','Owner','administrator'),(2,'other','Other','user')`)
-	s := newService(assistant.New(plugin.Services{Store: db, DataDir: t.TempDir(), Publish: func(int64, string, any) error { return nil }}))
+	s := New(assistant.New(plugin.Services{Store: db, DataDir: t.TempDir(), Publish: func(int64, string, any) error { return nil }}))
+	kept := files.New(s.Service)
 	left := func(want ...string) {
 		t.Helper()
 		hashes := []string{}
@@ -104,8 +106,8 @@ func TestUnusedFilesLeaveTheDisk(t *testing.T) {
 		}
 		return m
 	}
-	one, shared, theirs := chattest.Upload(t, s.files.Upload, 1, "one.txt", "one"), chattest.Upload(t, s.files.Upload, 1, "shared.txt", "shared"), chattest.Upload(t, s.files.Upload, 2, "one.txt", "one")
-	chattest.Upload(t, s.files.Upload, 1, "loose.txt", "loose")
+	one, shared, theirs := chattest.Upload(t, kept.Upload, 1, "one.txt", "one"), chattest.Upload(t, kept.Upload, 1, "shared.txt", "shared"), chattest.Upload(t, kept.Upload, 2, "one.txt", "one")
+	chattest.Upload(t, kept.Upload, 1, "loose.txt", "loose")
 	message := attach("a", one, shared)
 	attach("b", shared)
 	if err := os.WriteFile(filepath.Join(s.DataDir, "chat-files", chattest.HashOf("cut"))+".part", []byte("c"), 0o600); err != nil {
@@ -114,7 +116,7 @@ func TestUnusedFilesLeaveTheDisk(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(s.DataDir, "chat-files", "notes"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s.files.Sweep(ctx)
+	kept.Clear(ctx)
 	if err := os.Remove(filepath.Join(s.DataDir, "chat-files", "notes")); err != nil {
 		t.Fatal("a file that isn't Chat's went")
 	}
@@ -123,17 +125,18 @@ func TestUnusedFilesLeaveTheDisk(t *testing.T) {
 	if _, err := s.Remove(ctx, a, wire.MessagePath{ConversationPath: wire.ConversationPath{ID: "a"}, MessageID: message.ID}); err != nil {
 		t.Fatal(err)
 	}
+	kept.Clear(ctx)
 	// Another account still has "one", and another chat "shared".
 	left("one", "shared", "loose")
 	if _, err := s.Delete(ctx, a, wire.ConversationPath{ID: "b"}); err != nil {
 		t.Fatal(err)
 	}
+	// Until the next minute's clean-up the file stays.
+	left("one", "shared", "loose")
+	kept.Clear(ctx)
 	left("one", "loose")
 	exec(`UPDATE chat_files SET created_at=1 WHERE name='loose.txt'`)
-	if err := db.Write(ctx, func(tx *sql.Tx) error { return files.ClearUnattached(ctx, tx) }); err != nil {
-		t.Fatal(err)
-	}
-	s.files.Sweep(ctx)
+	kept.Clear(ctx)
 	left("one")
 	if err := db.Accounts.DeleteAccount(ctx, 1, 2); err != nil {
 		t.Fatal(err)
@@ -141,9 +144,9 @@ func TestUnusedFilesLeaveTheDisk(t *testing.T) {
 	if err := db.EraseAccount(ctx, 2); err != nil {
 		t.Fatal(err)
 	}
-	s.files.Sweep(ctx)
+	kept.Clear(ctx)
 	left()
-	if w := chattest.Fetch(t, s.files.Serve, 2, theirs.ID, nil); w.Code != 404 {
+	if w := chattest.Fetch(t, kept.Serve, 2, theirs.ID, nil); w.Code != 404 {
 		t.Errorf("an erased account's file answered %d", w.Code)
 	}
 }
@@ -228,7 +231,7 @@ func TestSearchReadsTheIndex(t *testing.T) {
 		(4,'b','t','user','Hello','{}',0,''),(5,'b','t','assistant','Old lighthouse','{}',4,''),(6,'b','t','assistant','New 明日は晴れる','{}',4,''),
 		(7,'q','t','user','Hi','{}',0,''),(8,'q','t','user','Lighthouse','{}',0,'next'),(9,'other','t','user','Lighthouse','{}',0,'')`)
 	exec(`UPDATE chat_conversations SET head=CASE id WHEN 'a' THEN 2 WHEN 'b' THEN 6 WHEN 'q' THEN 7 ELSE 9 END`)
-	s := newService(assistant.New(plugin.Services{Store: db}))
+	s := New(assistant.New(plugin.Services{Store: db}))
 	search := func(query string) string {
 		t.Helper()
 		list, _, err := s.page(ctx, 1, false, listing{Query: query}, "", 10)

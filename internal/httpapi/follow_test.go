@@ -152,7 +152,7 @@ func TestStudioPutsToUseWhatLandedWhileItWasAway(t *testing.T) {
 	eventually(t, "the LoRA's record is filled in", func() bool {
 		return apitest.ReadJSON[records.Entry](t, apitest.Request(t, f, "GET", "/api/library/items/loras/harbour", "", nil, 200)).Version == 2
 	})
-	apitest.Request(t, f, "DELETE", "/api/library/items/loras/harbour?version=2", "", nil, 204).Body.Close()
+	apitest.Request(t, f, "DELETE", "/api/library/items/loras/harbour?version=2", "", nil, 200).Body.Close()
 	f.Stop()
 	f.DB.Close()
 	land("tides.safetensors")
@@ -185,4 +185,23 @@ func TestAModelJoinsRadianceOnceItIsFree(t *testing.T) {
 	time.Sleep(500 * time.Millisecond)
 	fleet.Refuse("")
 	eventually(t, "the model joins Radiance", func() bool { return recorded(t, f, "models", "tides") })
+}
+
+// A LoRA's record goes though its file can't, and the answer says so.
+func TestDeletingALoRAWhoseFileStaysSaysSo(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodDelete {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		_, _ = w.Write([]byte("{}"))
+	}))
+	t.Cleanup(server.Close)
+	f := (&remoteAgent{client: agent.NewClient(server.URL, "fixture-key")}).studio(t, t.TempDir())
+	apitest.Request(t, f, "PUT", "/api/library/items/loras/harbour", `{"name":"Harbour","data":{}}`, nil, 201).Body.Close()
+	answer := apitest.ReadJSON[struct{ Warning string }](t, apitest.Request(t, f, "DELETE", "/api/library/items/loras/harbour?version=1", "", nil, 200))
+	if answer.Warning == "" || recorded(t, f, "loras", "harbour") {
+		t.Errorf("deleting it answered %+v, recorded %v", answer, recorded(t, f, "loras", "harbour"))
+	}
 }

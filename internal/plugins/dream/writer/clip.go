@@ -36,8 +36,7 @@ import (
 // picture, as the words that picture was made from tell of no motion, or of another view the model cuts to.
 func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Card, cards map[string]capability.Set, seconds int, longClips string) error {
 	w := c.Clip
-	var in wire.Inputs
-	_ = json.Unmarshal(c.Inputs, &in)
+	in := wire.ReadInputs(c.Inputs)
 	if in.Params == nil {
 		in.Params = map[string]any{}
 	}

@@ -289,7 +289,13 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		plugin.Problem(w, http.StatusNotFound, "API route not found")
 	})
-	mux.HandleFunc("/", serving.Web(frontend.Files))
+	web := serving.Web(frontend.Files)
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if a.Auth != nil {
+			a.Auth.Open(w, r)
+		}
+		web(w, r)
+	})
 	shrunk := serving.Compressed(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")

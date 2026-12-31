@@ -50,7 +50,7 @@ func TestPushDevicesAndSettingsAPI(t *testing.T) {
 	other := f
 	jar, _ := cookiejar.New(nil)
 	other.Client = &http.Client{Transport: f.Client.Transport, Jar: jar}
-	apitest.Request(t, other, "GET", "/api/me", "", nil, 200).Body.Close()
+	apitest.OpenPage(t, other)
 	apitest.Request(t, other, "DELETE", "/api/sessions", "", nil, 200).Body.Close()
 	list = apitest.ReadJSON[struct{ Devices []map[string]any }](t, apitest.Request(t, other, "GET", "/api/plugins/push/subscriptions", "", nil, 200))
 	if len(list.Devices) != 0 {

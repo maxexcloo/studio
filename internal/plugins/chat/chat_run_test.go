@@ -14,7 +14,6 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/chat"
 	"github.com/maxexcloo/studio/internal/plugins/chat/chattest"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
-	"github.com/maxexcloo/studio/internal/plugins/chat/files"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 )
@@ -103,7 +102,7 @@ func TestRunCallAgain(t *testing.T) {
 	}
 	<-calls
 
-	records, err := conversations.New(shared, files.New(shared)).Records(t.Context(), a.ID, "c", 0, true)
+	records, err := conversations.New(shared).Records(t.Context(), a.ID, "c", 0, true)
 	if err != nil {
 		t.Fatal(err)
 	}

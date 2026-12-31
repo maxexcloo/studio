@@ -6,6 +6,7 @@ import type { LibraryEntry } from "../../../api/types.gen";
 import { libraryQueries } from "../../../data/library/library";
 import { queryClient } from "../../../queries/client/client";
 import { type LibraryKind, refresh, saveItem } from "../../../queries/library/library";
+import { toast } from "../../../ui/notices/toast";
 
 /** The IDs of a kind's records, as far as they have loaded. */
 export const loadedIds = (kind: LibraryKind) =>
@@ -40,11 +41,13 @@ export const useDeleteItem = () =>
         await api.request("DELETE /api/library/files/{directory}/{name...}", {
           params: { directory: "loras", name: `${item.id}.safetensors` },
         });
-      else
-        await api.request("DELETE /api/library/items/{kind}/{id...}", {
+      else {
+        const { warning } = await api.request("DELETE /api/library/items/{kind}/{id...}", {
           params: { kind: item.kind, id: item.id },
           query: { version: String(item.version) },
         });
+        if (warning) toast.error(warning);
+      }
     },
     onSuccess: refresh,
   }));

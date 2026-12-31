@@ -274,25 +274,13 @@ func (q *Queue) publishStates(ctx context.Context) error {
 // Retry submits a fresh attempt of a failed or cancelled job and archives the original, which it
 // claims first so two retries never both run.
 func (q *Queue) Retry(ctx context.Context, a accounts.Account, id int64) (jobs.Job, error) {
-	if err := q.letGo(ctx, a.ID, id); err != nil {
-		return jobs.Job{}, err
-	}
-	return q.retry(ctx, a, id, 0, false)
-}
-
-// letGo releases a job's model in its run, as running one of its jobs again tries that model again.
-func (q *Queue) letGo(ctx context.Context, account, id int64) error {
-	job, err := q.db.Jobs.Job(ctx, account, id)
-	if err == nil {
-		err = q.db.Jobs.ReleaseGroupModels(ctx, account, job.GroupID, job.Model)
-	}
-	return err
+	return q.retry(ctx, a, id, 0, false, true)
 }
 
 // retry runs a finished job again on its model, or on the closest working one when switches is set
 // or Radiance no longer lists its model, which admission would refuse.
-func (q *Queue) retry(ctx context.Context, a accounts.Account, id int64, retryAttempts int, switches bool) (jobs.Job, error) {
-	return q.rerun(ctx, a, id, func(old jobs.Job) (jobs.Job, error) {
+func (q *Queue) retry(ctx context.Context, a accounts.Account, id int64, retryAttempts int, switches, letGo bool) (jobs.Job, error) {
+	return q.rerun(ctx, a, id, letGo, func(old jobs.Job) (jobs.Job, error) {
 		if old.Status != "failed" && old.Status != "cancelled" {
 			return old, failures.ErrJobState
 		}
@@ -321,10 +309,7 @@ func again(old jobs.Job) jobs.Job {
 // RetrySmaller makes a failed job again at three quarters of each side, for one its model had no
 // memory for, and archives the original. The size is rounded to one the model makes.
 func (q *Queue) RetrySmaller(ctx context.Context, a accounts.Account, id int64) (jobs.Job, error) {
-	if err := q.letGo(ctx, a.ID, id); err != nil {
-		return jobs.Job{}, err
-	}
-	return q.rerun(ctx, a, id, func(old jobs.Job) (jobs.Job, error) {
+	return q.rerun(ctx, a, id, true, func(old jobs.Job) (jobs.Job, error) {
 		var params map[string]json.RawMessage
 		var size string
 		if old.Status != "failed" || json.Unmarshal(old.Request, &params) != nil || json.Unmarshal(params["size"], &size) != nil {
@@ -355,7 +340,7 @@ func (q *Queue) RetrySmaller(ctx context.Context, a accounts.Account, id int64) 
 // RunLocally makes a failed cloud video again on a local video model, picked as for a refused job,
 // and archives the original.
 func (q *Queue) RunLocally(ctx context.Context, a accounts.Account, id int64) (jobs.Job, error) {
-	return q.rerun(ctx, a, id, func(old jobs.Job) (jobs.Job, error) {
+	return q.rerun(ctx, a, id, true, func(old jobs.Job) (jobs.Job, error) {
 		if old.Status != "failed" || old.Provider != provenance.ProviderCloud || old.Kind != "video" {
 			return old, failures.ErrJobState
 		}
@@ -368,8 +353,9 @@ func (q *Queue) RunLocally(ctx context.Context, a accounts.Account, id int64) (j
 }
 
 // rerun submits next's job in place of a finished one, which it claims and archives first so two
-// reruns never both run.
-func (q *Queue) rerun(ctx context.Context, a accounts.Account, id int64, next func(jobs.Job) (jobs.Job, error)) (jobs.Job, error) {
+// reruns never both run. letGo releases the job's model in its run once it is claimed, as someone running one
+// of its jobs again tries that model again.
+func (q *Queue) rerun(ctx context.Context, a accounts.Account, id int64, letGo bool, next func(jobs.Job) (jobs.Job, error)) (jobs.Job, error) {
 	old, err := q.db.Jobs.JobRequest(ctx, a.ID, id)
 	if err != nil {
 		return old, err
@@ -394,7 +380,13 @@ func (q *Queue) rerun(ctx context.Context, a accounts.Account, id int64, next fu
 	if !claimed {
 		return old, failures.ErrJobState
 	}
-	job, err := q.Admit(ctx, a, fresh)
+	if letGo {
+		err = q.db.Jobs.ReleaseGroupModels(ctx, a.ID, old.GroupID, old.Model)
+	}
+	job := old
+	if err == nil {
+		job, err = q.Admit(ctx, a, fresh)
+	}
 	if err != nil {
 		if undo := q.db.Jobs.Unarchive(context.WithoutCancel(ctx), a.ID, id); undo != nil {
 			slog.Error("return a job to the failed list after its retry was refused", "job", id, "error", undo)
@@ -493,7 +485,7 @@ func (q *Queue) RetryHeld(ctx context.Context, a accounts.Account, group int64, 
 				continue
 			}
 		}
-		fresh, err := q.retry(ctx, a, job.ID, 0, true)
+		fresh, err := q.retry(ctx, a, job.ID, 0, true, false)
 		outcomes = append(outcomes, retried(job.ID, fresh, err))
 		moved = moved || err == nil
 	}

@@ -129,6 +129,8 @@ type Client struct {
 	base string
 	key  string
 	http *http.Client
+	// patient waits as long as the agent takes to begin its answer.
+	patient *http.Client
 	// local is studio-agent run inside Studio, which is no outside service.
 	local bool
 	// changes counts what changed the files List reads, whichever part of Studio changed them.
@@ -151,7 +153,9 @@ func (c *Client) URL() string {
 }
 
 func NewClient(base, key string) *Client {
-	return &Client{base: strings.TrimRight(base, "/"), key: key, http: &http.Client{}}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.ResponseHeaderTimeout = 2 * time.Minute
+	return &Client{base: strings.TrimRight(base, "/"), key: key, http: &http.Client{Transport: transport}, patient: &http.Client{}}
 }
 
 func (c *Client) do(ctx context.Context, method, path string, body, out any) error {
@@ -195,7 +199,11 @@ func (c *Client) send(ctx context.Context, method, path, ifMatch, contentType st
 	if ifMatch != "" {
 		req.Header.Set("If-Match", `"`+ifMatch+`"`)
 	}
-	res, err := c.http.Do(req)
+	client := c.http
+	if path == checksums {
+		client = c.patient
+	}
+	res, err := client.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -288,6 +296,9 @@ func (c *Client) Upload(ctx context.Context, directory, modelDir, name string, b
 	return f, json.NewDecoder(res.Body).Decode(&f)
 }
 
+// checksums is answered only once a file has been read through.
+const checksums = "/v1/checksums"
+
 // Checksum reads a file through for its SHA-256, which takes as long as the disk needs.
 func (c *Client) Checksum(ctx context.Context, directory, modelDir, name string) (string, error) {
 	payload, err := json.Marshal(struct {
@@ -299,7 +310,7 @@ func (c *Client) Checksum(ctx context.Context, directory, modelDir, name string)
 		return "", err
 	}
 	var out struct{ SHA256 string }
-	res, err := c.send(ctx, http.MethodPost, "/v1/checksums", "", "application/json", bytes.NewReader(payload))
+	res, err := c.send(ctx, http.MethodPost, checksums, "", "application/json", bytes.NewReader(payload))
 	if err != nil {
 		return "", err
 	}

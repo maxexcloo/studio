@@ -253,6 +253,26 @@ func TestRetryClaimsOnceAndHoldsRelease(t *testing.T) {
 	}
 	recorded("a", "b", "a")
 
+	// A retry refused as the job already has one leaves its run's model held.
+	hold := func(account int64, job jobs.Job) {
+		t.Helper()
+		if err := db.Write(ctx, func(tx *sql.Tx) error {
+			_, err := tx.Exec("INSERT INTO queue_model_holds(account_id,group_id,model,error) VALUES (?,?,?,'refused')", account, job.GroupID, job.Model)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hold(first.ID, a)
+	if _, err := q.Retry(ctx, first, a.ID); err == nil {
+		t.Fatal("a job was retried twice")
+	}
+	if err := db.Read(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRow("SELECT 1 FROM queue_model_holds WHERE account_id=? AND group_id=? AND model='a'", first.ID, a.GroupID).Scan(new(int))
+	}); err != nil {
+		t.Fatalf("a refused retry let its model go: %v", err)
+	}
+
 	// A retry the queue refuses returns the original to the failed list.
 	refusing := queue.New(ctx, db, files, hub, map[string]queue.Provider{})
 	if _, err := refusing.Retry(ctx, second, b.ID); err == nil {
@@ -262,10 +282,11 @@ func TestRetryClaimsOnceAndHoldsRelease(t *testing.T) {
 		t.Fatalf("refused retry archived the original: %+v %v", failed, err)
 	}
 
-	// A pause left on a finished group doesn't hold its retry.
+	// Neither a pause left on a finished group nor its held model holds its retry.
 	if _, err := q.PauseGroup(ctx, second.ID, b.GroupID, true); err != nil {
 		t.Fatal(err)
 	}
+	hold(second.ID, b)
 	_, _, stream, _, stop := hub.Subscribe(second.ID, "test", "")
 	defer stop()
 	again, err := q.Retry(ctx, second, b.ID)
