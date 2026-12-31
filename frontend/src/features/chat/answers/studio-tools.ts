@@ -512,7 +512,7 @@ export const studioTools: ToolReaders = {
     info: ({ value }) => voicesInfo(value),
     links: ({ media, name }) =>
       typeof media === "number" && typeof name === "string"
-        ? [{ label: name, href: `/audio/${media}` }]
+        ? [{ label: name, href: `/videos/${media}` }]
         : [],
   },
 };

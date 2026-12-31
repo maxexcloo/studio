@@ -20,7 +20,7 @@ describe("toolLinks", () => {
       toolLinks("gallery", '{"id":"QX7","name":"Gums","count":5,"kinds":{"image":2,"video":3}}'),
     ).toEqual([{ label: "Gums", href: "/videos?view=collection:QX7" }]);
     expect(toolLinks("voices", '{"id":2,"name":"Ada","media":7,"transcript":"Hello."}')).toEqual([
-      { label: "Ada", href: "/audio/7" },
+      { label: "Ada", href: "/videos/7" },
     ]);
     expect(toolLinks("characters", '[{"id":2,"name":"Ada"}]')).toEqual([]);
   });

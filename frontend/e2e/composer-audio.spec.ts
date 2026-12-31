@@ -61,7 +61,7 @@ test("A clip saved as a voice speaks again, and is renamed and deleted from the 
   const [clip] = (
     await generate(request, { prompt: words }, "done", { kind: "audio", model: "fixture-speech" })
   ).results;
-  await open(page, `/audio?q=${encodeURIComponent(words)}`);
+  await open(page, `/videos?output=audio&q=${encodeURIComponent(words)}`);
   await tile(page, clip!).click({ button: "right" });
   await page.getByRole("menuitem", { name: /^Save Voice…/ }).click();
   const form = page.getByRole("dialog", { name: "Save Voice", exact: true });
