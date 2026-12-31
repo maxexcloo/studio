@@ -1,7 +1,8 @@
+import { flush } from "solid-js";
 import { expect, test } from "vitest";
 
 import { type Role } from "../../app/openers/characters";
-import { added, moved, nextUp, type Making } from "./making";
+import { added, begin, fault, making as current, moved, nextUp, type Making } from "./making";
 
 const making = (patch: Partial<Making>): Making => ({
   step: "pictures",
@@ -12,6 +13,7 @@ const making = (patch: Partial<Making>): Making => ({
   model: "",
   pictures: {},
   before: {},
+  faults: {},
   jobs: {},
   queue: ["body", "turnaround", "scene"],
   run: "r",
@@ -31,6 +33,18 @@ test("Make All makes the face, then the full-length pictures, then the rest", ()
   expect(nextUp(rest, running())).toEqual([]);
   expect(nextUp({ ...rest, pictures: { face: 9, body: 8 } }, running())).toEqual(["scene"]);
   expect(nextUp(making({ ended: true }), running())).toEqual([]);
+});
+
+test("A picture's fault is noted for its own character alone, and it keeps its place", () => {
+  begin({ character: { id: 1, name: "Mara", appearance: "a cook", face: 9 } });
+  flush();
+  fault("another", 9, "Two heads");
+  flush();
+  expect(current()!.faults).toEqual({});
+  fault(current()!.run, 9, "Two heads");
+  flush();
+  expect(current()!.faults).toEqual({ 9: "Two heads" });
+  expect(current()!.pictures.face).toBe(9);
 });
 
 test("A picture joins the first empty place, and moving it puts back what it covered", () => {

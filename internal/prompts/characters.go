@@ -28,6 +28,15 @@ func CardOf(role string) (Card, bool) {
 	return Cards.Cards[i], true
 }
 
+// CardRoles are the roles of every card, in order.
+func CardRoles() []string {
+	roles := make([]string, len(Cards.Cards))
+	for i, card := range Cards.Cards {
+		roles[i] = card.Role
+	}
+	return roles
+}
+
 // CharacterCards are a character's set of reference pictures. Each prompt goes before the character's
 // appearance, and Keep where a picture of them goes with it as a reference.
 type CharacterCards struct {

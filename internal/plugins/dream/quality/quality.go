@@ -54,7 +54,7 @@ const (
 	reviewFresh    = 3 * 24 * time.Hour
 )
 
-const qualityReply = `"artifacts": 1-10, "anatomy": 1-10, "placement": 1-10, "placement_fault": "<what is wrong with how someone is placed, or none>", "lettering": 1-10, "sharpness": 1-10, "composition": 1-10, "adherence": 1-10`
+const qualityReply = `"whole": true or false, "fault": "<what is wrong with a body, or none>", "artifacts": 1-10, "anatomy": 1-10, "placement": 1-10, "placement_fault": "<what is wrong with how someone is placed, or none>", "lettering": 1-10, "sharpness": 1-10, "composition": 1-10, "adherence": 1-10`
 
 // qualityCheck asks for an image's marks against the prompt that made it, and—in the same vision
 // call when requested—also scores project-brief adherence and writes the gallery title, caption
@@ -62,6 +62,7 @@ const qualityReply = `"artifacts": 1-10, "anatomy": 1-10, "placement": 1-10, "pl
 func qualityCheck(prompt string, projectBrief *wire.Brief, wantCaption bool) string {
 	lines := []string{
 		"Check this AI-generated image for faults. Mark each of these from 1 (ruined) to 10 (faultless), judging only what is visible:",
+		"- whole: not a mark but true or false. It is false only where " + prompts.Malformed + ", or where someone the prompt has once is there a second time. " + prompts.NoFault + " Nor is anything the prompt asks for or its style draws on purpose.",
 		"- artifacts: noise, smears, banding, grid or dot patterns, melted detail, waxy or plastic-looking surfaces.",
 		"- anatomy: faces, hands, limbs and proportions are right; 10 when it shows no people or animals.",
 		"- placement: each person sits, lies, leans and stands on, in and beside things as a real body could, with their weight on something that can carry it, nothing passing through furniture, walls or another body, and a posture one could hold; 10 when it shows no people or animals.",
@@ -236,6 +237,8 @@ func (s *Service) Step(ctx context.Context, account int64) error {
 	var reply struct {
 		wire.Marks
 		Artifacts      float64
+		Whole          *bool
+		Fault          string
 		PlacementFault string   `json:"placement_fault"`
 		BriefScore     int      `json:"brief_score"`
 		BriefNote      string   `json:"brief_note"`
@@ -249,6 +252,11 @@ func (s *Service) Step(ctx context.Context, account int64) error {
 	reply.Artefacts = cmp.Or(reply.Artefacts, reply.Artifacts)
 	// A reply with marks but no brief score keeps its marks and is asked again for the score.
 	marked := err == nil && reply.Valid()
+	// A no counts only with what is wrong.
+	malformed := ""
+	if marked && reply.Whole != nil && !*reply.Whole {
+		malformed = wording.Truncate(cleanNone(reply.Fault), 200)
+	}
 	reviewed := marked && projectImage && reply.BriefScore >= 1 && reply.BriefScore <= 10
 	tryAgain := func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `INSERT INTO dream_quality(media_id,attempts,due) VALUES (?1,1,?2)
@@ -264,6 +272,10 @@ func (s *Service) Step(ctx context.Context, account int64) error {
 		briefNote := wording.Truncate(strings.TrimSpace(reply.BriefNote), 300)
 		err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 			if err := saveMarks(ctx, tx, mediaID, reply.Marks, reply.PlacementFault, now); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, "UPDATE dream_quality SET whole=iif(?1!='',0,iif(?2,1,NULL)),fault=?1 WHERE media_id=?3",
+				malformed, reply.Whole != nil && *reply.Whole, mediaID); err != nil {
 				return err
 			}
 			if reviewed {
@@ -290,8 +302,8 @@ func (s *Service) Step(ctx context.Context, account int64) error {
 				}
 			}
 		}
-		if err == nil && reply.Placement <= placementRemake {
-			err = s.remake(ctx, account, cardID, item.Model, reply.PlacementFault)
+		if err == nil && (reply.Placement <= placementRemake || malformed != "") {
+			err = s.remake(ctx, account, cardID, item.Model, wrong{misplaced: reply.Placement <= placementRemake, where: cleanNone(reply.PlacementFault), malformed: malformed})
 		}
 	}
 	if err == nil {

@@ -15,6 +15,7 @@ import { Show } from "solid-js";
 import { thumbUrl } from "../../api/media";
 import type { StoreJob } from "../../api/types.gen";
 import { usePreviews } from "../../queries/jobs/jobs";
+import { Button } from "../../ui/buttons/button";
 import { Icon, icon } from "../../ui/marks/icon";
 import { GeneratingPreview } from "../../ui/media/generating-preview";
 import { Menu, type MenuItem } from "../../ui/menus/menu";
@@ -33,6 +34,8 @@ export function PictureTile(props: {
   /** Shows a landscape sheet whole rather than filling the tile. */
   sheet?: boolean;
   job?: StoreJob;
+  /** What a check found plainly wrong with it. */
+  fault?: string;
   onOpen: () => void;
   onChoose: () => void;
   onUpload: (file: File) => void;
@@ -139,6 +142,20 @@ export function PictureTile(props: {
         {props.label}
         {props.waiting ? " · Waiting" : props.job?.status === "failed" ? " · Failed" : ""}
       </p>
+      <Show when={!props.running && props.fault}>
+        {(fault) => (
+          <div class="mt-1 text-center">
+            <p class="text-xs text-warning">{fault()}</p>
+            <Show when={props.onMake}>
+              {(make) => (
+                <Button variant="tertiary" size="sm" onClick={() => make()()}>
+                  Make Again
+                </Button>
+              )}
+            </Show>
+          </div>
+        )}
+      </Show>
       <input
         ref={input}
         type="file"

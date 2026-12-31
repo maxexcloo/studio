@@ -132,13 +132,15 @@ func (s *Service) ReadLeaning(ctx context.Context, account int64) (Leaning, erro
 
 // ReadMix reads the mix for an account's kind. Judged results are the person's own likes and
 // dislikes of ordinary cards (an accepted result counts for neither): comparisons and series are alike by design. A
-// pass as too similar or a glitch, theirs or Dream's own, counts against the model and LoRAs that keep making them.
+// pass as too similar or a glitch, theirs or Dream's own, counts against the model and LoRAs that keep making them, but for a picture Dream
+// made again, whose place the next one takes.
 func ReadMix(ctx context.Context, tx *sql.Tx, account int64, kind string) (Mix, error) {
 	m := Mix{Kind: kind, Judged: map[string]Tally{}, Used: map[string]int{}, runs: map[string]int{}}
 	rows, err := tx.QueryContext(ctx, `SELECT x.model,dm.choice='like',(SELECT json_group_array(l.name) FROM media_loras l WHERE l.media_id=x.id)
 		FROM dream_cards c JOIN dream_members dm ON dm.card_id=c.id JOIN media x ON x.id=dm.media_id
 		WHERE c.account_id=?1 AND x.account_id=?1 AND c.kind=?2 AND c.status='decided' AND dm.choice IN ('like','pass')
 		AND c.source NOT IN ('comparison','series','character') AND (c.decided_by='you' OR c.pass_reason IN ('similar','glitch'))
+		AND NOT EXISTS(SELECT 1 FROM dream_jobs d WHERE d.job_id=x.job_id AND d.remade)
 		ORDER BY c.decided_at DESC,c.id DESC LIMIT ?3`, account, kind, judgedResults)
 	if err != nil {
 		return m, err
@@ -165,7 +167,7 @@ func ReadMix(ctx context.Context, tx *sql.Tx, account int64, kind string) (Mix, 
 		return m, err
 	}
 	rows, err = tx.QueryContext(ctx, `SELECT j.model FROM dream_cards c JOIN dream_jobs d ON d.card_id=c.id JOIN jobs j ON j.id=d.job_id
-		WHERE c.account_id=? AND c.kind=? AND c.source!='character' AND j.created_at>=? ORDER BY j.id DESC LIMIT ?`,
+		WHERE c.account_id=? AND c.kind=? AND c.source!='character' AND NOT d.remade AND j.created_at>=? ORDER BY j.id DESC LIMIT ?`,
 		account, kind, time.Now().AddDate(0, 0, -spreadDays[kind]).UnixMilli(), spreadResults)
 	if err != nil {
 		return m, err
@@ -188,7 +190,7 @@ func ReadMix(ctx context.Context, tx *sql.Tx, account int64, kind string) (Mix, 
 		}
 	}
 	rows, err = tx.QueryContext(ctx, `SELECT j.model,count(*) FROM dream_cards c JOIN dream_jobs d ON d.card_id=c.id JOIN jobs j ON j.id=d.job_id
-		WHERE c.account_id=? AND c.kind=? AND c.source!='character' AND j.created_at>=? GROUP BY j.model`, account, kind, time.Now().AddDate(0, 0, -runDays).UnixMilli())
+		WHERE c.account_id=? AND c.kind=? AND c.source!='character' AND NOT d.remade AND j.created_at>=? GROUP BY j.model`, account, kind, time.Now().AddDate(0, 0, -runDays).UnixMilli())
 	if err != nil {
 		return m, err
 	}
