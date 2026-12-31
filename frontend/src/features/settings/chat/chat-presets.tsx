@@ -16,7 +16,7 @@ import { undoable } from "../../../ui/notices/undo";
 import { Group, Preview, RecordRow } from "../../../ui/rows/group";
 import { Row } from "../../../ui/rows/row";
 import { PresetForm } from "../../chat/setup/preset-form";
-import { mergePresets, thinkingOf, withPreset } from "../../chat/setup/presets";
+import { mergePresets, withPreset } from "../../chat/setup/presets";
 import {
   useDeleteSharedPreset,
   useSaveSharedPreset,
@@ -237,12 +237,20 @@ function SetupFields(props: {
           />
         </Row>
         <Show when={ready(models)?.find((m) => m.id === props.preset.model)?.reasoning}>
-          <Row label="Thinking" stack>
+          <Row
+            label="Thinking"
+            hint={
+              props.preset.model.startsWith("cloud/")
+                ? "Default is Low in chats and off in Studio's own writing."
+                : undefined
+            }
+            stack
+          >
             <Select
               hideLabel
               label="Thinking"
-              value={thinkingOf(props.preset.model, props.preset.thinking ?? "")}
-              options={thinkingOf(props.preset.model, "") ? THINKING.slice(1) : THINKING}
+              value={props.preset.thinking ?? ""}
+              options={THINKING}
               onChange={(thinking) => props.onChange({ thinking })}
             />
           </Row>

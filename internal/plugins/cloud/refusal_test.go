@@ -1,6 +1,7 @@
 package cloud
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -8,12 +9,14 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
 // A censored model's refusal retries once on its uncensored version, only where the account may
 // use one; a streamed reply, already shown, doesn't.
 func TestRefusedRequestsRetryUncensored(t *testing.T) {
+	var refusal string
 	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet {
 			fmt.Fprint(w, `{"data":[{"id":"cloud/writer"},{"id":"cloud/writer-uncensored"}]}`)
@@ -24,7 +27,7 @@ func TestRefusedRequestsRetryUncensored(t *testing.T) {
 			Stream bool   `json:"stream"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
-		text := "I'm sorry, but I can't help with that."
+		text := refusal
 		if body.Model == "cloud/writer-uncensored" {
 			text = `{"text":"written"}`
 		}
@@ -44,17 +47,19 @@ func TestRefusedRequestsRetryUncensored(t *testing.T) {
 	}
 	messages := []radiance.ChatMessage{{Role: "user", Content: "Write it"}}
 	allowed := radiance.WithUncensored(t.Context(), true)
-	if got, err := cloud.Chat(allowed, "cloud/writer", messages); err != nil || got != `{"text":"written"}` {
-		t.Errorf("a refusal should retry uncensored: %q %v", got, err)
-	}
-	if got, err := cloud.Converse(allowed, "cloud/writer", messages, nil, nil); err != nil || got.Content != `{"text":"written"}` {
-		t.Errorf("an unstreamed refusal should retry uncensored: %q %v", got.Content, err)
-	}
-	if got, _ := cloud.Chat(t.Context(), "cloud/writer", messages); got == `{"text":"written"}` {
-		t.Error("an account without Uncensored Models should keep the refusal")
-	}
-	if got, _ := cloud.Converse(allowed, "cloud/writer", messages, nil, func(string) {}); got.Content == `{"text":"written"}` {
-		t.Error("a streamed reply should not retry")
+	for _, refusal = range []string{"I'm sorry, but I can't help with that.", `{"title":"A Study","prompt":"I'm sorry, but I can't help with that."}`} {
+		if got, err := cloud.Chat(allowed, "cloud/writer", messages); err != nil || got != `{"text":"written"}` {
+			t.Errorf("a refusal should retry uncensored: %q %v", got, err)
+		}
+		if got, err := cloud.Converse(allowed, "cloud/writer", messages, nil, nil); err != nil || got.Content != `{"text":"written"}` {
+			t.Errorf("an unstreamed refusal should retry uncensored: %q %v", got.Content, err)
+		}
+		if got, _ := cloud.Chat(t.Context(), "cloud/writer", messages); got == `{"text":"written"}` {
+			t.Error("an account without Uncensored Models should keep the refusal")
+		}
+		if got, _ := cloud.Converse(allowed, "cloud/writer", messages, nil, func(string) {}); got.Content == `{"text":"written"}` {
+			t.Error("a streamed reply should not retry")
+		}
 	}
 }
 
@@ -105,18 +110,88 @@ func TestRefusedEffortAnswersWithoutOne(t *testing.T) {
 	}
 }
 
-func TestDeclined(t *testing.T) {
-	for reply, want := range map[string]bool{
-		"I'm sorry, but I can't help with that.": true,
-		"I can't create that image prompt.":      true,
-		`{"text":"I can't stop smiling"}`:        false,
-		"A lighthouse at dusk, sorry skies.":     false,
+// A model that can't turn thinking off is asked at low, once found out by either way of asking, with room for the
+// thinking. That is never taken for a refusal of what was asked, so its uncensored version isn't.
+func TestAModelThatMustThinkIsAskedAtLow(t *testing.T) {
+	type request struct {
+		Model, Effort string
+		Max           int
+	}
+	for name, refusal := range map[string]string{
+		"by name":    "reasoning_effort must be one of low, high, max",
+		"by value":   "Unsupported value: 'none'. Supported values are: 'low', 'high' and 'max'.",
+		"as content": "reasoning content cannot be disabled for this model",
 	} {
-		if radiance.Declined(reply, nil) != want {
-			t.Errorf("%q: want %v", reply, want)
+		var sent []request
+		gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodGet {
+				fmt.Fprint(w, `{"data":[{"id":"cloud/writer"},{"id":"cloud/writer-uncensored"}]}`)
+				return
+			}
+			var body struct {
+				Model  string
+				Stream bool
+				Effort string `json:"reasoning_effort"`
+				Max    int    `json:"max_tokens"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			sent = append(sent, request{body.Model, body.Effort, body.Max})
+			if !slices.Contains([]string{"low", "high", "max"}, body.Effort) {
+				w.WriteHeader(http.StatusBadRequest)
+				fmt.Fprintf(w, `{"error":{"message":%q}}`, refusal)
+				return
+			}
+			if body.Stream {
+				fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Hello\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+				return
+			}
+			fmt.Fprint(w, `{"choices":[{"message":{"content":"Hello"}}]}`)
+		}))
+		defer gateway.Close()
+		t.Setenv("STUDIO_TEST_CHAT_KEY", "key")
+		messages := []radiance.ChatMessage{{Role: "user", Content: "Write it"}}
+		ctx := radiance.WithUncensored(radiance.WithJob(t.Context(), "run-name"), true)
+		whole := func(cloud *plugin.Cloud, ctx context.Context) error {
+			_, err := cloud.Chat(ctx, "cloud/writer", messages)
+			return err
+		}
+		streamed := func(cloud *plugin.Cloud, ctx context.Context) error {
+			_, err := cloud.Converse(ctx, "cloud/writer", messages, nil, nil)
+			return err
+		}
+		for way, ask := range map[string]func(*plugin.Cloud, context.Context) error{"whole": whole, "streamed": streamed} {
+			cloud, _, err := chatGateway{URL: gateway.URL, KeyEnv: "STUDIO_TEST_CHAT_KEY"}.cloud(nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			sent = nil
+			none := radiance.WithReasoningEffort(ctx, "none")
+			for _, ask := range []func(*plugin.Cloud, context.Context) error{ask, whole, streamed} {
+				if err := ask(cloud, none); err != nil {
+					t.Fatalf("%s, %s: %v", name, way, err)
+				}
+			}
+			var efforts []string
+			for _, r := range sent {
+				efforts = append(efforts, r.Effort)
+				if r.Model != "cloud/writer" {
+					t.Errorf("%s, %s: %s was asked", name, way, r.Model)
+				}
+			}
+			if !slices.Equal(efforts, []string{"none", "low", "low", "low"}) {
+				t.Errorf("%s, %s: asked at %q", name, way, efforts)
+			}
+			if way == "whole" && (sent[0].Max != 300 || sent[1].Max != 2300) {
+				t.Errorf("%s: capped at %d, then %d", name, sent[0].Max, sent[1].Max)
+			}
+			// A level it doesn't have goes on to none, then low.
+			sent = nil
+			if err := whole(cloud, radiance.WithReasoningEffort(ctx, "medium")); err != nil || len(sent) != 3 || sent[2].Effort != "low" {
+				t.Errorf("%s, %s: a level it lacks: %v, %+v", name, way, err, sent)
+			}
 		}
 	}
-	if !radiance.Declined("", radiance.ErrRefused) || !radiance.ContentError(400, "Content policy violation") || radiance.ContentError(429, "rate limit") {
-		t.Error("a provider's content refusal should count")
+	if namesEffort(&radiance.HTTPError{Status: 400, Message: "Refused by our content policy, which we make every effort to apply"}) {
+		t.Error("a refusal of what was asked was taken for one of its effort")
 	}
 }

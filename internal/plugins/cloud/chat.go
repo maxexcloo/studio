@@ -151,8 +151,7 @@ func (g chatGateway) cloud(samples *statistics.Store) (*plugin.Cloud, func(conte
 		}
 		return ""
 	}
-	// refused holds the efforts a model wouldn't take, by its name and the effort.
-	var refused sync.Map
+	taken := &efforts{}
 	converse := func(ctx context.Context, model string, messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string)) (radiance.ChatMessage, error) {
 		ctx, done := radiance.Asking(ctx, model)
 		defer done()
@@ -169,25 +168,17 @@ func (g chatGateway) cloud(samples *statistics.Store) (*plugin.Cloud, func(conte
 			if effort == "" {
 				return send(ctx, target)
 			}
-			unset := radiance.WithReasoningEffort(ctx, "")
-			key := target + " " + effort
-			if _, known := refused.Load(key); known {
-				return send(unset, target)
+			otherwise := []string{""}
+			if effort == "none" {
+				otherwise = thinkingLeast
 			}
-			reply, err := send(ctx, target)
-			if !mayRefuseEffort(err) {
-				return reply, err
-			}
-			// The model answers at its own effort instead.
-			if reply, err = send(unset, target); err == nil {
-				slog.Info("A cloud model refuses a reasoning effort", "model", target, "effort", effort)
-				refused.Store(key, true)
-			}
-			return reply, err
+			return atEffort(taken, target, effort, otherwise, mayRefuseEffort, func(effort string) (radiance.ChatMessage, error) {
+				return send(radiance.WithReasoningEffort(ctx, effort), target)
+			})
 		}
 		reply, err := run(model)
 		// A streamed reply has been shown as it came, so only one nobody watched retries.
-		if delta == nil && radiance.Declined(reply.Content, err) {
+		if delta == nil && !namesEffort(err) && radiance.Declined(reply.Content, err) {
 			if other := uncensored(ctx, model); other != "" {
 				slog.Info("A refused request retries on the uncensored model", "model", model, "job", radiance.Job(ctx))
 				radiance.NoteRefused(ctx, other)
@@ -196,21 +187,19 @@ func (g chatGateway) cloud(samples *statistics.Store) (*plugin.Cloud, func(conte
 		}
 		return reply, err
 	}
-	asked := ask(client, listed, samples)
+	asked := ask(client, listed, samples, taken)
 	chat := func(ctx context.Context, model string, messages []radiance.ChatMessage) (string, error) {
 		ctx, done := radiance.Asking(ctx, model)
 		defer done()
 		reply, err := asked(ctx, model, messages)
-		failed, ok := errors.AsType[*remote.Error](err)
-		if radiance.Declined(reply, err) || ok && radiance.ContentError(failed.Status, failed.Message) {
+		if radiance.Declined(reply, err) || refusesContent(err) {
 			if other := uncensored(ctx, model); other != "" {
 				slog.Info("A refused request retries on the uncensored model", "model", model, "job", radiance.Job(ctx))
 				radiance.NoteRefused(ctx, other)
 				reply, err = asked(ctx, other, messages)
-				failed, ok = errors.AsType[*remote.Error](err)
 			}
 		}
-		if ok && radiance.ContentError(failed.Status, failed.Message) {
+		if refusesContent(err) {
 			err = fmt.Errorf("%w: %w", radiance.ErrRefused, err)
 		}
 		return reply, err
@@ -226,20 +215,74 @@ func (g chatGateway) cloud(samples *statistics.Store) (*plugin.Cloud, func(conte
 	return shared, listed.health, nil
 }
 
-// effortWords match a refusal that names the reasoning effort.
-var effortWords = regexp.MustCompile(`(?i)reasoning|thinking|effort`)
+// efforts are the reasoning efforts each cloud model has refused since Studio started, with what it is asked at
+// instead.
+type efforts struct{ instead sync.Map }
+
+// atEffort sends a request to model at an effort, or at what it was found to take in its place. One it refuses is
+// sent again at each of otherwise in turn, until one isn't, which is remembered.
+func atEffort[T any](taken *efforts, model, effort string, otherwise []string, refused func(error) bool, send func(effort string) (T, error)) (T, error) {
+	key := model + " " + effort
+	if other, known := taken.instead.Load(key); known {
+		return send(other.(string))
+	}
+	reply, err := send(effort)
+	for _, other := range otherwise {
+		if effort == "" || !refused(err) {
+			break
+		}
+		if other == effort {
+			continue
+		}
+		if reply, err = send(other); err == nil {
+			slog.Info("A cloud model refuses a reasoning effort", "model", model, "effort", effort, "instead", other)
+			taken.instead.Store(key, other)
+		}
+	}
+	return reply, err
+}
+
+// thinkingLeast is what a model that refuses not to think is asked at: low, the least there is, before no effort at
+// all, as it then thinks at its own, which may be its most.
+var thinkingLeast = []string{"low", ""}
+
+var (
+	// effortWords match a refusal that names the reasoning effort, or the word for none.
+	effortWords = regexp.MustCompile(`(?i)reasoning|thinking|effort|["'\x60]none["'\x60]`)
+	// policyWords match one that is about what was asked, whatever else it says.
+	policyWords = regexp.MustCompile(`(?i)policy|policies|safety|moderat|filter|flagged`)
+)
+
+// namesEffort reports whether a request was refused for the effort it asks for, which is never the model declining
+// what was asked, though it may speak of "reasoning content".
+func namesEffort(err error) bool {
+	status, message := http.StatusBadRequest, ""
+	if e, ok := errors.AsType[*remote.Error](err); ok {
+		status, message = e.Status, e.Message
+	} else if e, ok := errors.AsType[*radiance.HTTPError](err); ok {
+		status, message = e.Status, e.Message
+	} else if e, ok := errors.AsType[*radiance.StreamError](err); ok {
+		message = e.Message
+	}
+	return (status == http.StatusBadRequest || status == http.StatusUnprocessableEntity) && effortWords.MatchString(message) && !policyWords.MatchString(message)
+}
+
+// refusesContent reports whether the gateway refused a whole reply's request for what it asks for.
+func refusesContent(err error) bool {
+	failed, ok := errors.AsType[*remote.Error](err)
+	return ok && !namesEffort(err) && radiance.ContentError(failed.Status, failed.Message)
+}
 
 // mayRefuseEffort reports whether a chat request failed in a way its reasoning effort could have
 // caused, before any of the reply came.
 func mayRefuseEffort(err error) bool {
 	if e, ok := errors.AsType[*radiance.HTTPError](err); ok {
-		return (e.Status == http.StatusBadRequest || e.Status == http.StatusUnprocessableEntity) && !radiance.ContentError(e.Status, e.Message)
+		return namesEffort(err) || (e.Status == http.StatusBadRequest || e.Status == http.StatusUnprocessableEntity) && !radiance.ContentError(e.Status, e.Message)
 	}
-	e, ok := errors.AsType[*radiance.StreamError](err)
-	return ok && effortWords.MatchString(e.Message)
+	return namesEffort(err)
 }
 
-func ask(client *remote.Client, listed *gatewayModels, samples *statistics.Store) func(context.Context, string, []radiance.ChatMessage) (string, error) {
+func ask(client *remote.Client, listed *gatewayModels, samples *statistics.Store, taken *efforts) func(context.Context, string, []radiance.ChatMessage) (string, error) {
 	return func(ctx context.Context, model string, messages []radiance.ChatMessage) (string, error) {
 		all, _ := listed.list(ctx)
 		target := upstreamModel(all, model)
@@ -256,12 +299,9 @@ func ask(client *remote.Client, listed *gatewayModels, samples *statistics.Store
 		// Studio asks the cloud only for short structured replies, which need no reasoning first unless
 		// a preset asks for it.
 		effort := cmp.Or(radiance.ReasoningEffort(ctx), "none")
-		request := map[string]any{"model": target, "messages": radiance.Wire(messages), "reasoning_effort": effort}
+		request := map[string]any{"model": target, "messages": radiance.Wire(messages)}
 		if format := radiance.ReplyFormat(ctx); format != nil {
 			request["response_format"] = format
-		}
-		if tokens := radiance.MaxTokens(ctx); tokens > 0 {
-			request["max_tokens"] = tokens
 		}
 		if t := radiance.Temperature(ctx); t != nil {
 			request["temperature"] = *t
@@ -269,21 +309,21 @@ func ask(client *remote.Client, listed *gatewayModels, samples *statistics.Store
 		if p := radiance.TopP(ctx); p != nil {
 			request["top_p"] = *p
 		}
-		send := func() (string, error) {
+		return atEffort(taken, model, effort, append([]string{"none"}, thinkingLeast...), namesEffort, func(effort string) (string, error) {
+			request["reasoning_effort"] = effort
+			if effort == "" {
+				delete(request, "reasoning_effort")
+			}
+			// The cap leaves room for the thinking really asked for.
+			if tokens := radiance.MaxTokens(radiance.WithReasoningEffort(ctx, effort)); tokens > 0 {
+				request["max_tokens"] = tokens
+			}
 			body, err := json.Marshal(request)
 			if err != nil {
 				return "", err
 			}
 			return retry(ctx, chatDelay, func() (string, error) { return post(ctx, client, samples, model, body) })
-		}
-		reply, err := send()
-		// A model that won't take the effort a preset asks for answers without reasoning instead.
-		if failed, ok := errors.AsType[*remote.Error](err); ok && effort != "none" && effortWords.MatchString(failed.Message) &&
-			(failed.Status == http.StatusBadRequest || failed.Status == http.StatusUnprocessableEntity) {
-			request["reasoning_effort"] = "none"
-			return send()
-		}
-		return reply, err
+		})
 	}
 }
 
