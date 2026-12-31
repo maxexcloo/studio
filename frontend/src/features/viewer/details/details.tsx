@@ -6,6 +6,7 @@ import type { StoreMedia } from "../../../api/types.gen";
 import { usePageHere } from "../../../app/browse/browse-entries";
 import { isLora, matchInstalledLora } from "../../../app/browse/browse-prompt";
 import { GALLERIES, showFacet, showFiltered, type Kind } from "../../../app/gallery/gallery-state";
+import { openCharacter } from "../../../app/openers/characters";
 import { named } from "../../../data/models/models";
 import { collate } from "../../../lib/lists/sort";
 import { isAdmin, useMe } from "../../../queries/account/settings";
@@ -192,7 +193,20 @@ export function Details(props: { item: StoreMedia }) {
   const characters = (): LoraFact[] =>
     (ready(saved) ?? [])
       .filter((c) => props.item.characters?.includes(c.id) || picturesOf(c).includes(props.item.id))
-      .map((c) => ({ name: c.name, how: showIn(["character", String(c.id)]) }));
+      .map((c) => ({
+        name: c.name,
+        how: showIn(["character", String(c.id)]),
+        action: (
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-label={`Edit ${c.name}`}
+            onClick={() => openCharacter({ character: c })}
+          >
+            Edit
+          </Button>
+        ),
+      }));
   const generation = (): Fact[] => [
     modelRow(),
     [

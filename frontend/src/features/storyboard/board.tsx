@@ -3,6 +3,7 @@ import { createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { StoryboardShot, StoryboardStoryboard } from "../../api/types.gen";
+import { openCharacter } from "../../app/openers/characters";
 import { useAskChat } from "../../app/openers/handover";
 import { useOpenViewer } from "../../app/viewer/viewer-link";
 import { useAppNavigate } from "../../lib/history/navigate";
@@ -11,6 +12,7 @@ import { duration } from "../../lib/values/format";
 import { hasPlugin, patchCached, useMe } from "../../queries/account/settings";
 import { noop, ready } from "../../queries/client/client";
 import { usePreviews, useQueueJobs } from "../../queries/jobs/jobs";
+import { useCharacters } from "../../queries/media/characters";
 import { Toolbar } from "../../ui/bars/toolbar";
 import { Button } from "../../ui/buttons/button";
 import { Chip } from "../../ui/buttons/chips";
@@ -66,6 +68,7 @@ const standing = (s: StoryboardShot) => {
  */
 export function Board(props: { storyboard: StoryboardStoryboard; back: () => void }) {
   const me = useMe();
+  const characters = useCharacters();
   const navigate = useAppNavigate(),
     openViewer = useOpenViewer();
   const askChat = useAskChat();
@@ -190,8 +193,22 @@ export function Board(props: { storyboard: StoryboardStoryboard; back: () => voi
               </LongText>
             </div>
           </Show>
-          <Show when={names(b().characters)}>
-            {(cast) => <p class="text-sm text-muted">{cast()}</p>}
+          <Show when={b().characters?.length}>
+            <div class="flex flex-wrap gap-1.5 pointer-coarse:gap-y-3">
+              <For each={b().characters ?? []} keyed={(c) => c.id}>
+                {(c) => {
+                  const saved = () => ready(characters)?.find((x) => x.id === c().id);
+                  return (
+                    <Chip
+                      size="sm"
+                      onClick={saved() ? () => openCharacter({ character: saved()! }) : undefined}
+                    >
+                      <span class="truncate">{c().name}</span>
+                    </Chip>
+                  );
+                }}
+              </For>
+            </div>
           </Show>
           <Toolbar
             placed
