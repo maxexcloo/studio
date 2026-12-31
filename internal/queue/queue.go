@@ -68,10 +68,11 @@ type Queue struct {
 	cloudResolutions func(model string) []string
 	providers        map[string]Provider
 	// quiet is how long Dream's waiting work stays waiting after anyone's own work last changed or
-	// they were last here (attended, in Unix milliseconds), and quietCancel, which q.mu guards,
-	// cancels the timer waiting to look again once it has passed.
+	// they were last here (attended, in Unix milliseconds), and quietCancel, which q.mu guards with
+	// quietUntil, cancels the timer waiting to look again at quietUntil, when the first of that work may start.
 	quiet       time.Duration
 	quietCancel context.CancelFunc
+	quietUntil  time.Time
 	attended    atomic.Int64
 	onAttend    func()
 
