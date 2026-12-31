@@ -2,8 +2,8 @@ package writer
 
 import "strings"
 
-// Learnt says what was learnt of a person beside their themes and words, for the writers Taste steers: what
-// they often ask for, the words they lean away from, and the models and LoRAs they like, best first.
+// Learnt says what was learnt of a person beside their themes, words and requests, for the writers Taste
+// steers: the models and LoRAs they like, best first.
 func Learnt(models, loras []string) string {
 	var parts []string
 	for _, part := range []struct {
