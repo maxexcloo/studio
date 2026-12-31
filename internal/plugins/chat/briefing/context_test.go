@@ -192,3 +192,34 @@ func TestThePersonsWordsAreKeptLongest(t *testing.T) {
 		t.Fatalf("with little room the newest message says %q", last)
 	}
 }
+
+// A chat that made much still fits a small model: its result lines take a share of the room, newest first.
+func TestResultLinesLeaveRoom(t *testing.T) {
+	t.Parallel()
+	never := func(string) bool { return false }
+	var records []wire.Message
+	for i := range 20 {
+		records = append(records, wire.Message{ID: int64(2*i + 1), ChatMessage: radiance.ChatMessage{Role: "user", Content: fmt.Sprintf("Wish %02d", i)}},
+			wire.Message{ID: int64(2*i + 2), ChatMessage: radiance.ChatMessage{Role: "assistant", Content: strings.Repeat("Done. ", 200)}})
+	}
+	records = append(records, wire.Message{ID: 100, ChatMessage: radiance.ChatMessage{Role: "user", Content: "And now?"}})
+	brief := Brief{system: radiance.ChatMessage{Role: "system", Content: strings.Repeat("rules ", 1000)}}
+	for i := range 200 {
+		brief.made = append(brief.made, Made{int64(i + 1), []string{fmt.Sprint(1000 + i)}, strings.Repeat("x", shownRunes)})
+	}
+	for _, limit := range []int{8192, 32768, 1000000} {
+		send := func(cut Cut) []radiance.ChatMessage {
+			return brief.Messages(Thread{Records: records, Trimmed: Trim(records, cut.Level, never, never), Level: cut.Level, Room: ContextRoom(limit)}, cut.Start)
+		}
+		cut, err := Fit(Cuts(records), limit, func(cut Cut) (int, error) { return EstimateTokens(send(cut), nil) })
+		if err != nil {
+			t.Fatal(err)
+		}
+		sent := send(cut)
+		tokens, _ := EstimateTokens(sent, nil)
+		last := sent[len(sent)-1].Content
+		if tokens > ContextRoom(limit) || !strings.Contains(last, "- 1199: ") || strings.Contains(last, "- 1000: ") != (limit == 1000000) {
+			t.Errorf("at %d, cut %+v sends about %d tokens for a room of %d, with %d result lines", limit, cut, tokens, ContextRoom(limit), strings.Count(last, "\n- "))
+		}
+	}
+}

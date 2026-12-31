@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"log/slog"
 	"regexp"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -12,9 +14,9 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
-// limits is what cloud models have refused as too long since Studio started. A gateway's list may
-// have a model's context wrong or missing, as for a route that picks one of several, and its size
-// here is a guess, so what was refused says more than either.
+// limits is the contexts cloud models have said they have in refusing a prompt. A gateway's list may
+// have a model's wrong or missing, as for a route that picks one of several. What is learnt cuts every
+// chat on the model, so only a refusal that is plainly about its context teaches anything.
 type limits struct {
 	mu    sync.Mutex
 	known map[string]learnt
@@ -25,14 +27,42 @@ type learnt struct {
 	at    time.Time
 }
 
-// remembered is how long a refusal counts: a route may have met one small model among several, and
-// a chat shouldn't stay cut for it.
-const remembered = time.Hour
+const (
+	// remembered is how long a refusal counts: a route may have met one small model among several, and
+	// a chat shouldn't stay cut for it.
+	remembered = time.Hour
+	// leastLearnt is the smallest context learnt. Cloud models that chat have more, so a smaller one
+	// says the refusal was about something else, and shrinks that turn alone.
+	leastLearnt = 32000
+)
 
-// saysLength matches a refusal that names its model's length, not one that only mentions a context.
-var saysLength = regexp.MustCompile(`(?i)context.{0,12}(length|window|size|limit)|too long|too many tokens|shorter prompt|maximum.{0,30}tokens`)
+var (
+	// overBy and stated find the context a refusal states: "210000 tokens > 200000 maximum", or
+	// "maximum context length is 128,000 tokens".
+	overBy = regexp.MustCompile(`tokens? > ([0-9][0-9,]*)`)
+	stated = regexp.MustCompile(`(?i)(?:context (?:length|window|size|limit)|maximum|limit)[^0-9.]{0,40}([0-9][0-9,]*) ?(k?) ?tokens`)
+	// namesContext matches a refusal about the model's context that states no number, not one of a
+	// file, a name or a picture that is too long.
+	namesContext = regexp.MustCompile(`(?i)context.{0,12}(?:length|window|size|limit)|too many (?:input |prompt )?tokens|maximum[^.]{0,30}tokens`)
+)
 
-// of is a model's context in tokens: what its card says, or less once it has refused more. 0 is not known.
+// statedLimit is the context in tokens a refusal states, 0 for one that states none.
+func statedLimit(why string) int {
+	found := overBy.FindStringSubmatch(why)
+	if found == nil {
+		found = stated.FindStringSubmatch(why)
+	}
+	if found == nil {
+		return 0
+	}
+	tokens, _ := strconv.Atoi(strings.ReplaceAll(found[1], ",", ""))
+	if len(found) > 2 && found[2] != "" {
+		tokens *= 1000
+	}
+	return tokens
+}
+
+// of is a model's context in tokens: what its card says, or less once it has said so itself. 0 is not known.
 func (l *limits) of(model radiance.Model) int {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -46,27 +76,36 @@ func (l *limits) of(model radiance.Model) int {
 	return min(known, model.MaxModelLen)
 }
 
-// refused is the context to fit a prompt to once the model has refused it as too long: a quarter
-// less than was sent to a cloud model, remembered for its next turns where it said so plainly, or half
-// a local model's, whose count was its own. 0 is for one that can't be told.
+// refused is the context to fit a turn to once its model has refused what it sent as too long: at
+// least a quarter less for a cloud model, or half a local one's, whose count was its own. What the
+// refusal says of a cloud model's context is remembered for its next turns. 0 is for one that can't be told.
 func (l *limits) refused(model radiance.Model, limit int, why string, sent []radiance.ChatMessage, tools []radiance.ChatTool) int {
-	if !modelnames.IsCloud(model.ID) {
-		return limit / 2
-	}
 	tokens, err := briefing.EstimateTokens(sent, tools)
-	if err != nil {
+	if err != nil || !modelnames.IsCloud(model.ID) {
 		return limit / 2
 	}
-	limit = briefing.LimitOf(tokens * 3 / 4)
-	if !saysLength.MatchString(why) {
-		return limit
+	less := briefing.LimitOf(tokens * 3 / 4)
+	says := statedLimit(why)
+	learns := says
+	// The size sent is a guess at a quarter of its characters. Where it is near what the model states,
+	// or the model states nothing, it was too low, so the next turns aim for less too.
+	if says == 0 && namesContext.MatchString(why) || says > 0 && tokens > briefing.ContextRoom(says)/2 {
+		learns = less
+		if says > 0 {
+			learns = min(says, less)
+		}
 	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.known == nil {
-		l.known = map[string]learnt{}
+	if learns >= leastLearnt {
+		l.mu.Lock()
+		if l.known == nil {
+			l.known = map[string]learnt{}
+		}
+		l.known[model.ID] = learnt{learns, time.Now()}
+		l.mu.Unlock()
 	}
-	l.known[model.ID] = learnt{limit, time.Now()}
-	slog.Warn("Chat prompt too long for its model; fitting it to less", "model", model.ID, "sent", tokens, "limit", limit)
-	return limit
+	slog.Warn("Chat prompt too long for its model; fitting it to less", "model", model.ID, "sent", tokens, "states", says, "learnt", learns >= leastLearnt)
+	if says > 0 {
+		return min(says, less)
+	}
+	return less
 }

@@ -123,7 +123,8 @@ func (t *turnState) offer(a accounts.Account, withTools bool) turnStep {
 
 // prompt is what a round sends the model of the thread, cut as cut says.
 func (t *turnState) prompt(step turnStep, cut briefing.Cut) []radiance.ChatMessage {
-	// About four characters make a token, so the person's earlier words take at most a quarter of the room.
+	// About four characters make a token, so the person's earlier words take at most a quarter of the
+	// room, and what the chat made an eighth.
 	return t.Messages(briefing.Thread{Records: t.records, Trimmed: step.trimmed[cut.Level], Level: cut.Level, Summary: t.summary, Said: t.said, Room: briefing.ContextRoom(t.limit),
 		Deferred: step.DeferredBuiltins, Last: t.model.Capabilities.Tools && len(step.Offered) == 0}, cut.Start)
 }

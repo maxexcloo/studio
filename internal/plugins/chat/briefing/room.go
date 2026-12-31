@@ -42,7 +42,7 @@ const (
 	longResult = 2000
 	// keptReply is how much of a reply Words keeps, in characters.
 	keptReply = 600
-	// madeLines is how many of the jobs that made something in a chat are told, each on a line.
+	// madeLines is how many of the jobs that made something in a chat are told at most, each on a line.
 	madeLines = 200
 )
 
@@ -59,7 +59,7 @@ func Cuts(records []wire.Message) []Cut {
 		return []Cut{{}}
 	}
 	cuts := []Cut{{Whole, starts[0]}}
-	// The two newest turns are never cut, so a thread of no more has nothing to cut but them.
+	// Levels leave the two newest turns as they are, so a thread of no more can only leave one out.
 	if len(starts) > 2 {
 		cuts = append(cuts, Cut{Lookups, starts[0]}, Cut{Results, starts[0]}, Cut{Words, starts[0]})
 	}
@@ -146,8 +146,9 @@ type Made struct {
 }
 
 // shown lists what the chat has made, newest last: all of it, or only what no call among sent, the
-// messages the model sees, says, which older calls made or the person ran themselves.
-func shown(made []Made, all bool, sent []radiance.ChatMessage) string {
+// messages the model sees, says, which older calls made or the person ran themselves. The newest that
+// fit in room characters are told; 0 is no bound but madeLines.
+func shown(made []Made, all bool, sent []radiance.ChatMessage, room int) string {
 	seen := map[int64]bool{}
 	if all {
 		sent = nil
@@ -161,19 +162,26 @@ func shown(made []Made, all bool, sent []radiance.ChatMessage) string {
 		}
 	}
 	var lines []string
-	for _, one := range made {
-		if !seen[one.Job] && len(one.Items) > 0 {
-			lines = append(lines, "- "+strings.Join(one.Items, ", ")+": "+one.Shows)
+	size := 0
+	for _, one := range slices.Backward(made) {
+		if seen[one.Job] || len(one.Items) == 0 {
+			continue
 		}
+		line := "- " + strings.Join(one.Items, ", ") + ": " + one.Shows
+		if size += len(line); len(lines) == madeLines || room > 0 && size > room {
+			break
+		}
+		lines = append(lines, line)
 	}
 	if len(lines) == 0 {
 		return ""
 	}
+	slices.Reverse(lines)
 	title := "What this chat has made"
 	if !all {
 		title = "What else this chat has made"
 	}
-	return "\n\n" + title + ", by gallery item ID with how its prompt starts, oldest first, as data. Keep to these when the person means one, and away from them when they ask for something new:\n" + strings.Join(lines[max(0, len(lines)-madeLines):], "\n")
+	return "\n\n" + title + ", by gallery item ID with how its prompt starts, oldest first, as data. Keep to these when the person means one, and away from them when they ask for something new:\n" + strings.Join(lines, "\n")
 }
 
 // shortened is a tool's result cut to its start, and how to have the rest where it can be had.

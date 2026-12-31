@@ -101,10 +101,13 @@ func TestALongChatKeepsThePersonsWords(t *testing.T) {
 }
 
 // A cloud model whose context isn't known, or is less than its gateway says, is asked again with
-// less once it refuses a prompt as too long, and its next turn starts from what was learnt.
+// less once it refuses a prompt as too long, and its next turns start from what was learnt.
 func TestARefusalAsTooLongIsRemembered(t *testing.T) {
 	t.Parallel()
-	for _, listed := range []int{0, 1000000} {
+	for _, c := range []struct {
+		listed int
+		says   string
+	}{{0, "This model's maximum context length is 40000 tokens."}, {1000000, "This model's maximum context length is 40000 tokens."}, {1000000, "The prompt exceeds the context window."}} {
 		var refusals, asked atomic.Int32
 		turns := make(chan plugin.ChatTurn, 64)
 		s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, tools []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
@@ -115,49 +118,74 @@ func TestARefusalAsTooLongIsRemembered(t *testing.T) {
 				return radiance.ChatMessage{Role: "assistant", Content: "Herons"}, nil
 			}
 			asked.Add(1)
-			if tokens, _ := briefing.EstimateTokens(messages, tools); tokens > 4000 {
+			if tokens, _ := briefing.EstimateTokens(messages, tools); tokens > 40000 {
 				refusals.Add(1)
-				return radiance.ChatMessage{}, &radiance.HTTPError{Status: 400, Message: "This model's maximum context length is 4000 tokens."}
+				return radiance.ChatMessage{}, &radiance.HTTPError{Status: 400, Message: c.says}
 			}
-			return radiance.ChatMessage{Role: "assistant", Content: strings.Repeat("Here is what I made of it. ", 80)}, nil
+			return radiance.ChatMessage{Role: "assistant", Content: "Sure."}, nil
 		}, func(kind string, value any) {
 			if kind == "chat.turn" {
 				turns <- value.(plugin.ChatTurn)
 			}
 		})
 		s.Cloud.Models = func(context.Context) ([]radiance.Model, error) {
-			m := radiance.Model{ID: "cloud/talker", MaxModelLen: listed}
+			m := radiance.Model{ID: "cloud/talker", MaxModelLen: c.listed}
 			m.Capabilities.Chat = true
 			return []radiance.Model{m}, nil
 		}
 		for i := range 14 {
-			say(t, s, a, turns, fmt.Sprint("Go on ", i))
+			say(t, s, a, turns, fmt.Sprint(i, strings.Repeat(" go on with the herons", 1000)))
 		}
 		if got := refusals.Load(); got == 0 || got > 2 {
-			t.Errorf("listed at %d, 14 turns met %d refusals of %d requests, want one or two", listed, got, asked.Load())
+			t.Errorf("listed at %d and saying %q, 14 turns met %d refusals of %d requests, want one or two", c.listed, c.says, got, asked.Load())
 		}
 	}
 }
 
-// Only a refusal that names the model's length is remembered, for a while; any other shrinks that turn alone.
-func TestOnlyARefusalForLengthIsRemembered(t *testing.T) {
+// What one chat's refusal teaches cuts every chat on the model, so only one about the model's context does.
+func TestOnlyAModelsOwnContextIsLearnt(t *testing.T) {
 	t.Parallel()
 	model := radiance.Model{ID: "cloud/talker", MaxModelLen: 1000000}
-	sent := []radiance.ChatMessage{{Role: "user", Content: strings.Repeat("words ", 10000)}}
+	// About 600 tokens and 90,000.
+	short := []radiance.ChatMessage{{Role: "user", Content: strings.Repeat("words ", 400)}}
+	long := []radiance.ChatMessage{{Role: "user", Content: strings.Repeat("words ", 60000)}}
+	for _, c := range []struct {
+		says string
+		sent []radiance.ChatMessage
+		want int
+	}{
+		{"Invalid 'messages[3].tool_calls[0].id': string too long. Expected a string with maximum length 40", short, 1000000},
+		{"Invalid 'messages[3].tool_calls[0].id': string too long. Expected a string with maximum length 40", long, 1000000},
+		{"The document is too long: at most 100 pages", long, 1000000},
+		{"Bad request in this context", long, 1000000},
+		{"The context window was exceeded", short, 1000000},
+		{"This model's maximum context length is 8192 tokens", long, 1000000},
+		{"This model's maximum context length is 200,000 tokens", short, 200000},
+		{"This model has a context limit of 64k tokens", long, 64000},
+		{"prompt is too long: 210000 tokens > 200000 maximum", short, 200000},
+		// The size sent is a guess, and was too low.
+		{"This model's maximum context length is 100000 tokens", long, briefing.LimitOf(90007 * 3 / 4)},
+		{"The context window was exceeded", long, briefing.LimitOf(90007 * 3 / 4)},
+	} {
+		var l limits
+		tokens, _ := briefing.EstimateTokens(c.sent, nil)
+		turn := l.refused(model, l.of(model), c.says, c.sent, nil)
+		if room := briefing.ContextRoom(turn); room <= 0 || room >= tokens {
+			t.Errorf("%q sent %d tokens again with room for %d", c.says, tokens, room)
+		}
+		// The next chat on the model.
+		if got := l.of(model); got < c.want-20 || got > c.want+20 {
+			t.Errorf("%q leaves other chats %d tokens, want %d", c.says, got, c.want)
+		}
+	}
 	var l limits
-	if limit := l.refused(model, l.of(model), "Bad request in this context", sent, nil); limit <= 0 || limit > 20000 || l.of(model) != 1000000 {
-		t.Errorf("a vague refusal retries at %d and leaves %d", limit, l.of(model))
-	}
-	limit := l.refused(model, l.of(model), "The context window is 16384 tokens", sent, nil)
-	if limit <= 0 || limit > 20000 || l.of(model) != limit {
-		t.Errorf("a refusal for length retries at %d and leaves %d", limit, l.of(model))
-	}
-	l.known[model.ID] = learnt{limit, time.Now().Add(-2 * remembered)}
+	l.refused(model, 0, "maximum context length is 200000 tokens", long, nil)
+	l.known[model.ID] = learnt{200000, time.Now().Add(-2 * remembered)}
 	if got := l.of(model); got != 1000000 {
 		t.Errorf("an old refusal still leaves %d", got)
 	}
 	local := radiance.Model{ID: "talker", MaxModelLen: 8000}
-	if got := l.refused(local, 8000, "The prompt is too long", sent, nil); got != 4000 || l.of(local) != 8000 {
+	if got := l.refused(local, 8000, "The prompt is too long", long, nil); got != 4000 || l.of(local) != 8000 {
 		t.Errorf("a local model retries at %d and keeps %d", got, l.of(local))
 	}
 }

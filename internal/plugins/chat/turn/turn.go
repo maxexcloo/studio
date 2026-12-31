@@ -270,10 +270,12 @@ func (s *Service) turn(ctx context.Context, account int64, c wire.Conversation, 
 			return &wire.Message{ChatMessage: radiance.ChatMessage{Role: "assistant", Content: out.text}, Stats: out.stats}, err
 		}
 		if refused, ok := errors.AsType[*radiance.HTTPError](err); err != nil && ok && answering.OverLong(refused) {
-			limit := s.limits.refused(model, t.limit, refused.Message, history, step.Offered)
-			if cuts := briefing.Cuts(t.records); limit > 0 && t.refitted < 2 && len(cuts) > 1 && t.cut != cuts[len(cuts)-1] {
-				t.refitted, t.limit, t.counted = t.refitted+1, limit, false
-				continue
+			// A turn with nothing left to cut says nothing of how long a chat may be.
+			if cuts := briefing.Cuts(t.records); t.refitted < 2 && len(cuts) > 1 && t.cut != cuts[len(cuts)-1] {
+				if limit := s.limits.refused(model, t.limit, refused.Message, history, step.Offered); limit > 0 {
+					t.refitted, t.limit, t.counted = t.refitted+1, limit, false
+					continue
+				}
 			}
 		}
 		if err != nil {

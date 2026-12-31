@@ -108,7 +108,8 @@ type Thread struct {
 	Trimmed []radiance.ChatMessage
 	Level   Level
 	// Summary is the gist of the messages left out, and Said what the person's say word for word, of
-	// which Room characters are sent.
+	// which at most Room characters are sent. What the chat made takes at most half as many. 0 is for a
+	// model whose room isn't known.
 	Summary string
 	Said    Said
 	Room    int
@@ -124,7 +125,7 @@ func (b Brief) Messages(t Thread, start int) []radiance.ChatMessage {
 		history[0].Content += "\nAdditional Studio tools available via find_tools: " + strings.Join(t.Deferred, ", ") + "."
 	}
 	now := b.live
-	if made := shown(b.made, t.Level == Whole, t.Trimmed[start:]); made != "" {
+	if made := shown(b.made, t.Level == Whole, t.Trimmed[start:], t.Room/2); made != "" {
 		now = made + now
 	}
 	if start > 0 {
