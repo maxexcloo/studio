@@ -120,8 +120,7 @@ func Shown(ctx context.Context, tx *sql.Tx, account int64, chosen, items []int64
 	if err != nil {
 		return nil, err
 	}
-	ids, err := database.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
-	return append([]int64{}, ids...), err
+	return database.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
 }
 
 // CountAgain has the gallery count its filters afresh, as who its items show may have changed.

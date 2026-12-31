@@ -161,6 +161,14 @@ type Background struct {
 	// Between holds Dream's next run and waits out its current one, until release
 	// (queue.BetweenDream); nil never does.
 	Between func(ctx context.Context) (release func(), ok bool)
+	// Gap waits for the gap between two of Dream's runs and holds the next until release (queue.DreamGap), for InGap;
+	// nil has none.
+	Gap func(ctx context.Context) (release func(), ok bool)
+	// Refresh has the next reading of the fleet made afresh (Client.InvalidateFleet), as one may be two seconds old;
+	// nil trusts the last.
+	Refresh func()
+	// gap is the one awaited or open now, nil without.
+	gap *gap
 	// hours are the tasks' own windows; a task without one keeps window.
 	hours map[Task]Window
 	// waiting are the requests in Do, and running the tasks whose request Radiance has.
@@ -273,6 +281,9 @@ func (b *Background) Do(ctx context.Context, work Work, model string, call func(
 	if b.cloud != nil && modelnames.IsCloud(model) {
 		return b.cloud.Do(ctx, work, model, call)
 	}
+	if gapOf(ctx) != nil {
+		return b.doInGap(ctx, work, model, call)
+	}
 	lane := b.lane(work)
 	w := b.join(ctx, work)
 	defer b.leave(w)
@@ -371,6 +382,9 @@ func (b *Background) look() time.Duration {
 func (b *Background) behind(w *waiter) (time.Duration, string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if b.gap != nil && b.gap.open {
+		return b.poll, "Dream's ideas go first"
+	}
 	place := slices.Index(order, w.task)
 	if place < 0 {
 		return 0, ""
@@ -676,7 +690,7 @@ func (b *Background) check(ctx context.Context, work Work, model string) (wait t
 				why += " for " + m.WaitingFor
 			}
 			return b.poll, why, false
-		case work == Vision && m.InFlight > 0 && m.ID != embedder && !slices.Contains(m.Aliases, embedder):
+		case (work == Vision || target.State != "resident") && m.InFlight > 0 && m.ID != embedder && !slices.Contains(m.Aliases, embedder):
 			return b.poll, m.ID + " is running", false
 		}
 	}
@@ -693,6 +707,9 @@ func (b *Background) parks(ctx context.Context, m FleetModel, work Work) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	hours := b.hoursOf(taskOf(ctx, work))
+	if g := gapOf(ctx); g != nil && g == b.gap && g.open {
+		return true
+	}
 	return b.release != nil || work == Vision && (b.catching || hours.Location != nil && hours.From != hours.To && hours.Open(b.now()))
 }
 

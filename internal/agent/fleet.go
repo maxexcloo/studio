@@ -114,30 +114,26 @@ func version(raw []byte) string {
 
 func (f *fleet) read() ([]byte, error) { return f.root.ReadFile(f.name) }
 
-// parseMapping checks that raw is a valid YAML document whose top level is a mapping.
-func parseMapping(raw []byte) error {
+// parseMapping reads raw, a YAML document whose top level is a mapping.
+func parseMapping(raw []byte) (*yaml.Node, error) {
 	var doc yaml.Node
 	if err := yaml.Unmarshal(raw, &doc); err != nil {
-		return errors.New("the fleet file isn't valid YAML")
+		return nil, errors.New("the fleet file isn't valid YAML")
 	}
 	if len(doc.Content) != 1 || doc.Content[0].Kind != yaml.MappingNode {
-		return errors.New("the fleet file isn't a YAML mapping")
+		return nil, errors.New("the fleet file isn't a YAML mapping")
 	}
-	return nil
+	return &doc, nil
 }
 
 // parse reads the file's document and its models mapping.
 func parse(raw []byte) (*yaml.Node, *yaml.Node, error) {
-	var doc yaml.Node
-	if err := yaml.Unmarshal(raw, &doc); err != nil {
-		return nil, nil, errors.New("the fleet file isn't valid YAML")
+	doc, err := parseMapping(raw)
+	if err != nil {
+		return nil, nil, err
 	}
-	if len(doc.Content) != 1 || doc.Content[0].Kind != yaml.MappingNode {
-		return nil, nil, errors.New("the fleet file isn't a YAML mapping")
-	}
-	top := doc.Content[0]
-	if models := value(top, "models"); models != nil && models.Kind == yaml.MappingNode {
-		return &doc, models, nil
+	if models := value(doc.Content[0], "models"); models != nil && models.Kind == yaml.MappingNode {
+		return doc, models, nil
 	}
 	return nil, nil, errors.New("the fleet file has no models mapping")
 }
@@ -347,7 +343,7 @@ func (s *Server) putFleetConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	next := []byte(body.Text)
-	if err := parseMapping(next); err != nil {
+	if _, err := parseMapping(next); err != nil {
 		problem(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -500,8 +496,8 @@ func (f *fleet) rename(dir, name, to string) error {
 	}
 	moved := false
 	eachModel(models, func(model *yaml.Node) {
-		if model.Value == filepath.Join(dir, name) || strings.HasSuffix(model.Value, "/"+name) && !f.inAnother(dir, name, model.Value) {
-			model.Value = strings.TrimSuffix(model.Value, name) + to
+		if model.Value == filepath.Join(dir, name) || strings.HasSuffix(filepath.ToSlash(model.Value), "/"+name) && !f.inAnother(dir, name, model.Value) {
+			model.Value = model.Value[:len(model.Value)-len(name)] + to
 			moved = true
 		}
 	})

@@ -65,14 +65,15 @@ export const newTab = (href: string): MenuItem[] =>
 export const LIST_ITEM =
   "relative flex min-h-9 w-full items-center justify-start gap-3 rounded-field px-2 py-1.5 outline-none no-highlight cursor-(--cursor-interactive) transition-colors duration-(--duration-fast) ease-(--ease-out) motion-reduce:transition-none hover:bg-default active:bg-default in-data-keyed:focus-visible:status-focused pointer-coarse:min-h-11";
 const row = `${LIST_ITEM} data-disabled:opacity-50`;
-/** A menu's panel (with its `WIDTH`) and the list inside it, shared with context menus. */
+/** A menu's panel (with its `WIDTH`) and the scrolling list inside it, shared with context menus. */
 export const PANEL =
-  "popover flex flex-col max-md:has-[[aria-haspopup][aria-expanded=true]]:invisible overflow-y-auto overscroll-contain";
+  "popover flex flex-col max-md:has-[[aria-haspopup][aria-expanded=true]]:invisible overflow-clip";
 /** A menu's width at most; a `wide` menu's rows have room for two lines that would otherwise cut short. */
 export const WIDTH = "max-w-[min(100%,24rem,calc(100svw-2rem))]";
 const WIDE = "min-w-[min(22rem,calc(100svw-2rem))] max-w-[min(100%,44rem,calc(100svw-2rem))]";
 const COLUMNS = "max-w-[min(100%,calc(100svw-2rem))]";
-export const LIST = "relative flex w-full flex-col overflow-clip p-1";
+export const LIST =
+  "relative flex min-h-0 w-full flex-1 flex-col overflow-x-clip overflow-y-auto overscroll-contain p-1";
 
 /** The open menu's close: opening another menu, hold menu or select list closes it first. */
 let shown: (() => void) | undefined;
@@ -340,7 +341,6 @@ export function Items(props: { items: MenuItem[]; side?: Side; wide?: boolean })
                       />
                     </Show>
                     <DropdownMenu.SubContent
-                      ref={scrollList}
                       onPointerDownOutside={(e: CustomEvent<{ originalEvent?: PointerEvent }>) => {
                         if (desktop()) return;
                         const target = e.detail?.originalEvent?.target as Element | null;
@@ -356,8 +356,8 @@ export function Items(props: { items: MenuItem[]; side?: Side; wide?: boolean })
                         "z-(--layer-submenu) max-h-[60vh] min-w-52 max-w-80 md:max-h-[calc(100svh-2rem)]",
                       ]}
                     >
-                      <div class={LIST}>
-                        <Show when={!desktop()}>
+                      <Show when={!desktop()}>
+                        <div class="shrink-0 p-1 pb-0">
                           <button
                             type="button"
                             aria-label="Back"
@@ -375,8 +375,10 @@ export function Items(props: { items: MenuItem[]; side?: Side; wide?: boolean })
                             <Icon of={ChevronLeft} class="shrink-0" />
                             <span class="min-w-0 flex-1 truncate text-left">{item().label}</span>
                           </button>
-                          <DropdownMenu.Separator class="my-1 border-separator" />
-                        </Show>
+                          <DropdownMenu.Separator class="mt-1 border-separator" />
+                        </div>
+                      </Show>
+                      <div ref={scrollList} class={LIST}>
                         <Items items={sub()} side={side()} wide={props.wide} />
                       </div>
                     </DropdownMenu.SubContent>
@@ -553,13 +555,9 @@ export function Menu(props: {
               </Show>
               <DropdownMenu.Content
                 onPointerDownOutside={() => open() && swallowClick() /* Not as it fades out. */}
-                ref={[
-                  (el: HTMLElement) => {
-                    content = el;
-                    if (props.columns) atChosen(el);
-                  },
-                  scrollList,
-                ]}
+                ref={(el: HTMLElement) => {
+                  content = el;
+                }}
                 aria-label={props.label}
                 // Kobalte refocuses the trigger even when a picked row moved focus on, such as into the
                 // dialog it opened, so focus goes straight back there.
@@ -575,11 +573,19 @@ export function Menu(props: {
                   "z-(--layer-popover) max-h-(--kb-popper-content-available-height) min-w-52",
                 ]}
               >
-                <div class={LIST}>
-                  <Show when={props.header}>
+                <Show when={props.header}>
+                  <div class="shrink-0 px-1 pt-1">
                     <div class="px-2 pt-2 pb-1.5">{props.header}</div>
-                    <DropdownMenu.Separator class="my-1 border-separator" />
-                  </Show>
+                    <DropdownMenu.Separator class="mt-1 border-separator" />
+                  </div>
+                </Show>
+                <div
+                  ref={(el: HTMLElement) => {
+                    if (props.columns) atChosen(el);
+                    scrollList(el);
+                  }}
+                  class={LIST}
+                >
                   <Show
                     when={props.columns}
                     fallback={<Items items={resolved()} wide={props.wide} />}

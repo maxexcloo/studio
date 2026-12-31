@@ -14,6 +14,7 @@ import { assistantKeys } from "../../data/prompts/assistant";
 import { composerQueries } from "../../data/prompts/composer";
 import { appPath } from "../../lib/history/link";
 import { adopt, pageAccount, wasSignedIn } from "../../lib/saved/account";
+import { isRecord } from "../../lib/values/is-record";
 import { noop, optimistic, queryClient, reportError, shared } from "../client/client";
 
 type Me = StudioResponse<"GET /api/me">;
@@ -101,42 +102,37 @@ export const useDeployment = shared(() =>
 export const useStudioDefaults = () => useQuery(() => composerQueries.work());
 export const useSignInInfo = () => useQuery(() => ({ ...queries.signIn(), retry: false }));
 
+/** `now` with what was `applied` put back as it `was`, but for what has changed again since. */
+function putBack(now: unknown, applied: unknown, was: unknown): unknown {
+  if (now === applied) return was;
+  if (applied === was) return now;
+  if (isRecord(now) && isRecord(applied) && isRecord(was)) {
+    const back = { ...now };
+    for (const k in { ...was, ...applied }) {
+      back[k] = putBack(now[k], applied[k], was[k]);
+      if (back[k] === undefined) delete back[k];
+    }
+    return back;
+  }
+  // A list's rows go back by their place, unless one of those changed has changed again or moved.
+  if (Array.isArray(now) && Array.isArray(applied) && Array.isArray(was)) {
+    const kept = (row: unknown, i: number) => row === was[i] || row === now[i];
+    return now.length === was.length && applied.length === was.length && applied.every(kept)
+      ? now.map((row, i) => (applied[i] === was[i] ? row : was[i]))
+      : now;
+  }
+  return now;
+}
 /** Applies a patch to a cached value at once and puts it back if Studio refuses. */
 export function patchCached<T>(key: readonly unknown[], apply: (value: T) => T) {
   const previous = queryClient.getQueryData<T>(key);
-  const applied = previous === undefined ? undefined : apply(previous);
-  if (applied !== undefined) queryClient.setQueryData(key, applied);
+  // As the cache holds it, which keeps a copy of whatever changed.
+  const applied =
+    previous === undefined ? undefined : queryClient.setQueryData<T>(key, apply(previous));
   return {
     // Puts back only what this edit changed, so an event that arrived meanwhile survives.
     rollBack: () =>
-      queryClient.setQueryData(key, (current: T | undefined) => {
-        if (
-          current === applied ||
-          typeof current !== "object" ||
-          current === null ||
-          typeof previous !== "object" ||
-          previous === null ||
-          typeof applied !== "object" ||
-          applied === null
-        )
-          return previous;
-        const prev = previous as Record<string, unknown>;
-        const next = applied as Record<string, unknown>;
-        const merged = (Array.isArray(current) ? [...current] : { ...current }) as Record<
-          string,
-          unknown
-        >;
-        for (const k of new Set([...Object.keys(prev), ...Object.keys(next)])) {
-          const had = Object.hasOwn(prev, k);
-          const was = prev[k];
-          const did = next[k];
-          if (did !== was && merged[k] === did) {
-            if (had) merged[k] = was;
-            else delete merged[k];
-          }
-        }
-        return merged as T;
-      }),
+      queryClient.setQueryData<T>(key, (now) => putBack(now, applied, previous) as T | undefined),
   };
 }
 

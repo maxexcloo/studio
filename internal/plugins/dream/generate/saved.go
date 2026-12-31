@@ -114,7 +114,7 @@ func (s *Service) WriteSaved(ctx context.Context, a accounts.Account, c *wire.Ca
 	var known loras.LoRAs
 	var notes []taste.Note
 	if err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
-		in.Model, offered, known, err = s.savedModel(ctx, tx, a, c.Kind, item.LoRAs, m, lean, rng)
+		in.Model, offered, known, err = s.savedModel(ctx, tx, a, c.Kind, item.LoRAs, in.Saved.Recreate, m, lean, rng)
 		if err == nil && steering.On {
 			notes, _ = s.Taste().Notes(ctx, tx, a.ID, writer.ShownNotes)
 		}
@@ -122,7 +122,7 @@ func (s *Service) WriteSaved(ctx context.Context, a accounts.Account, c *wire.Ca
 	}); err != nil {
 		return err
 	}
-	in.Params = savedShape(c, *in.Saved, item.Shape, m.Cards[in.Model])
+	in.Offered, in.Params = learn.Names(offered), savedShape(c, *in.Saved, item.Shape, m.Cards[in.Model])
 	ctx, writers := radiance.WithWriters(ctx)
 	w := writer.Writing{Kind: c.Kind, Model: in.Model, Source: savedSource(item, in.Saved.Seen), Offered: offered, Known: known, Excluded: steering.Phrases()}
 	site := "Saved from " + projects.SiteName[in.Saved.Site]
@@ -267,7 +267,7 @@ func (s *Service) look(a accounts.Account, card int64, item plugin.Saved, import
 		}
 		ctx, cancel := context.WithTimeout(ctx, writer.WriterWait)
 		defer cancel()
-		reply, err := s.Radiance.VisionReply(ctx, vision, prompts.DescribeImage, []string{image})
+		reply, err := radiance.See(ctx, s.Radiance, vision, prompts.DescribeImage, []string{image})
 		seen = strings.TrimSpace(radiance.WithoutThinking(reply))
 		return err
 	}); err != nil {
@@ -289,9 +289,9 @@ func (s *Service) savedWaits(ctx context.Context, card int64) (created time.Time
 }
 
 // savedModel draws a saved card's model as any other's, from those that have a LoRA the item was made
-// with while any does, and offers its writer those LoRAs and others of the model's: none where Taste
-// leans away from LoRAs.
-func (s *Service) savedModel(ctx context.Context, tx *sql.Tx, a accounts.Account, kind string, used []string, m SavedModels, lean learn.Leaning, rng *rand.Rand) (model string, offered []wire.LoRA, known loras.LoRAs, err error) {
+// with while any does, and offers its writer those LoRAs and any others in turn (offer): none where Taste
+// leans away from LoRAs. Only recreating the item brings one of its own that rests.
+func (s *Service) savedModel(ctx context.Context, tx *sql.Tx, a accounts.Account, kind string, used []string, recreate bool, m SavedModels, lean learn.Leaning, rng *rand.Rand) (model string, offered []wire.LoRA, known loras.LoRAs, err error) {
 	if known, err = loras.Read(ctx, tx); err != nil {
 		return "", nil, nil, err
 	}
@@ -321,7 +321,7 @@ func (s *Service) savedModel(ctx context.Context, tx *sql.Tx, a accounts.Account
 		catalogue = learn.Suited(m.Catalogue, known)
 	}
 	matching := func(model string) []string {
-		return slices.DeleteFunc(slices.Clone(used), func(id string) bool { return !slices.Contains(catalogue[model], id) })
+		return slices.DeleteFunc(slices.Clone(used), func(id string) bool { return !slices.Contains(catalogue[model], id) || !recreate && mix.Rests(id) })
 	}
 	models := m.Models
 	if with := slices.DeleteFunc(slices.Clone(models), func(model string) bool { return len(matching(model)) == 0 }); len(with) > 0 {
@@ -334,8 +334,8 @@ func (s *Service) savedModel(ctx context.Context, tx *sql.Tx, a accounts.Account
 		}
 	}
 	rest := slices.DeleteFunc(slices.Clone(catalogue[model]), func(id string) bool { return slices.Contains(learn.Names(offered), id) })
-	b := builder{learnt: k, mix: mix, rng: rng}
-	for _, l := range b.offer(model, rest, nil) {
+	b := builder{learnt: k, mix: mix, rng: rng, steering: lean.Steering}
+	for _, l := range b.offer(rest) {
 		if len(offered) < offeredLoRAs {
 			offered = append(offered, l)
 		}

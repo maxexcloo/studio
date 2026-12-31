@@ -65,6 +65,7 @@ type Request struct {
 	Title           string              `json:"title,omitempty"`
 	Notes           string              `json:"notes,omitempty"`
 	Titles          []string            `json:"titles,omitempty"`
+	SetAside        []string            `json:"set_aside,omitempty"`
 	Enhance         string              `json:"enhance,omitempty"`
 	EnhanceAddOns   *[]string           `json:"enhance_add_ons,omitempty"`
 	Upscale         int                 `json:"upscale,omitempty"`
@@ -137,6 +138,11 @@ type call struct {
 // it would. The same request in the same run, told by the raw arguments it came as, answers with
 // what the first queued.
 func (s Service) Generate(ctx context.Context, a accounts.Account, req Request, raw []byte) (Outcome, error) {
+	var err error
+	if req.SetAside, err = s.aside(ctx, a, req.SetAside); err != nil {
+		return Outcome{}, err
+	}
+	ctx = settingAside(ctx, req.SetAside)
 	c := &call{Service: s, a: a, req: req}
 	c.batch, _ = ctx.Value(batchKey{}).(batchCall)
 	for _, step := range []func(context.Context) error{c.read, c.screen, c.settled, c.choose, c.prepare, c.build} {
@@ -270,7 +276,7 @@ func (c *call) settled(ctx context.Context) error {
 func (c *call) choose(ctx context.Context) error {
 	var err error
 	if len(c.req.Models) == 0 && c.req.Kind == "image" {
-		if c.draft, err = c.drafts(ctx, c.a, c.req, len(c.pictures) > 0); err != nil {
+		if c.draft, err = c.drafts(ctx, c.a, c.req, c.pictured()); err != nil {
 			return err
 		}
 	}
@@ -278,7 +284,7 @@ func (c *call) choose(ctx context.Context) error {
 	if c.batch.Batch != nil && c.batch.models != nil {
 		c.models, c.switched = slices.Clone(c.batch.models), c.batch.switched
 	} else if len(c.models) == 0 {
-		model, moved, err := c.unnamedModel(ctx, c.a, c.req, len(c.pictures) > 0)
+		model, moved, err := c.unnamedModel(ctx, c.a, c.req, c.pictured())
 		if err != nil {
 			return err
 		}
@@ -310,6 +316,12 @@ func (c *call) choose(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// pictured reports whether the call's model is to take pictures of someone: its characters', or the one its
+// batch makes first.
+func (c *call) pictured() bool {
+	return len(c.pictures) > 0 || c.batch.Batch != nil && c.batch.Pictured
 }
 
 // prepare settles how many each prompt makes, the mask and what adapts the prompts.
@@ -440,7 +452,7 @@ func (c *call) modelJobs(ctx context.Context, model string, made provenance.Sett
 				in.Count = &batch
 			}
 			job := in.Job(kind, provider)
-			job.Model = model
+			job.Model, job.SetAside = model, c.req.SetAside
 			if c.req.Characters != nil {
 				job.Characters = characters.CharacterIDs(c.characters)
 			}

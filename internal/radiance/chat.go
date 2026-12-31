@@ -40,6 +40,8 @@ type ChatMessage struct {
 	Images []string `json:"-"`
 	// Files are PDFs and text files sent after the images, for a model that reads documents.
 	Files []File `json:"-"`
+	// CutShort says a reply ended before it was finished (Unfinished), and Reasoned that its model thought first.
+	CutShort, Reasoned bool `json:"-"`
 	// OutputTokens is the reply's length in tokens, reasoning included, when the server reports it.
 	OutputTokens int `json:"-"`
 }
@@ -82,37 +84,47 @@ func Wire(messages []ChatMessage) []any {
 	return wire
 }
 
-// Chat answers messages with model, streaming the reply's text to delta. A reply nobody reads as it
-// comes (a nil delta) is asked for again once when its model made way for another.
-func (c *Client) Chat(ctx context.Context, model string, messages []ChatMessage, tools []ChatTool, delta func(string)) (ChatMessage, error) {
-	ctx, done := c.asking(ctx, model)
-	defer done()
-	reply, err := c.chat(ctx, model, messages, tools, delta)
-	if delta == nil && resends(ctx, model, err) {
-		return c.chat(ctx, model, messages, tools, nil)
-	}
-	return reply, err
+// ChatSettings are what a chat or vision request asks for beside its messages, exactly as they are sent.
+type ChatSettings struct {
+	// MaxTokens caps the reply, reasoning included; 0 leaves its length to the model and its server.
+	MaxTokens int
+	// Temperature and TopP are how freely the model writes, each its own where nil.
+	Temperature, TopP *float64
+	// Effort is the reasoning_effort, as OpenAI names it, none among them, or "" for the model's own.
+	Effort string
+	Format ReplyShape
+	// Priority is the request's place in Radiance's queue: 0 for what people wait for, less for what goes after it.
+	Priority int
 }
 
-// asking starts or joins ctx's call. The gateway is asked by a model's own name there, so whoever
-// asks it says why (Asking).
-func (c *Client) asking(ctx context.Context, model string) (context.Context, func()) {
-	if c.upstream != "" {
-		return WithCall(ctx)
+// ReplyShape is what a reply must come as.
+type ReplyShape int
+
+const (
+	// AnyShape leaves a reply to the model.
+	AnyShape ReplyShape = iota
+	// JSONObject has it be a JSON object, and JSONObjectIfOffered only where the model's card says it can, or
+	// the model is the cloud's.
+	JSONObject
+	JSONObjectIfOffered
+)
+
+// format is the response_format model is asked for shape with, or nil to send none.
+func (c *Client) format(ctx context.Context, model string, shape ReplyShape) any {
+	if shape == JSONObjectIfOffered && c.upstream == "" && !modelnames.IsCloud(model) {
+		if card, err := c.Card(ctx, model); err != nil || !card.Capabilities.Grammar {
+			return nil
+		}
 	}
-	return Asking(ctx, model)
+	if shape == AnyShape {
+		return nil
+	}
+	return map[string]string{"type": "json_object"}
 }
 
-// known is model as Studio names it: a gateway is asked by the model's own name there.
-func (c *Client) known(model string) string {
-	if c.upstream != "" {
-		return modelnames.CloudID(model)
-	}
-	return model
-}
-
-func (c *Client) chat(ctx context.Context, model string, messages []ChatMessage, tools []ChatTool, delta func(string)) (ChatMessage, error) {
-	noteWriterModel(ctx, model)
+// Chat has model answer messages as set says, streaming the reply's text to delta, which may be nil. A reply that
+// ended before it was finished says so (CutShort).
+func (c *Client) Chat(ctx context.Context, model string, messages []ChatMessage, tools []ChatTool, set ChatSettings, delta func(string)) (ChatMessage, error) {
 	asked, done := model, func() {}
 	if c.text == nil {
 		var err error
@@ -121,11 +133,6 @@ func (c *Client) chat(ctx context.Context, model string, messages []ChatMessage,
 		}
 	}
 	defer done()
-	ctx, messages = Prepared(ctx, c.known(model), messages)
-	limit := cmp.Or(MaxTokens(ctx), 4096+thinkingRoom[ReasoningEffort(ctx)])
-	if limit == uncapped {
-		limit = 0
-	}
 	payload, err := json.Marshal(struct {
 		Model       string          `json:"model"`
 		Messages    []any           `json:"messages"`
@@ -138,7 +145,7 @@ func (c *Client) chat(ctx context.Context, model string, messages []ChatMessage,
 		Effort      string          `json:"reasoning_effort,omitempty"`
 		Format      any             `json:"response_format,omitempty"`
 		Priority    int             `json:"priority,omitempty"`
-	}{asked, Wire(messages), tools, true, map[string]bool{"include_usage": true}, limit, Temperature(ctx), TopP(ctx), ReasoningEffort(ctx), ReplyFormat(ctx), priority(ctx)})
+	}{asked, Wire(messages), tools, true, map[string]bool{"include_usage": true}, set.MaxTokens, set.Temperature, set.TopP, set.Effort, c.format(ctx, model, set.Format), set.Priority})
 	if err != nil {
 		return ChatMessage{}, err
 	}
@@ -152,6 +159,9 @@ type Usage struct {
 	Details          struct {
 		CachedTokens int `json:"cached_tokens"`
 	} `json:"prompt_tokens_details"`
+	Output struct {
+		ReasoningTokens int `json:"reasoning_tokens"`
+	} `json:"completion_tokens_details"`
 	// CacheReadTokens is where some providers report the prompt tokens their cache held instead.
 	CacheReadTokens int `json:"cache_read_input_tokens"`
 }
@@ -170,14 +180,6 @@ func WithBackground(ctx context.Context) context.Context {
 
 // InBackground reports whether ctx is background work (WithBackground) that nobody waits on.
 func InBackground(ctx context.Context) bool { return ctx.Value(backgroundKey{}) != nil }
-
-// priority is a chat call's place in Radiance's queue: background work below what people wait for.
-func priority(ctx context.Context) int {
-	if ctx.Value(backgroundKey{}) != nil {
-		return -1
-	}
-	return 0
-}
 
 // InputTokens counts the tokens a chat request's prompt takes on model, rendered as Radiance
 // renders it for a reply. Radiance answers only once the model is open, loading it first, so the
@@ -233,7 +235,7 @@ func WithCalling(ctx context.Context, calling func(ChatCall)) context.Context {
 type callingKey struct{}
 
 // WithReasoningEffort sets the reasoning_effort of chat calls made with ctx, as OpenAI names it:
-// none, low, medium or high.
+// none, minimal, low, medium, high, xhigh or max.
 func WithReasoningEffort(ctx context.Context, effort string) context.Context {
 	return context.WithValue(ctx, effortKey{}, effort)
 }
@@ -341,16 +343,6 @@ func MadeWay(err error) bool {
 	return ok && e.Upstream == "" && strings.HasPrefix(e.Message, leaving)
 }
 
-// resends reports whether to ask for a whole reply again at once because its model made way for
-// another. Background work waits its turn again instead (Busy).
-func resends(ctx context.Context, model string, err error) bool {
-	if !MadeWay(err) || InBackground(ctx) || ctx.Err() != nil {
-		return false
-	}
-	slog.Info("A text model made way for another; its reply is asked for again", "job", Job(ctx), "trace", Trace(ctx), "model", model)
-	return true
-}
-
 var errSilent = fmt.Errorf("%w: Radiance stopped answering", ErrEnded)
 
 // stream runs a streamed chat completion and records how it ran.
@@ -360,7 +352,7 @@ func (c *Client) stream(ctx context.Context, model string, payload []byte, delta
 		asked(ctx, model)
 	}
 	reply, err := c.read(ctx, payload, delta, &t)
-	c.sample(ctx, model, Job(ctx), t, err)
+	c.sample(ctx, model, "chat", t, err)
 	return reply, err
 }
 
@@ -456,6 +448,7 @@ func (c *Client) read(ctx context.Context, payload []byte, delta func(string), t
 		// The usage chunk, asked for in stream_options, comes last with no choices.
 		if chunk.Usage.CompletionTokens > 0 {
 			reply.OutputTokens = chunk.Usage.CompletionTokens
+			t.reasoned = t.reasoned || chunk.Usage.Output.ReasoningTokens > 0
 			t.prompt, t.output, t.cached = chunk.Usage.PromptTokens, chunk.Usage.CompletionTokens, chunk.Usage.Cached()
 		}
 		if chunk.Timings != nil {
@@ -527,12 +520,13 @@ func (c *Client) read(ctx context.Context, payload []byte, delta func(string), t
 	for _, index := range slices.Sorted(maps.Keys(calls)) {
 		reply.Calls = append(reply.Calls, *calls[index])
 	}
+	reply.CutShort, reply.Reasoned = Unfinished(finish, reply.Content), t.reasoned
 	switch finish {
 	case "stop", "length":
 		if len(reply.Calls) > 0 {
 			return reply, fmt.Errorf("%s ended with unfinished tool calls", c.label())
 		}
-	case "content_filter":
+	case "content_filter", "sensitive":
 		return reply, fmt.Errorf("%w: %s", ErrRefused, c.label())
 	case "tool_calls":
 		if len(reply.Calls) == 0 {

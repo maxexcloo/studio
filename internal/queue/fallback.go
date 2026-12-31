@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"slices"
 
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
@@ -42,7 +43,7 @@ func (q *Queue) fallback(ctx context.Context, a accounts.Account, job jobs.Job, 
 		return job, false
 	}
 	local.RetryAttempts = job.RetryAttempts
-	local.EnhanceAddOns, local.ResultTitle, local.Draft = job.EnhanceAddOns, job.ResultTitle, job.Draft
+	local.EnhanceAddOns, local.SetAside, local.ResultTitle, local.Draft = job.EnhanceAddOns, job.SetAside, job.ResultTitle, job.Draft
 	local.History = job.History.Before()
 	// The model the cloud model's Library record names, then the account's and Studio's own
 	// defaults, then the closest working model.
@@ -63,7 +64,7 @@ func (q *Queue) fallback(ctx context.Context, a accounts.Account, job jobs.Job, 
 			trial.Request, _ = json.Marshal(params)
 		}
 		// The provider gave the reason; the job says where it went with it.
-		if moved, ok := q.fits(ctx, a, trial); ok {
+		if moved, ok := q.fits(ctx, a, trial, job.Model); ok {
 			return q.Switched(moved, job.Model, moved.Fallback), true
 		}
 	}
@@ -114,10 +115,35 @@ func (q *Queue) ownModels(ctx context.Context, a accounts.Account, job jobs.Job)
 // naming none takes the account's.
 const unenhanced = "off"
 
-// fits prepares a job moved to another model as admission prepares any job, so the model's Library
+// adapts reports whether a job without an Enhance level, moved from another model, has its prompt adapted
+// to its new one's guide: a picture's that a writer wrote to the guide of another family, whoever ran it since.
+// A person's own words run as they typed them, and a clip's prompt is put in its model's form as it runs.
+func (q *Queue) adapts(a accounts.Account, job jobs.Job, from string) bool {
+	var prompt string
+	_ = json.Unmarshal(jobrequest.Params(job.Request)["prompt"], &prompt)
+	if job.Kind != "image" || !job.History.Before().Theirs(prompt) || !a.Access.Features["promptAssistant"] ||
+		job.EnhanceAddOns != nil && !slices.Contains(job.EnhanceAddOns, settings.AddOnGuides) {
+		return false
+	}
+	q.mu.Lock()
+	view := q.view
+	q.mu.Unlock()
+	var listed []radiance.Model
+	if view != nil {
+		listed = slices.Collect(maps.Values(view.cards))
+	}
+	return radiance.Kin(listed, job.Model)[0] != radiance.Kin(listed, from)[0]
+}
+
+// fits prepares a job moved from another model as admission prepares any job, so the model's Library
 // defaults apply, and reports whether the model can take it.
-func (q *Queue) fits(ctx context.Context, a accounts.Account, job jobs.Job) (jobs.Job, bool) {
-	job.Enhance = cmp.Or(job.Enhance, unenhanced)
+func (q *Queue) fits(ctx context.Context, a accounts.Account, job jobs.Job, from string) (jobs.Job, bool) {
+	if job.Enhance == "" {
+		job.Enhance = unenhanced
+		if q.adapts(a, job, from) {
+			job.Enhance = settings.EnhanceGuides
+		}
+	}
 	moved, err := q.prepare(jobrequest.WithMoving(ctx), a, job, 0)
 	if err != nil {
 		return job, false

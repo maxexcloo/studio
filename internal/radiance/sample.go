@@ -9,6 +9,15 @@ import (
 	"github.com/maxexcloo/studio/internal/store/statistics"
 )
 
+// Samples is told how a client's requests ran, by whoever keeps count of them.
+type Samples interface {
+	// Ran takes how a request made with ctx ran. Its Kind is what was asked for, chat, embed or mask, as the
+	// client knows nothing of the work it is for.
+	Ran(ctx context.Context, s statistics.ModelSample)
+	// Unmeasured says a request ran that has no sample, as Radiance ended it for another model.
+	Unmeasured(ctx context.Context)
+}
+
 // timing is what a request's stream says of how it ran.
 type timing struct {
 	start time.Time
@@ -50,7 +59,7 @@ func (t *timing) answer() {
 // gateway flushes a reply it held.
 const burst = 100 * time.Millisecond
 
-// sample records how a request to model ran (Record). One Radiance couldn't take yet isn't, nor one
+// sample tells Samples how a request to model ran. One Radiance couldn't take yet isn't, nor one
 // it ended for another model, which callers send again.
 func (c *Client) sample(ctx context.Context, model, kind string, t timing, err error) {
 	if c.Samples == nil {
@@ -58,7 +67,7 @@ func (c *Client) sample(ctx context.Context, model, kind string, t timing, err e
 	}
 	if c.upstream == "" {
 		if MadeWay(err) {
-			miss(ctx)
+			c.Samples.Unmeasured(ctx)
 			return
 		}
 		if _, again := Again(err); again {
@@ -92,5 +101,5 @@ func (c *Client) sample(ctx context.Context, model, kind string, t timing, err e
 			}
 		}
 	}
-	Record(ctx, c.Samples, s)
+	c.Samples.Ran(ctx, s)
 }

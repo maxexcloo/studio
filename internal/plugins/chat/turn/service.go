@@ -53,6 +53,7 @@ type Service struct {
 	wg       sync.WaitGroup
 	// running stops each conversation's running turn, by conversation.
 	running map[string]context.CancelCauseFunc
+	limits  limits
 }
 
 func New(a *assistant.Service, p Parts) *Service {

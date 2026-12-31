@@ -48,12 +48,17 @@ const (
 	characterLikes  = 8
 )
 
-// characterRoles are the pictures of the earliest stage a character lacks any of.
-func characterRoles(c *characters.Character) []string {
+// characterLooks is how many pictures of a role Dream makes for a character: the first, and another
+// where that has a plain fault.
+const characterLooks = 2
+
+// characterRoles are the pictures of the earliest stage a character lacks any of, but for those left
+// out as each one made had a fault.
+func characterRoles(c *characters.Character, faults map[string][]string) []string {
 	var roles []string
 	stage := 0
-	for _, picture := range prompts.Cards.Cards {
-		if *c.Picture(picture.Role) != 0 || len(roles) > 0 && picture.Stage != stage {
+	for _, picture := range prompts.Cards.Usual() {
+		if *c.Picture(picture.Role) != 0 || len(faults[picture.Role]) >= characterLooks || len(roles) > 0 && picture.Stage != stage {
 			continue
 		}
 		roles, stage = append(roles, picture.Role), picture.Stage
@@ -77,6 +82,88 @@ func openCharacters(ctx context.Context, tx *sql.Tx, account int64) (cards []wir
 	}
 	return cards, tried, tx.QueryRowContext(ctx, `SELECT coalesce(max(inputs->>'$.character.tried'),0) FROM dream_cards
 		WHERE account_id=? AND source='character'`, account).Scan(&tried)
+}
+
+// settleCharacter looks at the pictures of the account's character being made once none is under way,
+// so nothing is made from a faulty one or shown with it, and puts one with all its pictures in the
+// deck. One whose face or body had a fault each time is given up, as is one with pictures to make while
+// Dream makes none here. It reports whether it did anything, after which the step is over, else the
+// character to go on with, nil while a picture is under way or waits for its look.
+func (s *Service) settleCharacter(ctx context.Context, a accounts.Account, state wire.AccountState, now time.Time) (settled bool, looked *wire.Card, err error) {
+	var cards []wire.Card
+	if err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
+		cards, _, err = openCharacters(ctx, tx, a.ID)
+		return err
+	}); err != nil {
+		return false, nil, err
+	}
+	i := slices.IndexFunc(cards, func(c wire.Card) bool { return c.Status == "generating" })
+	if i < 0 || cards[i].Character == nil || underWay(cards[i]) {
+		return false, nil, nil
+	}
+	c := cards[i]
+	changed, again, err := s.quality.LookAtCharacter(ctx, a, c, now)
+	if err != nil {
+		return false, nil, err
+	}
+	if changed {
+		s.Signal(a.ID)
+		return true, nil, nil
+	}
+	if !again.IsZero() {
+		s.Schedule(a.ID, again)
+		return false, nil, nil
+	}
+	faults := faultsOf(c)
+	if len(faults["face"]) >= characterLooks || len(faults["body"]) >= characterLooks {
+		return true, nil, s.giveUpCharacter(ctx, a.ID, c.ID, now)
+	}
+	if slices.ContainsFunc(c.Jobs, func(j wire.CardJob) bool { return j.Status != "done" }) || len(characterRoles(c.Character, faults)) > 0 {
+		if !state.Makes(s.Settings, "image") || !s.Runs(ctx, "image", provenance.ProviderRadiance) {
+			return true, nil, s.giveUpCharacter(ctx, a.ID, c.ID, now)
+		}
+		return false, &c, nil
+	}
+	var ready bool
+	if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		result, err := tx.ExecContext(ctx, `UPDATE dream_cards SET status='ready',error='',members=(SELECT count(DISTINCT label) FROM dream_jobs WHERE card_id=dream_cards.id AND active=1)
+			WHERE id=? AND status='generating'`, c.ID)
+		if err != nil {
+			return err
+		}
+		n, err := result.RowsAffected()
+		ready = n > 0
+		return err
+	}); err != nil {
+		return false, nil, err
+	}
+	if ready {
+		plugin.DreamCardChanged.Publish(s.Publish, a.ID, plugin.DreamCard{ID: c.ID, Status: "ready"})
+	}
+	s.Signal(a.ID)
+	return true, nil, nil
+}
+
+// sameJobs reports whether two reads of a card found the same jobs as far on.
+func sameJobs(a, b wire.Card) bool {
+	return slices.EqualFunc(a.Jobs, b.Jobs, func(x, y wire.CardJob) bool { return x.ID == y.ID && x.Status == y.Status })
+}
+
+// underWay reports whether a card has a job yet to end.
+func underWay(c wire.Card) bool {
+	return slices.ContainsFunc(c.Jobs, func(j wire.CardJob) bool {
+		return slices.Contains([]string{"queued", "running", "cancelling"}, j.Status)
+	})
+}
+
+// faultsOf is what was wrong with the pictures of a character set aside, by role.
+func faultsOf(c wire.Card) map[string][]string {
+	var in wire.Inputs
+	_ = json.Unmarshal(c.Inputs, &in)
+	if in.Character == nil {
+		return nil
+	}
+	return in.Character.Faults
 }
 
 // characterStep takes the account's character card one step on: the next pictures of the one being
@@ -106,7 +193,7 @@ func (s *Service) characterStep(ctx context.Context, a accounts.Account, v snaps
 		return s.continueCharacter(ctx, a, v, cards[i], now)
 	}
 	if !p.Characters || in("ready") >= 0 || !v.idleDue(s.Settings.Idle(), now).IsZero() || v.othersBusy ||
-		v.allowance["image"].Available() < len(prompts.Cards.Cards) {
+		v.allowance["image"].Available() < len(prompts.Cards.Usual()) {
 		return false, nil
 	}
 	if limit := p.Unseen(s.Settings, "image"); limit > 0 && v.deck.Image.Ready >= limit {
@@ -153,19 +240,30 @@ func (s *Service) characterStep(ctx context.Context, a accounts.Account, v snaps
 	return s.makePictures(ctx, a, v.state.Version, c, maker, now)
 }
 
-// continueCharacter makes a character's next pictures once its last ones are done, or gives up on
-// one a picture of which failed for good.
+// continueCharacter makes a character's next pictures once its last ones are done and looked at, or
+// gives up on one a picture of which failed for good. A picture set aside whose next one fails for good
+// is left out.
 func (s *Service) continueCharacter(ctx context.Context, a accounts.Account, v snapshot, c wire.Card, now time.Time) (bool, error) {
-	if slices.ContainsFunc(c.Jobs, func(j wire.CardJob) bool {
-		return slices.Contains([]string{"queued", "running", "cancelling"}, j.Status)
-	}) {
+	// A picture that ended since the look waits for its own, which its end wakes Dream for.
+	if v.looked == nil || v.looked.ID != c.ID || !sameJobs(*v.looked, c) {
 		return false, nil
 	}
-	failed := slices.ContainsFunc(c.Jobs, func(j wire.CardJob) bool { return j.Status != "done" })
+	faults := faultsOf(c)
+	var failed []wire.CardJob
+	for _, j := range c.Jobs {
+		if j.Status != "done" {
+			failed = append(failed, j)
+		}
+	}
 	// A failed picture may run again (rerun) once today's allowance has room.
-	if room := v.allowance["image"].Available(); failed && room > 0 {
-		return true, s.giveUpCharacter(ctx, a.ID, c.ID, now)
-	} else if failed || room < len(characterRoles(c.Character)) {
+	if room := v.allowance["image"].Available(); len(failed) > 0 && room > 0 {
+		if slices.ContainsFunc(failed, func(j wire.CardJob) bool {
+			return j.Label == "face" || j.Label == "body" || len(faults[j.Label]) == 0
+		}) {
+			return true, s.giveUpCharacter(ctx, a.ID, c.ID, now)
+		}
+		return true, s.leaveOut(ctx, a.ID, c.ID, failed)
+	} else if len(failed) > 0 || room < len(characterRoles(c.Character, faults)) {
 		s.Schedule(a.ID, tomorrow(now))
 		return false, nil
 	}
@@ -182,6 +280,23 @@ func (s *Service) continueCharacter(ctx context.Context, a accounts.Account, v s
 	return s.makePictures(ctx, a, v.state.Version, c, maker, now)
 }
 
+// leaveOut goes on without the pictures these jobs failed to make in place of a faulty one.
+func (s *Service) leaveOut(ctx context.Context, account, card int64, failed []wire.CardJob) error {
+	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		for _, j := range failed {
+			if _, err := tx.ExecContext(ctx, "UPDATE dream_jobs SET active=0 WHERE job_id=?", j.ID); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, "UPDATE dream_cards SET inputs=json_insert(inputs,'$.character.faults.'||?||'[#]','Failed') WHERE id=? AND status='generating'", j.Label, card); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	s.Signal(account)
+	return err
+}
+
 // pictureMaker is the model that makes a character's pictures, "" while none can.
 type pictureMaker struct {
 	*core.RadianceModels
@@ -190,8 +305,9 @@ type pictureMaker struct {
 }
 
 // characterMaker chooses the model for a character: the one named, which made their earlier
-// pictures, else one that takes pictures, so each looks like the last: the account's image model
-// or one already open first.
+// pictures, else one that takes pictures, so each looks like the last: the account's image model,
+// else that whose characters' pictures had a fault least often (quality.CharacterFaults), one already
+// open first where several are as good.
 func (s *Service) characterMaker(ctx context.Context, a accounts.Account, v snapshot, model string, now time.Time) (pictureMaker, error) {
 	m := pictureMaker{RadianceModels: &core.RadianceModels{Account: a, OthersBusy: v.othersBusy}}
 	models, err := m.Selectable(ctx, s.Service, "image", provenance.ProviderRadiance)
@@ -223,14 +339,7 @@ func (s *Service) characterMaker(ctx context.Context, a accounts.Account, v snap
 		return m, err
 	}
 	work = work.For(prefs).Prefer(versions, func(_, model string) bool { return slices.Contains(models, model) })
-	usual := cmp.Or(work.ImageModel, settings.SpeedFast)
-	if settings.IsSpeed(usual) {
-		class := slices.DeleteFunc(slices.Clone(models), func(id string) bool { return m.Cards[id].Speed != usual })
-		if usual = work.OfSpeed("image", usual); !slices.Contains(models, usual) && len(class) > 0 {
-			usual, models = "", class
-		}
-	}
-	open := slices.IndexFunc(models, func(id string) bool { return m.Resident()[id] })
+	usual, models := characterModels(work, models, func(id string) string { return m.Cards[id].Speed })
 	switch {
 	case len(models) == 0:
 	case slices.Contains(models, model):
@@ -238,9 +347,30 @@ func (s *Service) characterMaker(ctx context.Context, a accounts.Account, v snap
 	case slices.Contains(models, usual):
 		m.model = usual
 	default:
-		m.model = models[max(open, 0)]
+		faults, err := s.quality.CharacterFaults(ctx)
+		if err != nil {
+			return m, err
+		}
+		resident := m.Resident()
+		m.model = slices.MinFunc(models, func(a, b string) int {
+			return cmp.Or(cmp.Compare(faults(a), faults(b)), boolOrder(resident[b])-boolOrder(resident[a]))
+		})
 	}
 	return m, nil
+}
+
+// characterModels is the model the account chose for its images, where it can make a character, and
+// else those to choose between: its chosen class's, or every one where it chose neither, as how fast a
+// model is says nothing of how well it draws a character.
+func characterModels(work settings.WorkDefaults, models []string, speed func(string) string) (chosen string, among []string) {
+	chosen = work.ImageModel
+	if settings.IsSpeed(chosen) {
+		class := slices.DeleteFunc(slices.Clone(models), func(id string) bool { return speed(id) != chosen })
+		if chosen = work.OfSpeed("image", chosen); !slices.Contains(models, chosen) && len(class) > 0 {
+			return "", class
+		}
+	}
+	return chosen, models
 }
 
 // newCharacter writes a card's character: the person its words describe, or without a card someone
@@ -272,17 +402,16 @@ func (s *Service) newCharacter(ctx context.Context, a accounts.Account, c wire.C
 		}
 		return tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,members,source,kind,status,prompt,reason,created_at,provider,inputs)
 			VALUES (?,'set',?,'character','image','pending',?,'Someone new for you',?,'radiance',?) RETURNING id`,
-			a.ID, len(prompts.Cards.Cards), written.Appearance, time.Now().UnixMilli(), string(raw)).Scan(&c.ID)
+			a.ID, len(prompts.Cards.Usual()), written.Appearance, time.Now().UnixMilli(), string(raw)).Scan(&c.ID)
 	})
 	c.Source, c.Inputs = "character", raw
 	c.Character = wire.CharacterOf(c)
 	return c, err
 }
 
-// makePictures queues the next of a character's pictures and marks the card generating, or ready
-// once it has them all.
+// makePictures queues the next of a character's pictures and marks the card generating.
 func (s *Service) makePictures(ctx context.Context, a accounts.Account, version int64, c wire.Card, m pictureMaker, now time.Time) (bool, error) {
-	id, roles := a.ID, characterRoles(c.Character)
+	id, roles := a.ID, characterRoles(c.Character, faultsOf(c))
 	set, err := s.generate.CardSet(ctx, id, c.ID)
 	if err != nil {
 		return false, err
@@ -356,15 +485,16 @@ func (s *Service) restCharacters(account int64, now time.Time) {
 }
 
 // giveUpCharacter drops a character Dream couldn't make, but someone from Taste's old cast waits for
-// another day, with the pictures they have, until characterTries. One a picture of which runs again
-// since the step read its failure (rerun) is kept, for that picture's end to settle.
+// another day, with the pictures they have and the rest to try anew, until characterTries. One a
+// picture of which runs again since the step read its failure (rerun) is kept, for that picture's
+// end to settle.
 func (s *Service) giveUpCharacter(ctx context.Context, account, id int64, now time.Time) error {
 	var status string
 	if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, "UPDATE dream_jobs SET active=0 WHERE card_id=? AND job_id IN (SELECT id FROM jobs WHERE status IN ('failed','cancelled'))", id); err != nil {
 			return err
 		}
-		return tx.QueryRowContext(ctx, `UPDATE dream_cards SET attempts=attempts+1,inputs=json_set(inputs,'$.character.tried',?),
+		return tx.QueryRowContext(ctx, `UPDATE dream_cards SET attempts=attempts+1,inputs=json_remove(json_set(inputs,'$.character.tried',?),'$.character.faults'),
 			status=iif(coalesce(inputs->>'$.character.words','')!='' AND attempts+1<?,'pending','withdrawn')
 			WHERE id=? AND status IN ('pending','generating') AND NOT EXISTS (SELECT 1 FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
 				WHERE d.card_id=dream_cards.id AND d.active=1 AND j.status IN ('queued','running','cancelling')) RETURNING status`, now.UnixMilli(), characterTries, id).Scan(&status)
@@ -424,7 +554,7 @@ func (s *Service) writeCharacter(ctx context.Context, a accounts.Account, words 
 	known := saved
 	if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT inputs->>'$.character.name',prompt FROM dream_cards WHERE account_id=? AND source='character' AND status='decided'
-			AND inputs->'$.character.saved' IS NULL ORDER BY decided_at DESC LIMIT ?`, a.ID, shownTurnedDown)
+			AND decided_by='you' AND inputs->'$.character.saved' IS NULL ORDER BY decided_at DESC LIMIT ?`, a.ID, shownTurnedDown)
 		if err != nil {
 			return err
 		}
@@ -500,7 +630,7 @@ func (s *Service) localReply(ctx context.Context, a accounts.Account, models []r
 		return "", radiance.ErrNoModel
 	}
 	return s.Assistant.AsPreset(ctx, model, messages, func(ctx context.Context) (string, error) {
-		reply, err := s.Radiance.Chat(radiance.FitTo(ctx, models, model), model, messages, nil, nil)
+		reply, err := radiance.Ask(radiance.FitTo(ctx, models, model), s.Radiance, model, messages, nil, nil)
 		return radiance.WithoutThinking(reply.Content), err
 	})
 }

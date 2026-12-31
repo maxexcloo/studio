@@ -19,7 +19,7 @@ import { openEditor } from "../../app/openers/record-editor";
 import { useOpenComposer } from "../../app/viewer/over";
 import { queries } from "../../data/cache/queries";
 import { useDeployment, isAdmin, useMe } from "../../queries/account/settings";
-import { queryClient, ready } from "../../queries/client/client";
+import { queryClient, ready, reportError } from "../../queries/client/client";
 import { Icon } from "../../ui/marks/icon";
 import type { MenuItem } from "../../ui/menus/menu";
 import { group } from "../../ui/menus/menu-items";
@@ -300,10 +300,12 @@ export function useHandoff(mine: Mine) {
     inGallery: (item: CivitaiItem) =>
       go(`/${item.kind === "video" ? "videos" : "images"}/${item.mediaId}`),
     /** A post's images and videos in the gallery, once imported, as their run. */
-    async showRun(post: CivitaiItem[]) {
+    showRun(post: CivitaiItem[]) {
       const first = post.find((m) => m.mediaId);
       if (first)
-        openRun(await queryClient.fetchQuery(queries.item(first.mediaId!)), mediaName(first));
+        void queryClient
+          .fetchQuery(queries.item(first.mediaId!))
+          .then((item) => openRun(item, mediaName(first)), reportError);
     },
     /** Imports a post's images and videos as one run, or a model's samples, each on its own so one that fails doesn't hide the rest. */
     async importAll(post: CivitaiItem[]) {

@@ -102,27 +102,35 @@ export default function Report(props: { item: StoreMedia; open: boolean; onClose
       // them, and it is otherwise another take. The rest keep their seed and settings, so the fix
       // changes only what was reported.
       if (m.kind !== "audio")
-        void again(m, {
-          change: want,
-          // Studio fills the last step's words in, as it adds the fix to the prompt.
-          history: stepped(
-            {
-              prompt: m.prompt,
-              negative: m.settings.negative ?? "",
-              history: askedFor(m.prompt, m.settings.negative),
-            },
-            { step: "fixed", detail: shortened(want) },
-            {},
-          ),
-          seed: m.settings.seed,
-          count: 1,
-        });
+        void again(
+          m,
+          {
+            change: want,
+            // Studio fills the last step's words in, as it adds the fix to the prompt.
+            history: stepped(
+              {
+                prompt: m.prompt,
+                negative: m.settings.negative ?? "",
+                history: askedFor(m.prompt, m.settings.negative),
+              },
+              { step: "fixed", detail: shortened(want) },
+              {},
+            ),
+            seed: m.settings.seed,
+            count: 1,
+          },
+          m.model,
+        );
       else if (models.loaded("audio").find((x) => x.id === m.model)?.caps.instructions)
-        void again(m, {
-          instructions: [m.settings.instructions, want].filter(Boolean).join(", "),
-          seed: m.settings.seed,
-        });
-      else void again(m);
+        void again(
+          m,
+          {
+            instructions: [m.settings.instructions, want].filter(Boolean).join(", "),
+            seed: m.settings.seed,
+          },
+          m.model,
+        );
+      else void again(m, {}, m.model);
     }
   };
   const look = () =>

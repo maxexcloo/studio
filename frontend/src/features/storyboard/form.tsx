@@ -1,7 +1,6 @@
 import { createSignal, Show } from "solid-js";
 
 import type { StoryboardStoryboard } from "../../api/types.gen";
-import { noop } from "../../queries/client/client";
 import { useMediaModels } from "../../queries/models/models";
 import { useModelClasses } from "../../queries/models/work";
 import { Button } from "../../ui/buttons/button";
@@ -10,6 +9,7 @@ import { TextArea, TextField } from "../../ui/fields/text-field";
 import { DialogFooter } from "../../ui/layers/modal";
 import { Sheet } from "../../ui/layers/sheet";
 import { ErrorMessage } from "../../ui/marks/error-message";
+import { toast } from "../../ui/notices/toast";
 import { Labelled } from "../../ui/rows/group";
 import { CharactersChip } from "../composer/characters/character-chip";
 import { ModelSelect } from "../models/model-select";
@@ -39,8 +39,8 @@ const blank = {
 
 /** New Storyboard and Edit Storyboard: its title, the story its shots tell and who it is about and how it looks. */
 export function StoryboardForm(props: {
-  /** Opens the form; undefined closes it. */
-  from?: StoryboardDraft;
+  open: boolean;
+  from: StoryboardDraft;
   onClose: () => void;
   onSaved?: (b: StoryboardStoryboard) => void;
 }) {
@@ -49,31 +49,31 @@ export function StoryboardForm(props: {
     classes = useModelClasses();
   const [form, setForm] = createSignal(() => ({ ...blank, ...props.from }));
   const set = (patch: Partial<typeof blank>) => setForm((f) => ({ ...f, ...patch }));
-  const id = () => props.from?.id;
-  const close = () => {
-    save.reset();
-    props.onClose();
-  };
+  const id = () => props.from.id;
   const submit = () => {
     const { title, brief, characters, aspect, imageModel, videoModel } = form();
     void save
       .mutate({ id: id(), input: { title, brief, characters, aspect, imageModel, videoModel } })
-      .then((b) => {
-        close();
-        props.onSaved?.(b);
-      }, noop);
+      .then(
+        (b) => {
+          if (props.open) props.onSaved?.(b);
+          props.onClose();
+        },
+        (e: Error) =>
+          props.open || toast.error(`${title || "The storyboard"} wasn't saved. ${e.message}`),
+      );
   };
   // A new one may leave its title to the text model; it needs something to be known by.
   const ready = () => !!form().title.trim() || (!id() && !!form().brief.trim());
   return (
     <Sheet
-      open={!!props.from}
-      onOpenChange={(open) => !open && close()}
+      open={props.open}
+      onOpenChange={(open) => !open && props.onClose()}
       title={id() ? "Edit Storyboard" : "New Storyboard"}
       placement="right"
       footer={
         <DialogFooter>
-          <Button variant="tertiary" onClick={close}>
+          <Button variant="tertiary" onClick={() => props.onClose()}>
             Cancel
           </Button>
           <Button disabled={!ready()} pending={save.isPending} onClick={submit}>
@@ -108,7 +108,7 @@ export function StoryboardForm(props: {
           options={[...ASPECTS.video]}
           onChange={(aspect) => set({ aspect })}
         />
-        <Show when={props.from?.stills && form().aspect !== props.from.aspect}>
+        <Show when={props.from.stills && form().aspect !== props.from.aspect}>
           <p class="text-sm text-muted">Every still needs making again in the new aspect.</p>
         </Show>
         <Labelled label="Image Model">

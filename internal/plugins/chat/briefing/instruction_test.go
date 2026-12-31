@@ -7,6 +7,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/prompts"
 )
 
 // Chat mentions a plugin's tools in its system instruction only while that plugin is on.
@@ -20,5 +21,18 @@ func TestChatInstructionMentionsPluginsOnlyWhenEnabled(t *testing.T) {
 	// Taste's tool isn't offered while Taste is off.
 	if strings.Contains(none, "call taste") || !strings.Contains(check("taste"), "call taste") {
 		t.Fatalf("the instruction should send Chat to Taste only while it is on: %q", none)
+	}
+	// What the person asks of who is shown leads a prompt, as a scene put first shrinks it in the picture.
+	first := "name that person in the first sentence and give all of it there"
+	if at := strings.Index(none, first); at < 0 || at > strings.Index(none, "word and frame each in its own way") {
+		t.Errorf("the instruction should put what is asked of a person first: %q", none)
+	}
+	// How such a wish shows is every writer's rule, which Chat takes as it is.
+	if !strings.Contains(check(), prompts.Craft) {
+		t.Errorf("the instruction leaves out how every prompt is written: %q", none)
+	}
+	// Chat's model writes every prompt itself, so nothing sends it to another writer.
+	if strings.Contains(none, "scenes left open") || strings.Contains(none, "with scenes") {
+		t.Errorf("the instruction should leave no prompt to another writer: %q", none)
 	}
 }

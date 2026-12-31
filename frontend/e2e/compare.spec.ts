@@ -1,7 +1,16 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 
 import { expect, generate, open, test, unique, upload } from "./fixtures";
-import { action, chooseView, closeViewer, pick, tile, viewerReady } from "./helpers";
+import {
+  action,
+  chooseView,
+  closeOver,
+  closeViewer,
+  pick,
+  tile,
+  turnTo,
+  viewerReady,
+} from "./helpers";
 
 type Comparison = { id: number };
 
@@ -118,6 +127,35 @@ test("Pick Winner likes one side in place of an earlier pick and offers Iterate 
   // The notification's action: in desktop's corner, in the comparison's header on a phone.
   await page.getByRole("button", { name: "Continue in Iterate", exact: true }).click();
   await expect(page).toHaveURL(/\/iterate\/[\da-f-]{36}:\d+$/);
+});
+
+test("A comparison's sides swipe one to the next in the viewer, and closing selects the last one seen", async ({
+  page,
+  request,
+}) => {
+  const ids = [
+    await upload(request, "Swell A.png", [shade(), shade(), shade()]),
+    await upload(request, "Swell B.png", [shade(), shade(), shade()]),
+  ];
+  const id = await compare(request, unique("Swell Pair"), ids);
+  await open(page, `/compare/${id}`);
+  const comparison = page.getByRole("dialog", { name: "Comparison", exact: true });
+  const other = comparison.getByRole("button", { name: /^Select / });
+  const second = (await other.getAttribute("aria-label"))!.replace("Select ", "");
+  await comparison.getByRole("button", { name: /^Open / }).click();
+  await expect(page).toHaveURL(new RegExp(`/images/${ids[0]}\\?`));
+  await turnTo(page, true, ids[1]!);
+  await expect(
+    page
+      .locator("[data-viewer]")
+      .getByText(second, { exact: true })
+      .filter({ visible: true })
+      .first(),
+  ).toBeVisible();
+  await closeOver(page, /^\/compare\/\d+$/);
+  await expect(
+    comparison.getByRole("button", { name: `Open ${second}`, exact: true }),
+  ).toBeVisible();
 });
 
 test("Number keys pick the winner, and again or Clear Winner clears it @shared", async ({

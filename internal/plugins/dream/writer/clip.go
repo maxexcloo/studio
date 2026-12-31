@@ -11,7 +11,6 @@ import (
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/ideas"
 	"github.com/maxexcloo/studio/internal/library/guides"
-	"github.com/maxexcloo/studio/internal/library/modelrecords"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
@@ -28,9 +27,8 @@ import (
 
 // WriteClip fixes a video card's length and replaces its prompt with a motion prompt a chat model
 // writes for its model, as Chat's Animate does, or says why none was written: then any long
-// rolling-window seconds override is reset to single-window default, and an H3 clip opening on a
-// picture falls back to motion.Unwritten except on animate cards (which callers skip rather than
-// queuing a static still-image prompt).
+// rolling-window seconds override is reset to single-window default. Callers skip one that opens on a
+// picture, as the words that picture was made from tell of no motion, or of another view the model cuts to.
 func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Card, cards map[string]capability.Set, seconds int, longClips string) error {
 	w := c.Clip
 	var in wire.Inputs
@@ -39,9 +37,9 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 		in.Params = map[string]any{}
 	}
 	canWrite := s.Assistant != nil && s.Radiance != nil && in.Model != ""
-	// One of Dream's own clips is sometimes a long scene; a theme, a continuation or a closing
-	// picture decides its clip's length itself. Never roll long without a writer to script its beats.
-	if canWrite && w.Theme == "" && w.Closing == 0 && c.Source != "extend" {
+	// One of Dream's own clips is sometimes a long scene; a theme or a continuation
+	// decides its clip's length itself. Never roll long without a writer to script its beats.
+	if canWrite && w.Theme == "" && c.Source != "extend" {
 		requests.LongClip(in.Params, cards[in.Model], longClips)
 	}
 	// The writer paces the clip to the length its jobs then keep.
@@ -58,7 +56,7 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 		}
 	}
 	sourcePrompt := c.Prompt
-	brief := motion.Brief{Model: in.Model, Theme: w.Theme, Decided: w.Decided, Talk: w.Talk, Context: w.Context, Scene: c.Prompt, Taste: w.Taste, Never: w.Excluded, Avoided: w.Avoided, Explicit: a.Access.Features["uncensoredModels"]}
+	brief := motion.Brief{Model: in.Model, Theme: w.Theme, Decided: w.Decided, Talk: w.Talk, Context: w.Context, Scene: c.Prompt, Taste: w.Taste, Never: w.Excluded, Explicit: a.Access.Features["uncensoredModels"]}
 	if w.Modifier != "" {
 		brief.Modifiers = []string{w.Modifier}
 	}
@@ -87,37 +85,29 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 		resetLong()
 		return err
 	}
-	if motion.Structured(brief.Prompting) && w.Opening != 0 && c.Source != "animate" {
-		c.Prompt = core.TrimPrompt(motion.Unwritten(c.Prompt))
-	}
-	capabilities, err := modelrecords.Capabilities(ctx, s.Store, models)
-	if err != nil {
+	if brief.Audio, err = s.hasSound(ctx, models, in.Model); err != nil {
 		slog.Warn("Dream's motion writer could not read the model's card; the clip keeps its prompt", "model", in.Model, "error", err)
 		resetLong()
 		return err
 	}
-	brief.Audio = capabilities[in.Model].Audio
 	if brief.Guides, err = guides.Texts(ctx, s.Store, a, radiance.Kin(models, in.Model)); err != nil {
 		slog.Warn("Dream's motion writer could not read the model's prompting guide", "model", in.Model, "error", err)
 	}
-	for id, frame := range map[int64]**items.Media{w.Opening: &brief.Opening, w.Closing: &brief.Closing} {
-		if id == 0 {
-			continue
-		}
-		item, err := s.Store.Items.Media(ctx, a.ID, id)
+	if w.Opening != 0 {
+		item, err := s.Store.Items.Media(ctx, a.ID, w.Opening)
 		if err != nil {
-			slog.Warn("Dream's motion writer could not read the clip's picture; the clip keeps its prompt", "media", id, "error", err)
+			slog.Warn("Dream's motion writer could not read the clip's picture; the clip keeps its prompt", "media", w.Opening, "error", err)
 			resetLong()
 			return err
 		}
-		*frame = &item
+		brief.Opening = &item
+	}
+	var pictures []string
+	if picture := s.framePicture(ctx, brief.Opening); picture != "" {
+		pictures = []string{picture}
 	}
 	if brief.Opening != nil {
 		from := *brief.Opening
-		// What was asked between two pictures of a chat leads to the second.
-		if end := brief.Closing; end != nil && end.Origin == "chat" && end.Origin == from.Origin && end.OriginRef == from.OriginRef {
-			from = *end
-		}
 		if ctxText := s.ItemContext(ctx, a.ID, from); ctxText != "" {
 			brief.ChatLed = plugin.ChatLed(ctxText)
 			if brief.Context == "" {
@@ -135,12 +125,11 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 	brief.Fresh = true
 	// A slow vision model leaves the text writer part of the wait, and once it fails the text writer
 	// takes the rest of the calls, so the clip still gets its motion.
-	picture := s.openingPicture(ctx, brief)
 	if len(in.Ideas) == 0 {
 		// A new idea's clip opens on the idea it was chosen for already.
 		base, err := s.ideasBrief(ctx, a, "video", w.Excluded)
 		if err == nil {
-			in.Ideas, picture, err = s.clipIdea(ctx, a, models, brief, base, picture)
+			in.Ideas, pictures, err = s.clipIdea(ctx, a, models, brief, base, pictures)
 		}
 		if err != nil {
 			slog.Warn("Dream could not come up with what the clip shows", "source", c.Source, "error", err)
@@ -150,11 +139,11 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 	}
 	brief.Concept, in.Guides = in.Ideas[0].Prompt, []string{guide}
 	ask := func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
-		if picture != "" {
+		if len(pictures) > 0 {
 			seen := brief
 			seen.Seeing = true
 			looked := seen.Messages()
-			looked[1].Images = []string{picture}
+			looked[1].Images = pictures
 			if len(messages) > 2 {
 				looked = append(looked, messages[2:]...)
 			}
@@ -167,13 +156,11 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 			if !errors.Is(err, radiance.ErrNoModel) {
 				slog.Warn("Dream's vision writer failed; falling back to text writer", "error", err)
 			}
-			picture = ""
+			pictures = nil
 		}
 		return s.WriterReply(ctx, a, models, messages)
 	}
-	var tries []motion.Written
 	written, err := radiance.Write(radiance.WithJob(ctx, "motion"), brief.Messages(), ask, func(written *motion.Written) string {
-		defer func() { tries = append(tries, *written) }()
 		problem := brief.Check(written)
 		if written.Usable() && c.Source == "extend" {
 			const repeats = "Your prompt repeats the previous clip's prompt; continue from where it ended with a new beat and fresh camera move instead of replaying it."
@@ -182,7 +169,7 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 				return written.Refuse(repeats)
 			}
 			if wording.Overlap(got, prev, "") >= 0.45 {
-				problem = strings.TrimSpace(problem + " " + repeats)
+				problem = written.Fault(problem, repeats)
 			}
 		}
 		if !written.Usable() {
@@ -206,7 +193,6 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 		resetLong()
 		return err
 	}
-	written = written.Fuller(tries[0])
 	c.Prompt = core.TrimPrompt(written.Prompt)
 	written.Note(&in.Ideas[0])
 	if stack := chosen(w.Offered, known, written.LoRAs, written.Prompt); len(stack) > 0 {
@@ -241,20 +227,20 @@ func (s *Service) WriteRemasterPrompt(ctx context.Context, a accounts.Account, c
 	if err != nil {
 		return err
 	}
-	targetFamily, sourceFamily := radiance.FamilyOf(models, in.Model), radiance.FamilyOf(models, sourceModel)
-	prompting, err := s.Store.Models.Prompting(ctx, radiance.Kin(models, in.Model))
+	target, source := radiance.Kin(models, in.Model), radiance.Kin(models, sourceModel)
+	prompting, err := s.Store.Models.Prompting(ctx, target)
 	if err != nil {
 		return err
 	}
-	if motion.Adapted(c.Prompt, prompting) && (sourceFamily == "" || targetFamily == "" || sourceFamily == targetFamily) {
+	if motion.Adapted(c.Prompt, prompting) && source[0] == target[0] {
 		return nil
 	}
-	guides, err := guides.Texts(ctx, s.Store, a, radiance.Kin(models, in.Model))
+	guides, err := guides.Texts(ctx, s.Store, a, target)
 	if err != nil {
 		slog.Warn("Dream's remaster adapter could not read the model's prompting guide", "model", in.Model, "error", err)
 	}
-	capabilities, _ := modelrecords.Capabilities(ctx, s.Store, models)
-	brief := motion.Brief{Model: in.Model, Prompting: prompting, Audio: capabilities[in.Model].Audio, Guides: guides, Never: never, Explicit: a.Access.Features["uncensoredModels"]}
+	audio, _ := s.hasSound(ctx, models, in.Model)
+	brief := motion.Brief{Model: in.Model, Prompting: prompting, Audio: audio, Guides: guides, Never: never, Explicit: a.Access.Features["uncensoredModels"]}
 	if len(in.References) > 0 {
 		brief.Opening = &items.Media{Kind: "image"}
 	}
@@ -273,13 +259,13 @@ func (s *Service) WriteRemasterPrompt(ctx context.Context, a accounts.Account, c
 }
 
 // clipIdea chooses what a clip shows, with a model that reads images looking at the picture it opens on
-// where there is one, and otherwise from what is written of it. It returns the picture for the motion
-// writer, or "" once no model could look at it.
-func (s *Service) clipIdea(ctx context.Context, a accounts.Account, models []radiance.Model, brief motion.Brief, base ideas.Brief, picture string) ([]provenance.PromptStep, string, error) {
-	if picture != "" {
+// where there is one, and otherwise from what is written of it. A refusal is final, as the motion writer's
+// is. It returns the picture for the motion writer, or none once no model could look at it.
+func (s *Service) clipIdea(ctx context.Context, a accounts.Account, models []radiance.Model, brief motion.Brief, base ideas.Brief, pictures []string) ([]provenance.PromptStep, []string, error) {
+	if len(pictures) > 0 {
 		brief.Seeing = true
 		seen := brief.Ideas(base)
-		seen.Images = []string{picture}
+		seen.Images = pictures
 		looking, cancel := context.WithTimeout(ctx, WriterWait/3)
 		defer cancel()
 		steps, err := s.chooseBy(looking, s.Compiler(func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
@@ -290,7 +276,10 @@ func (s *Service) clipIdea(ctx context.Context, a accounts.Account, models []rad
 			return s.seeingReply(s.Writing(ctx, a), models, messages)
 		}, true), seen, 1)
 		if err == nil {
-			return steps, picture, nil
+			return steps, pictures, nil
+		}
+		if radiance.Declined("", err) || ctx.Err() != nil {
+			return nil, nil, err
 		}
 		if !errors.Is(err, radiance.ErrNoModel) {
 			slog.Warn("Dream's vision writer could not come up with what the clip shows; falling back to text writer", "error", err)
@@ -299,29 +288,29 @@ func (s *Service) clipIdea(ctx context.Context, a accounts.Account, models []rad
 	}
 	steps, err := s.choose(ctx, a, models, brief.Ideas(base), 1)
 	if err == nil && brief.Opening != nil {
-		steps[0].Detail = strings.TrimPrefix(steps[0].Detail+" · Written from what is said of the picture, which no model could look at", " · ")
+		steps[0].Detail = strings.TrimPrefix(steps[0].Detail+" · Written from the picture's description, not from looking at it", " · ")
 	}
-	return steps, "", err
+	return steps, nil, err
 }
 
-// openingPicture is the picture a clip opens on, for a model that reads images: an image's thumbnail or
-// the last frame of the clip it continues. It is "" without one.
-func (s *Service) openingPicture(ctx context.Context, brief motion.Brief) string {
-	if brief.Opening == nil || s.Media == nil {
+// framePicture is the picture a clip opens on, for a model that reads images: an image's
+// thumbnail or the last frame of the clip it continues. It is "" without one.
+func (s *Service) framePicture(ctx context.Context, frame *items.Media) string {
+	if frame == nil || s.Media == nil {
 		return ""
 	}
 	var (
 		image string
 		err   error
 	)
-	switch brief.Opening.Kind {
+	switch frame.Kind {
 	case "image":
-		image, err = s.Media.ThumbnailURL(*brief.Opening, 1<<20)
+		image, err = s.Media.ThumbnailURL(*frame, 1<<20)
 	case "video":
-		image, err = s.Media.LastFrameURL(ctx, *brief.Opening, 2<<20)
+		image, err = s.Media.LastFrameURL(ctx, *frame, 2<<20)
 	}
 	if err != nil {
-		slog.Warn("Dream's motion writer could not read the opening picture; it writes from its caption", "media", brief.Opening.ID, "error", err)
+		slog.Warn("Dream's motion writer could not read a clip's picture; it writes from its caption", "media", frame.ID, "error", err)
 		return ""
 	}
 	return image
@@ -339,7 +328,7 @@ func (s *Service) seeingReply(ctx context.Context, models []radiance.Model, mess
 		return "", radiance.ErrNoModel
 	}
 	reply, err := s.Assistant.AsPreset(ctx, model, messages, func(ctx context.Context) (string, error) {
-		reply, err := s.Radiance.Chat(radiance.FitTo(ctx, models, model), model, messages, nil, nil)
+		reply, err := radiance.Ask(radiance.FitTo(ctx, models, model), s.Radiance, model, messages, nil, nil)
 		return radiance.WithoutThinking(reply.Content), err
 	})
 	if err != nil {

@@ -58,6 +58,9 @@ type script struct {
 	// reword rewords a prompt that repeats an earlier one.
 	reword func(prompt string, end <-chan struct{}) string
 
+	// enhance rewrites a call's prompts together, asked with system, as {"prompts": …} holds them.
+	enhance func(system string, prompts []string) []map[string]string
+
 	// plan is the reply naming ideas for the scenes, any (ideastest.Reply) unless a test gives it.
 	plan func(system, request string, end <-chan struct{}) string
 
@@ -168,6 +171,16 @@ func (s *script) serve(t *testing.T) string {
 		switch system := body.Messages[0].Content; {
 		case strings.Contains(system, "nearly copy earlier ones"):
 			reply, _ := json.Marshal(map[string][]string{"prompts": {s.reword(body.Messages[1].Content, r.Context().Done())}})
+			apitest.ChatReply(w, string(reply))
+		case strings.Contains(system, "Write a negative prompt for each"):
+			var prompts []string
+			_ = json.Unmarshal([]byte(body.Messages[1].Content), &prompts)
+			reply, _ := json.Marshal(map[string][]string{"negatives": slices.Repeat([]string{"blur"}, len(prompts))})
+			apitest.ChatReply(w, string(reply))
+		case strings.Contains(system, "a JSON list of prompts made for one request"):
+			var prompts []string
+			_ = json.Unmarshal([]byte(body.Messages[1].Content), &prompts)
+			reply, _ := json.Marshal(map[string]any{"prompts": s.enhance(system, prompts)})
 			apitest.ChatReply(w, string(reply))
 		case strings.Contains(system, "ideas for what the person asks for"):
 			s.mu.Lock()
@@ -388,8 +401,8 @@ func TestChatQueuesEachSceneAsItIsWritten(t *testing.T) {
 	}
 }
 
-// An open picture, alone or in a batch, is written by itself from an idea of its own; described ones
-// queue as the chat's model wrote them.
+// Chat's model is told to write every prompt itself, and those it writes queue as they are. An older call
+// for scenes, as one run again from its card, still has each written from an idea of its own.
 func TestChatWritesEachOpenPictureFromAnIdea(t *testing.T) {
 	t.Parallel()
 	for name, test := range map[string]struct {
@@ -419,8 +432,8 @@ func TestChatWritesEachOpenPictureFromAnIdea(t *testing.T) {
 			}
 			f := batchStudio(t, t.TempDir(), s.serve(t))
 			settled(t, f, ask(t, f))
-			if got := <-asked; !strings.Contains(got, "even for one picture, call generate with scenes") {
-				t.Errorf("the chat's model was sent %s", got)
+			if got := <-asked; !strings.Contains(got, "write every prompt yourself") || strings.Contains(got, "with scenes") {
+				t.Errorf("the chat's model should be told to write every prompt itself: %s", got)
 			}
 			queued := slices.Sorted(slices.Values(promptsOf(jobsOf(t, f))))
 			if want := slices.Sorted(slices.Values(test.queued)); !slices.Equal(queued, want) {
@@ -1185,7 +1198,7 @@ func TestChatQueuesNothingFromAReplySentAgain(t *testing.T) {
 				Kind:   func(string) string { return "" },
 				Models: func(context.Context) ([]radiance.Model, error) { return []radiance.Model{talker}, nil },
 				Converse: func(ctx context.Context, model string, messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string)) (reply radiance.ChatMessage, err error) {
-					send := func() { reply, err = gateway.Chat(ctx, model, messages, tools, delta) }
+					send := func() { reply, err = radiance.Ask(ctx, gateway, model, messages, tools, delta) }
 					send()
 					if err != nil {
 						once.Do(send)

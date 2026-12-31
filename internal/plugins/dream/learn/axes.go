@@ -18,7 +18,7 @@ import (
 )
 
 // axisWeights are how often each kind of comparison is drawn where the base offers it, in percent.
-var axisWeights = map[string]float64{"model": 35, "lora": 30, "strength": 25, "wording": 5, "cfg": 2}
+var axisWeights = map[string]float64{"model": 35, "lora": 30, "strength": 25, "cfg": 2}
 
 // poorCompared is how often a model the account likes poorly is compared, against another.
 const poorCompared = .35
@@ -54,7 +54,7 @@ func (x Axis) Why(on string, k loras.LoRAs) string {
 	case "cfg":
 		return "Comparing guidance on " + on
 	}
-	return "Comparing two wordings of " + on
+	return "Comparing " + on
 }
 
 // Learnt is what past comparisons and the Library tell the planner, with the family of each
@@ -78,13 +78,13 @@ type Learnt struct {
 	// Poor reports whether the account likes a model's results too seldom to compare it as often as
 	// others (poorCompared); nil for none.
 	Poor func(model string) bool
-	// Reword is true where a chat model can reword a prompt for a wording comparison.
-	Reword bool
+	// Mix is where LoRAs stand in line, so comparisons keep to it; nil for none.
+	Mix *Mix
 }
 
 // ComparisonAxes lists what a comparison from this base can vary, within its project's limits:
 // the model, a LoRA (with or without it, in place of one doing its job, or added to another), a
-// LoRA's strength, guidance and the prompt's wording. Each side's LoRAs make sense together, and sides differ in
+// LoRA's strength and guidance. Each side's LoRAs make sense together, and sides differ in
 // one way only. A settled subject is left out, and the rest weigh by how often their comparisons showed a
 // preference.
 func ComparisonAxes(b Base, models []string, catalogue map[string][]string, p *wire.Project, k Learnt, rng *rand.Rand) []Axis {
@@ -114,6 +114,10 @@ func ComparisonAxes(b Base, models []string, catalogue map[string][]string, p *w
 	if fitting := k.LoRAs.Combine(Names(stack), b.Prompt, nil); len(fitting) < len(stack) {
 		stack = slices.DeleteFunc(stack, func(l wire.LoRA) bool { return !slices.Contains(fitting, l.Name) })
 		params["loras"] = stack
+	}
+	// Every side carries them, so where one rests nothing is compared.
+	if k.Mix != nil && slices.ContainsFunc(stack, func(l wire.LoRA) bool { return k.Mix.Rests(l.Name) }) {
+		return nil
 	}
 	var out []Axis
 	// Another model takes the same LoRAs, so it is compared only where it offers them all.
@@ -179,7 +183,12 @@ func ComparisonAxes(b Base, models []string, catalogue map[string][]string, p *w
 	rank := func(l wire.LoRA) float64 {
 		return k.Subjects["lora:"+l.Name].priority() * k.paired(l.Name, b.Model) / (1 + math.Abs(k.Scores["lora:"+l.Name]))
 	}
-	slices.SortStableFunc(trials, func(x, y wire.LoRA) int { return cmpFloat(rank(y), rank(x)) })
+	slices.SortStableFunc(trials, func(x, y wire.LoRA) int { return cmp.Compare(rank(y), rank(x)) })
+	// They keep to the line every card's LoRAs wait in, so none is compared while it rests.
+	if k.Mix != nil {
+		trials = slices.DeleteFunc(trials, func(l wire.LoRA) bool { return k.Mix.Rests(l.Name) })
+		slices.SortStableFunc(trials, func(x, y wire.LoRA) int { return k.Mix.inTurn(x.Name, y.Name) })
+	}
 	// A LoRA tried on the base must suit its model and prompt; one doing the job of a LoRA in the
 	// stack takes that LoRA's place.
 	trials = slices.DeleteFunc(trials, func(l wire.LoRA) bool {
@@ -236,7 +245,7 @@ func ComparisonAxes(b Base, models []string, catalogue map[string][]string, p *w
 				changed = append(changed, strength)
 			}
 		}
-		slices.SortStableFunc(changed, func(x, y float64) int { return cmpFloat(math.Abs(y-target.Weight), math.Abs(x-target.Weight)) })
+		slices.SortStableFunc(changed, func(x, y float64) int { return cmp.Compare(math.Abs(y-target.Weight), math.Abs(x-target.Weight)) })
 		label := func(w float64) string { return title(target.Name) + " " + strconv.FormatFloat(w, 'f', -1, 64) }
 		at := func(w float64) wire.Side {
 			return same(label(w), b.Model, map[string]any{"loras": mix(nil, wire.LoRA{Name: target.Name, Weight: w})})
@@ -266,10 +275,6 @@ func ComparisonAxes(b Base, models []string, catalogue map[string][]string, p *w
 			}
 		}
 		out = append(out, splitThird(x))
-	}
-	if k.Reword {
-		out = append(out, Axis{Name: "wording", Question: "Which wording?",
-			sides: []wire.Side{same("Original Wording", b.Model, nil), same(NewWording, b.Model, nil)}})
 	}
 	// A comparison is planned only where Radiance has confirmed the LoRAs every side loads, as
 	// MakeJobs makes none whose side would lose one.
@@ -388,16 +393,6 @@ func clampRange(value float64, r wire.Span) float64 {
 	return value
 }
 
-func cmpFloat(a, b float64) int {
-	switch {
-	case a < b:
-		return -1
-	case a > b:
-		return 1
-	}
-	return 0
-}
-
 // DrawAxis picks a comparison by weight and decides its sides, in random order.
 func DrawAxis(axes []Axis, available int) (Axis, []wire.Side) {
 	var total float64
@@ -461,12 +456,6 @@ func (k Learnt) best(prefix string) (name string, top float64) {
 	return name, top
 }
 
-// Suits weighs a LoRA on a model by what the account's comparisons taught of it and where its own work
-// loads it (paired).
-func (k Learnt) Suits(name, model string) float64 {
-	return min(max(scoreFloor, 1+k.Scores["lora:"+name]), scoreCeiling) * k.paired(name, model)
-}
-
 // paired weighs a LoRA on a model by the share of the account's own loads of it made on that
 // model, up to double; a LoRA their own work never loads weighs the same on every model.
 func (k Learnt) paired(name, model string) float64 {
@@ -476,12 +465,6 @@ func (k Learnt) paired(name, model string) float64 {
 	}
 	return 1 + float64(use.models[model])/float64(use.loads)
 }
-
-// A wording comparison makes its base again as written and as the writer rewords it (reworded).
-const (
-	NewWording = "New Wording"
-	Reworded   = "Describe the same picture in new words: keep every subject, action, setting, light and framing, and change only the wording and structure, as the model's prompting guide prefers."
-)
 
 // spreadHistory is how many of an axis's latest comparisons set its spread, and maxSpread the
 // widest it gets: guidance three thirds either way, a far model or a LoRA axis three times as

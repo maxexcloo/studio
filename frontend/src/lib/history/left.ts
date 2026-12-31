@@ -5,15 +5,25 @@
  */
 const KEY = "studio-left";
 const [visit] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
-const left: Record<string, unknown> =
-  visit?.type === "navigate" ? {} : JSON.parse(sessionStorage.getItem(KEY) ?? "{}");
+/** What was kept, or nothing where storage refuses or holds something else. */
+const read = (): Record<string, unknown> => {
+  try {
+    return JSON.parse(sessionStorage.getItem(KEY) ?? "{}") ?? {};
+  } catch {
+    return {};
+  }
+};
+const left = visit?.type === "navigate" ? {} : read();
 const places = new Map<string, () => unknown>();
 
-const save = () =>
-  sessionStorage.setItem(
-    KEY,
-    JSON.stringify(Object.fromEntries([...places].map(([key, place]) => [key, place()]))),
-  );
+const save = () => {
+  const kept = Object.fromEntries([...places].map(([key, place]) => [key, place()]));
+  try {
+    sessionStorage.setItem(KEY, JSON.stringify(kept));
+  } catch {
+    // Storage may be refused or full: a reload then starts afresh.
+  }
+};
 addEventListener("pagehide", save);
 document.addEventListener("visibilitychange", () => document.hidden && save());
 

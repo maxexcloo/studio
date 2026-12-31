@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { Download, ExternalLink, Images, Layers, Plus, Rss, User, type IconNode } from "lucide";
+import { Download, ExternalLink, Images, Layers, Plus, Rss, User } from "lucide";
 import { createMemo, createSignal, flush } from "solid-js";
 
 import type { MediaAIMetadata, StoreMedia } from "../../api/types.gen";
@@ -15,11 +15,11 @@ import { useOpenComposer } from "../../app/viewer/over";
 import { queries } from "../../data/cache/queries";
 import { collate } from "../../lib/lists/sort";
 import { count } from "../../lib/values/format";
-import { queryClient, ready } from "../../queries/client/client";
+import { queryClient, ready, reportError } from "../../queries/client/client";
 import { useLibraryItems } from "../../queries/library/library";
 import { useModels } from "../../queries/models/models";
 import { askText, taken } from "../../ui/dialogs/dialogs";
-import { Icon } from "../../ui/marks/icon";
+import { icon } from "../../ui/marks/icon";
 import type { MenuItem } from "../../ui/menus/menu";
 import { toast } from "../../ui/notices/toast";
 import { undoable } from "../../ui/notices/undo";
@@ -60,7 +60,6 @@ import { recipeFor } from "./recipe";
 import { allImported, imported, noteImported, open } from "./reddit-state";
 import { memberLabel, memberPath, postPath, redditUrl, type Member } from "./redlib";
 
-const icon = (of: IconNode) => <Icon of={of} />;
 /** The collection of the liked posts in no other, as the server names it. */
 export const LIKED_LIST = "Liked";
 
@@ -219,7 +218,10 @@ export function useReddit() {
   };
   const openRun = (p: RedditPost) => {
     const id = imported(p, 0);
-    if (id) void queryClient.fetchQuery(queries.item(id)).then((item) => showRun(item, p.title));
+    if (id)
+      void queryClient
+        .fetchQuery(queries.item(id))
+        .then((item) => showRun(item, p.title), reportError);
   };
   const failed = (e: unknown, id?: string | number) =>
     toast.error(e instanceof Error ? e.message : "Couldn't import", id ? { id } : undefined);

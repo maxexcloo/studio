@@ -14,6 +14,8 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
+	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
+	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/queue/provider"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -146,5 +148,105 @@ func TestASettledCardIsNotCalledGenerating(t *testing.T) {
 	}
 	if want := []string{"generating", "ready"}; !slices.Equal(f.told, want) {
 		t.Fatalf("screens heard %v, want %v", f.told, want)
+	}
+}
+
+// characterFixture is a paused Dream with a character it was making, whose pictures of these roles are done.
+func characterFixture(t *testing.T, roles ...string) *settleFixture {
+	t.Helper()
+	f := newSettleFixture(t, jobs.Job{Status: "done"}, 0, 1)
+	if err := f.Store.Write(t.Context(), func(tx *sql.Tx) error {
+		for _, statement := range []string{
+			"DELETE FROM dream_jobs",
+			`UPDATE dream_cards SET source='character',format='set',members=6,inputs='{"character":{"name":"Mara","appearance":"a sailor"}}'`,
+		} {
+			if _, err := tx.Exec(statement); err != nil {
+				return err
+			}
+		}
+		for i, role := range roles {
+			if _, err := tx.Exec(`INSERT INTO jobs(id,account_id,kind,provider,model,request,status,origin,created_at,updated_at)
+				VALUES (?,?,'image','radiance','m','{}','done','dream',1,1)`, 10+i, f.account.ID); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(`INSERT INTO media(account_id,job_id,kind,path,width,height,duration,mime,prompt,model,hidden,created_at)
+				VALUES (?1,?2,'image',?2,1,1,0,'image/png','x','m',1,1)`, f.account.ID, 10+i); err != nil {
+				return err
+			}
+			if _, err := tx.Exec("INSERT INTO dream_jobs(card_id,job_id,label) VALUES (1,?,?)", 10+i, role); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func (f *settleFixture) status(t *testing.T) (status string) {
+	t.Helper()
+	if err := f.Store.Read(t.Context(), func(tx *sql.Tx) error {
+		return tx.QueryRow("SELECT status FROM dream_cards WHERE id=1").Scan(&status)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return status
+}
+
+// A character whose last picture ends once Dream is paused still joins the deck.
+func TestAPausedDreamSettlesAWholeCharacter(t *testing.T) {
+	t.Parallel()
+	var roles []string
+	for _, card := range prompts.Cards.Usual() {
+		roles = append(roles, card.Role)
+	}
+	f := characterFixture(t, roles...)
+	if err := f.step(t.Context(), f.account.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.status(t); got != "ready" {
+		t.Errorf("a whole character is %s while Dream is paused", got)
+	}
+}
+
+// A character with pictures left to make waits while Dream may make them, but not once it makes no images.
+func TestACharacterLeftUnfinishedWaitsOnlyForPicturesToCome(t *testing.T) {
+	t.Parallel()
+	f := characterFixture(t)
+	settle := func(state wire.AccountState) {
+		t.Helper()
+		if _, _, err := f.settleCharacter(t.Context(), f.account, state, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	settle(wire.AccountState{})
+	if got := f.status(t); got != "generating" {
+		t.Fatalf("an unfinished character is %s, want generating", got)
+	}
+	none := 0
+	settle(wire.AccountState{OwnLimits: wire.Allocation{ImageLimit: &none}})
+	if got := f.status(t); got != "withdrawn" {
+		t.Errorf("an unfinished character is %s with a daily limit of 0", got)
+	}
+}
+
+// A picture that ends between the look and the step that makes the next ones waits for its own look.
+func TestNothingIsMadeFromAPictureNotLookedAt(t *testing.T) {
+	t.Parallel()
+	f := characterFixture(t, "face")
+	var cards []wire.Card
+	if err := f.Store.Read(t.Context(), func(tx *sql.Tx) (err error) {
+		cards, _, err = openCharacters(t.Context(), tx, f.account.ID)
+		return err
+	}); err != nil || len(cards) != 1 {
+		t.Fatalf("read %d characters: %v", len(cards), err)
+	}
+	before := cards[0]
+	before.Jobs = []wire.CardJob{{ID: before.Jobs[0].ID, Status: "running"}}
+	for name, looked := range map[string]*wire.Card{"none looked at": nil, "looked at while it ran": &before} {
+		if made, err := f.continueCharacter(t.Context(), f.account, snapshot{looked: looked}, cards[0], time.Now()); made || err != nil {
+			t.Errorf("%s: went on to the next pictures: %v", name, err)
+		}
 	}
 }

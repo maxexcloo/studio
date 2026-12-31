@@ -31,8 +31,8 @@ type Call struct {
 	Args  json.RawMessage
 	// Asked is the message the call answers, which safety reads.
 	Asked string
-	// Records are the thread's messages. For a call of a reply, the first Prior of them came before it, and
-	// Earlier are the calls it made before this one.
+	// Records are the thread's messages. The first Prior of them came before it, or before the call it runs
+	// again. For a call of a reply, Earlier are the calls it made before this one.
 	Records []wire.Message
 	Prior   int
 	Earlier []radiance.ChatCall
@@ -45,9 +45,10 @@ func (s *Service) Run(ctx context.Context, a accounts.Account, c wire.Conversati
 	args := call.Args
 	// Chat's own arguments, which Tidied drops.
 	var own struct {
-		Repeat bool
-		Scenes int
-		DryRun bool `json:"dry_run"`
+		Repeat     bool
+		Scenes     int
+		DryRun     bool `json:"dry_run"`
+		SamePerson bool `json:"same_person"`
 	}
 	var unwritten error
 	var each *Batch
@@ -59,11 +60,21 @@ func (s *Service) Run(ctx context.Context, a accounts.Account, c wire.Conversati
 		args = promptlist.Sharing(args, own.Scenes, promptlist.Latest(said))
 		cut := queuedBeforeCut(call.Records)
 		check := promptlist.Check{Before: before, Said: said, Repeat: own.Repeat}
-		if !own.DryRun && (own.Scenes > 0 || len(cut) > 0 || len(promptlist.Of(string(args))) > 1 && check.Flawed(c, string(args))) {
+		person := onePerson(own.SamePerson, args) && len(promptlist.Of(string(args))) > 1
+		var how *writer.Enhancing
+		if !own.DryRun && own.Scenes == 0 {
+			if how, err = s.writer.Enhancing(ctx, a, c, args); err != nil {
+				return nil, 0, err
+			}
+		}
+		if how != nil {
+			each = s.newBatch(ctx, a, c, batchCall{id: call.ID, tool: call.Tool, args: args, asked: call.Asked, said: said,
+				before: before, cut: cut, repeat: own.Repeat, person: person, how: how})
+		} else if !own.DryRun && (own.Scenes > 0 || person || len(cut) > 0 || len(promptlist.Of(string(args))) > 1 && check.Flawed(c, string(args))) {
 			// Each prompt queues as it is ready, whether written or reworded; what a call cut short
 			// queued never does again.
 			each = s.newBatch(ctx, a, c, batchCall{id: call.ID, tool: call.Tool, args: args, asked: call.Asked, said: said,
-				before: before, cut: cut, repeat: own.Repeat})
+				before: before, cut: cut, repeat: own.Repeat, person: person})
 		} else {
 			args, unwritten = s.writer.Drafted(ctx, a, c, args, own.Scenes, check)
 		}
@@ -87,6 +98,11 @@ func (s *Service) Run(ctx context.Context, a accounts.Account, c wire.Conversati
 	if unwritten != nil {
 		return map[string]string{"error": unwritten.Error()}, 0, nil
 	}
+	if call.Name == "reuse" {
+		if args, err = s.writer.Enhance(ctx, a, c, args); err != nil {
+			return nil, 0, err
+		}
+	}
 	result, err = s.runTool(ctx, a, c, call.Asked, call.Name, call.Tool, args)
 	return result, 0, err
 }
@@ -99,8 +115,9 @@ func (s *Service) Again(ctx context.Context, a accounts.Account, c wire.Conversa
 	if call.Name == "generate" && !safety.Refused(call.Asked, string(args)) {
 		// The person asked for this run, so a prompt they ran before stays as it is.
 		var own struct {
-			Scenes int
-			DryRun bool `json:"dry_run"`
+			Scenes     int
+			DryRun     bool `json:"dry_run"`
+			SamePerson bool `json:"same_person"`
 		}
 		_ = json.Unmarshal([]byte(call.Given), &own)
 		args = promptlist.Sharing(args, own.Scenes, call.Asked)
@@ -108,15 +125,29 @@ func (s *Service) Again(ctx context.Context, a accounts.Account, c wire.Conversa
 		for _, m := range call.Records {
 			earlier = append(earlier, m.Calls...)
 		}
-		if own.Scenes > 0 && !own.DryRun {
-			b := s.newBatch(jobrequest.WithRequest(ctx), a, c, batchCall{id: call.ID, tool: call.Tool, args: args, asked: call.Asked,
-				before: promptlist.Earlier(earlier), repeat: true, rerun: true, tell: tell})
+		person := onePerson(own.SamePerson, args) && len(promptlist.Of(string(args))) > 1
+		var how *writer.Enhancing
+		if own.Scenes == 0 && !own.DryRun {
+			if how, err = s.writer.Enhancing(ctx, a, c, args); err != nil {
+				return nil, 0, err
+			}
+		}
+		if (own.Scenes > 0 || person || how != nil) && !own.DryRun {
+			if how != nil {
+				ctx = tools.WithTyped(ctx)
+			}
+			_, said := promptlist.AskedBefore(call.Records[:call.Prior], nil)
+			b := s.newBatch(jobrequest.WithRequest(ctx), a, c, batchCall{id: call.ID, tool: call.Tool, args: args, asked: call.Asked, said: said,
+				before: promptlist.Earlier(earlier), repeat: true, rerun: true, person: person, tell: tell, how: how})
 			result, err = b.run(own.Scenes)
 			saved = b.Saved()
 		} else if args, err = s.writer.Drafted(ctx, a, c, args, own.Scenes, promptlist.Check{Before: promptlist.Earlier(earlier), Repeat: true}); err != nil && ctx.Err() == nil {
 			slog.Warn("Chat could not write a rerun's scenes", "conversation", c.ID, "error", err)
 			result, err = map[string]string{"error": err.Error()}, nil
 		}
+	}
+	if err == nil && result == nil && call.Name == "reuse" {
+		args, err = s.writer.Enhance(ctx, a, c, args)
 	}
 	if err == nil && result == nil {
 		result, err = s.runTool(tools.WithTyped(ctx), a, c, call.Asked, call.Name, call.Tool, args)

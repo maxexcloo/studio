@@ -34,6 +34,7 @@ func TestItemsFromBeforeViewTrackingCountAsViewed(t *testing.T) {
 		"DROP VIEW shown_characters",
 		"DROP TABLE media_characters",
 		"ALTER TABLE jobs DROP COLUMN characters",
+		"ALTER TABLE jobs DROP COLUMN set_aside",
 		"DROP TABLE characters",
 		"ALTER TABLE model_samples DROP COLUMN cached_tokens",
 		"ALTER TABLE model_samples DROP COLUMN first_answer_ms",

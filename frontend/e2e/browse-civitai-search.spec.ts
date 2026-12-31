@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, test } from "./fixtures";
+import { expect, isPhone, test } from "./fixtures";
 import { openFilters } from "./helpers";
 import { browser, civitaiPictures, openSource, showTab } from "./helpers-browse";
 
@@ -84,4 +84,22 @@ test("With a few found, Search More says how far it has read", async ({ page }) 
   // It reads on by itself, wherever the end of the listing is.
   await expect(more).toBeVisible();
   await expect(browser(page).getByText("Searched 2,000", { exact: true })).toBeVisible();
+});
+
+test("A Civitai search closed as it is typed doesn't come back", async ({ page }) => {
+  test.skip(!isPhone(page), "Only a phone's closes");
+  await civitaiPictures(page);
+  await openSource(page, "Civitai");
+  await expect(browser(page).locator("[data-tile]").first()).toBeVisible();
+  // Held, so the search waits however slow the machine.
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 60_000);
+  const open = browser(page).getByRole("button", { name: /^Search / });
+  await open.click();
+  await page.clock.runFor(100);
+  await browser(page).getByRole("textbox", { name: "Search Civitai" }).fill("harbour");
+  await browser(page).getByRole("button", { name: "Close Search", exact: true }).click();
+  await page.clock.runFor(1000);
+  await expect(page).not.toHaveURL(/harbour/);
+  await expect(open).toHaveAttribute("aria-expanded", "false");
 });

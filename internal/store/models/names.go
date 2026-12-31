@@ -3,7 +3,9 @@ package models
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"log/slog"
 
 	"github.com/maxexcloo/studio/internal/store/database"
 )
@@ -50,26 +52,32 @@ func (s *Store) MediaSpellings(ctx context.Context) ([]LibraryName, error) {
 	})
 }
 
-// LibraryName is a model or LoRA as its record names it, else as given.
+// LibraryName is a model or LoRA as its record names it, else as given, as when a fault, which is
+// logged, hides its name.
 func (s *Store) LibraryName(ctx context.Context, kind, alias string) string {
 	name := alias
-	_ = s.db.ReadDB.QueryRowContext(ctx, "SELECT coalesce(nullif(name,''), id) FROM library_names WHERE kind=? AND alias=?", kind, alias).Scan(&name)
+	err := s.db.ReadDB.QueryRowContext(ctx, "SELECT coalesce(nullif(name,''), id) FROM library_names WHERE kind=? AND alias=?", kind, alias).Scan(&name)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) && ctx.Err() == nil {
+		slog.Warn("read a Library name", "kind", kind, "alias", alias, "error", err)
+	}
 	return name
 }
 
-// LibraryNames maps every known alias of kind (model or lora) to its record's name.
+// LibraryNames maps every known alias of kind (model or lora) to its record's name, or those it read
+// before a fault, which is logged.
 func (s *Store) LibraryNames(ctx context.Context, kind string) map[string]string {
 	out := map[string]string{}
 	rows, err := s.db.ReadDB.QueryContext(ctx, "SELECT alias, coalesce(nullif(name,''), id) FROM library_names WHERE kind=?", kind)
-	if err != nil {
-		return out
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var alias, name string
-		if rows.Scan(&alias, &name) == nil {
+	if err == nil {
+		_, err = database.Collect(rows, func(rows *sql.Rows) (none struct{}, err error) {
+			var alias, name string
+			err = rows.Scan(&alias, &name)
 			out[alias] = name
-		}
+			return none, err
+		})
+	}
+	if err != nil && ctx.Err() == nil {
+		slog.Warn("read the Library's names", "kind", kind, "error", err)
 	}
 	return out
 }

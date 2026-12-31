@@ -2,10 +2,9 @@ package briefing
 
 import (
 	"encoding/json"
-	"errors"
-	"net/http"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugins/chat/promptlist"
@@ -27,21 +26,19 @@ func AboutVideo(c wire.Conversation, records []wire.Message) bool {
 	})
 }
 
-// A lookup's result from before the previous turn is cut to keptLookup characters once it is
-// longer than longLookup.
-const (
-	keptLookup = 1000
-	longLookup = 2000
-)
-
-// Trim is records as the model is sent them: a generation call's result without the prompts its
-// call already gives, and long lookups from before the previous turn cut short. Each message
-// reads the same all through a turn, so its steps share a cached start. generates and mutates tell
-// which tools do.
-func Trim(records []wire.Message, generates, mutates func(tool string) bool) []radiance.ChatMessage {
+// Trim is records as the model is sent them at level: a generation call's result without the prompts
+// its call already gives, turns before the previous one cut as the level says, and a call from when
+// Chat left scenes to other writers as though it gave their prompts (whole), so it isn't copied. A
+// message left out has no role. Each reads the same all through a turn, so its steps share a cached
+// start. generates and mutates tell which tools do.
+func Trim(records []wire.Message, level Level, generates, mutates func(tool string) bool) []radiance.ChatMessage {
 	out := make([]radiance.ChatMessage, len(records))
 	previous, asked := 0, 0
+	results := map[string]string{}
 	for i, m := range records {
+		if m.Role == "tool" {
+			results[m.ToolCallID] = m.Content
+		}
 		out[i] = m.ChatMessage
 		if m.Role == "user" && m.ID != 0 {
 			previous, asked = asked, i
@@ -49,22 +46,89 @@ func Trim(records []wire.Message, generates, mutates func(tool string) bool) []r
 	}
 	made := map[string]radiance.ChatFunction{}
 	for i, m := range records {
-		for _, call := range m.Calls {
-			made[call.ID] = call.Function
+		if level >= Words && i < previous {
+			out[i] = wordsOnly(m)
+			continue
+		}
+		out[i].Calls = slices.Clone(m.Calls)
+		for n, call := range m.Calls {
+			call.Function = whole(call.Function, results[call.ID])
+			out[i].Calls[n], made[call.ID] = call, call.Function
 		}
 		if m.Role != "tool" {
 			continue
 		}
 		call := made[m.ToolCallID]
+		long := i < previous && len(m.Content) > longResult
 		switch {
 		case generates(call.Name):
 			out[i].Content = withoutPrompts(m.Content, promptlist.Of(call.Arguments))
 		// Taste holds for the rest of a chat once read.
-		case i < previous && len(m.Content) > longLookup && call.Name != "taste" && !mutates(call.Name):
-			out[i].Content = wording.Truncate(m.Content, keptLookup) + "… (cut short; call " + call.Name + " again for the rest)"
+		case call.Name == "taste":
+		case long && level >= Lookups && !mutates(call.Name):
+			out[i].Content = shortened(m.Content, call.Name)
+		case long && level >= Results:
+			out[i].Content = shortened(m.Content, "")
 		}
 	}
 	return out
+}
+
+// wordsOnly is a message without calls, results and pictures: the person's words whole, and the
+// start of a reply.
+func wordsOnly(m wire.Message) radiance.ChatMessage {
+	switch m.Role {
+	case "user":
+		// Unsaved, it only carries pictures a tool returned.
+		if m.ID == 0 {
+			return radiance.ChatMessage{}
+		}
+		out := m.ChatMessage
+		out.Images = nil
+		if len(m.Images) > 0 {
+			ids := make([]string, len(m.Images))
+			for i, id := range m.Images {
+				ids[i] = strconv.FormatInt(id, 10)
+			}
+			out.Content += "\n(Sent with gallery items " + strings.Join(ids, ", ") + ", no longer shown here.)"
+		}
+		return out
+	case "assistant":
+		if text := strings.TrimSpace(m.Content); text != "" {
+			short := wording.Truncate(text, keptReply)
+			if short != text {
+				short += "…"
+			}
+			return radiance.ChatMessage{Role: "assistant", Content: short}
+		}
+	}
+	return radiance.ChatMessage{}
+}
+
+// whole is a generate call that asked for scenes with the prompts its result says were written for them,
+// and any other call as it is.
+func whole(call radiance.ChatFunction, result string) radiance.ChatFunction {
+	var args map[string]json.RawMessage
+	if call.Name != "generate" || json.Unmarshal([]byte(call.Arguments), &args) != nil || args["scenes"] == nil {
+		return call
+	}
+	var made struct{ Jobs []struct{ Prompt string } }
+	_ = json.Unmarshal([]byte(result), &made)
+	var written []string
+	for _, job := range made.Jobs {
+		if job.Prompt != "" && !slices.Contains(written, job.Prompt) {
+			written = append(written, job.Prompt)
+		}
+	}
+	delete(args, "scenes")
+	arguments, err := json.Marshal(args)
+	if len(written) > 0 {
+		arguments, err = promptlist.With(args, written)
+	}
+	if err == nil {
+		call.Arguments = string(arguments)
+	}
+	return call
 }
 
 // withoutPrompts is a generation call's result with each prompt it repeats left out: one the call
@@ -90,64 +154,6 @@ func withoutPrompts(result string, given []string) string {
 	fields["jobs"], _ = json.Marshal(jobs)
 	out, _ := json.Marshal(fields)
 	return string(out)
-}
-
-// ContextRoom is the token budget left for prompt+history after reserving room for the reply.
-func ContextRoom(limit int) int {
-	return limit - min(limit/4, 8192)
-}
-
-// Fit returns where in messages, oldest first, a turn should start so they fit a model's context
-// of limit tokens with room left for the reply. It drops whole turns, from a saved user message,
-// oldest first, and always keeps the newest; a limit of 0 (unknown) keeps all. count returns the
-// prompt's tokens when it starts at an index; a prompt Radiance refuses as too long doesn't fit.
-func Fit(messages []wire.Message, limit int, count func(start int) (int, error)) (int, error) {
-	if limit <= 0 {
-		return 0, nil
-	}
-	var cuts []int
-	for i, m := range messages {
-		if m.Role == "user" && m.ID != 0 {
-			cuts = append(cuts, i)
-		}
-	}
-	if len(cuts) == 0 {
-		return 0, nil
-	}
-	// The reply runs uncapped, so a quarter of the context, up to 8,192 tokens, stays free for it.
-	room := ContextRoom(limit)
-	// Most conversations fit whole; probing the start first avoids log2(turns) round trips.
-	fits := func(start int) (bool, error) {
-		tokens, err := count(start)
-		if refused, ok := errors.AsType[*radiance.HTTPError](err); err != nil && (!ok || refused.Status != http.StatusBadRequest) {
-			return false, err
-		}
-		return err == nil && tokens <= room, nil
-	}
-	if len(cuts) == 1 {
-		if _, err := fits(cuts[0]); err != nil {
-			return 0, err
-		}
-		return cuts[0], nil
-	}
-	if ok, err := fits(cuts[0]); err != nil || ok {
-		return cuts[0], err
-	}
-	// Later starts send fewer tokens, so the earliest that fits is found by halving.
-	low, high := 1, len(cuts)-1
-	for low < high {
-		middle := (low + high) / 2
-		ok, err := fits(cuts[middle])
-		if err != nil {
-			return 0, err
-		}
-		if ok {
-			high = middle
-		} else {
-			low = middle + 1
-		}
-	}
-	return cuts[low], nil
 }
 
 // EstimateTokens guesses a prompt's tokens as a quarter of its characters, for a cloud model,

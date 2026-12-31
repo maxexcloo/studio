@@ -42,7 +42,7 @@ func TestBeginLeavesALoadOrWaitsItOut(t *testing.T) {
 			loading, began := 0, 0
 			ctx := WithBegun(WithLoading(t.Context(), func(string) { loading++ }), func() { began++ })
 			reply, err := Begin(ctx, Model{ID: radiancefake.ChatModel, State: c.state}, c.limit, c.leave, func(ctx context.Context) (ChatMessage, error) {
-				return client.Chat(ctx, radiancefake.ChatModel, []ChatMessage{{Role: "user", Content: "fixture:reply Ready."}}, nil, nil)
+				return Ask(ctx, client, radiancefake.ChatModel, []ChatMessage{{Role: "user", Content: "fixture:reply Ready."}}, nil, nil)
 			})
 			if !errors.Is(err, c.want) || c.want != nil && !Busy(err) || c.want == nil && reply.Content != "Ready." {
 				t.Fatalf("reply %q: %v, want %v", reply.Content, err, c.want)
@@ -88,7 +88,7 @@ func TestAnswerLeavesALoadingPreferredModel(t *testing.T) {
 				}
 				return model, nil
 			}}
-			ctx := WithPreferred(WithBackground(t.Context()), own)
+			ctx := WithPreferred(WithBackground(t.Context()), Choice{Model: own})
 			answer := func() {
 				t.Helper()
 				reply, err := a.Answer(ctx, New(upstream.URL, ""), Listed([]Model{listed}), []ChatMessage{{Role: "user", Content: "fixture:reply Ready."}}, false)

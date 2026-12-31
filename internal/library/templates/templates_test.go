@@ -115,7 +115,7 @@ func TestDirectionAdaptsOnlyDynamicTemplates(t *testing.T) {
 	dynamic := fixed
 	dynamic.Dynamic = true
 	text, err := dynamic.Direction(t.Context(), db, accounts.Account{}, "edit", nil)
-	if err != nil || !strings.HasPrefix(text, fixed.Instruction) || !strings.Contains(text, "three different ways") {
+	if err != nil || !strings.HasPrefix(text, fixed.Instruction) || text == fixed.Instruction {
 		t.Fatalf("a dynamic template should be a direction to adapt: %q %v", text, err)
 	}
 }

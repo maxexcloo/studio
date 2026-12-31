@@ -412,7 +412,7 @@ func nextStepsInstruction(item items.Media, mode ChangeAction, motion *motionAsk
 	case motion != nil:
 		// The motion ideas below are the whole reply.
 	case item.Kind == "video":
-		add("Suggest twelve genuinely contrasting ways to remake this clip; Studio shows the person the four that differ most. Build each organically from what is already in the clip, preserving its emotional register rather than forcing cheerfulness or a theatrical energy, and keep the same people, outfits, and setting. Never suggest idle micro-motions on their own.")
+		add("Suggest twelve genuinely contrasting ways to remake this clip; Studio shows the person the four that differ most. Build each organically from what is already in the clip, preserving its emotional register rather than forcing cheerfulness or a theatrical energy, and keep the same people, outfits, and setting.")
 	default:
 		add("Suggest twelve distinct changes the person will want to click at once. Keep the subject's identity. " + specificChanges)
 		switch mode {

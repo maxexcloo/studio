@@ -1,12 +1,10 @@
 name: Extended Browser
 
 # The slow browser checks that hold up neither a merge nor a release: every phone spec in WebKit, and the screen
-# tour. They run on main only, apart from Studio (studio.yaml), whose runs alone decide what Release publishes.
-# A newer push cancels the run before it, so quick merges check only the latest commit; the daily run makes sure
-# one finishes. A failure here is still a failure on main to fix.
+# tour. They run on main once a day, apart from Studio (studio.yaml), whose runs alone decide what Release
+# publishes. Run them by hand before a release that changes the web app; that replaces a run still under way.
+# A failure here is still a failure on main to fix.
 on:
-  push:
-    branches: [main]
   schedule:
     # 3:17 or 4:17 am in Sydney.
     - cron: "17 17 * * *"

@@ -1,6 +1,7 @@
 package dream_test
 
 import (
+	"bufio"
 	"bytes"
 	"database/sql"
 	"fmt"
@@ -8,10 +9,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
+	"github.com/maxexcloo/studio/internal/plugins/dream/core"
+	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/store/characters"
 )
 
@@ -44,6 +48,24 @@ func characterRows(t *testing.T, f apitest.Fixture) (n int) {
 // characterStudio runs Dream until it has a character to judge, whom the writer answers with replies in turn.
 func characterStudio(t *testing.T, prepare func(apitest.Fixture), replies ...string) (apitest.Fixture, characterCard) {
 	t.Helper()
+	f, events := characterDream(t, prepare, nil, replies...)
+	return f, readyCharacter(t, f, events)
+}
+
+func readyCharacter(t *testing.T, f apitest.Fixture, events *bufio.Reader) characterCard {
+	t.Helper()
+	for {
+		waitDream(t, events, "dream.card", "ready")
+		if cards := characterCards(t, f); len(cards) == 1 {
+			return cards[0]
+		}
+	}
+}
+
+// characterDream runs Dream with someone to make, whom the writer answers with replies in turn. Where
+// look is given, a vision model looks at each picture of a role and answers with it.
+func characterDream(t *testing.T, prepare func(apitest.Fixture), look func(role string) string, replies ...string) (apitest.Fixture, *bufio.Reader) {
+	t.Helper()
 	asked := make(chan string, 10)
 	for _, reply := range replies {
 		asked <- reply
@@ -60,6 +82,12 @@ func characterStudio(t *testing.T, prepare func(apitest.Fixture), replies ...str
 				apitest.ChatReply(w, <-asked)
 				return
 			}
+			for _, card := range prompts.Cards.Cards {
+				if bytes.Contains(body, []byte("should show "+card.Shows+".")) {
+					apitest.ChatReply(w, look(card.Role))
+					return
+				}
+			}
 			r.Body = io.NopCloser(bytes.NewReader(body))
 			dreamWriter(w, r)
 		case "/v1/embeddings":
@@ -69,18 +97,94 @@ func characterStudio(t *testing.T, prepare func(apitest.Fixture), replies ...str
 		}
 	}))
 	t.Cleanup(upstream.Close)
-	f := dreamFixture(t, upstream.URL, 60)
+	vision := ""
+	if look != nil {
+		vision = "fixture-writer"
+	}
+	f := depthFixture(t, upstream.URL, 60, vision)
 	likedImage(t, f)
 	prepare(f)
 	events := apitest.Stream(t, f, "")
 	apitest.Request(t, f, "PUT", dreamAPI+"/allocation", `{"imageLimit":null,"videoLimit":0}`, nil, 200).Body.Close()
-	apitest.Request(t, f, "PUT", dreamAPI+"/settings", `{"mixNew":0,"mixComparisons":100,"mixExisting":0}`, nil, 200).Body.Close()
+	apitest.Request(t, f, "PUT", dreamAPI+"/settings", `{"mixComparisons":100}`, nil, 200).Body.Close()
 	apitest.Request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
-	for {
-		waitDream(t, events, "dream.card", "ready")
-		if cards := characterCards(t, f); len(cards) == 1 {
-			return f, cards[0]
+	return f, events
+}
+
+const fixtureCharacter = `{"name":"Mara","appearance":"A tall sailor, 41 years old, with a grey braid"}`
+
+// looks answers a look at a role with its faults in turn, then finds nothing wrong.
+func looks(faults map[string][]string) func(string) string {
+	var mu sync.Mutex
+	return func(role string) string {
+		mu.Lock()
+		defer mu.Unlock()
+		card, _ := prompts.CardOf(role)
+		if left := faults[role]; len(left) > 0 {
+			faults[role] = left[1:]
+			return fmt.Sprintf(`{"count":%d,"whole":false,"fault":%q}`, card.Views, left[0])
 		}
+		return fmt.Sprintf(`{"count":%d,"whole":true,"fault":""}`, card.Views)
+	}
+}
+
+// A faulty picture is made again once before anything is made from it, and a second fault leaves it out.
+func TestDreamMakesAFaultyCharacterPictureAgain(t *testing.T) {
+	t.Parallel()
+	f, events := characterDream(t, func(apitest.Fixture) {}, looks(map[string][]string{
+		"face": {"two heads"}, "turnaround": {"no arms", "a third leg"},
+	}), fixtureCharacter)
+	who := readyCharacter(t, f, events).Character
+	if who.Face == 0 || who.Body == 0 || who.Turnaround != 0 || who.Scene == 0 {
+		t.Fatalf("the character should go without a turnaround alone: %+v", who)
+	}
+	var made, counted, members int
+	var faults string
+	if err := f.DB.Read(t.Context(), func(tx *sql.Tx) error {
+		now := time.Now()
+		if err := tx.QueryRowContext(t.Context(), "SELECT count(*) FROM dream_jobs d JOIN dream_cards c ON c.id=d.card_id WHERE c.source='character'").Scan(&made); err != nil {
+			return err
+		}
+		if err := tx.QueryRowContext(t.Context(), "SELECT members FROM dream_cards WHERE source='character' AND status='ready'").Scan(&members); err != nil {
+			return err
+		}
+		if err := tx.QueryRowContext(t.Context(), "SELECT count(*) FROM "+core.TodaysJobs+" AND d.card_id IN (SELECT id FROM dream_cards WHERE source='character')",
+			1, nil, now.AddDate(0, 0, -1).UnixMilli(), now.AddDate(0, 0, 1).UnixMilli()).Scan(&counted); err != nil {
+			return err
+		}
+		return tx.QueryRowContext(t.Context(), "SELECT group_concat(fault,', ' ORDER BY media_id) FROM dream_quality WHERE whole=0").Scan(&faults)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if made != 6 || counted != 4 || members != 3 {
+		t.Errorf("made %d pictures, counted %d and kept %d; want 6, 4 and 3", made, counted, members)
+	}
+	if faults != "two heads, no arms, a third leg" {
+		t.Errorf("the faults kept are %q", faults)
+	}
+	discards := apitest.ReadJSON[apitest.Pages[struct{ Discard, Fault string }]](t, apitest.Request(t, f, "GET", "/api/media?discards=true", "", nil, 200)).Items
+	if len(discards) != 3 || discards[0].Discard != "glitch" || discards[0].Fault != "a third leg" {
+		t.Errorf("Discards should hold the three faulty pictures and why: %+v", discards)
+	}
+	// Each stage waits for the one before it to pass.
+	var order string
+	if err := f.DB.Read(t.Context(), func(tx *sql.Tx) error {
+		return tx.QueryRowContext(t.Context(), `SELECT group_concat(d.label,' ' ORDER BY d.job_id) FROM dream_jobs d JOIN dream_cards c ON c.id=d.card_id WHERE c.source='character'`).Scan(&order)
+	}); err != nil || order != "face face body turnaround turnaround scene" {
+		t.Errorf("the pictures were made in the order %q: %v", order, err)
+	}
+}
+
+// A second faulty face ends the character without a card, and nothing is made from it.
+func TestDreamDropsACharacterWithNoWholeFace(t *testing.T) {
+	t.Parallel()
+	f, events := characterDream(t, func(apitest.Fixture) {}, looks(map[string][]string{"face": {"two heads", "no head"}}), fixtureCharacter)
+	waitDream(t, events, "dream.card", "withdrawn")
+	var made int
+	if err := f.DB.Read(t.Context(), func(tx *sql.Tx) error {
+		return tx.QueryRowContext(t.Context(), "SELECT count(*) FROM dream_jobs d JOIN dream_cards c ON c.id=d.card_id WHERE c.source='character'").Scan(&made)
+	}); err != nil || made != 2 || len(characterCards(t, f)) != 0 {
+		t.Fatalf("made %d pictures and shows %d characters: %v", made, len(characterCards(t, f)), err)
 	}
 }
 
@@ -91,8 +195,8 @@ func TestDreamSuggestsACharacterToKeepOrDrop(t *testing.T) {
 		`{"name":"Mara","appearance":"A tall sailor, 41 years old, with a grey braid"}`)
 	who := c.Character
 	if who.Name != "Mara" || !strings.Contains(who.Appearance, "41 years old") || who.ID != 0 ||
-		who.Face == 0 || who.Body == 0 || who.Turnaround == 0 || who.Angle == 0 || who.Expressions == 0 || who.Scene == 0 {
-		t.Fatalf("the card should hold a whole character: %+v", c)
+		who.Face == 0 || who.Body == 0 || who.Turnaround == 0 || who.Scene == 0 || who.Angle != 0 || who.Expressions != 0 {
+		t.Fatalf("the card should hold a whole character, but for what is made by hand: %+v", c)
 	}
 	gallery := len(galleryIDs(t, f))
 	if saved := savedCharacters(t, f); len(saved) != 0 {
@@ -121,7 +225,7 @@ func TestDreamSuggestsACharacterToKeepOrDrop(t *testing.T) {
 		t.Fatalf("a liked character should be saved: %+v", saved)
 	}
 	who.ID = saved[0].ID
-	if saved[0] != who || len(galleryIDs(t, f)) != gallery+6 {
+	if saved[0] != who || len(galleryIDs(t, f)) != gallery+4 {
 		t.Fatalf("saved %+v, want %+v with their pictures in the gallery", saved[0], who)
 	}
 	apitest.Request(t, f, "DELETE", verdict, "", nil, 204).Body.Close()

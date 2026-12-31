@@ -7,7 +7,6 @@ import (
 
 	"github.com/maxexcloo/studio/internal/ideas"
 	"github.com/maxexcloo/studio/internal/prompts"
-	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // Ideas is a brief for ideas of what the clip shows, one of which becomes its Concept: base, with what
@@ -37,8 +36,15 @@ func (b Brief) Ideas(base ideas.Brief) ideas.Brief {
 	if continues {
 		goal = append(goal, "Something new follows from where that clip left everyone, and nothing it showed happens again.")
 	}
+	if b.Opening != nil {
+		goal = append(goal, "Nobody and nothing is there at the start that the first frame doesn't show; whoever or whatever else an idea needs comes in or comes about.")
+	}
 	if b.Opening != nil && b.Seeing {
-		goal = append(goal, "The frame it starts from is attached: go by what you see in it over what is written of it.")
+		attached := "The frame it starts from is attached: go by what you see in it over what is written of it."
+		if b.SeeingEnd {
+			attached = "The frames it starts from and ends on are attached, in that order: go by what you see in them over what is written of them."
+		}
+		goal = append(goal, attached)
 	}
 	if b.Closing != nil {
 		goal = append(goal, "The clip ends on the closing image.")
@@ -49,8 +55,11 @@ func (b Brief) Ideas(base ideas.Brief) ideas.Brief {
 	if b.chatLed() {
 		goal = append(goal, "The conversation leads the clip: each idea is a next moment of it.")
 	}
-	if !b.Audio {
-		goal = append(goal, "The clip has no sound, so nobody speaks.")
+	switch {
+	case b.Audio && b.Decided.Silent:
+		goal = append(goal, "Nobody speaks, as the request asks.")
+	case !b.Audio || !b.Decided.Speech && !b.Talk:
+		goal = append(goal, Sound(b.Audio))
 	}
 	base.Kind, base.Model, base.Whole, base.Goal = "video", b.Model, true, strings.Join(goal, " ")
 	base.Request = prompts.Lines(append([]string{b.Theme}, b.Modifiers...)...)
@@ -59,12 +68,13 @@ func (b Brief) Ideas(base ideas.Brief) ideas.Brief {
 	base.About = prompts.Lines(prompts.LoRASelection(b.LoRAs, b.OfferedLoRAs), prompts.LeadLoRAs(b.LeadLoRAs), prompts.Strengths(b.Model, b.Strengths))
 	base.Guide = b.guide()
 	base.Beside = append(base.Beside, b.Recent...)
-	// Recent clips are told by what happens in them, which their sections and framing hide.
-	recent := make([]string, 0, len(base.Recent))
-	for _, prompt := range base.Recent {
-		recent = append(recent, wording.Line(ActionPreview(prompt), 240))
+	// Only their latest clips count, not their pictures, and those are told by what happens in them, which
+	// their sections and framing hide: a run of clips differs in its events, not only in place or clothes.
+	recent := make([]string, 0, len(base.Clips))
+	for _, prompt := range base.Clips {
+		recent = append(recent, happened(prompt))
 	}
-	base.Recent = recent
+	base.Recent, base.Clips = recent, nil
 	base.Explicit = b.Explicit
 	return base
 }

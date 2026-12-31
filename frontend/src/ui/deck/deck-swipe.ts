@@ -57,7 +57,10 @@ export function swipe<ID extends string | number>(
     dragging: (on: boolean) => void;
     /** The bar whose `data-fling` lights show with their stamp. */
     bar?: () => HTMLElement | undefined;
-    /** Swiping is paused (for example while viewing an original). */
+    /**
+     * Swiping is paused, as while an original or a viewer covers the card: a drag that is ever locked
+     * moves nothing, judges nothing and opens nothing, though its click is swallowed as any drag's is.
+     */
     locked?: () => boolean;
   },
 ) {
@@ -68,7 +71,10 @@ export function swipe<ID extends string | number>(
     shown: Record<Fling, number> = { right: 0, left: 0, down: 0 },
     x = 0,
     y = 0,
-    speed = 0;
+    speed = 0,
+    // Whether this drag was locked at any time.
+    barred = false;
+  const isBarred = () => (barred ||= !!h.locked?.());
   const show = (dx: number, dy: number) => {
     if (!parts) return;
     const to = lean(dx, dy);
@@ -120,15 +126,17 @@ export function swipe<ID extends string | number>(
       if (el) el.style.transition = "none";
   };
   drag(stage, {
-    start: (e) =>
-      !h.locked?.() &&
-      !(e.target as Element).closest("[data-no-swipe], [data-page-swipe]") &&
-      !!h.parts(),
+    start: (e) => {
+      barred = !!h.locked?.();
+      return !(e.target as Element).closest("[data-no-swipe], [data-page-swipe]") && !!h.parts();
+    },
     move: ({ x, y }) => {
+      if (isBarred()) return settle();
       if (!parts) grab();
       show(x, y);
     },
     end: (d) => {
+      if (isBarred()) return settle();
       const to = release(d);
       speed = Math.abs(to === "left" || to === "right" ? d.vx : d.vy);
       if (to && to !== "details" && parts) return h.commit(to, parts.id);

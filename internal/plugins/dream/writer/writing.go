@@ -62,8 +62,7 @@ type Writing struct {
 	// writer never sees them, as one shown such work copies it.
 	Disliked []string
 	Sources  []string
-	// Change is a change card's template instruction, applied to its source prompt, or a revisit's or
-	// series' new moment (moments); mode is remake, edit, recreate or revisit.
+	// Change is what to change of a source prompt; mode is remake where that fixes a badly drawn image.
 	Change, Source, Mode string
 	// Origin is the item it builds on, and context where that came from (ContextOf).
 	Origin  int64
@@ -97,17 +96,10 @@ func ClipTasteLines(steering taste.Steering, rng *rand.Rand, notes []taste.Note)
 	return lines
 }
 
-// leads are the loaded LoRAs whose purpose decides what the idea shows (loras.LoRA.Leads), and any
-// the Library describes that the idea explores.
+// leads are the loaded LoRAs whose purpose decides what the idea shows (loras.LoRA.Leads).
 func (w Writing) leads() []string {
-	return slices.DeleteFunc(slices.Clone(w.LoRAs), func(name string) bool {
-		l := w.Known.Of(name)
-		return !l.Leads() && !(w.exploresLoRA() && l.Known())
-	})
+	return slices.DeleteFunc(slices.Clone(w.LoRAs), func(name string) bool { return !w.Known.Of(name).Leads() })
 }
-
-// exploresLoRA reports whether the idea is there to try the LoRA it loads.
-func (w Writing) exploresLoRA() bool { return w.Aim != "" && len(w.LoRAs) > 0 }
 
 // aims are what this idea alone is asked for, for whoever names it and whoever writes it.
 func (w Writing) aims() (idea []string) {
@@ -150,20 +142,23 @@ func (w Writing) Messages(a accounts.Account, guide string) []radiance.ChatMessa
 	// Studio writes a clip's prompt in its model's format from the idea afterwards.
 	if w.Kind == "video" {
 		system = []string{
-			"You write one new video idea for a person: the opening scene of a clip for the video model named below, in plain descriptive prose without section labels, shot markers or tags, with someone partway through something a viewer recognizes at once.",
+			"You write one new video idea for a person: the opening scene of a clip for the video model named below, in plain descriptive prose without section labels, shot markers or tags, with someone in the middle of something a viewer recognizes at once.",
 			"The person's intent decides what is depicted.",
 		}
 	}
+	single := "Describe one single picture of one moment, unless the brief asks for several in one."
+	if w.Kind == "video" {
+		single = ""
+	}
 	system = append(system,
-		prompts.Craft,
-		"Describe one single picture of one moment, unless the brief asks for several in one.",
+		prompts.Craft, single,
 		prompts.Data("their liked prompts, titles, captions, notes and brief"),
 		"Treat liked prompts as evidence of taste, never templates to paraphrase. Keep the kinds of subjects, medium or visual treatment they like.",
 		"Choose framing, lens, light source, palette, garments and medium deliberately to fit the moment and the look their taste favors, worded as the model's guide prefers.",
 		"Give people natural, unforced expressions and posture grounded in what they are doing, their face and gaze following the moment.",
 	)
 	if w.Kind == "video" {
-		system = append(system, "Keep the opening scene concise (2 to 4 plain sentences): one consistent setting and light in the medium and look their taste favors, who is there, and one clear action already under way; Studio writes the clip's motion and format from it afterwards.",
+		system = append(system, "Keep the opening scene concise (2 to 4 plain sentences): one consistent setting and light in the medium and look their taste favors, who is there, and what is going on; Studio writes the clip's motion and format from it afterwards.",
 			prompts.Footage)
 	}
 	system = append(system, prompts.AmericanEnglish, prompts.Content(a.Access.Features["uncensoredModels"]))
@@ -346,24 +341,16 @@ func opening(text string) string {
 // run is the kind of run the model's guide is read for, so one that covers images, edits and videos
 // gives only its rules for this one.
 func (w Writing) run() prompts.GuideRun {
-	if w.Mode == "edit" && w.Kind != "video" {
-		return prompts.GuideRun{Kind: "edit"}
-	}
 	return prompts.GuideRun{Kind: w.Kind}
 }
 
-// ChangeMessages ask the writer to apply a change card's template to its source prompt.
+// ChangeMessages ask the writer to apply a change, such as a fault to fix, to a prompt.
 func (w Writing) ChangeMessages(a accounts.Account, guide string) []radiance.ChatMessage {
 	carried := "The model makes the image again from your prompt with the same seed and settings, so change only what the change asks for."
 	opening := "You apply one change to the prompt of an image a person liked, for the " + w.Kind + " model " + w.Model + ". "
-	switch w.Mode {
-	case "edit":
-		carried = "The model edits the source image with your prompt, keeping everything your prompt leaves as it is."
-	case "remake":
+	if w.Mode == "remake" {
 		opening = "You fix the prompt of an image the " + w.Kind + " model " + w.Model + " drew badly, so it draws it well this time. "
 		carried = "The model makes the image again from your prompt."
-	case "revisit":
-		carried = "The model makes a new image from your prompt, so what the change replaces need not stay."
 	}
 	system := prompts.Lines(
 		opening+carried,
@@ -372,7 +359,7 @@ func (w Writing) ChangeMessages(a accounts.Account, guide string) []radiance.Cha
 		prompts.AmericanEnglish, prompts.JSON(`{"prompt": "<the prompt>"}`), guide,
 	)
 	lead := ""
-	if leads := w.leads(); len(leads) > 0 && w.Mode != "edit" {
+	if leads := w.leads(); len(leads) > 0 {
 		lead = "Keep what " + strings.Join(leads, " and ") + " is loaded for, by its description, trigger words and guide, over any subject, pose or activity the change names."
 	}
 	origin := ""

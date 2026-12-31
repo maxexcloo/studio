@@ -36,6 +36,23 @@ func Typed(ctx context.Context) bool {
 	return ctx.Value(typedKey{}) != nil || jobrequest.From(ctx).Kind == ""
 }
 
+type setAsideKey struct{}
+
+// settingAside is ctx for a call whose request goes against some of Taste's Always words, which its prompts may
+// then leave out.
+func settingAside(ctx context.Context, aside []string) context.Context {
+	return context.WithValue(ctx, setAsideKey{}, aside)
+}
+
+// aside are those of words the account's Taste always includes, as it gives them: nothing else can be set aside.
+func (s Service) aside(ctx context.Context, a accounts.Account, words []string) ([]string, error) {
+	if len(words) == 0 {
+		return nil, nil
+	}
+	steering, err := s.Taste().Steering(ctx, a.ID, "")
+	return slices.DeleteFunc(steering.Always.Phrases(), func(word string) bool { return !taste.HasFold(words, word) }), err
+}
+
 // wanted refuses prompts naming what the account's Taste never includes, and whole prompts (not a
 // part added or swapped in) lacking what it always includes, so a chat rewrites them.
 func (s Service) wanted(ctx context.Context, a accounts.Account, whole bool, prompts ...string) error {
@@ -46,11 +63,13 @@ func (s Service) wanted(ctx context.Context, a accounts.Account, whole bool, pro
 	// targeted rewrite fixes them all.
 	var nevers, missings []string
 	var neverAt, missingAt []string
+	aside, _ := ctx.Value(setAsideKey{}).([]string)
 	for i, prompt := range prompts {
 		never, missing, err := s.Taste().Broken(ctx, a.ID, prompt)
 		if err != nil {
 			return err
 		}
+		missing = slices.DeleteFunc(missing, func(word string) bool { return taste.HasFold(aside, word) })
 		nevers = append(nevers, never...)
 		if len(prompts) > 1 {
 			if q := quoted(never); len(q) > 0 {
@@ -79,7 +98,7 @@ func (s Service) wanted(ctx context.Context, a accounts.Account, whole bool, pro
 		if len(missingAt) > 0 {
 			where = " (" + strings.Join(missingAt, "; ") + ")"
 		}
-		problems = append(problems, "the user's taste always includes "+strings.Join(missings, ", ")+where+"; rewrite the prompts with them")
+		problems = append(problems, "the user's taste always includes "+strings.Join(missings, ", ")+where+"; rewrite the prompts with them, or, only where the user's own request goes against one, name it in set_aside")
 	}
 	if len(problems) > 0 {
 		return Invalid{Rule: ruleTaste, Reason: strings.Join(problems, "; ")}

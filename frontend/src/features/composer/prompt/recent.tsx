@@ -133,7 +133,7 @@ function Prompts(props: { field: "negative" | "prompt"; close: () => void }) {
     (list) => {
       if (!list || !list.length || typed()) return;
       const at = list.reduce((best, p, i) => (p.updatedAt > list[best]!.updatedAt ? i : best), 0);
-      requestAnimationFrame(() => highlight(options(root), earlier().length + at));
+      requestAnimationFrame(() => highlight(root, earlier().length + at));
     },
   );
   return (

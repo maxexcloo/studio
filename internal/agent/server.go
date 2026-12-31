@@ -201,6 +201,18 @@ func clearTemps(root *os.Root) error {
 // Wait returns once every download has stopped.
 func (s *Server) Wait() { s.workers.Wait() }
 
+// close lets go of the folders, which Windows keeps from being removed or renamed while they are open.
+func (s *Server) close() {
+	for _, folders := range s.folders {
+		for _, f := range folders {
+			_ = f.root.Close()
+		}
+	}
+	if s.fleet != nil {
+		_ = s.fleet.root.Close()
+	}
+}
+
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok\n")) })

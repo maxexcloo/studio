@@ -47,22 +47,6 @@ func TestEnhancersAreComparedOnlyOnOrOff(t *testing.T) {
 	}
 }
 
-// With a chat model to reword it, a base's prompt is compared as written and reworded, all else alike.
-func TestWordingIsComparedWhereAWriterCanRewordIt(t *testing.T) {
-	source := Base{Model: "a", Prompt: "a lantern", Params: map[string]any{"guidance_scale": 4.0}}
-	wording := func(k Learnt) []Axis {
-		return slices.DeleteFunc(ComparisonAxes(source, []string{"a"}, nil, nil, k, dreamtest.Seeded()), func(x Axis) bool { return x.Name != "wording" })
-	}
-	if axes := wording(Learnt{}); len(axes) != 0 {
-		t.Fatalf("wording can't be compared without a writer: %+v", axes)
-	}
-	axes := wording(Learnt{Reword: true})
-	if len(axes) != 1 || len(axes[0].sides) != 2 || axes[0].third != nil || Differences(axes[0].sides[0], axes[0].sides[1], nil) != 0 ||
-		axes[0].weight >= axisWeights["lora"] {
-		t.Fatalf("wording should be an occasional comparison of two sides with the same settings: %+v", axes)
-	}
-}
-
 func TestComparisonSidesDifferInOneWay(t *testing.T) {
 	// Not parallel: it swaps the process's logger to read what was logged.
 	var logs bytes.Buffer
@@ -189,7 +173,7 @@ func TestDistilledModelsKeepTheirGuidance(t *testing.T) {
 	}
 	params := map[string]any{"num_inference_steps": 8.0}
 	scores := map[string]float64{"steps:a:4": 3, "cfg:a:2": 3}
-	Prefer(params, "a", nil, Learnt{Scores: scores, Distilled: map[string]bool{"a": true}}, 1, Mix{}, dreamtest.Seeded())
+	Prefer(params, "a", Learnt{Scores: scores, Distilled: map[string]bool{"a": true}})
 	if params["num_inference_steps"] != 8.0 || params["guidance_scale"] != nil {
 		t.Fatalf("a distilled model took learnt steps or guidance: %v", params)
 	}
@@ -241,9 +225,8 @@ func TestLoRAStrengthsKeepToTheRecordsRange(t *testing.T) {
 	if fmt.Sprint(ladder(k, "grain")) != "[0.4 0.5 0.6 0.7 0.8]" || fmt.Sprint(ladder(k, "plain")) != fmt.Sprint(strengthLadder) {
 		t.Fatalf("ladders: %v %v", ladder(k, "grain"), ladder(k, "plain"))
 	}
-	params := map[string]any{}
-	Prefer(params, "m", []string{"grain"}, Learnt{Scores: map[string]float64{"lora:grain": 1, "strength:grain@1.2": 1}, LoRAs: k}, 0, Mix{}, dreamtest.Seeded())
-	if got := StackOf(params["loras"]); len(got) != 1 || got[0].Weight != .8 {
+	l.Scores = map[string]float64{"lora:grain": 1, "strength:grain@1.2": 1}
+	if got := l.Favoured("grain"); got.Weight != .8 {
 		t.Fatalf("a learnt strength past the range should be held to it: %v", got)
 	}
 }
@@ -288,10 +271,8 @@ func TestLoRAsStartFromTheAccountsOwnUse(t *testing.T) {
 	if on, off := k.paired("grain", "a"), k.paired("grain", "c"); on <= k.paired("grain", "b") || off != 1 || k.paired("plain", "a") != 1 {
 		t.Fatalf("a LoRA should weigh more on the models the account loads it on: %v %v", on, off)
 	}
-	params := map[string]any{}
 	k.Scores = map[string]float64{"lora:grain": 1, "strength:grain@1.2": 1}
-	Prefer(params, "a", []string{"grain"}, k, 0, Mix{}, dreamtest.Seeded())
-	if got := StackOf(params["loras"]); len(got) != 1 || got[0].Weight != 1.2 {
+	if got := k.Favoured("grain"); got.Weight != 1.2 {
 		t.Fatalf("a strength comparisons favoured still comes first: %v", got)
 	}
 }

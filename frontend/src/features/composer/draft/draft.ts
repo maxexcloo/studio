@@ -2,7 +2,7 @@
 // Switching between Image, Video and Audio keeps each output's own draft; each survives a reload.
 import { createSignal, createStore, snapshot } from "solid-js";
 
-import { api } from "../../../api/client";
+import { api, StudioError } from "../../../api/client";
 import { aspectOf } from "../../../api/media";
 import type {
   AssistantRecreation,
@@ -145,7 +145,8 @@ export const [composer, setComposer] = createStore<{ kind: Kind } & Record<Kind,
   video: filled("video", saved.video),
   audio: filled("audio", saved.audio),
 });
-shareDrafts(composer, filled, (theirs) => {
+/** Notes a draft's prompt as typed in this tab, or sent from it (`saved-draft.ts`). */
+export const { typed: noteTyped, sent: noteSent } = shareDrafts(composer, filled, (theirs) => {
   setComposer((c) => {
     Object.assign(c, theirs);
   });
@@ -159,6 +160,10 @@ const touch = () => setRevision((r) => r + 1);
 
 /** The draft of the output being composed. */
 export const draft = () => composer[composer.kind];
+/**
+ * Changes the draft of the output being composed, or of `kind`: what waits for Studio first notes
+ * which it began in, as another may be open by the time its answer lands.
+ */
 export const updateDraft = (patch: Partial<Draft>, kind?: Kind) => {
   setComposer((c) => {
     const d = c[kind ?? c.kind];
@@ -184,11 +189,10 @@ export const updateDraft = (patch: Partial<Draft>, kind?: Kind) => {
   touch();
 };
 /** Updates the draft and returns its Undo, which puts back every field of `patch` and leaves the rest. */
-export function changeDraft(patch: Partial<Draft>) {
-  const kind = composer.kind,
-    was = snapshot(draft());
+export function changeDraft(patch: Partial<Draft>, kind = composer.kind) {
+  const was = snapshot(composer[kind]);
   const before = Object.fromEntries(Object.keys(patch).map((k) => [k, was[k as keyof Draft]]));
-  updateDraft(patch);
+  updateDraft(patch, kind);
   return () => updateDraft(before, kind);
 }
 export const switchKind = (kind: Kind) =>
@@ -487,14 +491,14 @@ export const addVoices = (
   );
 
 /**
- * Adds an item as a reference to the image draft (Reference in Composer, drag or paste), into an
- * empty Start Frame (0) left before an End Frame if there is one.
+ * Adds an item as a reference to the draft of `kind`, or the image one from audio (Reference in
+ * Composer, drag or paste), into an empty Start Frame (0) left before an End Frame if there is one.
  */
-export function addReference(id: number) {
+export function addReference(id: number, kind = composer.kind) {
   setComposer((c) => {
-    if (c.kind === "audio") c.kind = "image";
-    const d = c[c.kind];
-    const refs = c.kind === "video" && d.videoMode === "references" ? d.pictures : d.references;
+    if (kind === "audio" && c.kind === "audio") c.kind = "image";
+    const d = c[kind === "video" ? "video" : "image"];
+    const refs = kind === "video" && d.videoMode === "references" ? d.pictures : d.references;
     if (refs.includes(id)) return;
     if (refs === d.references && refs[0] === 0) refs[0] = id;
     else refs.push(id);
@@ -567,8 +571,8 @@ export const droppedReference = async (id: number) => {
 export const referenceFailed = () => void toast.error("Couldn't add the reference.");
 
 /** Adds an item (a video as a frame) as a reference to the draft. */
-export async function addItemReference(m: StoreMedia, at?: number) {
-  addReference(await referenceOf(m, at));
+export async function addItemReference(m: StoreMedia, at?: number, kind = composer.kind) {
+  addReference(await referenceOf(m, at), kind);
 }
 
 /** Edit in Composer: the image draft, on `model` if given, edits the item's picture (a video's last frame). */
@@ -621,7 +625,10 @@ export async function composeVoices(voices: number[], said: string[], patch: Par
         ? said[i]
         : await fetchItem(id).then(
             (m) => m.prompt,
-            () => "",
+            (e: unknown) => {
+              if (e instanceof StudioError && e.status === 404) return "";
+              throw e;
+            },
           ),
     })),
   );

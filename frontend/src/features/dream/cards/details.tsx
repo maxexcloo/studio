@@ -18,7 +18,7 @@ import { LongText } from "../../../ui/text/long-text";
 import { Shown } from "../../viewer/details/review-details";
 import { mediaOf } from "../queries/deck";
 import { useCardAsks } from "./asks";
-import { hasSides, modelOf, sideDetail, sideLabels, sourceLabel } from "./card";
+import { hasSides, idsOf, modelOf, sideDetail, sideLabels, sourceLabel } from "./card";
 
 /** Why Dream made this card, then the shown result's details as the viewer shows them. */
 export function Details(props: {
@@ -65,10 +65,10 @@ export function Details(props: {
     id,
     kind: ["remaster", "extend"].includes(props.card.source) ? "video" : "image",
   });
-  /** Closes the sheet for an item's viewer over Dream. */
-  const go = (to: Pick<StoreMedia, "id" | "kind">) => {
+  /** Closes the sheet for an item's viewer over Dream, paging through those it is `among`. */
+  const go = (to: Pick<StoreMedia, "id" | "kind">, among?: number[]) => {
     props.onOpenChange(false);
-    openViewer(to);
+    openViewer(to, among);
   };
   /** Opens the wizard on a character card's person; saving them there keeps the card. */
   const editFirst = (character: StoreCharacter) => {
@@ -84,7 +84,11 @@ export function Details(props: {
           icon: <Icon of={Pencil} />,
           onSelect: () => editFirst(props.card.character!),
         }
-      : { label: "Open", icon: <Icon of={ArrowUpRight} />, onSelect: () => go(m) },
+      : {
+          label: "Open",
+          icon: <Icon of={ArrowUpRight} />,
+          onSelect: () => go(m, idsOf(props.card)),
+        },
     ...asks(props.card, m).map((a, i) => ({
       label: a.label,
       icon: <Icon of={a.icon} />,

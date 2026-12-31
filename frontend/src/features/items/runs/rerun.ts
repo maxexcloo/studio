@@ -5,32 +5,15 @@ import type {
   StoreMedia,
   StoreRecipe,
 } from "../../../api/types.gen";
+import { takesSource } from "../../../app/items/item-models";
 import type { MediaModel } from "../../../queries/models/models";
 import { customSize, lengths } from "../../models/profile";
+
+export { takesSource };
 
 /** Drops undefined fields, as the JSON request body would. */
 export const plain = (v: StoreJobInputInput) =>
   JSON.parse(JSON.stringify(v) as string) as JSONValue as StoreJobInputInput;
-
-/** Whether a model takes the pictures, clips and voices an item was made from, which every run of it keeps. */
-export function takesSource(m: StoreMedia, { id, caps }: Pick<MediaModel, "id" | "caps">) {
-  const refs = m.settings.references ?? [];
-  if (!refs.length || id === m.model) return true;
-  if (m.kind === "audio") return refs.length <= (caps.audioReferences ?? 0);
-  if (m.kind === "image") return !!caps.edit && refs.length <= (caps.references ?? refs.length);
-  const count = (...roles: string[]) => refs.filter((r) => roles.includes(r.role)).length;
-  const frames = count("", "start", "end"),
-    media = count("reference", "video", "audio");
-  return (
-    (!count("", "start") || !!caps.startFrame) &&
-    (!count("end") || !!caps.endFrame) &&
-    count("reference") <= (caps.videoReferences ?? 0) &&
-    count("video") <= (caps.videoClips ?? 0) &&
-    count("audio") <= (caps.videoSounds ?? 0) &&
-    (!count("song") || !!caps.song) &&
-    (!frames || !media || !!caps.keyframesWithRefs)
-  );
-}
 
 /** What of an item's settings another model runs with: its shape and length within what that model makes. */
 function moved(m: StoreMedia, to: MediaModel): StoreJobInputInput {

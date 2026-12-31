@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // AmericanEnglish tells a writer how to spell prompt text for generation models.
@@ -16,19 +18,55 @@ const AmericanEnglish = "Use American English spelling for prompt text (color, g
 const NoFiller = "Leave out filler, stacked quality tags (masterpiece, best quality, 8k) and generation settings such as size or count."
 
 // Footage keeps a clip's prompt from describing a photograph.
-const Footage = `Write moving footage, never a photograph: a photographic style is live-action footage, and nobody holds a pose for a picture. Leave out "photo", "photograph", "portrait" and "still".`
+const Footage = `Write moving footage, never a photograph: a photographic style is live-action footage, and nobody holds a pose for a picture. Leave out "photo", "photograph" and "portrait".`
 
 // Craft is how every prompt for a generation model is written. It shows no example of a person or
 // what they wear, as writers copy one into picture after picture.
-const Craft = `The generation model reads only this prompt, so write it to stand on its own: never refer to other prompts, earlier versions or "the original". Describe what is seen in concrete, specific, positive words, most important first: the subject and what they are doing, the setting, the light, the lens or medium, the palette and the mood. With more than one subject, describe each in turn, keeping its own appearance, clothing and action together so the model doesn't swap them. State every choice as a plain visual fact, never as a request or a comparison ("a different one", "bigger"). Anyone shown is an adult unless the request, or what you work from, says otherwise. To keep something out, leave it out entirely and describe what is there instead: never name it, not even as "no X", "without X" or "X-free", since the model draws what it reads. ` + NoFiller
+const Craft = `The generation model reads only this prompt, so write it to stand on its own: never refer to other prompts, earlier versions or "the original". Describe what is seen in plain, concrete words, what matters most first. With more than one subject, describe each in turn, keeping its own appearance, clothing and action together so the model doesn't swap them. State every choice as a plain visual fact, never as a request or a comparison ("a different one", "bigger"). Anyone shown is an adult unless the request, or what you work from, says otherwise. Where something about a body is asked for, let the clothes, pose and distance you add show it, and say how it looks on this person rather than in one general word. Clothes that are named stay. To keep something out, leave it out entirely and describe what is there instead: never name it, not even as "no X", "without X" or "X-free", since the model draws what it reads. ` + NoFiller
 
 // refersBack matches wording that leans on another prompt or an earlier turn, which the
 // generation model never sees. "From above" is a camera angle.
-var refersBack = regexp.MustCompile(`(?i)\b(?:the|that|this) same (?:[\w'-]+ ){0,4}(?:woman|man|girl|boy|guy|lady|person|people|couple|character|subject|figure|model|scene|setting|place|room|location|style|look|outfit)\b|\b(?:as|like|from) (?:before|earlier|previously)\b|\b(?:as|like) above\b|\b(?:the |a )?previous (?:image|picture|photo|photograph|shot|prompt|scene|frame|style|one)\b|\b(?:the |an )?earlier (?:image|picture|photo|photograph|shot|prompt|scene)\b|\bstill the same\b`)
+var refersBack = regexp.MustCompile(`(?i)\b(?:as|like|from) (?:before|earlier|previously)\b|\b(?:as|like) above\b|\b(?:the |a )?previous (?:image|picture|photo|photograph|shot|prompt|scene|frame|style|one)\b|\b(?:the |an )?earlier (?:image|picture|photo|photograph|shot|prompt|scene)\b|\bstill the same\b`)
+
+var (
+	// same is a prompt speaking of the same one of something, with the words that may name it.
+	same = regexp.MustCompile(`(?i)\b(?:the|that|this) (?:very )?same((?: [\w'-]+){1,5})`)
+	// counts is a prompt counting what it shows, several of which may share the same one of another.
+	counts = regexp.MustCompile(`(?i)\b(?:\d+|two|three|four|five|six|both|all|each|every|several|many|pair|couple)\b`)
+)
 
 // RefersBack is the wording in a prompt that refers to another prompt or an earlier turn, such as
 // "the same woman" or "as before", or "" when the prompt stands on its own.
-func RefersBack(prompt string) string { return refersBack.FindString(prompt) }
+func RefersBack(prompt string) string {
+	if found := refersBack.FindString(prompt); found != "" {
+		return found
+	}
+	return unintroduced(prompt)
+}
+
+// unintroduced is a prompt's first mention of the same one of something it hasn't shown, whatever it
+// names, or "". Things counted or joined earlier in its sentence may share one, as two sisters a dress.
+func unintroduced(prompt string) string {
+	for _, at := range same.FindAllStringSubmatchIndex(prompt, -1) {
+		before := prompt[:at[0]]
+		sentence := before[strings.LastIndexAny(before, ".!?\n")+1:]
+		clause := sentence[strings.LastIndexAny(sentence, ",;:\u2014")+1:]
+		var named []string
+		for _, word := range strings.Fields(prompt[at[2]:at[3]]) {
+			if wording.MinorWords[strings.ToLower(word)] {
+				break
+			}
+			named = append(named, word)
+		}
+		shown := wording.Words(before)
+		if len(named) == 0 || strings.EqualFold(named[0], "time") || counts.MatchString(sentence) || slices.Contains(wording.Words(clause), "and") ||
+			slices.ContainsFunc(named, func(word string) bool { return slices.Contains(shown, strings.ToLower(word)) }) {
+			continue
+		}
+		return prompt[at[0]:at[2]] + " " + strings.Join(named, " ")
+	}
+	return ""
+}
 
 // InPlace is how a requested change is applied to a prompt that already exists.
 const InPlace = `Apply the change in place and at full strength. Find the words the change concerns and rewrite them; add a new phrase only when nothing in the prompt covers it yet, and delete the words for anything it removes. Replace whatever contradicts the change rather than adding beside it. The request's edit words ("bigger", "smaller", "more", "less", "add", "remove", "not") describe the change, never the picture: translate them into the concrete, finished result, as it would look in the picture, and never copy them. A person asking for a change wants to see it, so commit to it fully until it is unmistakable at a glance, rather than hinting at it. Keep every other word as it was and add nothing the change doesn't ask for.`
@@ -60,7 +98,7 @@ func MenuKey(label string) string {
 }
 
 // Dislikes is how a prompt keeps to what the person dislikes or never wants.
-const Dislikes = `Honor every dislike, exclusion and Never rule only by leaving it out and describing something that suits them in its place: never name it, not even as "no X", "without X" or "X-free", since the model draws what it reads. Each covers its close synonyms too, above all in fit, clothing and hair: someone who dislikes baggy clothes gets nothing oversized, loose or boxy, but garments described by their fitted cut.`
+const Dislikes = `Honor every dislike, exclusion and Never rule only by leaving it out and describing something that suits them in its place: never name it, not even as "no X", "without X" or "X-free", since the model draws what it reads. Each covers its close synonyms and kinds too, not only its exact words.`
 
 // AlwaysLead introduces what the person wants in every prompt.
 const AlwaysLead = "Always include these, worded to suit the prompt: "

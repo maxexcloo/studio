@@ -45,9 +45,20 @@ async function ownPresets(page: Page, shared: Record<string, unknown>[] = []) {
     const response = await route.fetch();
     await route.fulfill({ response, json: { ...(await response.json()), singleUser: false } });
   });
+  // Studio itself has none of these models, so it would refuse to give a chat one.
+  await page.route(/\/api\/plugins\/chat\/conversations\/[^/]+$/, (route) =>
+    route.request().method() === "PUT"
+      ? route.fulfill({ json: route.request().postDataJSON() })
+      : route.fallback(),
+  );
   await page.route("**/api/assistant/models", async (route) => {
     const models = await (await route.fetch()).json();
-    const second = { id: "second-chat", name: "Second Chat", capabilities: { reasoning: true } };
+    const second = {
+      id: "second-chat",
+      name: "Second Chat",
+      thinking: ["off", "low", "medium", "high"],
+      capabilities: {},
+    };
     const unreviewed = { id: "new-chat", name: "New Model", capabilities: {}, unreviewed: true };
     const data = [...models.data, second, unreviewed];
     // The server lists each preset as its model's entry, an account's own over everyone's.
@@ -97,7 +108,8 @@ test("A preset picked with the models sets up an open chat, which wears its name
     .getByRole("button", { name: /^Brief Helper/ })
     .click();
   const { name: _, ...setup } = presets[0]!;
-  expect((await put).postDataJSON()).toEqual(setup);
+  // A preset that says nothing of Enhance puts the chat's back to its default.
+  expect((await put).postDataJSON()).toEqual({ ...setup, enhance: "", enhanceDefault: true });
   await expect(picker(page)).toBeHidden();
 
   // Another model changes the model alone, and the preset stays to pick again.
@@ -183,6 +195,8 @@ test("A preset offered to everyone sets up a chat, and one's own keeps its name 
     thinking: "",
     instructions: "Answer kindly.",
     variety: "high",
+    enhance: "",
+    enhanceDefault: true,
     servers: [],
   });
   await expect(chip(page, "Shared Helper")).toBeVisible();

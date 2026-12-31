@@ -234,7 +234,6 @@ function Picker(props: {
   const label = () => (field() === "references" && video() ? "Frames" : FIELDS[field()].label);
   const roles = () => rolesOf(field());
   const refs = () => draft()[field()];
-  const set = (list: number[]) => updateDraft({ [field()]: list });
   const filled = () => refs().filter(Boolean).length;
   const full = () => filled() >= roles().length && replacing() === null;
   // Once nothing is left to pick, a phone goes back to the slots; a model of one slot is done, but
@@ -246,32 +245,41 @@ function Picker(props: {
     else props.onAdding(false);
   };
   const pick = async (items: StoreMedia[], add: boolean) => {
+    // Where they go, as a video's frame is waited for and another tab or output may be open by then.
+    const { kind } = composer,
+      to = field(),
+      places = roles();
+    const held = () => composer[kind][to];
+    const put = (list: number[]) => updateDraft({ [to]: list }, kind);
     const at = replacing();
     if (at !== null) {
       const m = items[0]!;
-      if (clip() && !takes(field(), m.kind)) return;
+      if (clip() && !takes(to, m.kind)) return;
       const id = clip() ? m.id : await referenceOf(m);
-      const list = placed(refs(), roles(), at, id);
-      if (field() === "voices") updateDraft({ voices: list, transcripts: saidBy([m]) });
-      else set(list);
-      setReplacing(null);
+      const list = placed(held(), places, at, id);
+      if (to === "voices") updateDraft({ voices: list, transcripts: saidBy([m]) }, kind);
+      else put(list);
+      if (at === replacing()) setReplacing(null);
       return props.onAdding(false);
     }
     if (!add) {
       for (const m of items)
-        if (refs().includes(m.id)) set(withoutAt(refs(), roles(), refs().indexOf(m.id)));
+        if (held().includes(m.id)) put(withoutAt(held(), places, held().indexOf(m.id)));
       return;
     }
+    const clips = clip();
     for (const m of items) {
-      if (full()) break;
-      if (refs().includes(m.id) || (clip() && !takes(field(), m.kind))) continue;
-      if (field() === "voices") addVoices([m]);
-      else if (clip()) set([...refs(), m.id]);
-      else if (field() === "pictures") set([...refs(), await referenceOf(m)]);
-      else await addItemReference(m);
+      if (held().filter(Boolean).length >= places.length) break;
+      if (held().includes(m.id) || (clips && !takes(to, m.kind))) continue;
+      if (to === "voices") addVoices([m]);
+      else if (clips) put([...held(), m.id]);
+      else if (to === "pictures") {
+        const id = await referenceOf(m);
+        put([...held(), id]);
+      } else await addItemReference(m, undefined, kind);
       flush();
     }
-    settle();
+    if (composer.kind === kind && field() === to) settle();
   };
   // The files the last upload refused, each with why.
   const [refused, setRefused] = createSignal<HttpapiUploadResult[]>([]);
@@ -281,17 +289,22 @@ function Picker(props: {
     // A file without a type is sent too, for Studio to tell what it is.
     const wanted = [...list].filter((f) => !f.type || takes(to, f.type.split("/")[0]!));
     if (!wanted.length) return;
+    const { kind } = composer,
+      places = rolesOf(to);
     const results = (await upload.mutate(wanted)) ?? [];
     setRefused(results.filter((r) => r.error));
     const added = results.flatMap((r) => (r.media && takes(to, r.media.kind) ? [r.media] : []));
     const ids = added.map((m) => m.id);
     if (!ids.length) return;
-    const held = draft()[to];
-    const next = at === null ? held : placed(held, rolesOf(to), at, ids.shift()!);
-    updateDraft({
-      [to]: [...next, ...ids].slice(0, Math.max(rolesOf(to).length, held.length)),
-      ...(to === "voices" && { transcripts: saidBy(added) }),
-    });
+    const held = composer[kind][to];
+    const next = at === null ? held : placed(held, places, at, ids.shift()!);
+    updateDraft(
+      {
+        [to]: [...next, ...ids].slice(0, Math.max(places.length, held.length)),
+        ...(to === "voices" && { transcripts: saidBy(added) }),
+      },
+      kind,
+    );
     if (at !== null && at === replacing()) setReplacing(null);
   };
   const sent = (list: Iterable<File>, at?: [ReferenceField, number]) =>

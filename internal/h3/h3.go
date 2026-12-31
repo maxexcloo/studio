@@ -4,6 +4,7 @@
 package h3
 
 import (
+	"cmp"
 	"fmt"
 	"regexp"
 	"slices"
@@ -41,13 +42,32 @@ const (
 var Labels = []string{Description, Soundscape, Music}
 
 // format is what a sectioned prompt adds around its description: section labels, shot markers and cut
-// times, speaker IDs and dialogue tags.
-var format = regexp.MustCompile(`(?m)^(integrated_multimodal_description|overall_soundscape|non_diegetic_music):|\[Shot \d+\]|\bAt \d\d:\d\d\.\d{3},|\(S\d(?:,S\d)*\)|</?d>|\[[A-Z][a-z]+\]`)
+// times, speaker IDs and dialogue tags, and a section that says there is nothing in it.
+var format = regexp.MustCompile(`(?m)^(?:overall_soundscape|non_diegetic_music):[ \t]*N/A\.?[ \t]*$|^(integrated_multimodal_description|overall_soundscape|non_diegetic_music):|\[Shot \d+\]|\bAt \d\d:\d\d\.\d{3},|\(S\d(?:,S\d)*\)|<d>\s*\[[^\]\n]*\]|</?d>|\[[A-Z][a-z]+\]`)
+
+// marked is any of that format no other prompt has, whole or in part.
+var marked = regexp.MustCompile(`(?:integrated_multimodal_description|overall_soundscape|non_diegetic_music):|\[Shot \d+\]|\(S\d(?:,S\d)*\)\s*says:|<d>`)
+
+// Marked reports whether a prompt has any of the format of a sectioned one, which other models would read as
+// words.
+func Marked(prompt string) bool { return marked.MatchString(prompt) || alignment.MatchString(prompt) }
+
+// alignment is a line Aligned leads a prompt with, whichever pictures it places, with the first of their
+// numbers.
+var alignment = regexp.MustCompile(`For the target video, at 0\.00 seconds into the target video, <Picture (\d+)> \(from \[Shot 1\]\) is fully referenced\.|` +
+	`How the reference pictures align with the target video \x{2014} <?Picture (\d+)[^\n]*?mark of the target video\.`)
+
+// Led reports whether a prompt has a line for its pictures as it was sent, other than the one the motion
+// writer leads with.
+func Led(prompt string) bool {
+	line := alignment.FindString(prompt)
+	return line != "" && line != FirstFrame
+}
 
 // Descriptive is a prompt without the format Studio and its motion writer add, leaving what it
 // describes.
 func Descriptive(prompt string) string {
-	return format.ReplaceAllString(strings.ReplaceAll(prompt, FirstFrame, ""), " ")
+	return format.ReplaceAllString(alignment.ReplaceAllString(prompt, ""), " ")
 }
 
 // Described cuts a sectioned prompt into its description, for adding words to, and the
@@ -66,24 +86,62 @@ func Described(prompt string) (description, after string) {
 	return description, prompt[len(description):]
 }
 
-var (
-	pictures = regexp.MustCompile(`\s*<Picture \d+>`)
-	// gap is the space a marker left before punctuation.
-	gap = regexp.MustCompile(`\s+([.,;:!?])`)
-)
+// gap is the space a marker left before punctuation.
+var gap = regexp.MustCompile(`\s+([.,;:!?])`)
 
 // Shown is what a sectioned prompt describes, as one plain line for people to read: its description
 // without its markup, sound or music. It is "" for a prompt that already reads as it is written.
 func Shown(prompt string) string {
-	if !format.MatchString(prompt) && !strings.Contains(prompt, FirstFrame) {
+	if !format.MatchString(prompt) && !alignment.MatchString(prompt) {
 		return ""
 	}
 	if _, after, ok := strings.Cut(prompt, Description); ok {
-		prompt, _, _ = strings.Cut(after, Soundscape)
-		prompt, _, _ = strings.Cut(prompt, Music)
+		prompt = after
 	}
-	text := pictures.ReplaceAllString(Descriptive(prompt), "")
+	prompt, _, _ = strings.Cut(prompt, Soundscape)
+	prompt, _, _ = strings.Cut(prompt, Music)
+	return Line(prompt)
+}
+
+// Line is what a sectioned prompt describes, its sound and music with it, as one plain line that calls its
+// pictures by name (Pictures).
+func Line(prompt string, names ...string) string {
+	text := Pictures(Descriptive(prompt), names...)
 	return gap.ReplaceAllString(strings.Join(strings.Fields(text), " "), "$1")
+}
+
+// Quoted is a prompt with its spoken lines in quotation marks, as prose gives them.
+func Quoted(prompt string) string { return spoken.ReplaceAllString(prompt, `"$1"`) }
+
+var (
+	// speech is a speaker's line, with the punctuation after it where there is any.
+	speech = regexp.MustCompile(`(?s)\s*(?:\(S\d(?:,S\d)*\)\s*)?\bsays:\s*<d>.*?</d>([.,;:]?)`)
+	// spoken is the words of one, without their language, and onward a line its sentence goes on after.
+	spoken = regexp.MustCompile(`(?s)<d>\s*(?:\[[^\]\n]*\]\s*)?(.*?)\s*</d>`)
+	onward = regexp.MustCompile(`\bspeaks\.([ \t]+\p{Ll})`)
+	// pointer is a mention of a picture the clip is made from, with the words that point to it.
+	pointer = regexp.MustCompile(`(?i)(?:,?\s*\b(?:and )?end(?:s|ing)? on\b|\s*\b(?:(?:as )?(?:seen|shown) )?(?:directly )?(?:from|into|in|of|on)\b)?(?: (?:the composition|what))?\s*<Picture \d+>(?: shows\b)?`)
+)
+
+// Still is what a sectioned prompt describes as a picture can show it: Shown without the words spoken,
+// which it would draw as lettering. Any other prompt is as it was.
+func Still(prompt string) string {
+	silent := speech.ReplaceAllStringFunc(prompt, func(line string) string {
+		return " speaks" + cmp.Or(speech.FindStringSubmatch(line)[1], ".")
+	})
+	return cmp.Or(Shown(onward.ReplaceAllString(silent, "speaks$1")), prompt)
+}
+
+// Pictures is a prompt with each picture it numbers called by its name, the first name being Picture 1's,
+// for a model that numbers none. One without a name goes, with the words that point to it.
+func Pictures(prompt string, names ...string) string {
+	return pointer.ReplaceAllStringFunc(prompt, func(mention string) string {
+		tag := numbered.FindStringSubmatch(mention)
+		if n, err := strconv.Atoi(tag[1]); err == nil && n >= 1 && n <= len(names) {
+			return strings.Replace(mention, tag[0], names[n-1], 1)
+		}
+		return ""
+	})
 }
 
 // opening is a sectioned prompt up to where its description's own words start.
@@ -150,26 +208,32 @@ func Append(prompt, change string) string {
 // on. Radiance numbers a clip's reference pictures first, then its start and end ones, so references
 // is how many come before them. The motion writer already leads a first-frame prompt with its line,
 // which says it calls the start picture 1 and the end one 2, whatever references the clip was given
-// since: those of its description are renumbered with it (renumbered). Any other prompt keeps the
-// numbers its writer gave.
+// since: those of its description are renumbered with it (renumbered), as are those of a prompt that was
+// sent before and still has its line. Any other prompt keeps the numbers its writer gave. The end picture
+// is the last shot's, and only the line for both pictures goes without brackets, as the guide has it.
 func Aligned(prompt string, start, end bool, references int, seconds float64) string {
-	first := references + 1
+	first, last := references+1, "1"
+	if shots := shot.FindAllStringSubmatch(alignment.ReplaceAllString(prompt, ""), -1); len(shots) > 0 {
+		last = shots[len(shots)-1][1]
+	}
 	var line string
 	switch {
 	case start && end:
-		line = fmt.Sprintf("How the reference pictures align with the target video \u2014 Picture %d (from Shot 1) aligns with the 0.00-second mark of the target video; Picture %d (from Shot 1) aligns with the %.2f-second mark of the target video.", first, first+1, seconds)
+		line = fmt.Sprintf("How the reference pictures align with the target video \u2014 Picture %d (from Shot 1) aligns with the 0.00-second mark of the target video; Picture %d (from Shot %s) aligns with the %.2f-second mark of the target video.", first, first+1, last, seconds)
 	case end:
-		line = fmt.Sprintf("How the reference pictures align with the target video \u2014 <Picture %d> (from [Shot 1]) aligns with the %.2f-second mark of the target video.", first, seconds)
+		line = fmt.Sprintf("How the reference pictures align with the target video \u2014 <Picture %d> (from [Shot %s]) aligns with the %.2f-second mark of the target video.", first, last, seconds)
 	case start:
 		line = fmt.Sprintf("For the target video, at 0.00 seconds into the target video, <Picture %d> (from [Shot 1]) is fully referenced.", first)
 	default:
 		return prompt
 	}
 	// A LoRA's trigger words go ahead of a prompt, which put them before the writer's line.
-	words, rest, framed := strings.Cut(prompt, FirstFrame)
-	if !framed {
+	at := alignment.FindStringSubmatchIndex(prompt)
+	if at == nil {
 		return line + "\n\n" + strings.TrimSpace(prompt)
 	}
+	had := prompt[at[0]:at[1]]
+	words, rest := prompt[:at[0]], alignment.ReplaceAllString(prompt[at[1]:], "")
 	if words = strings.Trim(words, " ,\n"); words != "" {
 		if led, ok := Lead(rest, words); ok {
 			rest = led
@@ -177,31 +241,39 @@ func Aligned(prompt string, start, end bool, references int, seconds float64) st
 			rest = words + ", " + strings.TrimSpace(rest)
 		}
 	}
-	if start {
+	was, _ := strconv.Atoi(numbered.FindStringSubmatch(had)[1])
+	switch starts := !strings.Contains(had, "align") || strings.Contains(had, ";"); {
+	case start && starts:
 		frames := 1
 		if end {
 			frames = 2
 		}
-		rest = renumbered(rest, frames, references)
+		rest = renumbered(rest, was, frames, references)
+	case end && !start && !starts:
+		rest = renumbered(rest, was, 1, references)
 	}
 	return line + "\n\n" + strings.TrimSpace(rest)
 }
 
-var numbered = regexp.MustCompile(`<Picture (\d+)>`)
+var shot = regexp.MustCompile(`\[Shot (\d+)\]`)
 
-// renumbered is a prompt that numbers a clip's frames first, then its references, as Radiance does: the
-// other way round.
-func renumbered(prompt string, frames, references int) string {
-	return numbered.ReplaceAllStringFunc(prompt, func(name string) string {
-		n, err := strconv.Atoi(numbered.FindStringSubmatch(name)[1])
+var numbered = regexp.MustCompile(`<?Picture (\d+)>?`)
+
+// renumbered is a prompt whose clip's frames are numbered from was, by the numbers Radiance gives them:
+// after its references. Those numbered after the frames are references a writer put second.
+func renumbered(prompt string, was, frames, references int) string {
+	return tagged.ReplaceAllStringFunc(prompt, func(name string) string {
+		n, err := strconv.Atoi(tagged.FindStringSubmatch(name)[1])
 		switch {
-		case err != nil || n < 1 || n > frames+references:
+		case err != nil || n < was || n > frames+max(references, was-1):
 			return name
-		case n <= frames:
-			n += references
+		case n < was+frames:
+			n += references + 1 - was
 		default:
 			n -= frames
 		}
 		return fmt.Sprintf("<Picture %d>", n)
 	})
 }
+
+var tagged = regexp.MustCompile(`<Picture (\d+)>`)

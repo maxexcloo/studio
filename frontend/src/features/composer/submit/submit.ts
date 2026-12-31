@@ -2,6 +2,7 @@
 import { useNavigate } from "@solidjs/router";
 import { createSignal, flush, snapshot, untrack } from "solid-js";
 
+import { GUIDES, OFF } from "../../../app/enhance/enhance";
 import { useReviewFirst } from "../../../app/items/review-first";
 import { firstReady } from "../../../data/models/models";
 import { onAccountReset } from "../../../lib/saved/account-reset";
@@ -26,13 +27,15 @@ import {
   chooseModel,
   composer,
   draft,
+  noteSent,
+  noteTyped,
   randomSeed,
   revision,
   updateDraft,
   type Draft,
 } from "../draft/draft";
 import { request } from "../draft/request";
-import { GUIDES, OFF, useEnhance, useEnhanceReview } from "../prompt/enhance";
+import { useEnhance, useEnhanceReview } from "../prompt/enhance";
 import { busy, previewed, settleProposal } from "../prompt/proposal";
 import {
   editingPrompt,
@@ -285,13 +288,15 @@ export function useGenerate() {
         navigate(`/compare/${id}`);
       } else if (iterating()) {
         // Iterate adds the run to its trail as a step and clears the field for the next, as Chat does.
-        const typed = { prompt: d.prompt, history: snapshot(d).history },
+        const { kind } = composer,
+          typed = { prompt: d.prompt, history: snapshot(d).history },
           mode = { verbatim: editingPrompt(), varying: varyingPrompt(), source: d.parentId },
           restoreMode = leaveModes();
         updateDraft({ prompt: "" });
         const putBack = () => {
-          if (draft().prompt || editingPrompt() || varyingPrompt()) return;
-          updateDraft(typed);
+          if (composer[kind].prompt || editingPrompt() || varyingPrompt()) return;
+          updateDraft(typed, kind);
+          noteTyped(kind);
           restoreMode();
         };
         const answered = onAccountReset(() => {
@@ -330,20 +335,28 @@ export function useGenerate() {
   /** Sends the draft unless it's blocked or already sending: true once it's queued, false when it can't be, nothing while a send is in flight. */
   const run = async (written = asWritten()) => {
     if (inFlight) return;
+    const { kind } = composer;
+    /** Whether another output opened meanwhile, whose draft nobody sent. */
+    const moved = () => composer.kind !== kind;
     // A model that reads blocked may have started since its state was read, so it is read again first.
-    if (reasons().length && current() && stateOf(current()!.state).blocked) await rereadModels();
+    if (reasons().length && current() && stateOf(current()!.state).blocked) {
+      await rereadModels();
+      if (moved()) return;
+    }
     if (reasons().length) return false;
     setError("");
     inFlight = true;
     setSending(true);
     try {
       if (review.first() && !written && !draft().compare && (await enhanceFirst())) return false;
+      if (moved()) return;
       settleProposal();
       if (!(await submitDraft())) return false;
     } finally {
       inFlight = false;
       setSending(false);
     }
+    noteSent(kind);
     setSent(true);
     setTimeout(() => setSent(false), SENT_FOR);
     return true;

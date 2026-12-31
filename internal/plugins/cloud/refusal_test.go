@@ -68,7 +68,7 @@ func TestRefusedEffortAnswersWithoutOne(t *testing.T) {
 	var efforts []string
 	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet {
-			fmt.Fprint(w, `{"data":[{"id":"cloud/plain"},{"id":"cloud/streams"},{"id":"cloud/thinker"}]}`)
+			fmt.Fprint(w, `{"data":[{"id":"cloud/named"},{"id":"cloud/plain"},{"id":"cloud/streams"},{"id":"cloud/thinker"}]}`)
 			return
 		}
 		var body struct {
@@ -79,6 +79,10 @@ func TestRefusedEffortAnswersWithoutOne(t *testing.T) {
 		efforts = append(efforts, body.Effort)
 		if body.Effort != "" && body.Model == "cloud/plain" {
 			http.Error(w, `{"error":{"message":"Unsupported parameter"}}`, http.StatusBadRequest)
+			return
+		}
+		if body.Effort != "" && body.Model == "cloud/named" {
+			http.Error(w, `{"error":{"message":"Unsupported parameter: reasoning_effort"}}`, http.StatusBadRequest)
 			return
 		}
 		if body.Effort != "" && body.Model == "cloud/streams" {
@@ -93,10 +97,10 @@ func TestRefusedEffortAnswersWithoutOne(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if models, err := cloud.Models(t.Context()); err != nil || len(models) != 3 || !models[0].Capabilities.Reasoning {
+	if models, err := cloud.Models(t.Context()); err != nil || len(models) != 4 || !models[0].Capabilities.Reasoning {
 		t.Fatalf("a cloud chat model should offer Thinking: %+v %v", models, err)
 	}
-	for model, want := range map[string][]string{"cloud/plain": {"low", "", ""}, "cloud/streams": {"low", "", ""}, "cloud/thinker": {"low", "low"}} {
+	for model, want := range map[string][]string{"cloud/named": {"low", "", ""}, "cloud/plain": {"low", "", ""}, "cloud/streams": {"low", "", ""}, "cloud/thinker": {"low", "low"}} {
 		efforts = nil
 		for range 2 {
 			got, err := cloud.Converse(radiance.WithReasoningEffort(t.Context(), "low"), model, []radiance.ChatMessage{{Role: "user", Content: "Hi"}}, nil, func(string) {})
@@ -184,14 +188,53 @@ func TestAModelThatMustThinkIsAskedAtLow(t *testing.T) {
 			if way == "whole" && (sent[0].Max != 300 || sent[1].Max != 2300) {
 				t.Errorf("%s: capped at %d, then %d", name, sent[0].Max, sent[1].Max)
 			}
-			// A level it doesn't have goes on to none, then low.
+			// A level it doesn't have gives way to the next below it.
 			sent = nil
-			if err := whole(cloud, radiance.WithReasoningEffort(ctx, "medium")); err != nil || len(sent) != 3 || sent[2].Effort != "low" {
+			if err := whole(cloud, radiance.WithReasoningEffort(ctx, "medium")); err != nil || len(sent) != 2 || sent[1].Effort != "low" {
 				t.Errorf("%s, %s: a level it lacks: %v, %+v", name, way, err, sent)
 			}
 		}
 	}
 	if namesEffort(&radiance.HTTPError{Status: 400, Message: "Refused by our content policy, which we make every effort to apply"}) {
 		t.Error("a refusal of what was asked was taken for one of its effort")
+	}
+}
+
+// A request refused for anything but its effort is asked once, by either way of asking.
+func TestAnotherFaultIsNotTakenForTheEffort(t *testing.T) {
+	asked := 0
+	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			fmt.Fprint(w, `{"data":[{"id":"cloud/writer"}]}`)
+			return
+		}
+		asked++
+		w.WriteHeader(http.StatusBadRequest)
+		fmt.Fprint(w, `{"error":{"message":"This model's maximum context length is 8192 tokens"}}`)
+	}))
+	defer gateway.Close()
+	t.Setenv("STUDIO_TEST_CHAT_KEY", "key")
+	cloud, _, err := chatGateway{URL: gateway.URL, KeyEnv: "STUDIO_TEST_CHAT_KEY"}.cloud(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, messages := radiance.WithReasoningEffort(t.Context(), "none"), []radiance.ChatMessage{{Role: "user", Content: "Write it"}}
+	if _, err := cloud.Chat(ctx, "cloud/writer", messages); err == nil || asked != 1 {
+		t.Errorf("whole: %v after %d requests", err, asked)
+	}
+	asked = 0
+	if _, err := cloud.Converse(ctx, "cloud/writer", messages, nil, nil); err == nil || asked != 1 {
+		t.Errorf("streamed: %v after %d requests", err, asked)
+	}
+}
+
+func TestARefusedEffortGivesWayToTheNextBelow(t *testing.T) {
+	t.Parallel()
+	for effort, want := range map[string][]string{
+		"max": {"xhigh", "high", "medium", "low", ""}, "medium": {"low", ""}, "low": {""}, "minimal": {"low", ""}, "none": {"low", ""},
+	} {
+		if got := insteadOf(effort); !slices.Equal(got, want) {
+			t.Errorf("%s: %q, want %q", effort, got, want)
+		}
 	}
 }

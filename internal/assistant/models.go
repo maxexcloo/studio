@@ -23,14 +23,14 @@ import (
 
 // Model is the chat model an ID names, or a preset's with the preset, where the account may use it. A
 // preset whose own model is gone comes to its fallback.
-func (s *Service) Model(ctx context.Context, a accounts.Account, id string) (radiance.Model, error) {
+func (s *Service) Model(ctx context.Context, a accounts.Account, id string) (radiance.Choice, error) {
 	if id == "" {
-		return radiance.Model{}, ErrModel
+		return radiance.Choice{}, ErrModel
 	}
 	if settings.IsPreset(id) {
 		p, err := s.preset(ctx, a, id)
 		if err != nil {
-			return radiance.Model{}, err
+			return radiance.Choice{}, err
 		}
 		m, err := s.Model(ctx, a, p.Model)
 		if errors.Is(err, ErrModel) && p.FallbackModel != "" {
@@ -43,15 +43,17 @@ func (s *Service) Model(ctx context.Context, a accounts.Account, id string) (rad
 	if modelnames.IsCloud(id) {
 		models, err := s.CloudModels(ctx, a)
 		if err != nil {
-			return radiance.Model{}, err
+			return radiance.Choice{}, err
 		}
-		return ChatModel(models, id)
+		m, err := ChatModel(models, id)
+		return radiance.Choice{Model: m}, err
 	}
 	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
 	if err != nil {
-		return radiance.Model{}, err
+		return radiance.Choice{}, err
 	}
-	return ChatModel(models, id)
+	m, err := ChatModel(models, id)
+	return radiance.Choice{Model: m}, err
 }
 
 func (s *Service) preset(ctx context.Context, a accounts.Account, id string) (*radiance.Preset, error) {
@@ -102,7 +104,7 @@ func (s *Service) Chat(ctx context.Context, model string, messages []radiance.Ch
 		return radiance.ChatMessage{}, ErrModel
 	}
 	if !modelnames.IsCloud(model) {
-		return s.Radiance.Chat(ctx, model, messages, tools, delta)
+		return radiance.Ask(ctx, s.Radiance, model, messages, tools, delta)
 	}
 	if s.Cloud.Converse == nil {
 		return radiance.ChatMessage{}, ErrModel
@@ -261,7 +263,7 @@ func (s *Service) ServeModels(ctx context.Context, a accounts.Account, _ plugin.
 			named = pool
 		}
 		card["name"] = modelrecords.Name(named, names[named.ID])
-		card["member"] = m.Member
+		card["member"], card["thinking"] = m.Member, m.ThinkingLevels()
 		// Pickers leave out a model turned off or no administrator has reviewed unless it is the one chosen.
 		card["unreviewed"], card["disabled"] = unreviewed[m.ID], disabled[m.ID]
 		list = append(list, card)
@@ -270,7 +272,7 @@ func (s *Service) ServeModels(ctx context.Context, a accounts.Account, _ plugin.
 		return cmp.Compare(a.(map[string]any)["name"].(string), b.(map[string]any)["name"].(string))
 	})
 	for _, m := range clouds {
-		list = append(list, map[string]any{"id": m.ID, "name": modelnames.FromCloudID(m.ID), "cloud": true, "unreviewed": unreviewed[m.ID], "disabled": disabled[m.ID],
+		list = append(list, map[string]any{"id": m.ID, "name": modelnames.FromCloudID(m.ID), "cloud": true, "thinking": m.ThinkingLevels(), "unreviewed": unreviewed[m.ID], "disabled": disabled[m.ID],
 			"max_model_len": m.MaxModelLen, "capabilities": map[string]bool{"documents": m.Capabilities.Documents, "image": m.Capabilities.ImageInput,
 				"reasoning": m.Capabilities.Reasoning}})
 	}

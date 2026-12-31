@@ -34,8 +34,8 @@ func callOf(ctx context.Context) *call {
 }
 
 // WithCall has the requests made with ctx until done count as one call of its job, for work that
-// may turn to a second model. Within a call of the same job it adds to that one. Write, Chat and
-// VisionReply each start one themselves.
+// may turn to a second model. Within a call of the same job it adds to that one. Write, Ask and
+// See each start one themselves.
 func WithCall(ctx context.Context) (_ context.Context, done func()) {
 	if c := callOf(ctx); c != nil && c.job == Job(ctx) {
 		return ctx, func() {}
@@ -120,3 +120,23 @@ func (c *call) end() {
 	}
 	c.held, c.requests, c.missed = nil, 0, 0
 }
+
+// Recording keeps how a client's requests ran in db, each with its call (Record) and a chat request under
+// its job. It is nil without a db, which a client takes as nothing to tell.
+func Recording(db *statistics.Store) Samples {
+	if db == nil {
+		return nil
+	}
+	return recording{db}
+}
+
+type recording struct{ db *statistics.Store }
+
+func (r recording) Ran(ctx context.Context, s statistics.ModelSample) {
+	if s.Kind == "chat" {
+		s.Kind = Job(ctx)
+	}
+	Record(ctx, r.db, s)
+}
+
+func (r recording) Unmeasured(ctx context.Context) { miss(ctx) }

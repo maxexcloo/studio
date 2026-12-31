@@ -2,6 +2,14 @@ import { Pencil, Trash2 } from "lucide";
 import { createSignal, Show } from "solid-js";
 
 import { MAX_CHAT_INSTRUCTIONS, type StoreChatPreset } from "../../../api/types.gen";
+import {
+  CHAT_OFF,
+  chatAddOns,
+  OFF,
+  sameAddOns,
+  useEnhanceChoices,
+} from "../../../app/enhance/enhance";
+import { EnhanceFields } from "../../../app/enhance/enhance-fields";
 import { sortedBy } from "../../../lib/lists/sort";
 import { usePreferences, useSavePreferences } from "../../../queries/account/settings";
 import { ready } from "../../../queries/client/client";
@@ -11,6 +19,7 @@ import { taken } from "../../../ui/dialogs/dialogs";
 import { Select } from "../../../ui/fields/select";
 import { Slider } from "../../../ui/fields/slider";
 import { TextArea } from "../../../ui/fields/text-field";
+import { EachOpening } from "../../../ui/layers/opening";
 import { Icon } from "../../../ui/marks/icon";
 import { undoable } from "../../../ui/notices/undo";
 import { Group, Preview, RecordRow } from "../../../ui/rows/group";
@@ -25,13 +34,13 @@ import {
 import { useChatModelLists } from "../../models/chat-model-options";
 import type { Preset } from "../../models/chat-presets";
 import { ModelSelect } from "../../models/model-select";
+import { thinkingOptions } from "../../models/thinking";
 
 const LEVELS = [
   { value: "low", label: "Low" },
   { value: "medium", label: "Medium" },
   { value: "high", label: "High" },
 ];
-const THINKING = [{ value: "", label: "Default" }, { value: "off", label: "Off" }, ...LEVELS];
 /** Medium is a chat's Variety until it is changed, which is saved as none. */
 const VARIETY = LEVELS.map((l) => (l.value === "medium" ? { ...l, value: "" } : l));
 
@@ -98,14 +107,7 @@ function Presets(props: {
   onDelete: (name: string) => void;
 }) {
   const models = useChatModels();
-  const [editing, setEditing] = createSignal<StoreChatPreset>();
-  const [open, setOpen] = createSignal(false);
-  const [opened, setOpened] = createSignal(0);
-  const edit = (preset?: StoreChatPreset) => {
-    setEditing(preset);
-    setOpened((n) => n + 1);
-    setOpen(true);
-  };
+  const [editing, setEditing] = createSignal<{ saved?: StoreChatPreset }>();
   return (
     <>
       <Group title="Chat Presets">
@@ -114,7 +116,7 @@ function Presets(props: {
           empty="No Presets"
           action={
             props.creates ? (
-              <Button size="sm" variant="secondary" onClick={() => edit()}>
+              <Button size="sm" variant="secondary" onClick={() => setEditing({})}>
                 New Preset
               </Button>
             ) : undefined
@@ -132,7 +134,7 @@ function Presets(props: {
                       {
                         label: "Edit",
                         icon: <Icon of={Pencil} />,
-                        onSelect: () => edit(preset),
+                        onSelect: () => setEditing({ saved: preset }),
                       },
                       {
                         label: "Delete",
@@ -147,27 +149,23 @@ function Presets(props: {
           )}
         </Preview>
       </Group>
-      {/* Each opening starts afresh; it stays mounted while closing. */}
-      <Show when={opened()} keyed>
-        {(_run) => (
+      <EachOpening of={editing()} onClose={() => setEditing(undefined)}>
+        {({ saved }, opening) => (
           <PresetForm
-            title={editing() ? "Edit Preset" : "New Preset"}
-            preset={editing() ?? { name: "", model: "" }}
-            offers={props.offers && !editing()}
+            title={saved ? "Edit Preset" : "New Preset"}
+            preset={saved ?? { name: "", model: "" }}
+            offers={props.offers && !saved}
             refuse={(name, everyone) =>
-              taken(
-                everyone ? (props.sharedNames ?? props.names) : props.names,
-                editing()?.name,
-              )(name)
+              taken(everyone ? (props.sharedNames ?? props.names) : props.names, saved?.name)(name)
             }
-            open={open()}
-            onDone={() => setOpen(false)}
-            onSave={(preset, everyone) => props.onSave(preset, editing()?.name, everyone)}
+            open={opening.open}
+            onDone={opening.onClose}
+            onSave={(preset, everyone) => props.onSave(preset, saved?.name, everyone)}
           >
             {(preset, set) => <SetupFields preset={preset} onChange={set} />}
           </PresetForm>
         )}
-      </Show>
+      </EachOpening>
     </>
   );
 }
@@ -202,7 +200,12 @@ function SetupFields(props: {
 }) {
   const lists = useChatModelLists();
   const models = useChatModels();
+  const preferences = usePreferences();
+  const enhance = useEnhanceChoices();
+  const addOnsDefault = () => chatAddOns(undefined, preferences.data?.enhanceAddOns);
+  const addOns = () => props.preset.enhanceAddOns ?? addOnsDefault();
   const writers = () => [...lists.local(), ...lists.cloud()];
+  const levels = () => ready(models)?.find((m) => m.id === props.preset.model)?.thinking ?? [];
   return (
     <>
       <TextArea
@@ -236,12 +239,12 @@ function SetupFields(props: {
             onChange={(fallbackModel) => props.onChange({ fallbackModel })}
           />
         </Row>
-        <Show when={ready(models)?.find((m) => m.id === props.preset.model)?.reasoning}>
+        <Show when={levels().length}>
           <Row
             label="Thinking"
             hint={
               props.preset.model.startsWith("cloud/")
-                ? "Default is Low in chats and off in Studio's own writing."
+                ? "Default is Low in chats, off in Studio's own writing. Extra High and Max often pass the 45 seconds that writing gets."
                 : undefined
             }
             stack
@@ -250,11 +253,31 @@ function SetupFields(props: {
               hideLabel
               label="Thinking"
               value={props.preset.thinking ?? ""}
-              options={THINKING}
+              options={[
+                { value: "", label: "Default" },
+                ...thinkingOptions(levels(), props.preset.thinking ?? ""),
+              ]}
               onChange={(thinking) => props.onChange({ thinking })}
             />
           </Row>
         </Show>
+        <EnhanceFields
+          hint="Rewrites a chat's prompts together before they run."
+          levels={enhance.levels(CHAT_OFF)}
+          level={enhance.known(props.preset.enhance || OFF)}
+          onLevel={(id) => props.onChange({ enhance: id === OFF ? undefined : id })}
+          onLevelDefault={
+            props.preset.enhance ? () => props.onChange({ enhance: undefined }) : undefined
+          }
+          addOns={enhance.addOns()}
+          on={addOns()}
+          onAddOns={(enhanceAddOns) => props.onChange({ enhanceAddOns })}
+          onAddOnsDefault={
+            sameAddOns(addOns(), addOnsDefault())
+              ? undefined
+              : () => props.onChange({ enhanceAddOns: undefined })
+          }
+        />
         <Row label="Variety" stack>
           <Select
             hideLabel

@@ -75,6 +75,19 @@ func (s *Service) SetInstructions(ctx context.Context, account int64, id, instru
 	return nil
 }
 
+// SetEnhance changes what in names of a chat's Enhance, shows it and returns the chat as it then is.
+func (s *Service) SetEnhance(ctx context.Context, account int64, id string, in wire.ConversationSettings) (c wire.Conversation, err error) {
+	if err = s.Store.Write(ctx, func(tx *sql.Tx) error {
+		c, err = scan(tx.QueryRowContext(ctx, `UPDATE chat_conversations SET enhance=coalesce(?,enhance),
+			enhance_add_ons=CASE WHEN ? THEN NULL ELSE coalesce(?,enhance_add_ons) END WHERE id=? AND account_id=? RETURNING `+fields,
+			in.Enhance, in.EnhanceDefault, wire.ListJSON(in.EnhanceAddOns), id, account))
+		return err
+	}); err != nil {
+		return c, err
+	}
+	return s.Changed(account, c), nil
+}
+
 // ChangeCharacters replaces the characters a chat keeps and shows them.
 func (s *Service) ChangeCharacters(ctx context.Context, account int64, id string, ids []int64) error {
 	var c wire.Conversation
@@ -98,8 +111,8 @@ func setUp(ctx context.Context, tx *sql.Tx, conversation string, p settings.Chat
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE chat_conversations SET model=?,thinking=?,instructions=?,variety=?,servers=?,temperature=?,top_p=?,fallback_model=? WHERE id=?`,
-		p.Model, p.Thinking, strings.TrimSpace(p.Instructions), p.Variety, string(servers), p.Temperature, p.TopP, p.FallbackModel, conversation)
+	_, err = tx.ExecContext(ctx, `UPDATE chat_conversations SET model=?,thinking=?,instructions=?,variety=?,servers=?,enhance=?,enhance_add_ons=?,temperature=?,top_p=?,fallback_model=? WHERE id=?`,
+		p.Model, p.Thinking, strings.TrimSpace(p.Instructions), p.Variety, string(servers), p.Enhance, wire.ListJSON(p.EnhanceAddOns), p.Temperature, p.TopP, p.FallbackModel, conversation)
 	return err
 }
 

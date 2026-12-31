@@ -77,6 +77,26 @@ func (s Side) Phrases() []string {
 
 func (r Ref) Same(o Ref) bool { return r.Kind == o.Kind && strings.EqualFold(r.ID, o.ID) }
 
+// parting is where a person's own words end one like and begin the next.
+var parting = regexp.MustCompile(`[\n;]+|[.!?]+(?:\s+|$)`)
+
+// Parts are the things a side's own words name: a line, a sentence or a place in a list each.
+func (s Side) Parts() []string {
+	var out []string
+	for _, line := range parting.Split(s.Text, -1) {
+		items := []string{line}
+		if strings.Count(line, ",") > 1 {
+			items = strings.Split(line, ",")
+		}
+		for _, item := range items {
+			if item = strings.TrimPrefix(strings.TrimSpace(item), "and "); item != "" {
+				out = append(out, item)
+			}
+		}
+	}
+	return out
+}
+
 // Steering is what an area's prompt writer receives of an account's taste: the likes marked always,
 // the dislikes marked never and the learnt avoidances whatever the area; the other likes and
 // dislikes and what Studio learnt while the area is on.
@@ -151,6 +171,12 @@ func Unwanted(prompt string, never []string) string {
 	return "Your prompt includes " + strings.Join(named, ", ") + ", which the person's taste says never to include; rewrite it leaving them out, never naming or negating them, and describe what is there instead."
 }
 
+// Without is the steering less the Always words and tags named, which a request goes against.
+func (s Steering) Without(always []string) Steering {
+	s.Always.Refs = slices.DeleteFunc(slices.Clone(s.Always.Refs), func(r Ref) bool { return HasFold(always, r.ID) })
+	return s
+}
+
 // Complete is a prompt with each word or tag the account always includes that it doesn't name,
 // added at the end of what it describes, before any sound or music section; an empty prompt stays empty.
 func (s Steering) Complete(prompt string) string {
@@ -215,10 +241,13 @@ func (s Steering) TraitLean(id string) float64 {
 const shownLearnt = 12
 
 // Sampled is the steering with at most n of its liked words and tags, and of its learnt words or themes, drawn at random, so writers
-// rotate through everything they like rather than always leaning on the same few.
+// rotate through everything they like rather than always leaning on the same few. Of what their own words name it has half.
 func (s Steering) Sampled(rng *rand.Rand, n int) Steering {
 	rest, words := s.Apart()
 	rest.Likes.Refs = append(rest.Likes.Refs, prompts.Sample(rng, words, n)...)
+	if parts := rest.Likes.Parts(); len(parts) > 1 {
+		rest.Likes.Text = strings.Join(prompts.Sample(rng, parts, min(n, (len(parts)+1)/2)), "; ")
+	}
 	rest.LearntWords = prompts.Sample(rng, rest.LearntWords, n)
 	rest.Themes = prompts.Sample(rng, rest.Themes, min(n, drawnThemes))
 	return rest

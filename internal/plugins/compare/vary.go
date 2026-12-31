@@ -1,10 +1,9 @@
 package compare
 
 import (
-	"crypto/rand"
-	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"math/rand/v2"
 	"slices"
 	"strings"
 
@@ -21,7 +20,7 @@ type variation struct {
 }
 
 func (v variation) variants(provider func(kind, model string) provenance.Provider) ([]variantInput, error) {
-	if len(v.Values) < 2 || v.Axis == "strength" && v.LoRA == "" {
+	if len(v.Values) < 2 || v.Axis == "strength" && strings.TrimSpace(v.LoRA) == "" {
 		return nil, errInput
 	}
 	out := make([]variantInput, 0, len(v.Values))
@@ -45,7 +44,7 @@ func (v variation) variants(provider func(kind, model string) provenance.Provide
 			variant.Settings.Prompt = text
 			variant.Label = fmt.Sprintf("Prompt %d", i+1)
 		case "size":
-			if json.Unmarshal(raw, &text) != nil || text == "" || len(text) > 32 {
+			if json.Unmarshal(raw, &text) != nil || strings.TrimSpace(text) == "" || len(text) > 32 {
 				return nil, errInput
 			}
 			variant.Settings.Size = text
@@ -73,9 +72,7 @@ func (v variation) variants(provider func(kind, model string) provenance.Provide
 	}
 	// Variants share one seed unless the seed is what changes, so only the axis differs.
 	if v.Axis != "seed" && v.Base.Settings.Seed == nil {
-		var b [4]byte
-		_, _ = rand.Read(b[:])
-		seed := uint64(binary.BigEndian.Uint32(b[:]))
+		seed := uint64(rand.Uint32())
 		for i := range out {
 			out[i].Settings.Seed = &seed
 		}

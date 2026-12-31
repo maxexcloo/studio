@@ -2,6 +2,7 @@ package ideas
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -358,5 +359,86 @@ func TestIdeasStartFromWhatTheBriefOpensOn(t *testing.T) {
 		if system, user := w.asked[0].Content, w.asked[1].Content; !strings.HasSuffix(user, want) || strings.Contains(system, "a different starting point in what they like") != (opens == "") {
 			t.Errorf("opening on %q asked:\n%s\n%s", opens, system, user)
 		}
+	}
+}
+
+// Ideas named now may be kept as JSON and chosen from later, as Choose would at once, and a turn for the embedding
+// model goes ahead of a wait lately given up on.
+func TestIdeasNamedNowAreChosenLater(t *testing.T) {
+	t.Parallel()
+	w := &writer{list: func(int) string {
+		return `{"ideas":["boats at the harbor","fog over a pier","a fox in the woods","a baker at dawn","a dune at noon","rain on the dock"]}`
+	}}
+	compiler := Compiler{Ask: w.ask, Embed: meaning, Embedder: "embed", Memory: NewMemory(), Background: true}
+	named, err := compiler.Name(t.Context(), Brief{}, 2)
+	if err != nil || len(named.Ideas) != 6 || named.Wanted != 2 || len(named.Plan.Ideas) != 0 {
+		t.Fatalf("named %+v, %v", named, err)
+	}
+	raw, err := json.Marshal(named)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kept Candidates
+	if err := json.Unmarshal(raw, &kept); err != nil {
+		t.Fatal(err)
+	}
+	compiler.Memory.wait()
+	if plan := compiler.Keep(t.Context(), Brief{}, kept); plan.Compared != "" || len(plan.Ideas) != 2 || len(plan.Lost) != 1 {
+		t.Errorf("while its turn is given up on: %+v", plan)
+	}
+	compiler.Turn = true
+	first := compiler.Keep(t.Context(), Brief{}, kept)
+	if first.Compared != "embed" || len(first.Ideas) != 2 || len(first.Lost) != 0 || first.Given != 6 {
+		t.Errorf("in its turn: %+v", first)
+	}
+	if again := compiler.Keep(t.Context(), Brief{}, kept); !slices.Equal(again.Ideas, first.Ideas) {
+		t.Errorf("chose %q, then %q", first.Ideas, again.Ideas)
+	}
+}
+
+// Clips that start from a picture can differ only in what happens, so that alone is summed up for them,
+// apart from the digest of an account's other work.
+func TestClipsAreSteeredByWhatHappensInThem(t *testing.T) {
+	t.Parallel()
+	w := &writer{overused: `{"overused":["mending nets"]}`}
+	var summed []string
+	compiler := Compiler{Memory: NewMemory(), Ask: func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
+		if strings.Contains(messages[0].Content, `{"overused": `) {
+			summed = append(summed, messages[0].Content)
+		}
+		return w.ask(ctx, messages)
+	}}
+	for _, opens := range []string{"", "A keeper on the pier", "Another keeper", ""} {
+		if _, err := compiler.Choose(t.Context(), Brief{Kind: "video", Opens: opens, Recent: recent(20)}, 1); err != nil {
+			t.Fatal(err)
+		}
+		if happen := strings.Contains(w.asked[1].Content, "These keep happening in their recent clips"); happen != (opens != "") || !strings.Contains(w.asked[1].Content, "- mending nets") {
+			t.Errorf("opening on %q was steered by: %s", opens, w.asked[1].Content)
+		}
+	}
+	ending := strings.Repeat("she waits and waits ", 25) + "then the lamp goes out"
+	var told string
+	asking := Compiler{Ask: func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
+		if strings.Contains(messages[0].Content, `{"overused": `) {
+			told = messages[1].Content
+		}
+		return w.ask(ctx, messages)
+	}}
+	if _, err := asking.Choose(t.Context(), Brief{Kind: "video", Opens: "A keeper", Recent: append([]string{ending}, recent(10)...)}, 1); err != nil || !strings.Contains(told, "then the lamp goes out") {
+		t.Errorf("the digest wasn't told how a clip ends: %q, %v", told, err)
+	}
+	if len(summed) != 2 || strings.Contains(summed[0], "Leave out who is there") || !strings.Contains(summed[1], "Leave out who is there, how they look and where they are") {
+		t.Errorf("summed up %d times: %q", len(summed), summed)
+	}
+}
+
+// Ideas that start from a picture keep apart from how a long clip ends, too.
+func TestIdeasKeepApartFromHowAClipEnds(t *testing.T) {
+	t.Parallel()
+	recent := []string{strings.Repeat("she waits and waits ", 28) + "then walks to the harbor"}
+	compiler := Compiler{Embed: meaning, Embedder: "embed", Memory: NewMemory()}
+	picked, _, lost := compiler.Select(t.Context(), Brief{Kind: "video", Opens: "A keeper", Recent: recent}, []string{"she runs to the harbor", "she runs to the woods"}, 1)
+	if lost != "" || !slices.Equal(picked, []int{1}) {
+		t.Errorf("picked %v, %q", picked, lost)
 	}
 }

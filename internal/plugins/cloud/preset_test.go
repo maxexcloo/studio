@@ -111,7 +111,7 @@ func TestAPresetThinksAsItWritesOnlyWhereItSays(t *testing.T) {
 			return err
 		},
 		"vision": func(ctx context.Context) error {
-			_, err := cloud.Gateway.VisionReply(ctx, "cloud/writer", "Look.", nil)
+			_, err := radiance.See(ctx, cloud.Gateway, "cloud/writer", "Look.", nil)
 			return err
 		},
 	}

@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 
 	"github.com/maxexcloo/studio/internal/assistant"
+	"github.com/maxexcloo/studio/internal/library/guides"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
 	"github.com/maxexcloo/studio/internal/plugins/chat/promptlist"
@@ -44,12 +45,14 @@ type Batch struct {
 	parent, ctx context.Context
 	cancel      context.CancelCauseFunc
 	written     *writer.Writings
+	// aside are the Always words the call's request goes against, which a reworded prompt leaves out too.
+	aside []string
 	// shared is what the tool keeps between the prompts' calls.
 	shared *tools.Batch
-	// sceneGuides are the prompting guides the call's scenes are written to, which a call for scenes sets
-	// (scened) before any is ready.
-	sceneGuides []string
-	scened      bool
+	// writtenTo is the prompting guide the call's prompts are written to, where Studio writes or rewrites
+	// them (guided), which is set before any is ready.
+	writtenTo []string
+	guided    bool
 	// was is the title an unnamed run queues under until it is named.
 	was string
 
@@ -60,18 +63,26 @@ type Batch struct {
 	worked   chan struct{}
 
 	// mu guards the prompts: as the call gave them, as they queue, and why any was turned down.
-	mu       sync.Mutex
-	given    []string
-	final    []string
-	rejected map[int]string
+	mu    sync.Mutex
+	given []string
+	final []string
+	// negatives are those written for the prompts, in final's order, where any is.
+	negatives []string
+	rejected  map[int]string
 
 	// saving is held while a prompt queues or the reply is saved, so the thread has one of each. The
 	// rest is the queueing goroutine's until it ends, but for whole, which says all of the reply is
 	// saved.
-	saving  sync.Mutex
-	whole   bool
-	copies  map[string]int
-	queued  []int
+	saving sync.Mutex
+	whole  bool
+	copies map[string]int
+	queued []int
+	// told is what the model hears of the picture the rest follow, led whether they do and tries how many
+	// were to be it. holding says it is being made.
+	told    string
+	led     bool
+	tries   int
+	holding atomic.Bool
 	out     any
 	refused string
 	result  wire.Message
@@ -95,10 +106,14 @@ type batchCall struct {
 	// which never queue again.
 	before, cut []string
 	repeat      bool
+	// person says one person runs through the call's pictures, so the first made is the others' reference.
+	person bool
 	// total is how many prompts the call has, or 0 while that isn't known.
 	total int
 	// tell is the call's result as the model reads it.
 	tell func(result any) string
+	// how the call's prompts are rewritten together before any queues, or nil.
+	how *writer.Enhancing
 	// rerun is a run the person asked for from a call's card, which no message cuts short.
 	rerun bool
 
@@ -111,13 +126,22 @@ type batchCall struct {
 }
 
 func (s *Service) newBatch(ctx context.Context, a accounts.Account, c wire.Conversation, call batchCall) *Batch {
+	if call.how != nil {
+		// They queue as they were rewritten.
+		call.args = without(call.args, "enhance", "enhance_add_ons")
+	}
 	b := &Batch{s: s, batchCall: call, a: a, c: c, parent: ctx, was: cmp.Or(assistant.MenuText(call.asked, 60), c.Title),
 		ready: make(chan int, promptlist.Max), worked: make(chan struct{}), rejected: map[int]string{}, copies: map[string]int{}}
 	if b.written = writer.WritingsOf(ctx); b.written == nil {
 		ctx, b.written = writer.WithWritings(ctx, c.Model)
 	}
 	b.ctx, b.cancel = context.WithCancelCause(ctx)
-	b.shared = &tools.Batch{Record: b.record}
+	b.shared = &tools.Batch{Record: b.record, Pictured: call.person}
+	var given struct {
+		SetAside []string `json:"set_aside"`
+	}
+	_ = json.Unmarshal(call.args, &given)
+	b.aside = given.SetAside
 	if b.tell == nil {
 		b.tell = func(result any) string {
 			raw, _ := json.Marshal(result)
@@ -188,13 +212,16 @@ func (b *Batch) run(scenes int) (any, error) {
 			}
 			return map[string]string{"error": err.Error()}, nil
 		}
-		b.sceneGuides, b.scened = brief.Guides, true
+		b.writtenTo, b.guided = brief.Guides, true
 	}
 	if refusal := b.check(b.total); refusal != "" {
 		if b.parent.Err() != nil {
 			return nil, context.Cause(b.parent)
 		}
 		return map[string]string{"error": refusal}, nil
+	}
+	if b.how != nil {
+		return b.enhance(list)
 	}
 	if scenes == 0 {
 		for _, prompt := range list {
@@ -251,12 +278,12 @@ func (b *Batch) add(prompt string) {
 	b.given, b.final = append(b.given, prompt), append(b.final, prompt)
 	switch {
 	case i >= promptlist.Max:
-		b.rejected[i] = fmt.Sprintf("one call queues at most %d prompts; queue the rest in further calls", promptlist.Max)
+		b.rejected[i] = tooMany
 	case len(promptlist.Repeats(b.c.Variety, b.cut, []string{prompt}, promptlist.AllAsked(b.c, b.said))) > 0:
-		b.rejected[i] = "already queued by the call that was cut short"
+		b.rejected[i] = alreadyCut
 	}
 	_, rejected := b.rejected[i]
-	so, _ := json.Marshal(map[string][]string{"prompts": b.given})
+	so, _ := json.Marshal(map[string][]string{"prompts": b.given, "set_aside": b.aside})
 	b.mu.Unlock()
 	if rejected {
 		return
@@ -286,6 +313,9 @@ func (b *Batch) work() {
 	}
 	for i := range b.ready {
 		if b.ctx.Err() == nil {
+			b.followFirst()
+		}
+		if b.ctx.Err() == nil {
 			b.queue(i)
 		}
 	}
@@ -302,11 +332,14 @@ func (b *Batch) queue(i int) {
 	b.pending = nil
 	b.queued = append(b.queued, i)
 	ctx := b.ctx
-	if b.scened {
-		ctx = tools.WithGuides(ctx, b.sceneGuides)
+	if b.guided {
+		ctx = tools.WithGuides(ctx, b.writtenTo)
+	}
+	if b.how != nil {
+		ctx = guides.Following(ctx, b.how.Follows())
 	}
 	out, err := b.s.callTool(jobrequest.WithRunTitle(b.shared.Queueing(ctx, b.copies[prompt]), b.was), b.a, b.c, b.asked, "generate", b.tool,
-		b.arguments([]string{prompt}, []string{b.title(i)}))
+		b.negated(i, b.arguments([]string{b.following(prompt)}, []string{b.title(i)})))
 	b.copies[prompt]++
 	if len(b.shared.Jobs()) == had {
 		b.queued = b.queued[:len(b.queued)-1]
@@ -448,6 +481,8 @@ func (b *Batch) Finish(wrote error) (any, error) {
 		return b.with(turnedDown, b.unfinished(jobs, cutBySteer)), nil
 	case len(jobs) > 0 && late:
 		return b.with(turnedDown, b.unfinished(jobs, fmt.Sprintf(cutByOrder, strings.Join(b.late.afterwards(), ", ")))), nil
+	case len(jobs) > 0 && errors.Is(context.Cause(b.ctx), errFirstStopped):
+		return b.with(turnedDown, b.unfinished(jobs, cutByFirst)), nil
 	case len(jobs) > 0 && wrote != nil:
 		return b.with(turnedDown, b.unfinished(jobs, cutByWriter)), nil
 	case len(jobs) > 0:
@@ -505,11 +540,14 @@ func (b *Batch) turnedDown() []rejection {
 	return out
 }
 
-// with is a result with the prompts turned down beside it, leaving the tool's own copy as it is.
+// with is a result with the prompts turned down and what became of one person beside it, leaving the tool's own copy as it is.
 func (b *Batch) with(turnedDown []rejection, result map[string]any) map[string]any {
 	result = maps.Clone(result)
 	if len(turnedDown) > 0 {
 		result["rejected"] = turnedDown
+	}
+	if b.told != "" {
+		result["samePerson"] = b.told
 	}
 	return result
 }

@@ -9,7 +9,6 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
-	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/characters"
@@ -158,15 +157,13 @@ func (s *Service) Verdict(ctx context.Context, a accounts.Account, in wire.Feedb
 }
 
 type Decision struct {
-	kept      []int64
-	variation int64
+	kept []int64
 	// character is whom a character card's verdict saved.
 	character *characters.Character
 }
 
-// Decide records a verdict on a ready card: its members' choices, the taste rating, the media
-// verdicts a like or a disliking pass sets, and a variation card for the first liked result, but for a
-// clip whose picture had its own (retakes).
+// Decide records a verdict on a ready card: its members' choices, the taste rating and the media verdicts
+// a like or a disliking pass sets. A like teaches; it never has its picture or clip made again.
 func (s *Service) Decide(ctx context.Context, tx *sql.Tx, account, id int64, vote wire.Feedback) (Decision, error) {
 	var out Decision
 	c, err := readCard(ctx, tx, account, id)
@@ -198,7 +195,6 @@ func (s *Service) Decide(ctx context.Context, tx *sql.Tx, account, id int64, vot
 	}
 	weights := map[int64]float64{}
 	var passed []int64
-	var liked int64
 	for _, media := range ids {
 		ch := choices[media]
 		verdict := ""
@@ -225,11 +221,6 @@ func (s *Service) Decide(ctx context.Context, tx *sql.Tx, account, id int64, vot
 		if ch.verdict != "pass" {
 			out.kept = append(out.kept, media)
 		}
-		if ch.verdict == "like" {
-			if liked == 0 {
-				liked = media
-			}
-		}
 	}
 	if err := s.Taste().Pass(ctx, tx, account, id, passed); err != nil {
 		return out, err
@@ -247,32 +238,9 @@ func (s *Service) Decide(ctx context.Context, tx *sql.Tx, account, id int64, vot
 	if reason == "" && (vote.Action == "dislike" || vote.Action == "neither") {
 		reason = "skip"
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE dream_cards SET status='decided',verdict=?,rating_id=?,decided_at=?,pass_reason=?,decided_by='you',undone_at=NULL WHERE id=?`,
-		vote.Action, rating, now, reason, id); err != nil {
-		return out, err
-	}
-	if liked != 0 && c.Kind == "video" {
-		if again, err := retakes(ctx, tx, account, c, liked); err != nil || again {
-			return out, err
-		}
-	}
-	if liked != 0 {
-		err = tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,members,source,question,kind,status,prompt,reason,source_id,parent_card,created_at,project_id,provider,inputs)
-			VALUES (?,'pair',2,'love','Which take?',?,'pending',?,'Growing an idea you loved',?,?,?,?,?,json_object('sourceMedia',?)) RETURNING id`,
-			account, c.Kind, c.Prompt, liked, id, now, c.ProjectID, c.Provider, liked).Scan(&out.variation)
-	}
+	_, err = tx.ExecContext(ctx, `UPDATE dream_cards SET status='decided',verdict=?,rating_id=?,decided_at=?,pass_reason=?,decided_by='you',undone_at=NULL WHERE id=?`,
+		vote.Action, rating, now, reason, id)
 	return out, err
-}
-
-// retakes reports whether a liked clip gets no love pair: it is one's take itself, or a standing card
-// already made more clips from its opening picture. So a picture gets one pair, however many of its
-// clips are liked. An image's takes are written as new scenes, so they need no such limit.
-func retakes(ctx context.Context, tx *sql.Tx, account int64, c cardRow, clip int64) (again bool, err error) {
-	if c.Source == "love" {
-		return true, nil
-	}
-	err = tx.QueryRowContext(ctx, `SELECT coalesce(`+learn.OpeningOf("m.job_id")+` IN `+learn.Retaken("'love','comparison','remaster'", "0")+`,0) FROM media m WHERE m.id=?2`, account, clip).Scan(&again)
-	return again, err
 }
 
 // setMember stores a member's choice and, for a like or disliking pass, its media verdict (star or hide), keeping
@@ -306,9 +274,6 @@ func setMember(ctx context.Context, tx *sql.Tx, account, card, media int64, choi
 
 func (s *Service) Decided(account, id int64, action string, outcome Decision) {
 	plugin.DreamCardChanged.Publish(s.Publish, account, plugin.DreamCard{ID: id, Status: "decided", Verdict: action, TasteChanged: true, GalleryAdded: &outcome.kept})
-	if outcome.variation != 0 {
-		plugin.DreamCardChanged.Publish(s.Publish, account, plugin.DreamCard{ID: outcome.variation, Status: "pending"})
-	}
 	if outcome.character != nil {
 		characters.CharacterSaved.Publish(s.Publish, account, *outcome.character)
 	}

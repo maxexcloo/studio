@@ -2,14 +2,14 @@ import { createSignal } from "solid-js";
 
 import type { StoreCharacter } from "../../api/types.gen";
 
-/** The pictures by role; each `stage` is made from those of the stages before it. */
+/** The pictures by role; each `stage` is made from those of the stages before it, and one `byHand` only when asked for by itself, as models seldom get it right. */
 export const ROLES = [
-  { role: "face", label: "Face", stage: 0 },
-  { role: "body", label: "Full Body", stage: 1 },
-  { role: "turnaround", label: "Turnaround", stage: 1 },
-  { role: "angle", label: "Three-Quarter", stage: 2 },
-  { role: "expressions", label: "Expressions", stage: 2 },
-  { role: "scene", label: "Scene", stage: 2 },
+  { role: "face", label: "Face", stage: 0, byHand: false },
+  { role: "body", label: "Full Body", stage: 1, byHand: false },
+  { role: "turnaround", label: "Turnaround", stage: 1, byHand: false },
+  { role: "angle", label: "Three-Quarter", stage: 2, byHand: true },
+  { role: "expressions", label: "Expressions", stage: 2, byHand: true },
+  { role: "scene", label: "Scene", stage: 2, byHand: false },
 ] as const;
 export type Role = (typeof ROLES)[number]["role"];
 

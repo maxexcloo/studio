@@ -20,7 +20,7 @@ import { PickerHeading } from "../../../ui/pickers/grouped-picker";
 import { Choice } from "../../../ui/pickers/picker-chip";
 import { sentPictures } from "../../models/profile";
 import { useCurrent } from "../draft/current";
-import { composer, draft } from "../draft/draft";
+import { composer, draft, type Kind } from "../draft/draft";
 import { setBusy, stoppable } from "../prompt/proposal";
 import { askIdeas, type PromptChoice, useChoices } from "./queries";
 
@@ -56,16 +56,20 @@ export const changeMode = (current: MediaModel | undefined) =>
       ? "edit"
       : "recreate";
 
-/** Asks the assistant while the composer says `status`, which Stop Assistance ends, then hands on its answer. */
+/**
+ * Asks the assistant while the composer says `status`, which Stop Assistance ends, then hands on its
+ * answer and the output it was asked for, which may no longer be the one being composed.
+ */
 export async function assist(
   status: string,
   body: AssistantInputInput,
-  done: (out: Awaited<ReturnType<typeof askAssistant>>) => void,
+  done: (out: Awaited<ReturnType<typeof askAssistant>>, kind: Kind) => void,
 ) {
+  const { kind } = composer;
   setBusy(status);
   try {
     const out = await stoppable((signal) => askAssistant(body, signal));
-    if (out) done(out);
+    if (out) done(out, kind);
   } catch (e) {
     reportError(e);
   } finally {

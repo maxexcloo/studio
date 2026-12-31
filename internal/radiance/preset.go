@@ -21,6 +21,23 @@ type Preset struct {
 	settings.ChatPreset
 }
 
+// Choice is a model chosen to write or read images, with what chose it.
+type Choice struct {
+	Model
+	// Preset is the preset that chose the model, or nil where it was named itself.
+	Preset *Preset `json:"-"`
+	// Why is why the account's writer is this model (Assistant.Prefers).
+	Why statistics.ModelReason `json:"-"`
+}
+
+// Named is what names the model to a writer: the preset that chose it, else its ID.
+func (c Choice) Named() string {
+	if c.Preset != nil {
+		return c.Preset.ID
+	}
+	return c.ID
+}
+
 // Variety tells a writer how far a batch's prompts should differ, by a chat's or preset's Variety.
 var Variety = map[string]string{
 	"low":  " Keep the prompts of one batch close to one another: the same subject, composition and setting, varying only small details such as pose, expression or lighting, unless the person asks otherwise.",
@@ -75,8 +92,8 @@ func (p *Preset) effort() string {
 }
 
 // thinkingRoom is what a job's reply cap leaves for the reasoning a preset asks for, which counts
-// toward it.
-var thinkingRoom = map[string]int{"low": 2000, "medium": 6000, "high": 12000}
+// toward it. Each level past high has twice the one before. Radiance cuts a cap to what a model's context leaves.
+var thinkingRoom = map[string]int{"minimal": 1000, "low": 2000, "medium": 6000, "high": 12000, "xhigh": 24000, "max": 48000}
 
 type samplingKey struct{}
 
@@ -143,7 +160,7 @@ func (a *Assistant) chosen(ctx context.Context, id string) (string, *Preset) {
 // preset is the preset model was chosen by for the call (For), or nil where a setting names the
 // model itself or the assistant picked another.
 func (a *Assistant) preset(ctx context.Context, model string) *Preset {
-	if own, _ := ctx.Value(preferredKey{}).(Model); own.Preset != nil && own.ID == model {
+	if own, _ := ctx.Value(preferredKey{}).(Choice); own.Preset != nil && own.ID == model {
 		return own.Preset
 	}
 	if usual, p, _ := a.pick(ctx); p != nil && usual == model {
@@ -251,7 +268,7 @@ func LocalChat(client *Client, db *models.Store) func(context.Context, accounts.
 			return "", ErrNoModel
 		}
 		reply, err := Begin(Fit(ctx, m), m, LoadLimit, false, func(ctx context.Context) (ChatMessage, error) {
-			return client.Chat(ctx, m.ID, messages, nil, nil)
+			return Ask(ctx, client, m.ID, messages, nil, nil)
 		})
 		return WithoutThinking(reply.Content), err
 	}

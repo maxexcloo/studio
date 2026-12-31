@@ -35,7 +35,7 @@ const nextPage = (last: Listing, pages: Listing[]) => nextCursor(last, pages.len
 export const civitaiKeys = {
   all: ["plugin", "civitai"],
   bookmarks: ["plugin", "civitai", "bookmarks"],
-  /** Set as a check for LoRA updates ends; nothing reads it yet (#5665). */
+  /** Whether a check for LoRA updates asked for here is under way. */
   checking: ["plugin", "civitai", "checking"],
   comments: (kind: string, id: number) => ["plugin", "civitai", "comments", kind, id],
   enums: ["plugin", "civitai", "enums"],
@@ -75,7 +75,7 @@ const fresh = 5 * 60_000;
  * A listing keeps its pages, and so its place, for half an hour after it is left. It never refetches
  * by itself, which would ask Civitai for every page again; Refresh does.
  */
-const listed = { gcTime: 30 * 60_000, staleTime: Infinity };
+const listed = { gcTime: 30 * 60_000 };
 
 /** The most IDs one request takes. */
 const IDS = 200;
@@ -89,6 +89,11 @@ async function byId<T>(ids: number[], read: (ids: string[]) => Promise<T[]>) {
 }
 
 export const civitaiQueries = {
+  /**
+   * Whether a check for LoRA updates asked for here is under way: set as it is asked for, until its
+   * event. Read again, as after Studio restarts, it says none is.
+   */
+  checking: () => queryOptions({ queryFn: () => false, queryKey: civitaiKeys.checking }),
   /** The account's saved models and media, newest first, with its lists. */
   bookmarks: () =>
     queryOptions({
@@ -100,7 +105,6 @@ export const civitaiQueries = {
     queryOptions({
       queryFn: () => api.request("GET /api/plugins/civitai/enums"),
       queryKey: civitaiKeys.enums,
-      staleTime: Infinity,
     }),
   /** A creator by name: how they write it, their models' count and their picture. */
   creator: (name: string) =>
@@ -175,7 +179,6 @@ export const civitaiQueries = {
           params: { id: String(id) },
         }),
       queryKey: civitaiKeys.metadata(id),
-      staleTime: Infinity,
     }),
   model: (id: number) =>
     queryOptions({

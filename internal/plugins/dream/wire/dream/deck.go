@@ -80,6 +80,22 @@ type Sameness struct {
 	Results []int64 `json:"results"`
 }
 
+// SourceRate is what became of the judged results of one kind's cards from one source (Card.Source).
+type SourceRate struct {
+	Kind   string `json:"kind"`
+	Source string `json:"source"`
+	Cards  int    `json:"cards"`
+	// Liked, Accepted and Disliked are the person's own verdicts; SetAside is what Dream discarded itself.
+	Liked    int `json:"liked"`
+	Accepted int `json:"accepted"`
+	Disliked int `json:"disliked"`
+	SetAside int `json:"setAside"`
+}
+
+type SourceRates struct {
+	Sources []SourceRate `json:"sources"`
+}
+
 type LikeRates struct {
 	Profiles []LikeRate `json:"profiles"`
 	LoRAs    []LikeRate `json:"loras"`

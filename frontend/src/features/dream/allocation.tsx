@@ -50,14 +50,14 @@ const kinds = (state: DreamState) =>
     q: state[k.kind],
   }));
 
-/** Today's share of a kind's cards from each source of the mix that gave any, or nothing before its first. */
+/** Today's share of a kind's results that were asked for, compared or new, each where there are any. */
 const shares = (state: DreamState, kind: DreamKind) => {
   const s = state.today?.[kind];
-  const total = s ? s.comparison + s.existing + s.new : 0;
+  const total = s ? s.asked + s.comparison + s.new : 0;
   if (!s || !total) return "";
   return [
+    ["Asked For", s.asked] as const,
     ["Comparisons", s.comparison] as const,
-    ["Gallery", s.existing] as const,
     ["New", s.new] as const,
   ]
     .filter(([, n]) => n)

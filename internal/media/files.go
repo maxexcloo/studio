@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"os/exec"
@@ -73,20 +74,21 @@ func New(root string, db *store.Store, hub *events.Hub) (*Files, error) {
 	if err := os.MkdirAll(root, 0o700); err != nil {
 		return nil, err
 	}
-	entries, err := os.ReadDir(root)
-	if err != nil {
-		return nil, err
-	}
-	for _, entry := range entries {
-		if strings.HasPrefix(entry.Name(), ".staging-") {
-			if err := os.RemoveAll(filepath.Join(root, entry.Name())); err != nil {
-				return nil, err
-			}
-		}
-	}
 	rootDir, err := os.OpenRoot(root)
 	if err != nil {
 		return nil, err
+	}
+	// Files a run that ended part-way left on their way in.
+	for _, pattern := range []string{".staging-*", remoteDir + "/.*"} {
+		names, err := fs.Glob(rootDir.FS(), pattern)
+		if err != nil {
+			return nil, err
+		}
+		for _, name := range names {
+			if err := rootDir.RemoveAll(name); err != nil {
+				return nil, err
+			}
+		}
 	}
 	f := &Files{db: db, hub: hub, root: root, dir: rootDir, thumbnail: thumbnail, remoteThumbnail: remoteThumbnail, display: display, playback: playback, clean: clean, cleaning: make(chan struct{}, 2),
 		making: map[string]chan struct{}{}, encoding: make(chan struct{}, encoders()), wake: make(chan struct{}, 1),
@@ -118,7 +120,7 @@ func remoteThumbnail(ctx context.Context, input, output string) error {
 
 // webp writes a WebP of input's first frame, its long edge at most edge.
 // More holds ffmpeg's arguments for another output of the same input, made before it. It names ffmpeg's last
-// complaint when it fails.
+// complaint when it fails. The frame goes to WebP as RGB, as a grabbed one does (frame), so a clip's poster has its colours.
 func webp(ctx context.Context, input, output string, edge, quality int, more ...string) error {
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
@@ -127,7 +129,7 @@ func webp(ctx context.Context, input, output string, edge, quality int, more ...
 		"-protocol_whitelist", "file", "-threads", "1", "-i", input}, more...)
 	args = append(args, "-map", "0:v:0", "-map_metadata", "-1", "-frames:v", "1", "-filter_threads", "1", "-vf",
 		fmt.Sprintf("scale=w='min(%d,iw)':h='min(%[1]d,ih)':force_original_aspect_ratio=decrease", edge),
-		"-c:v", "libwebp", "-quality", fmt.Sprint(quality), "-threads", "1", "-f", "webp", output)
+		"-c:v", "libwebp", "-pix_fmt", "bgra", "-quality", fmt.Sprint(quality), "-threads", "1", "-f", "webp", output)
 	cmd := exec.CommandContext(ctx, "ffmpeg", args...)
 	cmd.Stderr = &stderr
 	err := cmd.Run()

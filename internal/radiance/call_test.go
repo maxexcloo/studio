@@ -53,7 +53,7 @@ func TestACallCountsEveryRequestItTook(t *testing.T) {
 	defer server.Close()
 	db := callStore(t)
 	client := New(server.URL, "")
-	client.Samples = db.Statistics
+	client.Samples = Recording(db.Statistics)
 	open := Model{ID: "open", State: "resident"}
 	open.Capabilities.Chat = true
 	var fail error
@@ -140,7 +140,7 @@ func TestChoicesSayWhy(t *testing.T) {
 		"away":       {background, []Model{resident("usual"), resident("away")}, "", "away", statistics.ReasonAway},
 		"dream":      {WithSteadyModel(background), []Model{resident("usual"), resident("away")}, "", "away", statistics.ReasonDream},
 		"open":       {t.Context(), []Model{resident("other")}, "", "other", statistics.ReasonOpen},
-		"uncensored": {WithPreferred(t.Context(), resident("own")), []Model{resident("usual"), resident("own")}, "", "own", statistics.ReasonUncensored},
+		"uncensored": {WithPreferred(t.Context(), Choice{Model: resident("own")}), []Model{resident("usual"), resident("own")}, "", "own", statistics.ReasonUncensored},
 	} {
 		ctx, done := WithCall(c.ctx)
 		model, _ := a.Local(ctx, c.models, c.preferred, true)

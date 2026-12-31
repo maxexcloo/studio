@@ -15,22 +15,24 @@ type jobSetting struct {
 }
 
 // jobSettings is the one place a text job's temperature and reply cap are set. New scenes sample
-// freely, a clip's motion less so its format holds, and a judge not at all.
+// freely and a judge not at all. The rest keep their model's own, the only one Kimi takes.
 var jobSettings = map[string]jobSetting{
-	"benchmark":    {temperature: new(0.0), tokens: 200},
-	"caption":      {tokens: 400},
-	"chat-prompts": {temperature: new(1.0), tokens: 500, each: 350, least: 2000},
-	"describe":     {tokens: 800},
-	"dream":        {temperature: new(1.0), tokens: 1500},
-	"ideas":        {temperature: new(1.0), tokens: 700, each: 90, least: 2500},
-	"ideas-digest": {tokens: 500},
-	"ideas-prompt": {temperature: new(1.0), tokens: 500, each: 700, least: 2000},
-	"inspect":      {tokens: 400},
-	"motion":       {temperature: new(0.8), tokens: 3000},
-	"next-steps":   {temperature: new(0.9), tokens: 4500},
-	"quality":      {tokens: 650},
-	"run-name":     {tokens: 300},
-	"storyboard":   {tokens: 500, each: 350, least: 2000},
+	"benchmark":       {temperature: new(0.0), tokens: 200},
+	"caption":         {tokens: 400},
+	"character-check": {temperature: new(0.0), tokens: 300},
+	"chat-prompts":    {temperature: new(1.0), tokens: 500, each: 350, least: 2000},
+	"describe":        {tokens: 800},
+	"dream":           {temperature: new(1.0), tokens: 1500},
+	"enhance-batch":   {tokens: 500, each: 450, least: 2000},
+	"ideas":           {temperature: new(1.0), tokens: 700, each: 90, least: 2500},
+	"ideas-digest":    {tokens: 500},
+	"ideas-prompt":    {temperature: new(1.0), tokens: 500, each: 700, least: 2000},
+	"inspect":         {tokens: 400},
+	"motion":          {tokens: 3000},
+	"next-steps":      {tokens: 4500},
+	"quality":         {tokens: 650},
+	"run-name":        {tokens: 300},
+	"storyboard":      {tokens: 500, each: 350, least: 2000},
 }
 
 // mostTokens is as long a reply as a job writing many prompts may ask for.

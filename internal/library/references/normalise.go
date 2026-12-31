@@ -279,7 +279,7 @@ func (s *Service) catalogue(ctx context.Context) (catalogue, error) {
 	// A job or preference asks for no enhancing with "off".
 	c.add("template", "off")
 	err = s.store.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, "SELECT kind, id, data FROM library_items WHERE owner_id=0 AND kind IN (?, 'loras') OR kind='styles'", records.ModelKind)
+		rows, err := tx.QueryContext(ctx, "SELECT kind, id, data FROM library_items WHERE (owner_id=0 AND kind IN (?, 'loras')) OR kind='styles'", records.ModelKind)
 		if err != nil {
 			return err
 		}

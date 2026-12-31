@@ -8,9 +8,12 @@ import { Icon } from "../../../ui/marks/icon";
 import { SQUARE } from "../../../ui/media/tile-corners";
 import { Menu } from "../../../ui/menus/menu";
 import {
+  composer,
+  type Draft,
   draft,
   droppedId,
   droppedReference,
+  referenceFailed,
   REFERENCE_FIELDS,
   saidBy,
   updateDraft,
@@ -105,18 +108,23 @@ export function Slots(props: {
               e.preventDefault();
               e.stopPropagation();
               if (dropped.length) return props.onFiles(dropped, i());
-              if (props.field === "references" || props.field === "pictures")
-                return void droppedReference(id).then(
-                  (ref) => ref && set(placed(refs(), props.roles, i(), ref)),
+              const { kind } = composer,
+                { field, roles } = props,
+                at = i();
+              const drop = (ref: number, said?: Partial<Draft>) =>
+                updateDraft(
+                  { [field]: placed(composer[kind][field], roles, at, ref), ...said },
+                  kind,
                 );
-              void droppedMedia(id, DROPS[props.field] ?? ["video"]).then(
-                (m) =>
-                  m &&
-                  updateDraft({
-                    [props.field]: placed(refs(), props.roles, i(), m.id),
-                    ...(props.field === "voices" && { transcripts: saidBy([m]) }),
-                  }),
-              );
+              void (
+                field === "references" || field === "pictures"
+                  ? droppedReference(id).then((ref) => ref && drop(ref))
+                  : droppedMedia(id, DROPS[field] ?? ["video"]).then(
+                      (m) =>
+                        m &&
+                        drop(m.id, field === "voices" ? { transcripts: saidBy([m]) } : undefined),
+                    )
+              ).catch(referenceFailed);
             }}
           >
             <Show

@@ -81,7 +81,7 @@ function Steps(props: {
   const m = () => props.making;
   const me = useMe(),
     writer = useAssistantModel(),
-    cards = useCards(),
+    cards = useCards(() => !!me.data?.access.features?.promptAssistant),
     cancel = useCancel(),
     upload = useUploadReferences();
   const writes = () => !!me.data?.access.features?.promptAssistant && !!writer();
@@ -116,6 +116,27 @@ function Steps(props: {
     if (!making()!.name.trim()) change({ name: said.name });
     return said.appearance;
   };
+  /** Writes the appearance from the start, one typed meanwhile staying, then runs `done`. */
+  const writeFrom = (now: Making, done?: () => void) => {
+    from = start();
+    setWriting(true);
+    // An appearance written from the last start isn't the person's own, so it isn't kept.
+    change({ appearance: "" });
+    void write({ ...now, appearance: "" })
+      .then((appearance) => {
+        if (appearance && !making()?.appearance) {
+          wrote = appearance;
+          change({ appearance });
+          flush();
+        }
+        done?.();
+      })
+      .catch((e: Error) => {
+        from = "";
+        toast.error(e.message);
+      })
+      .finally(() => setWriting(false));
+  };
   const go = (to: Step) => {
     const now = m(),
       was = step();
@@ -123,21 +144,7 @@ function Steps(props: {
     const stale = !now.appearance.trim() || (now.appearance === wrote && from !== start());
     change({ step: to });
     if (was !== "start" || !given || !stale || writing() || !writes()) return;
-    from = start();
-    setWriting(true);
-    // An appearance written from the last start isn't the person's own, so it isn't kept.
-    change({ appearance: "" });
-    void write({ ...now, appearance: "" })
-      .then((appearance) => {
-        if (!appearance || making()?.appearance) return;
-        wrote = appearance;
-        change({ appearance });
-      })
-      .catch((e: Error) => {
-        from = "";
-        toast.error(e.message);
-      })
-      .finally(() => setWriting(false));
+    writeFrom(now);
   };
 
   // The text model makes someone up, unlike whoever the description now names.
@@ -151,8 +158,9 @@ function Steps(props: {
     },
   }));
 
-  // The save whose failure this form shows, until it closes.
+  // The save this opening waits for; one it closed on tells its failure in a notice alone.
   let asking: Making | undefined;
+  const [refused, setRefused] = createSignal<Error>();
   const save = useMutation(() => ({
     mutationFn: async (now: Making) => ({
       now,
@@ -173,22 +181,27 @@ function Steps(props: {
       // Another character may be open by now, which stays open.
       if (making()?.run === now.run) props.onClose(true);
     },
-    onError: (e, now) => {
-      if (asking !== now) toast.error(`${now.name.trim()} wasn't saved. ${e.message}`);
-      else if (taken(e)) change({ step: "details" });
+    onError: (e: Error, now) => {
+      if (asking !== now) return void toast.error(`${now.name.trim()} wasn't saved. ${e.message}`);
+      setRefused(e);
+      if (taken(e)) change({ step: "details" });
     },
   }));
-  const nameTaken = () => taken(save.error);
+  const failure = () => (save.isPending ? undefined : refused());
+  const nameTaken = () => taken(failure());
   const complete = () => !!m().name.trim() && !!m().appearance.trim();
   const close = (ended: boolean) => {
     asking = undefined;
-    save.reset();
+    setRefused(undefined);
     props.onClose(ended);
   };
 
   // Each opening of the chooser is its own, so what an earlier one waited for doesn't close it.
   const [choosing, setChoosing] = createSignal<{ at: Role | "source" }>();
   const [preview, setPreview] = createSignal<number | null>(null);
+  /** The pictures shown together, which one opened from among them pages through. */
+  const together = () =>
+    last() ? [...new Set(ROLES.flatMap(({ role }) => m().pictures[role] || []))] : undefined;
   // The picture it starts from is their face until another takes its place.
   const put = (at: Role | "source", id: number) => {
     if (at !== "source") return place(at, id);
@@ -198,60 +211,44 @@ function Steps(props: {
       ...((!face || face === m().source) && { pictures: { ...m().pictures, face: id } }),
     });
   };
-  /** Puts a picture that was waited for in the character of `run`, or nowhere if another is open by then. */
-  const putLate = (run: string, at: Role | "source", id: number) => {
-    if (making()?.run === run) put(at, id);
+  /** How many pictures were sent or picked, and which of them each place holds. */
+  let sent = 0;
+  const holds: Partial<Record<Role | "source", number>> = {};
+  /**
+   * Puts a picture that was waited for, the `nth` sent, in the character of `run`, or nowhere if
+   * another is open by then or the place holds one sent since.
+   */
+  const putLate = (run: string, at: Role | "source", id: number, nth: number) => {
+    if (making()?.run !== run || nth < (holds[at] ?? 0)) return;
+    holds[at] = nth;
+    put(at, id);
   };
-  /** The last picture sent or picked for each place, which one that lands later doesn't replace. */
-  const latest: Partial<Record<Role | "source", unknown>> = {};
   const send = (at: Role | "source", file: File) => {
-    const { run } = m();
-    latest[at] = file;
+    const { run } = m(),
+      nth = ++sent;
     void upload.mutate([file]).then((results) => {
       const image = results?.[0];
-      if (image?.media?.kind === "image") {
-        if (latest[at] === file) putLate(run, at, image.media.id);
-      } else toast.error(image?.error || "Couldn't add the picture.");
+      if (image?.media?.kind === "image") putLate(run, at, image.media.id, nth);
+      else toast.error(image?.error || "Couldn't add the picture.");
     }, referenceFailed);
   };
   /** Takes what the chooser picks as it was `opened`, unless it has closed by then. */
   const choose = (run: string, opened?: { at: Role | "source" }) => (id: number) => {
     if (!opened || choosing() !== opened) return;
-    latest[opened.at] = opened;
-    putLate(run, opened.at, id);
+    putLate(run, opened.at, id, ++sent);
     setChoosing(undefined);
   };
 
   const generateAll = () => {
     const now = m();
     if (!now.source && !now.words.trim()) return;
-    const runCards = () => {
-      change({ step: "pictures" });
-      cards.makeAll();
-    };
-    if (!writes() || (now.appearance.trim() && (now.appearance !== wrote || from === start()))) {
-      runCards();
-      return;
-    }
-    from = start();
-    setWriting(true);
-    change({ step: "pictures", appearance: "" });
-    void write({ ...now, appearance: "" })
-      .then((appearance) => {
-        const still = making();
-        if (still?.run !== now.run || still.ended) return;
-        if (appearance && !still.appearance) {
-          wrote = appearance;
-          change({ appearance });
-          flush();
-        }
-        cards.makeAll();
-      })
-      .catch((e: Error) => {
-        from = "";
-        toast.error(e.message);
-      })
-      .finally(() => setWriting(false));
+    change({ step: "pictures" });
+    if (!writes() || (now.appearance.trim() && (now.appearance !== wrote || from === start())))
+      return cards.makeAll();
+    writeFrom(now, () => {
+      const still = making();
+      if (still?.run === now.run && !still.ended) cards.makeAll();
+    });
   };
 
   return (
@@ -372,7 +369,7 @@ function Steps(props: {
               value={m().name}
               onChange={(name) => {
                 change({ name });
-                if (nameTaken()) save.reset();
+                if (nameTaken()) setRefused(undefined);
               }}
               error={nameTaken() ? "Another character has this name." : undefined}
               maxLength={80}
@@ -429,6 +426,7 @@ function Steps(props: {
                     waiting={m().queue.includes(r().role)}
                     sheet={r().role === "turnaround" || r().role === "expressions"}
                     job={cards.jobOf(r().role)}
+                    fault={m().faults[m().pictures[r().role] ?? 0]}
                     onOpen={() => setPreview(m().pictures[r().role]!)}
                     onChoose={() => setChoosing({ at: r().role })}
                     onUpload={(file) => send(r().role, file)}
@@ -449,7 +447,7 @@ function Steps(props: {
               </For>
             </div>
           </Show>
-          <Show when={!nameTaken() && save.error}>
+          <Show when={!nameTaken() && failure()}>
             {(err) => <ErrorMessage>{err().message}</ErrorMessage>}
           </Show>
         </div>
@@ -463,7 +461,12 @@ function Steps(props: {
         onPick={choose(m().run, choosing())}
         onClose={() => setChoosing(undefined)}
       />
-      <ReferencePreview id={preview()} onClose={() => setPreview(null)} onDeleted={forget} />
+      <ReferencePreview
+        id={preview()}
+        ids={together()}
+        onClose={() => setPreview(null)}
+        onDeleted={forget}
+      />
     </>
   );
 }

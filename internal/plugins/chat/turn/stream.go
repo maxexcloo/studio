@@ -91,7 +91,11 @@ func (t *turnState) write(ctx context.Context, step turnStep, history []radiance
 				return
 			}
 			given := runner.ReadCall(args)
-			s.conversations.Wait(t.account, t.c.ID, writer.WritingPrompts(len(given.Prompts), given.Expected()))
+			line := writer.WritingPrompts(len(given.Prompts), given.Expected())
+			if t.early != nil {
+				line = t.early.Shows(line)
+			}
+			s.conversations.Wait(t.account, t.c.ID, line)
 			// The calls before it could change what a later one makes, so only the first queues early.
 			if call.ID == "" || call.ID != firstCall {
 				return

@@ -8,6 +8,7 @@ import { Button } from "../../../ui/buttons/button";
 import { Confirm } from "../../../ui/dialogs/confirm";
 import { TextField } from "../../../ui/fields/text-field";
 import { DialogFooter, Modal } from "../../../ui/layers/modal";
+import { EachOpening } from "../../../ui/layers/opening";
 import { Icon } from "../../../ui/marks/icon";
 import { Group, Preview, RecordRow } from "../../../ui/rows/group";
 import { useRemoveServer, useSaveServer, useShareServer, useTickServer } from "./mcp-queries";
@@ -21,9 +22,7 @@ export function Servers() {
   const share = useShareServer();
   const me = useMe();
   const deployment = useDeployment();
-  const [editing, setEditing] = createSignal<McpOutsideServer>();
-  const [open, setOpen] = createSignal(false);
-  const [opened, setOpened] = createSignal(0);
+  const [editing, setEditing] = createSignal<McpOutsideServer | "new">();
   const [removing, setRemoving] = createSignal<McpOutsideServer>();
   const [listing, setListing] = createSignal<string>();
   const listed = () => servers.data?.find((s) => s.id === listing());
@@ -48,7 +47,12 @@ export function Servers() {
       toggle: true,
       onSelect: () => void tick.mutate({ id: server.id, on: !server.default }).catch(() => {}),
     },
-    { label: "Edit", icon: <Icon of={Pencil} />, divider: true, onSelect: () => edit(server) },
+    {
+      label: "Edit",
+      icon: <Icon of={Pencil} />,
+      divider: true,
+      onSelect: () => setEditing(server),
+    },
     { label: "Tools…", icon: <Icon of={Wrench} />, onSelect: () => setListing(server.id) },
     {
       label: "Remove",
@@ -58,11 +62,6 @@ export function Servers() {
       onSelect: () => setRemoving(server),
     },
   ];
-  const edit = (server?: McpOutsideServer) => {
-    setEditing(server);
-    setOpened((n) => n + 1);
-    setOpen(true);
-  };
   return (
     <>
       <Group title="Servers">
@@ -70,7 +69,7 @@ export function Servers() {
           items={servers.data}
           empty="No Servers"
           action={
-            <Button size="sm" variant="secondary" onClick={() => edit()}>
+            <Button size="sm" variant="secondary" onClick={() => setEditing("new")}>
               New Server
             </Button>
           }
@@ -85,10 +84,11 @@ export function Servers() {
           )}
         </Preview>
       </Group>
-      {/* Each opening starts afresh; it stays mounted while closing. */}
-      <Show when={opened()} keyed>
-        {(_run) => <ServerForm server={editing()} open={open()} onDone={() => setOpen(false)} />}
-      </Show>
+      <EachOpening of={editing()} onClose={() => setEditing(undefined)}>
+        {(server, opening) => (
+          <ServerForm {...opening} server={server === "new" ? undefined : server} />
+        )}
+      </EachOpening>
       <Show when={listed()}>
         {(server) => (
           <ServerTools server={server()} open={!!listing()} onDone={() => setListing(undefined)} />
@@ -108,7 +108,7 @@ export function Servers() {
   );
 }
 
-function ServerForm(props: { server?: McpOutsideServer; open: boolean; onDone: () => void }) {
+function ServerForm(props: { server?: McpOutsideServer; open: boolean; onClose: () => void }) {
   const save = useSaveServer();
   const [name, setName] = createSignal(untrack(() => props.server?.name ?? ""));
   const [address, setAddress] = createSignal(untrack(() => props.server?.address ?? ""));
@@ -117,12 +117,12 @@ function ServerForm(props: { server?: McpOutsideServer; open: boolean; onDone: (
   return (
     <Modal
       open={props.open}
-      onOpenChange={(open) => !open && props.onDone()}
+      onOpenChange={(open) => !open && props.onClose()}
       title={props.server ? "Edit Server" : "New Server"}
       size="md"
       footer={
         <DialogFooter>
-          <Button variant="tertiary" onClick={() => props.onDone()}>
+          <Button variant="tertiary" onClick={() => props.onClose()}>
             Cancel
           </Button>
           <Button
@@ -147,7 +147,7 @@ function ServerForm(props: { server?: McpOutsideServer; open: boolean; onDone: (
               body: { name: name(), address: address(), ...(token() && { token: token() }) },
             })
             .then(
-              () => props.onDone(),
+              () => props.onClose(),
               () => {},
             );
         }}
