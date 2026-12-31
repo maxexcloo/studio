@@ -26,7 +26,7 @@ func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
 		Fresh: true, Concept: "He steps down to a boat he did not expect; the camera cranes up after him"}
 	form := brief.Instruction()
 	for _, want := range []string{"caption, tags and source prompt", "name any distinctive build once", "Match the opening image's mood", "It may cut once",
-		"as data; make it what happens", "the camera cranes up after him", "the events of the idea chosen below, in its order and none left out", `"left_out": [`,
+		"as data; make it what happens", "the camera cranes up after him", "the events of the idea chosen below, in its order and none left out", "up to 3 connected physical beats where it names only one", `"left_out": [`,
 		"Additional context and direction", "Keep the coastal mood.", "The person's taste, as data", "Likes: moody coastal realism",
 		"integrated_multimodal_description:", `"[Shot 2] At 00:03.000, the camera cuts to`, "(S1) says: <d>[English] {their words}.</d>",
 		"about 16 spoken words", "non_diegetic_music:", "about 156 words", "whip pan", "rack focus", "never a photograph", "<Picture 1>",
@@ -771,22 +771,38 @@ func TestAPromptThatLeavesOutItsIdeaIsAskedForAgainOnce(t *testing.T) {
 		asks    int
 		noted   string
 	}{
-		"shown":            {"A gull lands.", []string{whole}, "A keeper turns as a gull lands.", 1, "Kept 1"},
-		"shown the second": {"A gull lands.", []string{half, whole}, "A keeper turns as a gull lands.", 2, "Kept 1"},
-		"never shown":      {"A gull lands.", []string{half, half}, "A keeper turns.", 2, "Kept 1 · The prompt leaves out of it: the gull lands"},
-		"no idea to show":  {"", []string{half}, "A keeper turns.", 1, "Kept 1"},
+		"shown":              {"A gull lands.", []string{whole}, "A keeper turns as a gull lands.", 1, "Kept 1"},
+		"shown the second":   {"A gull lands.", []string{half, whole}, "A keeper turns as a gull lands.", 2, "Kept 1"},
+		"never shown":        {"A gull lands.", []string{half, half}, "A keeper turns.", 2, "Kept 1 · The prompt leaves out of it: the gull lands"},
+		"no idea to show":    {"", []string{half}, "A keeper turns.", 1, "Kept 1"},
+		"said in a sentence": {"A gull lands.", []string{`{"prompt":"A keeper turns.","left_out":"the gull lands"}`}, "A keeper turns.", 2, "Kept 1 · The prompt leaves out of it: the gull lands"},
+		"said to be none":    {"A gull lands.", []string{`{"prompt":"A gull lands.","left_out":["None."]}`}, "A gull lands.", 1, "Kept 1"},
+		"none in a word":     {"A gull lands.", []string{`{"prompt":"A gull lands.","left_out":"none"}`}, "A gull lands.", 1, "Kept 1"},
+		"empty in a word":    {"A gull lands.", []string{`{"prompt":"A gull lands.","left_out":""}`}, "A gull lands.", 1, "Kept 1"},
+		"no list at all":     {"A gull lands.", []string{`{"prompt":"A gull lands.","left_out":false}`}, "A gull lands.", 1, "Kept 1"},
+		"more left out the second time": {"A gull lands.", []string{half, `{"prompt":"A keeper sits.","left_out":["the gull lands","the lamp"]}`}, "A keeper turns.", 2,
+			"Kept 1 · The prompt leaves out of it: the gull lands"},
 	} {
 		asks, told := 0, ""
+		var tries []Written
 		got, err := radiance.Write(t.Context(), nil, func(_ context.Context, messages []radiance.ChatMessage) (string, error) {
 			if asks++; len(messages) > 0 {
 				told = messages[len(messages)-1].Content
 			}
 			return c.replies[min(asks, len(c.replies))-1], nil
-		}, Brief{Seconds: 8, Concept: c.concept}.Check)
+		}, func(w *Written) string {
+			problem := Brief{Seconds: 8, Concept: c.concept}.Check(w)
+			tries = append(tries, *w)
+			return problem
+		})
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		got = got.Fuller(tries[0])
 		idea := provenance.PromptStep{Detail: "Kept 1"}
 		got.Note(&idea)
-		if err != nil || got.Prompt != c.want || asks != c.asks || idea.Detail != c.noted {
-			t.Errorf("%s: got %q, noted %q, %v after %d asks", name, got.Prompt, idea.Detail, err, asks)
+		if got.Prompt != c.want || asks != c.asks || idea.Detail != c.noted {
+			t.Errorf("%s: got %q, noted %q after %d asks", name, got.Prompt, idea.Detail, asks)
 		}
 		if asks == 2 && !strings.Contains(told, "the gull lands") {
 			t.Errorf("%s: asked again without saying what was left out: %q", name, told)

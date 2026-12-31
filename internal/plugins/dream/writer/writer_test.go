@@ -1,19 +1,26 @@
 package writer
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"image"
+	"image/png"
+	"io"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/ideas"
 	"github.com/maxexcloo/studio/internal/ideas/ideastest"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/library/loras"
+	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
@@ -25,6 +32,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
@@ -815,6 +823,51 @@ func TestAClipsIdeaComesFromItsPicture(t *testing.T) {
 		}
 		if blind && (len(last[1].Images) > 0 || strings.Contains(last[0].Content, "is attached") || !strings.Contains(last[1].Content, "A keeper")) {
 			t.Errorf("the text model should work from the words alone: %+v", last)
+		}
+	}
+}
+
+// The whole of a clip's writing looks at its picture: a model that reads images names the idea and writes
+// the motion, and the idea says so where none could look.
+func TestWriteClipLooksAtItsPicture(t *testing.T) {
+	t.Parallel()
+	for _, sighted := range []bool{true, false} {
+		services, a, _ := dreamtest.FakeChat(t, "cold")
+		files, err := media.New(filepath.Join(t.TempDir(), "studio"), services.Store, events.New())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var data bytes.Buffer
+		if err := png.Encode(&data, image.NewGray(image.Rect(0, 0, 64, 64))); err != nil {
+			t.Fatal(err)
+		}
+		picture, err := files.Receive(t.Context(), io.NopCloser(&data), a.ID, "pier.png", provenance.Origin{Kind: "upload"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		reads := radiance.Model{ID: "cloud/text"}
+		reads.Capabilities.ImageInput = sighted
+		var looked []bool
+		services.Media = files
+		services.Assistant = &radiance.Assistant{Model: "cloud/text",
+			CloudModels: func(context.Context) ([]radiance.Model, error) { return []radiance.Model{reads}, nil },
+			CloudChat: func(_ context.Context, _ string, messages []radiance.ChatMessage) (string, error) {
+				looked = append(looked, len(messages[1].Images) > 0)
+				if reply, ok := ideastest.Reply(messages[0].Content); ok {
+					return reply, nil
+				}
+				return dreamtest.H3Reply, nil
+			}}
+		a.Access.Features = map[string]bool{"cloudModels": true}
+		s := New(&core.Service{Services: services})
+		c := wire.WithInputs(wire.Card{Kind: "video", Source: "animate", Prompt: "a pier", Clip: wire.ClipWriting{Opening: picture.ID}}, wire.Inputs{Model: "h3"})
+		if err := s.WriteClip(t.Context(), a, &c, map[string]capability.Set{"h3": {Kind: "video"}}, 8, "off"); err != nil {
+			t.Fatal(err)
+		}
+		var in wire.Inputs
+		_ = json.Unmarshal(c.Inputs, &in)
+		if !slices.Equal(looked, []bool{sighted, sighted}) || len(in.Ideas) != 1 || strings.Contains(in.Ideas[0].Detail, "no model could look at") == sighted {
+			t.Errorf("sighted %v: looked at the picture %v, idea %+v", sighted, looked, in.Ideas)
 		}
 	}
 }

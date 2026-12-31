@@ -465,7 +465,7 @@ func (b Brief) beats(seconds float64) string {
 	least, most := Beats(seconds)
 	switch {
 	case b.Concept != "" && !b.Directed && seconds < LongSeconds:
-		return "the events of the idea chosen below, in its order and none left out, each a clear beat,"
+		return fmt.Sprintf("the events of the idea chosen below, in its order and none left out, each a clear beat (up to %d connected physical beats where it names only one),", most)
 	case b.Directed:
 		return fmt.Sprintf("every event the person's instruction names, in its order and none left out, each a clear beat that sets off the next (up to %d connected physical beats where it names only one),", most)
 	case seconds < 5 && len(b.Guides) > 0:
@@ -528,8 +528,40 @@ type Written struct {
 	Prompt  string   `json:"prompt"`
 	LoRAs   []string `json:"loras,omitempty"`
 	// LeftOut is what the writer says of its own prompt: what the idea has happen that it doesn't show.
-	LeftOut []string `json:"left_out,omitempty"`
+	LeftOut events `json:"left_out,omitempty"`
 	usable  bool
+}
+
+// events are things that happen, read from whatever a writer answers with, as an answer about a prompt is
+// no reason to lose the prompt: a string is one, and any other shape none.
+type events []string
+
+func (e *events) UnmarshalJSON(data []byte) error {
+	*e = nil
+	var answer any
+	if json.Unmarshal(data, &answer) != nil {
+		return nil
+	}
+	list, ok := answer.([]any)
+	if !ok {
+		list = []any{answer}
+	}
+	for _, one := range list {
+		text, _ := one.(string)
+		if text = strings.TrimSpace(text); text != "" && !strings.EqualFold(strings.Trim(text, ".()"), "none") {
+			*e = append(*e, text)
+		}
+	}
+	return nil
+}
+
+// Fuller is the one of two tries that leaves out less of the idea: w, the later, where they are alike or
+// the first can't be used.
+func (w Written) Fuller(first Written) Written {
+	if first.usable && len(first.LeftOut) < len(w.LeftOut) {
+		return first
+	}
+	return w
 }
 
 // Note says on the idea's step of Prompt History what a prompt used all the same leaves out of it.
@@ -580,7 +612,7 @@ func ActionPreview(prompt string) string {
 func (b Brief) Check(w *Written) string {
 	text := strings.TrimSpace(w.Prompt)
 	var problems []string
-	if w.LeftOut = slices.DeleteFunc(w.LeftOut, func(event string) bool { return strings.TrimSpace(event) == "" }); b.Concept == "" {
+	if b.Concept == "" {
 		w.LeftOut = nil
 	} else if len(w.LeftOut) > 0 {
 		problems = append(problems, "By your own account your prompt leaves this out of the idea: "+strings.Join(w.LeftOut, "; ")+". Write it again so that this happens too, with who and what is there.")

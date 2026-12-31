@@ -171,7 +171,9 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 		}
 		return s.WriterReply(ctx, a, models, messages)
 	}
+	var tries []motion.Written
 	written, err := radiance.Write(radiance.WithJob(ctx, "motion"), brief.Messages(), ask, func(written *motion.Written) string {
+		defer func() { tries = append(tries, *written) }()
 		problem := brief.Check(written)
 		if written.Usable() && c.Source == "extend" {
 			const repeats = "Your prompt repeats the previous clip's prompt; continue from where it ended with a new beat and fresh camera move instead of replaying it."
@@ -179,8 +181,8 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 			if core.Normalised(got) == core.Normalised(prev) {
 				return written.Refuse(repeats)
 			}
-			if problem == "" && wording.Overlap(got, prev, "") >= 0.45 {
-				problem = repeats
+			if wording.Overlap(got, prev, "") >= 0.45 {
+				problem = strings.TrimSpace(problem + " " + repeats)
 			}
 		}
 		if !written.Usable() {
@@ -204,6 +206,7 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 		resetLong()
 		return err
 	}
+	written = written.Fuller(tries[0])
 	c.Prompt = core.TrimPrompt(written.Prompt)
 	written.Note(&in.Ideas[0])
 	if stack := chosen(w.Offered, known, written.LoRAs, written.Prompt); len(stack) > 0 {
@@ -295,6 +298,9 @@ func (s *Service) clipIdea(ctx context.Context, a accounts.Account, models []rad
 		brief.Seeing = false
 	}
 	steps, err := s.choose(ctx, a, models, brief.Ideas(base), 1)
+	if err == nil && brief.Opening != nil {
+		steps[0].Detail = strings.TrimPrefix(steps[0].Detail+" · Written from what is said of the picture, which no model could look at", " · ")
+	}
 	return steps, "", err
 }
 

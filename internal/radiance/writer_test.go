@@ -187,3 +187,40 @@ func TestWritersNamesTheModelThatAnswered(t *testing.T) {
 		t.Errorf("both calls were answered by %v", got)
 	}
 }
+
+type usableAnswer struct{ Prompt string }
+
+func (usableAnswer) Usable() bool { return true }
+
+// A first answer good enough to use is used where time runs out on the second, but not for a caller who
+// has gone.
+func TestWriteKeepsAUsableAnswerPastItsDeadline(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		limit func(context.Context) (context.Context, context.CancelFunc)
+		want  error
+	}{
+		"out of time": {func(ctx context.Context) (context.Context, context.CancelFunc) {
+			return context.WithTimeout(ctx, 20*time.Millisecond)
+		}, nil},
+		"called off": {func(ctx context.Context) (context.Context, context.CancelFunc) {
+			ctx, cancel := context.WithCancel(ctx)
+			time.AfterFunc(20*time.Millisecond, cancel)
+			return ctx, cancel
+		}, context.Canceled},
+	} {
+		ctx, cancel := c.limit(t.Context())
+		asks := 0
+		got, err := Write(ctx, nil, func(ctx context.Context, _ []ChatMessage) (string, error) {
+			if asks++; asks == 1 {
+				return `{"prompt":"a gull"}`, nil
+			}
+			<-ctx.Done()
+			return "", ctx.Err()
+		}, func(*usableAnswer) string { return "Try again." })
+		cancel()
+		if !errors.Is(err, c.want) || c.want == nil && got.Prompt != "a gull" || asks != 2 {
+			t.Errorf("%s: %q, %v after %d asks", name, got.Prompt, err, asks)
+		}
+	}
+}
