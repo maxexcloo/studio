@@ -3,7 +3,7 @@ import { BookOpen, RefreshCw } from "lucide";
 import { createSignal } from "solid-js";
 
 import { StudioError } from "../../../api/client";
-import type { AssistantNextStep, StoreMedia } from "../../../api/types.gen";
+import type { SuggestingStep, StoreMedia } from "../../../api/types.gen";
 import { assistantKeys, assistantQueries, type NextSteps } from "../../../data/prompts/assistant";
 import { persisted } from "../../../lib/saved/persisted";
 import { queryClient, ready } from "../../../queries/client/client";
@@ -15,7 +15,7 @@ import type { MenuItem } from "../../../ui/menus/menu";
 import { toast } from "../../../ui/notices/toast";
 
 export type Mode = "edit" | "recreate" | "motion";
-type Written = Exclude<NextSteps, { status: string }> & { steps?: AssistantNextStep[] };
+type Written = Exclude<NextSteps, { status: string }> & { steps?: SuggestingStep[] };
 
 /** The person's direction per item, shared across suggestions, Animate, Edit and Recreate. */
 const [guidance, saveGuidance] = persisted<{ items: Record<number, string> }>("guidance", {

@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/llm/ideas"
 	"github.com/maxexcloo/studio/internal/llm/motion"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
+	"github.com/maxexcloo/studio/internal/llm/suggesting"
 	"github.com/maxexcloo/studio/internal/llm/target"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/capability"
@@ -58,8 +59,8 @@ func (s *Service) ideasFor(ctx context.Context, a accounts.Account, b *ideas.Bri
 }
 
 // spread keeps the n ideas of a menu that differ most from one another, from what its item's menus
-// lately offered and from the account's recent work (ideas.Compiler.Select).
-func (s *Service) spread(ctx context.Context, a accounts.Account, area, kind, prompt string, list, offered []NextStep, n int, background bool) ([]NextStep, error) {
+// lately offered and from the account's recent work (suggesting.Differing).
+func (s *Service) spread(ctx context.Context, a accounts.Account, area, kind, prompt string, list, offered []suggesting.Step, n int, background bool) ([]suggesting.Step, error) {
 	if len(list) <= n {
 		return list, nil
 	}
@@ -67,25 +68,12 @@ func (s *Service) spread(ctx context.Context, a accounts.Account, area, kind, pr
 	if err != nil {
 		return nil, err
 	}
-	brief.Request = prompt
-	words := func(step NextStep) string { return strings.TrimSpace(step.Label + ". " + step.Request) }
-	for _, step := range offered {
-		brief.Beside = append(brief.Beside, words(step))
-	}
-	texts := make([]string, len(list))
-	for i, step := range list {
-		texts[i] = words(step)
-	}
 	// A menu has no Prompt History of its own, so what was lost in choosing is only logged there.
-	picked, _, lost := s.Compiler(nil, background).Select(ctx, brief, texts, n)
+	picked, lost := suggesting.Differing(ctx, s.Compiler(nil, background), brief, prompt, list, offered, n)
 	if lost != "" {
 		slog.Info("A menu's ideas were chosen by words", "account", a.ID, "why", lost)
 	}
-	out := make([]NextStep, len(picked))
-	for i, at := range picked {
-		out[i] = list[at]
-	}
-	return out, nil
+	return picked, nil
 }
 
 // maxIdeas is the most ideas the ideas tool returns.

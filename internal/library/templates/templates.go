@@ -1,7 +1,7 @@
 // Package templates is Library's templates: what one says of how a prompt is written, the built-in ones a
 // Studio starts with, and choosing among them. A built-in is a record like any other, which people may edit,
 // restore or delete; its words here are what it starts from. What a template's writer is told is put into
-// words by writer.
+// words by package target.
 package templates
 
 import (
@@ -15,8 +15,8 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library/core"
 	"github.com/maxexcloo/studio/internal/library/records"
-	"github.com/maxexcloo/studio/internal/library/writer"
 	"github.com/maxexcloo/studio/internal/llm/motion"
+	"github.com/maxexcloo/studio/internal/llm/target"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store"
@@ -162,13 +162,13 @@ func (t Template) Shape(c capability.Set, provider provenance.Provider) (s prove
 	default:
 		s.Size = c.Fit(ratio, c.Area())
 	}
-	return s, writer.Shape(t.Aspect, ratio)
+	return s, target.Shape(t.Aspect, ratio)
 }
 
-// Direction is what a template tells its writer (writer.Direction). Pick for Me's writer is told what it chose
+// Direction is what a template tells its writer (target.Direction). Pick for Me's writer is told what it chose
 // instead (Choice).
 func (t Template) Direction() string {
-	return writer.Direction(writer.Template{Instruction: t.Instruction, Change: t.Kind == "change", Adapt: t.Dynamic && !t.Open})
+	return target.Direction(target.Template{Instruction: t.Instruction, Change: t.Kind == "change", Adapt: t.Dynamic && !t.Open})
 }
 
 // ErrUnknown says no template of that kind and ID is there for the account.

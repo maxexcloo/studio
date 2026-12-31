@@ -1,7 +1,7 @@
 import { Check, Layers, Sparkles, X } from "lucide";
 import { createEffect, createSignal, For, Loading, Show, untrack } from "solid-js";
 
-import type { AssistantLoraPick, AssistantNextStep } from "../../../api/types.gen";
+import type { AssistantLoraPick, SuggestingStep } from "../../../api/types.gen";
 import { useMe } from "../../../queries/account/settings";
 import { ready } from "../../../queries/client/client";
 import { useLoras, useLoraTitle, type Lora as LibraryLora } from "../../../queries/library/library";
@@ -73,7 +73,7 @@ function ReviewStrip() {
 
   const [dismissed, setDismissed] = createSignal<number | null>(null);
   const [loras, setLoras] = createSignal<AssistantLoraPick[]>([]);
-  const [changes, setChanges] = createSignal<AssistantNextStep[]>([]);
+  const [changes, setChanges] = createSignal<SuggestingStep[]>([]);
   const [loadingLoras, setLoadingLoras] = createSignal(false);
   const [loadingChanges, setLoadingChanges] = createSignal(false);
 
@@ -198,7 +198,7 @@ function ReviewStrip() {
     addLoraToDraft(pick, compatible());
   };
 
-  const applyChange = async (step: AssistantNextStep) => {
+  const applyChange = async (step: SuggestingStep) => {
     const writer = assistantModel();
     if (!writer) return;
     const enhanced = previewed();
