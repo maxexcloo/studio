@@ -10,6 +10,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat/briefing"
+	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
@@ -187,5 +188,93 @@ func TestOnlyAModelsOwnContextIsLearnt(t *testing.T) {
 	local := radiance.Model{ID: "talker", MaxModelLen: 8000}
 	if got := l.refused(local, 8000, "The prompt is too long", long, nil); got != 4000 || l.of(local) != 8000 {
 		t.Errorf("a local model retries at %d and keeps %d", got, l.of(local))
+	}
+}
+
+// A chat says how much of its model's context it has left, none once it no longer fits, and nothing
+// for a model whose context isn't known. A summary the person corrects reaches the model as they wrote it.
+func TestAChatSaysItsRoomAndTakesACorrectedSummary(t *testing.T) {
+	t.Parallel()
+	turns := make(chan plugin.ChatTurn, 64)
+	prompts, briefs := make(chan string, 32), make(chan string, 32)
+	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
+		switch system := messages[0].Content; {
+		case strings.HasPrefix(system, "Condense this earlier part"):
+			briefs <- messages[1].Content
+			return radiance.ChatMessage{Role: "assistant", Content: "They want red herons."}, nil
+		case strings.HasPrefix(system, "Title this conversation"):
+			return radiance.ChatMessage{Role: "assistant", Content: "Herons"}, nil
+		default:
+			prompts <- messages[len(messages)-1].Content
+			return radiance.ChatMessage{Role: "assistant", Content: "Sure."}, nil
+		}
+	}, func(kind string, value any) {
+		if kind == "chat.turn" {
+			turns <- value.(plugin.ChatTurn)
+		}
+	})
+	limit := 0
+	s.Cloud.Models = func(context.Context) ([]radiance.Model, error) {
+		m := radiance.Model{ID: "cloud/talker", MaxModelLen: limit}
+		m.Capabilities.Chat = true
+		return []radiance.Model{m}, nil
+	}
+	left := func() int {
+		t.Helper()
+		c, err := s.conversations.Lookup(t.Context(), a.ID, "c")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.RoomLeft == nil {
+			return -1
+		}
+		return *c.RoomLeft
+	}
+	say(t, s, a, turns, "Herons")
+	if got := left(); got != -1 {
+		t.Errorf("a chat whose model's context isn't known has %d%% left", got)
+	}
+	limit = 1000000
+	say(t, s, a, turns, "More herons")
+	if got := left(); got < 97 || got > 100 {
+		t.Errorf("a short chat has %d%% left of a large context", got)
+	}
+	limit = 3000
+	long := strings.Repeat("a heron at dusk ", 300)
+	say(t, s, a, turns, long)
+	say(t, s, a, turns, long)
+	if got := left(); got != 0 {
+		t.Errorf("a chat that no longer fits has %d%% left", got)
+	}
+	corrected := "They want blue herons."
+	if _, err := s.conversations.Edit(t.Context(), a, wire.ConversationEdit{ConversationPath: wire.ConversationPath{ID: "c"}, Summary: new("  " + corrected + " ")}); err != nil {
+		t.Fatal(err)
+	}
+	if page, err := s.conversations.Open(t.Context(), a, wire.ThreadQuery{ConversationPath: wire.ConversationPath{ID: "c"}}); err != nil || page.Conversation.Summary != corrected {
+		t.Errorf("the summary reads %q, %v", page.Conversation.Summary, err)
+	}
+	if _, err := s.conversations.Edit(t.Context(), a, wire.ConversationEdit{ConversationPath: wire.ConversationPath{ID: "c"}, Summary: new(" ")}); err == nil {
+		t.Error("an empty summary was taken")
+	}
+	for len(prompts) > 0 {
+		<-prompts
+	}
+	for len(briefs) > 0 {
+		<-briefs
+	}
+	say(t, s, a, turns, "Go on")
+	if got := <-prompts; !strings.Contains(got, corrected) && !strings.Contains(got, "They want red herons.") {
+		t.Errorf("the model was told %q", got)
+	}
+	for range 4 {
+		say(t, s, a, turns, long)
+	}
+	select {
+	case brief := <-briefs:
+		if !strings.Contains(brief, "which the person corrected; keep all it says unless they changed it since: "+corrected) {
+			t.Errorf("the next summary was written from %.200q", brief)
+		}
+	default:
+		t.Error("no later summary was written")
 	}
 }

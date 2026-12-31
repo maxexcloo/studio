@@ -157,9 +157,8 @@ type turnState struct {
 	records []wire.Message
 	asked   string
 	briefing.Brief
-	// summary is the gist of the messages up to summaryTo, and summarised whether this turn wrote it.
-	summary    string
-	summaryTo  int64
+	// summary is the gist of the messages left out, and summarised whether this turn wrote it.
+	summary    wire.Summary
 	summarised bool
 	// said is the person's messages as they wrote them.
 	said briefing.Said
@@ -167,6 +166,9 @@ type turnState struct {
 	contextFrom int64
 	cut         briefing.Cut
 	counted     bool
+	// left is the percent of the context the whole thread leaves free, -1 where it isn't known, and
+	// marked what the conversation says.
+	left, marked int
 	// limit is the model's context, 0 where it isn't known. A cloud model's comes from its gateway's
 	// list and its size is a guess, so a refusal as too long refits on less, twice at most.
 	limit    int
@@ -187,7 +189,10 @@ type turnState struct {
 
 // turn answers the conversation's last user message. Stopped or failing, it returns the text written so far.
 func (s *Service) turn(ctx context.Context, account int64, c wire.Conversation, model radiance.Model) (*wire.Message, error) {
-	t := &turnState{s: s, account: account, c: c, model: model, contextFrom: c.ContextFrom, limit: s.limits.of(model)}
+	t := &turnState{s: s, account: account, c: c, model: model, contextFrom: c.ContextFrom, limit: s.limits.of(model), left: -1, marked: -1}
+	if c.RoomLeft != nil {
+		t.marked = *c.RoomLeft
+	}
 	defer func() {
 		if t.early != nil {
 			t.early.End()

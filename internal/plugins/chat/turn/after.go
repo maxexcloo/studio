@@ -106,13 +106,13 @@ func (s *Service) holds(a accounts.Account, c wire.Conversation) writer.Hold {
 
 // summarise folds the messages a turn leaves out of its model's context into the rolling summary and saves
 // it. A failure keeps the summary as it was.
-func (s *Service) summarise(ctx context.Context, account int64, c wire.Conversation, records []wire.Message, start int, summary string, to int64) (string, int64) {
-	reply, end, ok := s.writer.Summary(ctx, account, c, records, start, summary, to)
+func (s *Service) summarise(ctx context.Context, account int64, c wire.Conversation, records []wire.Message, start int, sofar wire.Summary) wire.Summary {
+	reply, end, ok := s.writer.Summary(ctx, account, c, records, start, sofar)
 	if !ok {
-		return summary, to
+		return sofar
 	}
 	if err := s.conversations.SetSummary(ctx, account, c.ID, reply, end); err != nil {
 		slog.Warn("Save a chat's summary", "conversation", c.ID, "error", err)
 	}
-	return reply, end
+	return wire.Summary{Text: reply, To: end, Corrected: sofar.Corrected}
 }

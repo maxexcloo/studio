@@ -111,7 +111,7 @@ func setUp(ctx context.Context, tx *sql.Tx, conversation string, p settings.Chat
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE chat_conversations SET model=?,thinking=?,instructions=?,variety=?,servers=?,enhance=?,enhance_add_ons=?,temperature=?,top_p=?,fallback_model=? WHERE id=?`,
+	_, err = tx.ExecContext(ctx, `UPDATE chat_conversations SET model=?,thinking=?,instructions=?,variety=?,servers=?,enhance=?,enhance_add_ons=?,temperature=?,top_p=?,fallback_model=?,room_left=-1 WHERE id=?`,
 		p.Model, p.Thinking, strings.TrimSpace(p.Instructions), p.Variety, string(servers), p.Enhance, wire.ListJSON(p.EnhanceAddOns), p.Temperature, p.TopP, p.FallbackModel, conversation)
 	return err
 }
@@ -156,16 +156,15 @@ func (s *Service) Kept(ctx context.Context, account int64, id string) ([]charact
 
 // Summary is the conversation's rolling summary of messages before the one with ID to, or nothing
 // when that message isn't on the branch records follow, as after an earlier message is edited.
-func (s *Service) Summary(ctx context.Context, account int64, id string, records []wire.Message) (string, int64, error) {
-	var summary string
-	var to int64
+func (s *Service) Summary(ctx context.Context, account int64, id string, records []wire.Message) (wire.Summary, error) {
+	var sum wire.Summary
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `SELECT summary, summary_to FROM chat_conversations WHERE id=? AND account_id=?`, id, account).Scan(&summary, &to)
+		return tx.QueryRowContext(ctx, `SELECT summary, summary_to, summary_corrected FROM chat_conversations WHERE id=? AND account_id=?`, id, account).Scan(&sum.Text, &sum.To, &sum.Corrected)
 	})
-	if err != nil || !slices.ContainsFunc(records, func(m wire.Message) bool { return m.ID == to }) {
-		return "", 0, err
+	if err != nil || !slices.ContainsFunc(records, func(m wire.Message) bool { return m.ID == sum.To }) {
+		return wire.Summary{}, err
 	}
-	return summary, to, nil
+	return sum, nil
 }
 
 // SetSummary saves a conversation's rolling summary of the messages before the one with ID to.

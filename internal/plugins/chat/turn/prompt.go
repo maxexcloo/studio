@@ -50,7 +50,7 @@ func (t *turnState) assemble(ctx context.Context) (context.Context, error) {
 			return ctx, err
 		}
 	}
-	t.summary, t.summaryTo, err = s.conversations.Summary(ctx, t.account, t.c.ID, t.records)
+	t.summary, err = s.conversations.Summary(ctx, t.account, t.c.ID, t.records)
 	if err != nil {
 		return ctx, err
 	}
@@ -131,7 +131,7 @@ func (t *turnState) offer(a accounts.Account, withTools bool) turnStep {
 func (t *turnState) prompt(step turnStep, cut briefing.Cut) []radiance.ChatMessage {
 	// About four characters make a token, so the person's earlier words take at most a quarter of the
 	// room, and what the chat made an eighth.
-	return t.Messages(briefing.Thread{Records: t.records, Trimmed: step.trimmed[cut.Level], Level: cut.Level, Summary: t.summary, Said: t.said, Room: briefing.ContextRoom(t.limit),
+	return t.Messages(briefing.Thread{Records: t.records, Trimmed: step.trimmed[cut.Level], Level: cut.Level, Summary: t.summary.Text, Said: t.said, Room: briefing.ContextRoom(t.limit),
 		Deferred: step.DeferredBuiltins, Last: t.model.Capabilities.Tools && len(step.Offered) == 0}, cut.Start)
 }
 
@@ -145,15 +145,27 @@ func (t *turnState) fitted(ctx context.Context, step turnStep, round int, held t
 	again := round > 0 && t.counted && t.cut == whole && !cloud && t.limit > 0
 	if again {
 		est, err := briefing.EstimateTokens(t.prompt(step, whole), step.Offered)
-		again = err == nil && est*3/2 <= briefing.ContextRoom(t.limit)
+		if again = err == nil && est*3/2 <= briefing.ContextRoom(t.limit); again {
+			t.left = min(t.left, briefing.Left(est, t.limit))
+		}
 	}
 	if !again {
 		var err error
-		cut, err = briefing.Fit(briefing.Cuts(t.records), t.limit, func(cut briefing.Cut) (int, error) {
+		// Counted first, the whole thread says how much room the chat has left. One refused has none.
+		cuts := briefing.Cuts(t.records)
+		t.left = -1
+		cut, err = briefing.Fit(cuts, t.limit, func(cut briefing.Cut) (tokens int, err error) {
 			if cloud {
-				return briefing.EstimateTokens(t.prompt(step, cut), step.Offered)
+				tokens, err = briefing.EstimateTokens(t.prompt(step, cut), step.Offered)
+			} else {
+				tokens, err = s.answering.InputTokens(ctx, t.account, t.c, t.opening, held, t.prompt(step, cut), step.Offered)
 			}
-			return s.answering.InputTokens(ctx, t.account, t.c, t.opening, held, t.prompt(step, cut), step.Offered)
+			if cut == cuts[0] {
+				if t.left = 0; err == nil {
+					t.left = briefing.Left(tokens, t.limit)
+				}
+			}
+			return tokens, err
 		})
 		if err != nil {
 			s.conversations.Wait(t.account, t.c.ID, "")
@@ -163,18 +175,18 @@ func (t *turnState) fitted(ctx context.Context, step turnStep, round int, held t
 	}
 	start := cut.Start
 	// Messages left out for the first time are summarised, once a turn, so the model keeps their gist.
-	if start > 0 && t.records[start].ID > t.summaryTo && !t.summarised {
+	if start > 0 && t.records[start].ID > t.summary.To && !t.summarised {
 		t.summarised = true
 		s.conversations.Wait(t.account, t.c.ID, "Summarising earlier messages")
-		t.summary, t.summaryTo = s.summarise(ctx, t.account, t.c, t.records, start, t.summary, t.summaryTo)
+		t.summary = s.summarise(ctx, t.account, t.c, t.records, start, t.summary)
 		s.conversations.Wait(t.account, t.c.ID, "")
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
 	}
-	if from := t.records[start].ID; from != t.contextFrom {
-		t.contextFrom = from
-		s.conversations.MarkContext(ctx, t.account, t.c.ID, from)
+	if from := t.records[start].ID; from != t.contextFrom || t.left != t.marked {
+		t.contextFrom, t.marked = from, t.left
+		s.conversations.MarkContext(ctx, t.account, t.c.ID, from, t.left)
 	}
 	return t.prompt(step, cut), nil
 }

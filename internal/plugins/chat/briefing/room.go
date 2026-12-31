@@ -79,6 +79,11 @@ func LimitOf(room int) int {
 	return room + min(room/3, 8192)
 }
 
+// Left is the percent of the room in a context of limit tokens that a prompt of tokens leaves free.
+func Left(tokens, limit int) int {
+	return max(0, 100-tokens*100/max(ContextRoom(limit), 1))
+}
+
 // Fit returns the first of cuts that fits a model's context of limit tokens with room left for the
 // reply, or the last. Without a known limit nothing is cut until the model refuses it. count returns
 // a cut's tokens; a prompt Radiance refuses as too long doesn't fit.
