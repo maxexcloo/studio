@@ -5,6 +5,7 @@ import {
   freshTrail,
   openFromList,
   pictures,
+  row,
   send,
   trailList,
 } from "./helpers-iterate";
@@ -55,6 +56,31 @@ test("The Iterate list sorts by name and filters, and Use Default restores them 
   await list.getByRole("button", { name: "Sort", exact: true }).click();
   await pick(page, "Recently Active");
   await expect(rows.first()).toContainText(`${tag} Banana`);
+});
+
+test("An open session is pinned and unpinned from its own menu", async ({ page }) => {
+  const name = unique("Brass Lantern");
+  await freshTrail(page);
+  await send(page, name);
+  await expect(pictures(page, name)).toHaveCount(1, { timeout: 15_000 });
+  // The session's own More, in its header above its step's, which shows first.
+  const both = page.getByRole("button", { name: "More", exact: true });
+  await expect(both).toHaveCount(2);
+  const more = both.first();
+  await more.click();
+  await pick(page, "Pin");
+  await more.click();
+  await pick(page, "Unpin");
+  await more.click();
+  await pick(page, "Pin");
+  if (isPhone(page)) await backToTrails(page);
+  const pinned = trailList(page).getByRole("region", { name: "Pinned", exact: true });
+  await expect(row(page, name)).toBeVisible();
+  await expect(pinned.locator("[data-trail]").filter({ hasText: name })).toHaveCount(1);
+  // Unpinned again, so the other specs' lists stay as they expect.
+  await row(page, name).getByRole("button", { name: "More" }).click();
+  await pick(page, "Unpin");
+  await expect(pinned.locator("[data-trail]").filter({ hasText: name })).toHaveCount(0);
 });
 
 test("A new session opens on the list, and the trail opened then stays open", async ({
