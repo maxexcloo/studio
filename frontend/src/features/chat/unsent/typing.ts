@@ -36,8 +36,9 @@ export function useTyping(
     () => ({ id: chat(), unsent: account() }),
     ({ id, unsent }) => {
       if (unsent === undefined || handed()) return;
-      // Words typed here since stay, unless they were saved, then sent or cleared elsewhere.
-      if (typedIn === id && (unsent || isUnsaved(id))) return;
+      // Words typed here since stay, unless they were saved, then sent or cleared elsewhere. New
+      // Chat's always stay: each device can be writing its own, and clearing one says nothing of them.
+      if (typedIn === id && (id === "new" || unsent || isUnsaved(id))) return;
       typedIn = "";
       // Text yet to be saved may be another tab's, which shows here too.
       setText(fromAccount(id, unsent));

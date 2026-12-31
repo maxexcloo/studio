@@ -1,7 +1,7 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 
 import { expect, generate, open, solidPng, test, unique } from "./fixtures";
-import { pick, tab, viewerAction } from "./helpers";
+import { closeFilters, pick, pickFilter, tab, viewerAction } from "./helpers";
 import {
   answered,
   chatWithReply,
@@ -703,7 +703,7 @@ test("A video's frame picked in Attach Files goes to the chat it was picked in @
     await chatWithReply(request, "Frame Here", "One"),
     await chatWithReply(request, "No Frame", "Two"),
   ];
-  const prompt = unique("A clip to attach");
+  const prompt = unique("Clip to attach");
   await generate(request, { prompt }, "done", { kind: "video", model: "fixture-video" });
   const ready = Promise.withResolvers<void>();
   const asked = Promise.withResolvers<void>();
@@ -715,6 +715,11 @@ test("A video's frame picked in Attach Files goes to the chat it was picked in @
   await openChat(page, first);
   await page.getByRole("button", { name: "Attach Files", exact: true }).click();
   const picker = page.getByRole("dialog", { name: "Attach Files", exact: true });
+  // The picker lists one type at a time, images first.
+  await picker.getByRole("button", { name: "Filters", exact: true }).click();
+  const panel = page.getByRole("dialog", { name: "Filters", exact: true });
+  await pickFilter(panel, "Type", "Video");
+  await closeFilters(panel);
   await picker.getByRole("textbox", { name: /^Search/ }).fill(prompt);
   const pictures = picker.getByRole("group", { name: "Pictures", exact: true });
   await pictures.getByRole("button", { name: prompt }).click();
