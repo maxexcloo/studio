@@ -1,14 +1,16 @@
 /**
  * Tells whether something in `el` is pressed, so a view that follows its end can stay still meanwhile:
  * moved mid-press, what is pressed would slip from under the pointer and the tap would be lost. `over`
- * runs once a press has ended and the click that follows it has landed. `stop` undoes it.
+ * runs once a press has ended and the click that follows it has landed, and `down` as one starts. `stop`
+ * undoes it.
  */
-export function watchPress(el: HTMLElement, over: () => void) {
+export function watchPress(el: HTMLElement, over: () => void, down?: () => void) {
   let pressed = false,
     frame = 0;
   const press = (e: PointerEvent) => {
     cancelAnimationFrame(frame);
     pressed = e.button === 0;
+    if (pressed) down?.();
   };
   const lift = () => {
     if (!pressed) return;

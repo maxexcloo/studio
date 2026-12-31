@@ -205,7 +205,19 @@ export default function Iterate() {
     });
     sizes.observe(content);
     sizes.observe(scroller);
-    press = watchPress(content, () => atEnd && settle());
+    // A short trail rests at the foot of its pane, so a press holds the room above its steps too.
+    press = watchPress(
+      content,
+      () => {
+        top.style.height = "";
+        if (atEnd) settle();
+      },
+      () => {
+        const steps = top.nextElementSibling;
+        if (steps)
+          top.style.height = `${steps.getBoundingClientRect().top - top.getBoundingClientRect().top}px`;
+      },
+    );
     return () => {
       press?.stop();
       removeEventListener("scroll", keep);
@@ -386,7 +398,7 @@ export default function Iterate() {
           style={{ "padding-bottom": `${room()}px`, "scroll-padding-bottom": `${room()}px` }}
         >
           <div ref={content} class="flex flex-1 flex-col">
-            <div ref={top} />
+            <div ref={top} class="shrink-0" />
             <Show
               when={steps().length}
               fallback={

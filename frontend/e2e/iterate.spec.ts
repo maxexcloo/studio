@@ -640,11 +640,13 @@ async function oneStep(page: Page, name: string) {
 async function pressThrough(page: Page, request: APIRequestContext, what: Locator) {
   const trail = `trail:${new URL(page.url()).pathname.split("/").pop()}`;
   await what.hover();
+  const place = async () => Math.round((await what.boundingBox())!.y);
+  const before = await place();
   await page.mouse.down();
   const names = ["one", "two", "three", "four", "five"].map((n) => unique(`Pressed kite ${n}`));
   for (const name of names) await generate(request, { prompt: name }, "done", { trail });
   for (const name of names) await expect(pictures(page, name).first()).toBeAttached();
-  await expect(what).toBeInViewport();
+  expect(await place()).toBe(before);
   await page.mouse.up();
   return names.at(-1)!;
 }
