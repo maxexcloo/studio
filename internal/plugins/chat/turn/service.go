@@ -46,19 +46,51 @@ type Service struct {
 	briefing      *briefing.Service
 	answering     *answering.Service
 	runner        *runner.Service
-	// mu guards stopping and running. A turn starting holds it until it is running, so nothing
-	// starts once Studio stops and a turn the store calls running can be stopped.
+	// mu guards stopping, running and starting. It is never held while the store is written, so one
+	// conversation's turn starting holds up no other's.
 	mu       sync.Mutex
 	stopping bool
 	wg       sync.WaitGroup
 	// running stops each conversation's running turn, by conversation.
 	running map[string]context.CancelCauseFunc
-	limits  limits
+	// starting counts each conversation's turns that the store may call running before running can stop
+	// them, and started tells who waits on mu that one has started or won't.
+	starting map[string]int
+	started  *sync.Cond
+	limits   limits
 }
 
 func New(a *assistant.Service, p Parts) *Service {
-	return &Service{Service: a, files: p.Files, conversations: p.Conversations, calls: p.Calls, origin: p.Origin, writer: p.Writer,
-		briefing: p.Briefing, answering: p.Answering, runner: p.Runner, running: map[string]context.CancelCauseFunc{}}
+	s := &Service{Service: a, files: p.Files, conversations: p.Conversations, calls: p.Calls, origin: p.Origin, writer: p.Writer,
+		briefing: p.Briefing, answering: p.Answering, runner: p.Runner, running: map[string]context.CancelCauseFunc{}, starting: map[string]int{}}
+	s.started = sync.NewCond(&s.mu)
+	return s
+}
+
+// start has Studio's stopping wait for a turn about to start in a conversation, or refuses it once Studio
+// stops. The turn calls ready with what stops it as it goes to work, which ends with wg.Done, or with nil
+// where it couldn't start.
+func (s *Service) start(id string) (ready func(context.CancelCauseFunc), err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.stopping || s.Context.Err() != nil {
+		return nil, assistant.ErrStopping
+	}
+	s.wg.Add(1)
+	s.starting[id]++
+	return func(stop context.CancelCauseFunc) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.starting[id]--; s.starting[id] == 0 {
+			delete(s.starting, id)
+		}
+		if stop != nil {
+			s.running[id] = stop
+		} else {
+			s.wg.Done()
+		}
+		s.started.Broadcast()
+	}, nil
 }
 
 // Shutdown waits for Studio to stop, starts nothing more and returns once every turn has ended.

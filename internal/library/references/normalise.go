@@ -29,6 +29,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // Service mends references, and reads what they may name from Library's records and Radiance's cards.
@@ -315,6 +316,9 @@ const Finished = "status NOT IN ('queued','running','cancelling')"
 // rolesSaved are Administration › Models' settings.
 const rolesSaved = "key GLOB 'models.*' AND value->>'$' NOT GLOB 'preset:*'"
 
+// presetsSaved are the chat presets offered to everyone.
+const presetsSaved = "studio_settings.key='" + settings.PresetsKey + "'"
+
 // stored are where the store's and Library's own tables name something in the catalogue. The assistant and
 // each plugin say where theirs do (plugin.Reference).
 var stored = []plugin.Reference{
@@ -322,18 +326,23 @@ var stored = []plugin.Reference{
 	{Kind: "lora", Table: "media_loras", Column: "name", Merged: true},
 	{Kind: "lora", Table: "media", Column: "settings", Array: "$.loras", Field: "name"},
 	{Kind: "model", Table: "jobs", Column: "model", Where: Finished},
+	{Kind: "model", Table: "jobs", Column: "upscale_model", Where: Finished},
 	{Kind: "lora", Table: "jobs", Column: "loras", Array: "$", Where: Finished},
 	{Kind: "template", Table: "jobs", Column: "enhance", Where: Finished},
 	{Kind: "model", Table: "prompt_history", Column: "model"},
 	{Kind: "model", Table: "restricted_models", Column: "model", Merged: true},
 	{Kind: "model", Table: "account_groups", Column: "models", Array: "$"},
 	{Kind: "model", Table: "studio_settings", Column: "value", Key: "$", Where: rolesSaved},
+	{Kind: "model", Table: "studio_settings", Column: "value", Array: "$", Field: "model", Where: presetsSaved},
+	{Kind: "model", Table: "studio_settings", Column: "value", Array: "$", Field: "fallbackModel", Where: presetsSaved},
 	{Kind: "model", Table: "library_items", Column: "data", Key: "$.uncensoredVersion", Where: "owner_id=0 AND kind='models'"},
 	{Kind: "model", Table: "account_preferences", Column: "value", Key: "$.imageModel"},
 	{Kind: "model", Table: "account_preferences", Column: "value", Key: "$.videoModel"},
 	{Kind: "model", Table: "account_preferences", Column: "value", Key: "$.editModel"},
 	{Kind: "model", Table: "account_preferences", Column: "value", Key: "$.textModel"},
 	{Kind: "model", Table: "account_preferences", Column: "value", Key: "$.upscaleEngine"},
+	{Kind: "model", Table: "account_preferences", Column: "value", Array: "$.chatPresets", Field: "model"},
+	{Kind: "model", Table: "account_preferences", Column: "value", Array: "$.chatPresets", Field: "fallbackModel"},
 	{Kind: "template", Table: "account_preferences", Column: "value", Key: "$.enhance"},
 	{Kind: "model", Table: "recipes", Column: "model"},
 	{Kind: "lora", Table: "recipes", Column: "settings", Array: "$.loras", Field: "name"},

@@ -31,13 +31,14 @@ func (s *Service) Reads(ctx context.Context, a accounts.Account, _ plugin.None) 
 	})
 }
 
-// MarkRead saves how far the account has read a conversation, so its other devices show it as read.
+// MarkRead saves how far the account has read a conversation, so its other devices show it as read. One that
+// arrives after a later one changes nothing, and tells its device of the later.
 func (s *Service) MarkRead(ctx context.Context, a accounts.Account, in wire.ReadForm) (plugin.None, error) {
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, `INSERT INTO chat_reads(account_id,conversation_id,at,message_id)
 			SELECT account_id,id,?,? FROM chat_conversations WHERE account_id=? AND id=?
-			ON CONFLICT DO UPDATE SET at=excluded.at,message_id=excluded.message_id RETURNING conversation_id`,
-			in.At, in.Message, a.ID, in.ID).Scan(&in.ID)
+			ON CONFLICT DO UPDATE SET at=max(at,excluded.at),message_id=iif(excluded.at<at,message_id,excluded.message_id) RETURNING at,message_id`,
+			in.At, in.Message, a.ID, in.ID).Scan(&in.At, &in.Message)
 	})
 	if err == nil {
 		chatRead.Publish(s.Publish, a.ID, wire.ConversationRead{ConversationID: in.ID, Read: in.Read})

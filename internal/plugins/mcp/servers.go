@@ -297,7 +297,7 @@ func (s *service) serverTools(ctx context.Context, a accounts.Account, o outside
 		}
 		name := chatName(o, tool.Name)
 		if _, taken := tools[name]; taken {
-			slog.Warn("MCP tool left out, as another has its name in Chat", "server", o.ID, "tool", tool.Name, "name", name)
+			s.leftOut(o, tool.Name, name)
 			continue
 		}
 		schema, err := json.Marshal(tool.InputSchema)
@@ -310,6 +310,13 @@ func (s *service) serverTools(ctx context.Context, a accounts.Account, o outside
 			Mutates: mutates, Call: s.outsideCall(o, tool.Name)}
 	}
 	return tools, nil
+}
+
+// leftOut logs a tool Chat isn't offered, as another has its name there, the first time it is.
+func (s *service) leftOut(o outsideServer, tool, name string) {
+	if _, logged := s.clashes.LoadOrStore(o.ID+"\n"+tool+"\n"+name, true); !logged {
+		slog.Warn("MCP tool left out, as another has its name in Chat", "server", o.ID, "tool", tool, "name", name)
+	}
 }
 
 // outsideCall runs a server's tool. Its reply reaches the model as plain text, so nothing in it
@@ -412,7 +419,7 @@ func (s *service) chatTools(ctx context.Context, a accounts.Account, ids []strin
 		}
 		for name, tool := range found[i] {
 			if _, taken := tools[name]; taken {
-				slog.Warn("MCP tool left out, as another server's has its name in Chat", "server", o.ID, "name", name)
+				s.leftOut(o, tool.Title, name)
 				continue
 			}
 			tools[name] = tool

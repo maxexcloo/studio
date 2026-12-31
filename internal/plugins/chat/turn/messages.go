@@ -152,6 +152,10 @@ func (s *Service) Stop(ctx context.Context, a accounts.Account, in wire.Conversa
 	}
 	s.mu.Lock()
 	cancel, ok := s.running[c.ID]
+	for !ok && s.starting[c.ID] > 0 {
+		s.started.Wait()
+		cancel, ok = s.running[c.ID]
+	}
 	s.mu.Unlock()
 	if !ok {
 		return plugin.None{}, conversations.ErrIdle
