@@ -546,7 +546,12 @@ export function Menu(props: {
             placement={props.placement ?? "bottom-end"}
             gutter={6}
           >
-            <DropdownMenu.Trigger as={props.trigger} ref={(el: HTMLElement) => (trigger = el)} />
+            <DropdownMenu.Trigger
+              as={props.trigger}
+              ref={(el: HTMLElement) => {
+                trigger = el;
+              }}
+            />
             <DropdownMenu.Portal>
               {/* Catches outside taps (including iOS Safari, which needs a click listener/cursor-pointer) and keeps them off what lies beneath. */}
               <Show when={open()}>
