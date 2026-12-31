@@ -111,8 +111,9 @@ func (s *Service) summarise(ctx context.Context, account int64, c wire.Conversat
 	if !ok {
 		return sofar
 	}
-	if err := s.conversations.SetSummary(ctx, account, c.ID, reply, end); err != nil {
+	sum := wire.Summary{Text: reply, To: end, Corrected: sofar.Corrected}
+	if err := s.conversations.SetSummary(ctx, account, c.ID, sum); err != nil {
 		slog.Warn("Save a chat's summary", "conversation", c.ID, "error", err)
 	}
-	return wire.Summary{Text: reply, To: end, Corrected: sofar.Corrected}
+	return sum
 }

@@ -98,7 +98,7 @@ func (s *Service) Open(ctx context.Context, a accounts.Account, in wire.ThreadQu
 		return wire.ThreadPage{}, err
 	}
 	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `SELECT draft,summary FROM chat_conversations WHERE id=?`, in.ID).Scan(&c.Unsent, &c.Summary)
+		return tx.QueryRowContext(ctx, `SELECT draft,summary,summary_to FROM chat_conversations WHERE id=?`, in.ID).Scan(&c.Unsent, &c.Summary, &c.SummaryTo)
 	})
 	if err != nil {
 		return wire.ThreadPage{}, err
@@ -114,6 +114,8 @@ func (s *Service) Edit(ctx context.Context, a accounts.Account, in wire.Conversa
 		return c, err
 	}
 	moves := in.Title != nil || in.Model != nil
+	// A turn may be writing the summary again, over what the person corrects.
+	waits := moves || in.Summary != nil
 	if in.Title != nil {
 		*in.Title = strings.TrimSpace(*in.Title)
 	}
@@ -152,6 +154,8 @@ func (s *Service) Edit(ctx context.Context, a accounts.Account, in wire.Conversa
 			in.Model = nil
 		}
 		var err error
+		var summary string
+		var to int64
 		c, err = scan(tx.QueryRowContext(ctx, `UPDATE chat_conversations SET title_auto=title_auto AND title=coalesce(?1,title),
 			title=coalesce(?1,title),model=coalesce(?2,model),room_left=CASE WHEN ?2 IS NULL THEN room_left ELSE -1 END,
 			temperature=CASE WHEN ?2 IS NULL THEN temperature ELSE ?12 END,top_p=CASE WHEN ?2 IS NULL THEN top_p ELSE ?13 END,
@@ -160,9 +164,10 @@ func (s *Service) Edit(ctx context.Context, a accounts.Account, in wire.Conversa
 			servers=coalesce(?11,servers),enhance=coalesce(?17,enhance),
 			enhance_add_ons=CASE WHEN ?15 THEN NULL ELSE coalesce(?16,enhance_add_ons) END,
 			summary=coalesce(?18,summary),summary_corrected=CASE WHEN ?18 IS NULL THEN summary_corrected ELSE 1 END
-			WHERE account_id=?4 AND id=?5 AND (NOT ?8 OR status<>'running') RETURNING `+fields,
+			WHERE account_id=?4 AND id=?5 AND (NOT ?19 OR status<>'running') RETURNING `+fields+`,summary,summary_to`,
 			in.Title, in.Model, time.Now().UnixMilli(), a.ID, in.ID, in.Instructions, in.Thinking, moves, in.Pinned, in.Variety, in.ServersJSON(), in.Temperature, in.TopP, in.FallbackModel,
-			in.EnhanceDefault, wire.ListJSON(in.EnhanceAddOns), in.Enhance, in.Summary))
+			in.EnhanceDefault, wire.ListJSON(in.EnhanceAddOns), in.Enhance, in.Summary, waits), &summary, &to)
+		c.Summary, c.SummaryTo = summary, to
 		if err == sql.ErrNoRows {
 			return ErrRunning
 		}

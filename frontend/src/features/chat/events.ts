@@ -98,11 +98,11 @@ export default {
       // The list leaves out chats with nothing said yet.
       const listed = conversation.preview || conversation.cover;
       relist(client, conversation.id, listed ? conversation : undefined);
-      // It says nothing of the unsent text.
-      patchThread(client, conversation.id, (thread) => ({
-        ...thread,
-        conversation: { ...conversation, unsent: thread.conversation.unsent },
-      }));
+      // It says nothing of the unsent text, and holds the summary of earlier messages only as that changes.
+      patchThread(client, conversation.id, (thread) => {
+        const { summary, summaryTo, unsent } = thread.conversation;
+        return { ...thread, conversation: { summary, summaryTo, ...conversation, unsent } };
+      });
     },
     "chat.conversation.deleted": ({ id }, client) => {
       relist(client, id);

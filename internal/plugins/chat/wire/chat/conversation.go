@@ -75,9 +75,10 @@ type Conversation struct {
 	Match *Match `json:"match,omitempty"`
 	// Unsent is the message the person is writing, read only when the conversation opens.
 	Unsent string `json:"unsent,omitempty"`
-	// Summary is what the model is told of the messages before ContextFrom, read only when the
-	// conversation opens.
-	Summary string `json:"summary,omitempty"`
+	// Summary is what the model is told of the messages before the one with ID SummaryTo, on the branch
+	// that holds it. It is read only when the conversation opens and told of as it changes.
+	Summary   string `json:"summary,omitempty"`
+	SummaryTo int64  `json:"summaryTo,omitempty"`
 }
 
 // Summary is the gist of a conversation's messages before the one with ID To. Corrected says the

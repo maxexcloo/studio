@@ -167,10 +167,18 @@ func (s *Service) Summary(ctx context.Context, account int64, id string, records
 	return sum, nil
 }
 
-// SetSummary saves a conversation's rolling summary of the messages before the one with ID to.
-func (s *Service) SetSummary(ctx context.Context, account int64, id, summary string, to int64) error {
-	return s.Store.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `UPDATE chat_conversations SET summary=?, summary_to=? WHERE id=? AND account_id=?`, summary, to, id, account)
+// SetSummary saves a conversation's rolling summary and shows it.
+func (s *Service) SetSummary(ctx context.Context, account int64, id string, sum wire.Summary) error {
+	var c wire.Conversation
+	if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		var err error
+		c, err = scan(tx.QueryRowContext(ctx, `UPDATE chat_conversations SET summary=?, summary_to=?, summary_corrected=? WHERE id=? AND account_id=? RETURNING `+fields,
+			sum.Text, sum.To, sum.Corrected, id, account))
 		return err
-	})
+	}); err != nil {
+		return err
+	}
+	c.Summary, c.SummaryTo = sum.Text, sum.To
+	s.Changed(account, c)
+	return nil
 }

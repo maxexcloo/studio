@@ -197,6 +197,8 @@ func TestAChatSaysItsRoomAndTakesACorrectedSummary(t *testing.T) {
 	t.Parallel()
 	turns := make(chan plugin.ChatTurn, 64)
 	prompts, briefs := make(chan string, 32), make(chan string, 32)
+	// The summary last told of to the account's screens.
+	var told atomic.Value
 	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
 		switch system := messages[0].Content; {
 		case strings.HasPrefix(system, "Condense this earlier part"):
@@ -209,8 +211,13 @@ func TestAChatSaysItsRoomAndTakesACorrectedSummary(t *testing.T) {
 			return radiance.ChatMessage{Role: "assistant", Content: "Sure."}, nil
 		}
 	}, func(kind string, value any) {
-		if kind == "chat.turn" {
+		switch kind {
+		case "chat.turn":
 			turns <- value.(plugin.ChatTurn)
+		case "chat.conversation.changed":
+			if c := value.(wire.Conversation); c.Summary != "" {
+				told.Store(c.Summary)
+			}
 		}
 	})
 	limit := 0
@@ -246,12 +253,18 @@ func TestAChatSaysItsRoomAndTakesACorrectedSummary(t *testing.T) {
 	if got := left(); got != 0 {
 		t.Errorf("a chat that no longer fits has %d%% left", got)
 	}
+	if got := told.Load(); got != "They want red herons." {
+		t.Errorf("screens heard the summary %v", got)
+	}
 	corrected := "They want blue herons."
 	if _, err := s.conversations.Edit(t.Context(), a, wire.ConversationEdit{ConversationPath: wire.ConversationPath{ID: "c"}, Summary: new("  " + corrected + " ")}); err != nil {
 		t.Fatal(err)
 	}
 	if page, err := s.conversations.Open(t.Context(), a, wire.ThreadQuery{ConversationPath: wire.ConversationPath{ID: "c"}}); err != nil || page.Conversation.Summary != corrected {
 		t.Errorf("the summary reads %q, %v", page.Conversation.Summary, err)
+	}
+	if got := told.Load(); got != corrected {
+		t.Errorf("screens heard the correction %v", got)
 	}
 	if _, err := s.conversations.Edit(t.Context(), a, wire.ConversationEdit{ConversationPath: wire.ConversationPath{ID: "c"}, Summary: new(" ")}); err == nil {
 		t.Error("an empty summary was taken")
@@ -263,7 +276,7 @@ func TestAChatSaysItsRoomAndTakesACorrectedSummary(t *testing.T) {
 		<-briefs
 	}
 	say(t, s, a, turns, "Go on")
-	if got := <-prompts; !strings.Contains(got, corrected) && !strings.Contains(got, "They want red herons.") {
+	if got := <-prompts; !strings.Contains(got, corrected) {
 		t.Errorf("the model was told %q", got)
 	}
 	for range 4 {

@@ -15,6 +15,7 @@ import { queryClient, ready } from "../../../queries/client/client";
 import { useThreadRuns } from "../../../queries/jobs/runs";
 import { cachedMedia } from "../../../queries/media/media";
 import { Button } from "../../../ui/buttons/button";
+import { TextLink } from "../../../ui/buttons/text-link";
 import { Confirm } from "../../../ui/dialogs/confirm";
 import { Modal } from "../../../ui/layers/modal";
 import { Empty, Spinner } from "../../../ui/marks/empty";
@@ -38,6 +39,7 @@ import { madeRuns } from "../message/made";
 import { replyViews, sameView } from "../message/replies";
 import { Sent } from "../message/sent";
 import { useChatModel } from "../setup/chat-model";
+import { correctSummary, summaryOf } from "../setup/summary";
 import { useChatListing } from "./listing";
 import { estimated, Row, useNearRows } from "./row-window";
 
@@ -325,11 +327,19 @@ export function Messages(props: {
           return (
             <>
               <Show when={m().id === contextStart()}>
-                <div
-                  role="separator"
-                  class="flex items-center gap-3 text-xs text-muted before:h-px before:flex-1 before:bg-separator after:h-px after:flex-1 after:bg-separator"
-                >
-                  Earlier messages are outside this model's context
+                <div class="flex items-center gap-3 text-xs text-muted before:h-px before:flex-1 before:bg-separator after:h-px after:flex-1 after:bg-separator">
+                  <Show
+                    when={summaryOf(chat.data)}
+                    fallback="Earlier messages are outside this model's context"
+                  >
+                    {(summary) => (
+                      <TextLink
+                        onClick={() => correctSummary(summary(), () => chat.data.conversation)}
+                      >
+                        Earlier messages are summarised
+                      </TextLink>
+                    )}
+                  </Show>
                 </div>
               </Show>
               <Row
