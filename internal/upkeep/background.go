@@ -144,7 +144,7 @@ func newBackground(load func(context.Context) (radiance.Fleet, error), window Wi
 	return &Background{
 		load: load, window: window, spacing: time.Minute / time.Duration(perMinute),
 		embeds: newLane(), rest: newLane(),
-		poll: 30 * time.Second, now: time.Now, wake: make(chan struct{}), held: map[heldKey]string{}, running: map[Task]bool{},
+		poll: radiance.FleetLook, now: time.Now, wake: make(chan struct{}), held: map[heldKey]string{}, running: map[Task]bool{},
 	}
 }
 
