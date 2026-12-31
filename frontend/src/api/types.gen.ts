@@ -4516,7 +4516,7 @@ export type StorePromptStep = { "changed"?: boolean; "detail"?: string; "model"?
 
 export type StorePromptStepInput = { "changed"?: boolean; "detail"?: string; "model"?: string; "modelName"?: string; "negative"?: string; "prompt"?: string; "step": StorePromptStepKind; };
 
-export type StorePromptStepKind = "adapted" | "asked" | "changed" | "characters" | "chat" | "defaults" | "dream" | "edited" | "enhanced" | "fixed" | "guide" | "idea" | "iterate" | "loras" | "mcp" | "negative" | "parts" | "reworded" | "sent" | "switched" | "taste" | "template" | "triggers" | "typed" | "varied" | "written";
+export type StorePromptStepKind = "adapted" | "asked" | "changed" | "characters" | "chat" | "defaults" | "dream" | "edited" | "enhanced" | "fixed" | "guide" | "idea" | "iterate" | "loras" | "mcp" | "negative" | "parts" | "reworded" | "sent" | "skipped" | "switched" | "taste" | "template" | "triggers" | "typed" | "varied" | "written";
 
 export type StoreProvider = "cloud" | "radiance";
 

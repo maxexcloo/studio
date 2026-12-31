@@ -775,7 +775,7 @@ func TestStepWhileDreamIsPausedForEveryone(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Jobs.SetDreamHold(ctx, true); err != nil {
+	if err := db.Settings.SetDreamHold(ctx, true); err != nil {
 		t.Fatal(err)
 	}
 	s := New(&core.Service{Store: db, Context: ctx, Core: dreamtest.Tasted(db, nil), Publish: func(int64, string, any) error { return nil }, Enabled: func(string) bool { return false },

@@ -4,12 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // AcceptDiscard keeps a passed result after all, taking back what its pass taught and any dislike it
@@ -26,15 +26,11 @@ func (s *Service) AcceptDiscard(ctx context.Context, a accounts.Account, in wire
 			return err
 		}
 		if previous != nil {
-			if _, err := tx.ExecContext(ctx, "INSERT INTO media_verdicts(media_id,previous,created_at) SELECT id,verdict,? FROM media WHERE id=?",
-				time.Now().UnixMilli(), in.ID); err != nil {
-				return err
-			}
-			if _, err := tx.ExecContext(ctx, "UPDATE media SET verdict=? WHERE id=?", *previous, in.ID); err != nil {
+			if _, err := items.Judge(ctx, tx, a.ID, in.ID, *previous, true); err != nil {
 				return err
 			}
 		}
-		if _, err := tx.ExecContext(ctx, "UPDATE media SET hidden=0 WHERE id=? AND account_id=?", in.ID, a.ID); err != nil {
+		if _, err := items.SetHidden(ctx, tx, a.ID, false, in.ID); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, "UPDATE dream_members SET choice='keep',previous_verdict=NULL WHERE card_id=? AND media_id=?", card, in.ID); err != nil {

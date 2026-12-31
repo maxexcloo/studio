@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/ideas/ideastest"
@@ -343,6 +344,20 @@ func TestDeferredEmbeddingsHoldBackOnlyBackgroundWork(t *testing.T) {
 		if _, compared, lost := foreground.Select(t.Context(), Brief{}, candidates, 2); compared != c.compared {
 			t.Errorf("%s: then compared by %q, lost %q", name, compared, lost)
 		}
+	}
+}
+
+// Background embeddings that find the fleet busy get a second look before their time runs out.
+func TestBackgroundEmbeddingsOutwaitALookAtTheFleet(t *testing.T) {
+	t.Parallel()
+	var left time.Duration
+	c := Compiler{Embedder: "embed", Memory: NewMemory(), Background: true, Embed: func(ctx context.Context, texts []string) ([][]float64, error) {
+		until, _ := ctx.Deadline()
+		left = time.Until(until)
+		return meaning(ctx, texts)
+	}}
+	if _, compared, lost := c.Select(t.Context(), Brief{}, []string{"boats at the harbor", "fog over a pier", "a fox in the woods"}, 2); compared != "embed" || left <= radiance.FleetLook {
+		t.Errorf("compared by %q, lost %q, with %v left", compared, lost, left)
 	}
 }
 

@@ -175,11 +175,11 @@ func (s *service) queue(ctx context.Context, a accounts.Account, board storyboar
 			batch[i].SetTitle = board.Title
 		}
 	}
-	err := s.Queue.AdmitRecorded(ctx, a, batch, func(ctx context.Context, tx *sql.Tx, jobs []jobs.Job) error {
+	err := s.Queue.AdmitRecorded(ctx, a, batch, func(ctx context.Context, tx *sql.Tx, admitted []jobs.Job) error {
 		if err := touch(ctx, tx, a, board); err != nil {
 			return err
 		}
-		for i, job := range jobs {
+		for i, job := range admitted {
 			old, err := link(tx, i, job.ID)
 			if err != nil {
 				return err
@@ -188,7 +188,7 @@ func (s *service) queue(ctx context.Context, a accounts.Account, board storyboar
 				continue
 			}
 			// The attempt it replaces leaves the queue's failed list, as a retry's does.
-			if _, err := tx.ExecContext(ctx, "UPDATE jobs SET archived_at=? WHERE id=? AND archived_at IS NULL", time.Now().UnixMilli(), old.ID); err != nil {
+			if err := jobs.SetAside(ctx, tx, old.ID); err != nil {
 				return err
 			}
 		}

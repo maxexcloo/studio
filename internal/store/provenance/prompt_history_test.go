@@ -22,8 +22,9 @@ func TestPromptHistoryKeepsOnlyStepsThatChangedTheWords(t *testing.T) {
 		With(PromptStep{Step: StepNegative, Model: "writer", Prompt: "a red fox", Negative: "blur"}).
 		With(PromptStep{Step: StepSwitched, Model: "other", Detail: "Switched from One after a failure"}).
 		With(PromptStep{Step: StepTriggers, Detail: "Film", Prompt: "a red fox, film", Negative: "blur", Running: true}).
+		With(PromptStep{Step: StepSkipped, Detail: "Not adapted", Prompt: "a red fox, film", Negative: "blur", Running: true}).
 		With(PromptStep{Step: StepSent, Model: "other", Prompt: "a red fox, film", Negative: "blur", Running: true})
-	want := []PromptStepKind{StepTyped, StepEnhanced, StepNegative, StepSwitched, StepTriggers, StepSent}
+	want := []PromptStepKind{StepTyped, StepEnhanced, StepNegative, StepSwitched, StepTriggers, StepSkipped, StepSent}
 	if got := kinds(h); !reflect.DeepEqual(got, want) {
 		t.Fatalf("steps are %v, want %v", got, want)
 	}

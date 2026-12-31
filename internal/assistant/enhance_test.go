@@ -3,6 +3,7 @@ package assistant
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http/httptest"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store/jobs"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
@@ -190,5 +192,28 @@ func TestANegativePromptsWriterIsToldOfNoAlwaysWord(t *testing.T) {
 	}
 	if system := (*asked)[0][0].Content; strings.Contains(system, "film grain") || !strings.Contains(system, "hats") {
 		t.Errorf("told %s", system)
+	}
+}
+
+// A prompt no text model could adapt to its model's guide runs as it was, and its history says so.
+func TestAPromptLeftUnadaptedSaysSo(t *testing.T) {
+	t.Parallel()
+	s, a := partsService(t)
+	s.Assistant.Model = "cloud/talker"
+	if err := records.Import(t.Context(), s.Store, []records.Entry{{Kind: "guides", ID: "sdxl", Name: "Tags", Data: []byte(`{"instruction":"Write tags."}`)}}); err != nil {
+		t.Fatal(err)
+	}
+	s.Cloud.Converse = func(context.Context, string, []radiance.ChatMessage, []radiance.ChatTool, func(string)) (radiance.ChatMessage, error) {
+		return radiance.ChatMessage{}, errors.New("no answer")
+	}
+	const prompt = "a gum tree at dusk"
+	job := jobs.Job{ID: 1, Origin: "chat", Kind: "image", Model: radiancefake.ImageModel, Enhance: settings.EnhanceGuides,
+		History: provenance.PromptHistory{{Step: provenance.StepChat, Prompt: prompt}}}
+	params := map[string]json.RawMessage{"prompt": json.RawMessage(`"` + prompt + `"`)}
+	if adapted, err := s.Enhance(t.Context(), a, &job, params); err != nil || adapted {
+		t.Fatalf("adapted %t: %v", adapted, err)
+	}
+	if last := job.History[len(job.History)-1]; last.Step != provenance.StepSkipped || last.Detail != notAdapted || last.Prompt != prompt {
+		t.Errorf("its history ends with %+v", last)
 	}
 }

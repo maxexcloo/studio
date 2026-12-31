@@ -21,6 +21,7 @@ const NAMES: Record<StorePromptStepKind, string> = {
   parts: "Parts Written",
   reworded: "Reworded",
   sent: "Sent",
+  skipped: "Skipped",
   switched: "Switched Model",
   taste: "Taste Followed",
   template: "Template",

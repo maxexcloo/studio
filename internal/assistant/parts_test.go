@@ -3,7 +3,9 @@ package assistant
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -15,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/jobs"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
@@ -113,6 +116,8 @@ func TestAMovedClipIsWrittenAgainForItsNewFamily(t *testing.T) {
 		"from the cloud":     {jobs.Job{Action: "animate", Fallback: "Switched from Grok Imagine Video 1.5 after a refusal"}, "A gull lands.", "The gull lands.", "The gull lands.", true},
 		"Dream's":            {jobs.Job{Origin: "dream", Fallback: "Switched from Grok Imagine Video 1.5 at the cloud limit"}, "A gull lands.", "The gull lands.", "The gull lands.", true},
 		"unwritten":          {jobs.Job{Action: "animate", Fallback: "Switched from Fixture Video Frames after a failure"}, h3, h3, "A gull lands. Waves.", true},
+		"unanswered":         {jobs.Job{Action: "animate", Fallback: "Switched from Fixture Video Frames after a failure"}, h3, "", "A gull lands. Waves.", true},
+		"prose, unanswered":  {jobs.Job{Action: "animate", Fallback: "Switched from Grok Imagine Video 1.5 after a refusal"}, "A gull lands.", "", "A gull lands.", true},
 		"same model":         {jobs.Job{Action: "animate"}, "A gull lands.", "", "A gull lands.", false},
 		"new default":        {jobs.Job{Action: "animate", Fallback: "Switched to Fixture Video"}, "A gull lands.", "", "A gull lands.", false},
 		"H3's from Chat":     {jobs.Job{Origin: "chat"}, h3, "A gull lands as waves hiss.", "A gull lands as waves hiss.", true},
@@ -124,12 +129,16 @@ func TestAMovedClipIsWrittenAgainForItsNewFamily(t *testing.T) {
 		asked := 0
 		s.Cloud.Converse = func(context.Context, string, []radiance.ChatMessage, []radiance.ChatTool, func(string)) (radiance.ChatMessage, error) {
 			asked++
+			if c.reply == "" {
+				return radiance.ChatMessage{}, errors.New("no answer")
+			}
 			reply, _ := json.Marshal(map[string]string{"prompt": c.reply})
 			return radiance.ChatMessage{Role: "assistant", Content: string(reply)}, nil
 		}
 		prompt, _ := json.Marshal(c.prompt)
 		params := map[string]json.RawMessage{"prompt": prompt}
 		c.job.Kind, c.job.Model = "video", radiancefake.VideoModel
+		c.job.History = provenance.PromptHistory{{Step: provenance.StepAsked, Prompt: c.prompt}}
 		if err := s.expand(t.Context(), a, &c.job, params); err != nil {
 			t.Fatal(err)
 		}
@@ -137,6 +146,10 @@ func TestAMovedClipIsWrittenAgainForItsNewFamily(t *testing.T) {
 		_ = json.Unmarshal(params["prompt"], &got)
 		if got != c.want || asked > 0 != c.asked {
 			t.Errorf("%s: sent %q after %d asks, want %q", name, got, asked, c.want)
+		}
+		skipped := slices.ContainsFunc(c.job.History, func(s provenance.PromptStep) bool { return s.Step == provenance.StepSkipped && s.Prompt == c.want })
+		if unanswered := c.asked && c.reply == ""; skipped != unanswered {
+			t.Errorf("%s: its history says %+v", name, c.job.History)
 		}
 	}
 }
