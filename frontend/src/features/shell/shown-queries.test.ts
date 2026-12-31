@@ -16,8 +16,11 @@ test("Dream's own reads wait until Dream or its settings show", () => {
   expect(readBy(state, "images", "/dream-settings/projects")).toBe(true);
 });
 
-test("Audio's counts refresh behind every page, as its tab shows by them", () => {
-  expect(readBy(keys.pageCounts("audio"), "chat", "/chat")).toBe(true);
+test("audio's counts and lists are read by Videos, which holds it", () => {
+  for (const key of [keys.pageCounts("audio"), keys.media({ kind: "video,audio" })]) {
+    expect(readBy(key, "videos", "/videos")).toBe(true);
+    expect(readBy(key, "chat", "/chat")).toBe(false);
+  }
   expect(readBy(keys.pageCounts("video"), "chat", "/chat")).toBe(false);
 });
 

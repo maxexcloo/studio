@@ -1,5 +1,5 @@
 import type { StorePreferences } from "../../../api/types.gen";
-import type { Scope } from "../../../app/gallery/gallery-state";
+import type { Output, Scope } from "../../../app/gallery/gallery-state";
 import {
   layoutRows,
   showRows,
@@ -18,11 +18,10 @@ export const galleryShow = (p?: StorePreferences) =>
     differences: p?.tileDifferences,
   });
 
-type Display = { layout: Layout; upscales: boolean };
+type Display = { layout: Layout; output?: Output; upscales: boolean };
 
-/** What each gallery's tiles can show or not: a sound always has its caption, having no picture to tell it by. */
+/** What each gallery's tiles can show or not. */
 const PARTS: Record<Scope, (keyof TileShow)[]> = {
-  audio: ["actions", "badges", "differences"],
   discards: ["actions", "badges", "captions"],
   image: ["actions", "badges", "captions", "differences"],
   video: ["actions", "badges", "captions", "differences"],
@@ -64,7 +63,8 @@ export function displayRows(
           tileCaptions: s.captions,
           tileDifferences: s.differences,
         }),
-      PARTS[kind],
+      // A sound always has its caption, having no picture to tell it by.
+      PARTS[kind].filter((part) => display.output !== "audio" || part !== "captions"),
       more,
     ),
   ];

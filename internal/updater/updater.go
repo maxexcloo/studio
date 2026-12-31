@@ -1,3 +1,4 @@
+// Package updater finds a newer release of studio or studio-agent, checks it and replaces the binary in place.
 package updater
 
 import (

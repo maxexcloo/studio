@@ -20,6 +20,12 @@ export type Page<T> = {
   close?: number[];
 };
 
+/** Videos and audio together, as a filter names the kinds the Videos page lists. */
+export const VIDEO_AUDIO = "video,audio";
+/** Whether a filter's kind, which may name several, holds an item's; without one it holds every kind. */
+export const holdsKind = (kinds: string | undefined, kind: string) =>
+  !kinds || kinds.split(",").includes(kind);
+
 export const keys = {
   admin: ["admin"],
   characters: ["characters"],

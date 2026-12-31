@@ -113,13 +113,12 @@ export function useCompareSelected() {
 /** The most items a chat or project is handed at once. */
 export const HANDED = 100;
 
-/** Chat About These: opens a chat holding the items themselves, so "all of these" means them. */
+/** Chat About These: opens a chat holding the items themselves, so "all of these" means them. Audio doesn't attach to chat. */
 export function useChatAboutThese() {
   const me = useMe(),
     askChat = useAskChat();
-  return (kind: Kind, read: () => StoreMedia[] | Promise<StoreMedia[]>): MenuItem[] =>
-    // Audio clips don't attach to chat.
-    kind !== "audio" && hasPlugin(me, "chat")
+  return (read: () => StoreMedia[] | Promise<StoreMedia[]>): MenuItem[] =>
+    hasPlugin(me, "chat")
       ? [
           {
             label: "Chat About These",

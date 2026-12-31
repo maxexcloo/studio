@@ -5,7 +5,7 @@ import { flush } from "solid-js";
 import { api } from "../../../api/client";
 import type { StoreMedia } from "../../../api/types.gen";
 import { GUIDES, OFF, useEnhanceChoices } from "../../../app/enhance/enhance";
-import { openReview, type Kind } from "../../../app/gallery/gallery-state";
+import { galleryOf, openReview } from "../../../app/gallery/gallery-state";
 import { useItemChoices, type LoraMenu } from "../../../app/items/item-choices";
 import { useReviewFirst } from "../../../app/items/review-first";
 import { setMasking, useOpenComposer, useOverViewer } from "../../../app/viewer/over";
@@ -37,6 +37,7 @@ import {
   switchKind,
   takeLoras,
   updateDraft,
+  type Kind as MediaKind,
 } from "../../composer/draft/draft";
 import { askMask } from "../../composer/mask/mask-ask";
 import { useSaveAsRecipe } from "../../composer/settings/recipes";
@@ -266,7 +267,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
         label: chat ? "Review Chat" : "Review Run",
         icon: <Icon of={Layers} />,
         onSelect: () =>
-          openReview(navigate, m.kind as Kind, { thread: chatOf(m), ...(!chat && { set }) }),
+          openReview(navigate, galleryOf(m.kind), { thread: chatOf(m), ...(!chat && { set }) }),
       },
     ];
   };
@@ -334,7 +335,8 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     choices.noteFallback(m, "recreate");
     recreate(m);
     const id = choices.recreateModel(m);
-    const found = id && id !== m.model && models.loaded(m.kind as Kind).find((x) => x.id === id);
+    const found =
+      id && id !== m.model && models.loaded(m.kind as MediaKind).find((x) => x.id === id);
     if (found) chooseModel(found);
   };
 
@@ -441,7 +443,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
           { kind: m.kind, model: m.model, settings: m.settings },
           {
             use: (saved) => {
-              const kind = m.kind as Kind;
+              const kind = m.kind as MediaKind;
               const model = models.loaded(kind).find((x) => x.id === saved.model);
               if (!model) return;
               switchKind(kind);
@@ -451,13 +453,13 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
             },
           },
         ),
-        disabled: !models.loaded(m.kind as Kind).some((x) => x.id === m.model),
+        disabled: !models.loaded(m.kind as MediaKind).some((x) => x.id === m.model),
       },
       {
         id: "discover-similar",
         label: "Similar",
         icon: <Icon of={ScanSearch} />,
-        onSelect: () => findSimilar(m.kind as Kind, [m], m.title || "This Item"),
+        onSelect: () => findSimilar(m.kind, [m], m.title || "This Item"),
       },
     ],
   };

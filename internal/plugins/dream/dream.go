@@ -1,3 +1,5 @@
+// Package dream makes new work while Radiance is idle. It joins Dream's parts, which hold the work itself, to
+// Studio: its routes, tools, settings and background loop.
 package dream
 
 import (

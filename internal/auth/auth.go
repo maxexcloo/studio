@@ -1,3 +1,5 @@
+// Package auth is who a request comes from and how they signed in: with a password, by single sign-on, or as the
+// one person of a single-user Studio, with the sessions and cookies that remember it.
 package auth
 
 import (

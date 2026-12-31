@@ -1,4 +1,4 @@
-import { MessageSquare, WandSparkles } from "lucide";
+import { ListVideo, MessageSquare, WandSparkles } from "lucide";
 
 import type { PluginUI } from "../../data/plugins/define";
 
@@ -7,6 +7,10 @@ export const PLUGINS = {
   chat: { id: "chat", tab: { icon: MessageSquare, label: "Chat" }, shortcuts: "Chat" },
   compare: { id: "compare", paths: ["/compare/"], shortcuts: "Compare" },
   dream: { id: "dream", tab: { icon: WandSparkles, label: "Dream" } },
-  storyboard: { id: "storyboard", paths: ["/storyboard"] },
+  storyboard: {
+    id: "storyboard",
+    tab: { icon: ListVideo, label: "Storyboards" },
+    paths: ["/storyboard"],
+  },
 } satisfies Record<string, PluginUI>;
 export const pluginList: PluginUI[] = Object.values(PLUGINS);

@@ -115,7 +115,7 @@ export function FilterBody(props: { kind: Scope }) {
             },
           ]
         : []),
-      ...(props.kind !== "audio" && !isImportedView(c().view) && (data.hasVersions || c().originals)
+      ...(!isImportedView(c().view) && (data.hasVersions || c().originals)
         ? [
             {
               title: "Versions",

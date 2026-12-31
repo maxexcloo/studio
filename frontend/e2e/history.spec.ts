@@ -117,8 +117,8 @@ test("A phone's selection keeps its Back on its own page, never on another it wa
   await expect(selectionBar(page)).toBeVisible();
   await tab(page, "Videos").click();
   await expect(page).toHaveURL(/\/videos$/);
-  await tab(page, "Audio").click();
-  await expect(page).toHaveURL(/\/audio$/);
+  await tab(page, "Dream").click();
+  await expect(page).toHaveURL(/\/dream$/);
   await page.goBack();
   await expect(page).toHaveURL(/\/videos$/);
   await page.goBack();

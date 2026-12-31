@@ -3,7 +3,7 @@ import { PenLine } from "lucide";
 import { Show } from "solid-js";
 
 import type { StoreMedia } from "../../../api/types.gen";
-import { GALLERIES, narrow, openNarrowed, type Kind } from "../../../app/gallery/gallery-state";
+import { GALLERIES, galleryOf, narrow, openNarrowed } from "../../../app/gallery/gallery-state";
 import { follow } from "../../../lib/history/link";
 import { hasPlugin, useMe } from "../../../queries/account/settings";
 import { runTitle } from "../../../queries/jobs/runs";
@@ -22,7 +22,7 @@ export function OriginRows(props: { item: StoreMedia }) {
   const me = useMe();
   const originThread = useOriginThread();
   const thread = () => originThread(props.item);
-  const kind = () => props.item.kind as Kind;
+  const kind = () => galleryOf(props.item.kind);
   // A run's or a chat's results, in the gallery narrowed to them.
   const inGallery = (t: Parameters<typeof narrow>[1]) => {
     const k = kind();

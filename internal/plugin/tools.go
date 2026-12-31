@@ -98,9 +98,9 @@ func Choose(actions []string) ToolError {
 // MediaLinks gives an item with its file and thumbnail links, which MCP signs, and where Studio shows it.
 func MediaLinks(m items.Media) map[string]any {
 	base := fmt.Sprintf("/api/media/%d", m.ID)
-	gallery := "/" + m.Kind + "s"
-	if m.Kind == "audio" {
-		gallery = "/audio"
+	gallery := "/images"
+	if m.Kind != "image" {
+		gallery = "/videos"
 	}
 	return map[string]any{"media": m, "file": base + "/file", "thumbnail": base + "/thumb", "app": fmt.Sprintf("%s/%d", gallery, m.ID)}
 }

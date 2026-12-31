@@ -180,3 +180,44 @@ test("Only Shuffle stands alone in the gallery's Sort, whichever sorts apply", (
   expect(groups("starred")).toEqual([[...time, "best"], ["shuffle"]]);
   expect(groups("best", "starred")).toEqual([time, ["shuffle"]]);
 });
+
+test("Videos remembers which output it lists, and a link's narrowing shows all it holds meanwhile", () => {
+  const kind = () => listFilter("video").kind;
+  steps(() => s.showAll("video"));
+  expect(kind()).toBe("video,audio");
+  steps(() => s.choose("video", { output: "video" }));
+  expect(kind()).toBe("video");
+  steps(() => s.choose("video", { view: "liked" }));
+  expect(kind()).toBe("video");
+  // A chat's results may be audio.
+  steps(() => s.narrowFromLink("video", "?origin=chat&origin-ref=c1", () => true));
+  expect(listFilter("video")).toMatchObject({ kind: "video,audio", "origin-ref": "c1" });
+  steps(() => s.unnarrow("video"));
+  expect(kind()).toBe("video");
+  steps(() => s.narrowFromLink("video", "?output=audio&ids=4", () => true));
+  expect(kind()).toBe("audio");
+  // Removing its chip goes back to the choice remembered, with nothing left behind.
+  steps(() => s.setTransient("video", { ...s.transient("video"), ids: undefined }));
+  expect(kind()).toBe("video");
+  expect(s.transient("video")).toEqual({});
+  steps(() => s.narrowFromLink("video", "?output=audio", () => true));
+  expect(kind()).toBe("audio");
+  // Review deals videos alone.
+  steps(
+    () => s.choose("video", { output: "" }),
+    () => s.choose("video", { view: "review" }),
+  );
+  expect(kind()).toBe("video");
+  steps(() => s.showAll("video"));
+  expect(kind()).toBe("video,audio");
+});
+
+test("a filter changed by hand keeps what a link listed", () => {
+  steps(
+    () => s.showAll("video", { output: "video" }),
+    () => s.showFacet(go, "video", "model", "moss"),
+    () => s.choose("video", { model: ["fern"] }),
+  );
+  expect(s.narrowedWithEntry("video")).toBe(false);
+  expect(listFilter("video")).toMatchObject({ kind: "video,audio", model: ["fern"] });
+});

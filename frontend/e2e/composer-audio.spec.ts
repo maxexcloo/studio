@@ -3,12 +3,12 @@ import type { Page } from "@playwright/test";
 import { expect, generate, open, test, unique } from "./fixtures";
 import { shown } from "./helpers";
 
-test("Music takes lyrics and the style its card requires, and the song joins the Audio gallery @shared", async ({
+test("Music takes lyrics and the style its card requires, and the song joins the gallery @shared", async ({
   page,
 }) => {
   const lyrics = unique("Harbour lights");
-  // The Audio page's composer makes audio once a model's card says it does.
-  await open(page, "/audio");
+  // Videos listing audio makes audio once a model's card says it does.
+  await open(page, "/videos?output=audio");
   await page.getByRole("textbox", { name: "Lyrics", exact: true }).click();
   await page.getByRole("textbox", { name: "Lyrics", exact: true }).fill(lyrics);
   const generate = page.getByRole("button", { name: "Generate Music", exact: true });
@@ -26,7 +26,7 @@ test("Music takes lyrics and the style its card requires, and the song joins the
 });
 
 async function openSpeech(page: Page) {
-  await open(page, "/audio");
+  await open(page, "/videos?output=audio");
   await page.getByRole("textbox", { name: "Lyrics", exact: true }).click();
   await page
     .getByRole("group", { name: "Generation Inputs", exact: true })
@@ -74,7 +74,7 @@ test("The speech composer's chip row holds still once it settles @shared", async
   expect(layouts).toHaveLength(1);
 });
 
-test("A video model whose card takes a song sends one from the Audio gallery as its soundtrack @shared", async ({
+test("A video model whose card takes a song sends one from the gallery as its soundtrack @shared", async ({
   page,
   request,
 }) => {

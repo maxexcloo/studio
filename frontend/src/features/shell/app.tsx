@@ -17,6 +17,7 @@ import { choices, kindAt, narrowFromLink } from "../../app/gallery/gallery-state
 import { showIterate } from "../../app/openers/trails";
 import { awayNotice } from "../../app/pages/away-notice";
 import { recovery } from "../../app/pages/guard";
+import { moved } from "../../app/pages/moved";
 import {
   barPage,
   isPage,
@@ -146,6 +147,8 @@ function Shell(props: { children: JSX.Element }) {
     (path) => {
       if (back) returns();
       const name = path.split("/")[1] ?? "";
+      // An open storyboard covers the page it was opened from.
+      if (/^\/storyboard\/./.test(path)) return;
       if (isPage(name)) {
         setPage(name);
         setPagePlace(path);
@@ -233,7 +236,8 @@ function Shell(props: { children: JSX.Element }) {
   // picked out in its gallery as the viewer closes.
   const tapped = (e: MessageEvent<{ open?: string }>) => {
     if (!e.data?.open) return;
-    const url = new URL(e.data.open);
+    const opened = new URL(e.data.open);
+    const url = new URL(moved(opened.pathname + opened.search) + opened.hash, opened);
     closeDialogs();
     setBrowsing(undefined);
     const [, gallery, id] = url.pathname.split("/");

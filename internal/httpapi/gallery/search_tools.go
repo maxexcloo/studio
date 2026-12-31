@@ -75,7 +75,7 @@ func (s services) searchSchema() json.RawMessage {
 	}
 	return plugin.Schema(`
 "query":{"type":"string","description":"Words in any order, matched whatever their endings to prompts, titles, notes, captions, tags and the names of models, LoRAs and characters. Best matches first: the words as given, then every word, then most of three or more words, marked close. sort orders each group. Describe it as a caption would, such as a rainy street at night."},
-"kind":{"enum":["image","video","audio"],"description":"Only images, videos or audio."},
+"kind":{"enum":["image","video","audio","video,audio"],"description":"Only images, videos or audio, or videos and audio together."},
 "verdict":{"enum":["liked","disliked","unrated"],"description":"Only liked, only disliked or only unrated items; disliked items are left out otherwise."},
 "models":{"type":"array","items":{"type":"string"},"description":"Only items from these models."},
 "families":{"type":"array","items":{"type":"string"},"description":"Only items from these model families, as models lists them."},

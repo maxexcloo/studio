@@ -1,3 +1,4 @@
+// Command releasenotes writes a release's notes from the commits since the one before, grouped by what they change.
 package main
 
 import (

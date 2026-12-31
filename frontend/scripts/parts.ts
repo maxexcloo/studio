@@ -237,6 +237,7 @@ export const PARTS: Record<string, Record<string, Part>> = {
       open: [
         "away-notice",
         "guard",
+        "moved",
         "pages",
         "plugins",
         "sheets",

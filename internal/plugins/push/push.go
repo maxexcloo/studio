@@ -1,3 +1,5 @@
+// Package push sends notifications to a person's browsers and phones: the devices they turned it on for, what each
+// account is told of, and delivery.
 package push
 
 import (
@@ -197,11 +199,8 @@ func (s *Service) job(account int64, kind string, value any) {
 		return
 	}
 	gallery := "/images"
-	switch job.Kind {
-	case "video":
+	if job.Kind == "video" || job.Kind == "audio" {
 		gallery = "/videos"
-	case "audio":
-		gallery = "/audio"
 	}
 	msg := Notification{Title: "Generation Failed", Body: "Open Studio to check this job.", URL: fmt.Sprintf("%s?job=%d", gallery, job.ID), Tag: fmt.Sprintf("%s-%d", kind, job.GroupID)}
 	if kind == "job.done" {

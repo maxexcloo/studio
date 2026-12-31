@@ -1,3 +1,5 @@
+// Package remote is how Studio calls other servers: a JSON client for one it is set up with, and one for public
+// addresses people give, which refuses private networks.
 package remote
 
 import (

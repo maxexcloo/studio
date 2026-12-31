@@ -5,7 +5,7 @@ import type { StoreMedia } from "../../api/types.gen";
 import { leave } from "../../lib/history/back";
 import { useAppNavigate } from "../../lib/history/navigate";
 import { onAccountReset } from "../../lib/saved/account-reset";
-import { GALLERIES, type Kind } from "../gallery/gallery-state";
+import { galleryAt } from "../gallery/gallery-state";
 
 type Item = Pick<StoreMedia, "id" | "kind">;
 /**
@@ -19,7 +19,7 @@ type ViewerScope = { from: string; ids?: number[] };
  * page underneath, pages through what its scope names and closes back to it.
  */
 export const viewerPath = (m: Item, scope?: ViewerScope) =>
-  `${GALLERIES[m.kind as Kind]}/${m.id}${scope ? `?from=${scope.from}${scope.ids ? `&ids=${scope.ids.join(",")}` : ""}` : ""}`;
+  `${galleryAt(m.kind)}/${m.id}${scope ? `?from=${scope.from}${scope.ids ? `&ids=${scope.ids.join(",")}` : ""}` : ""}`;
 
 /** The scope a viewer route was opened with. Every thumbnail of its strip asks, so the last is kept. */
 let read: { search: string; scope: ViewerScope | undefined } | undefined;
@@ -37,7 +37,7 @@ export const viewerScope = (search: string): ViewerScope | undefined => {
 export const pagePath = (location: { pathname: string; search: string }) =>
   viewerScope(location.search)?.from ?? location.pathname;
 /** Where a viewer closes to: the page it was opened from, else the item's gallery page. */
-const viewerHome = (kind: string, scope?: ViewerScope) => scope?.from ?? GALLERIES[kind as Kind];
+const viewerHome = (kind: string, scope?: ViewerScope) => scope?.from ?? galleryAt(kind);
 
 /**
  * Everything the page at `from` shows, in order, which a viewer opened there without ids of its own
@@ -94,7 +94,7 @@ onAccountReset(() => {
 export const comparisonAt = (path = "") => Number(/^\/compare\/(\d+)/.exec(path)?.[1] ?? 0);
 
 /** Whether an address is an item's viewer. */
-export const isViewer = (pathname: string) => /^\/(images|videos|audio)\/\d/.test(pathname);
+export const isViewer = (pathname: string) => /^\/(images|videos)\/\d/.test(pathname);
 
 /**
  * Opens an item's viewer from wherever the user is: within an open viewer in place, keeping where
@@ -109,7 +109,7 @@ export function useOpenViewer() {
   const href = (m: Item, ids?: number[]) => {
     const at = location.pathname;
     if (within()) return viewerPath(m, viewerScope(location.search));
-    const gallery = /^\/(images|videos|audio)$|^\/create(\/|$)/.test(at);
+    const gallery = /^\/(images|videos)$|^\/create(\/|$)/.test(at);
     if (gallery) return viewerPath(m);
     return viewerPath(m, { from: at, ids: ids ?? (listing()?.from === at ? undefined : [m.id]) });
   };
