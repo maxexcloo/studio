@@ -114,18 +114,19 @@ func TestALevelGoesAsChosenUntilRadianceRefusesIt(t *testing.T) {
 	if _, err := See(look, client, "m", "Look.", nil); err != nil || !slices.Equal(sent, []asked{{"high", 12300}, {"medium", 6300}}) {
 		t.Errorf("a look at a picture asked %v: %v", sent, err)
 	}
-	// It is remembered, until the model no longer takes what it was asked at instead.
+	// It is remembered, until the model no longer takes what it was asked at instead, and forgotten once it is taken.
 	for _, step := range []struct {
 		card []string
 		want []asked
 		at   string
-	}{{card, []asked{{"medium", 6300}}, "medium"}, {[]string{"none", "low"}, []asked{{"medium", 6300}, {"high", 12300}, {"low", 2300}}, "low"}} {
+	}{{card, []asked{{"medium", 6300}}, "medium"}, {[]string{"none", "low"}, []asked{{"medium", 6300}, {"high", 12300}, {"low", 2300}}, "low"},
+		{[]string{"none", "high"}, []asked{{"low", 2300}, {"high", 12300}}, ""}, {[]string{"none", "high"}, []asked{{"high", 12300}}, ""}} {
 		card, sent = step.card, nil
 		client.InvalidateModels()
 		if _, err := See(look, client, "m", "Look.", nil); err != nil || !slices.Equal(sent, step.want) {
 			t.Errorf("once refused, asked %v, want %v: %v", sent, step.want, err)
 		}
-		if got := Instead(client, "m"); len(got) != 1 || got["high"] != step.at {
+		if got := Instead(client, "m"); got["high"] != step.at || (len(got) == 1) != (step.at != "") {
 			t.Errorf("asked instead: %v, want %s", got, step.at)
 		}
 	}

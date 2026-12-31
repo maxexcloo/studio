@@ -100,14 +100,18 @@ func remembered(server Server, model, level string) string {
 // gateway's refusals are for whoever asks it.
 func stepped[T any](ctx context.Context, server Server, model string, ask func(context.Context) (T, error)) (T, error) {
 	effort := ReasoningEffort(ctx)
+	if server.IsGateway() || effort == "" {
+		return ask(ctx)
+	}
 	if other := remembered(server, model, effort); other != "" {
 		if reply, err := ask(WithReasoningEffort(ctx, other)); !refusesLevel(err) {
 			return reply, err
 		}
-		// The model's levels have changed since.
+		// The model's levels have changed since, so it may take the one chosen now.
+		refusedLevels.Delete(refusedLevel{server, model, effort})
 	}
 	reply, err := ask(ctx)
-	if server.IsGateway() || !refusesLevel(err) {
+	if !refusesLevel(err) {
 		return reply, err
 	}
 	card, cardErr := server.Card(ctx, model)
