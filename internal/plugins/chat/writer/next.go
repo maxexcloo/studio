@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/assistant"
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -21,6 +22,7 @@ var nextInstruction = prompts.Lines("Suggest two to four short messages the pers
 // Next is two to four short messages the person might send next under a chat's newest reply, from what
 // they asked for, the tools it called, where the chat has got to and the titles of what it made.
 func (s *Service) Next(ctx context.Context, a accounts.Account, c wire.Conversation, request, reply string, tools, origin, made []string, h Hold) (next []string, err error) {
+	ctx = asking.WithJob(ctx, "next-messages")
 	steering, err := s.TasteLines(ctx, a.ID, "suggestions")
 	if err != nil {
 		slog.Warn("Read taste to suggest next messages", "conversation", c.ID, "error", err)

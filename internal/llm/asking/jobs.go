@@ -12,27 +12,44 @@ type jobSetting struct {
 	// tokens caps the reply, each adding room for every prompt the call writes (WithPrompts), and
 	// least is as small as that grows from.
 	tokens, each, least int
+	// reads is a job that says what is there, sorts it or picks from it, so a preset's voice and sampling would only
+	// skew it. A job that writes prompts, suggestions, briefs or a chat's titles keeps them.
+	reads bool
+	// several is a job whose one reply holds prompts or ideas that a preset's Variety says how far to keep apart. Other
+	// jobs that write several don't take it: a batch enhanced together keeps what each prompt asked for, a storyboard's
+	// shots belong together, a chat's rewritten prompts follow the chat's own Variety, and a menu's suggestions always differ.
+	several bool
 }
 
 // jobSettings is the one place a text job's temperature and reply cap are set. New scenes sample
 // freely and a judge not at all. The rest keep their model's own, the only one Kimi takes.
 var jobSettings = map[string]jobSetting{
-	"benchmark":       {temperature: new(0.0), tokens: 200},
-	"caption":         {tokens: 400},
-	"character-check": {temperature: new(0.0), tokens: 300},
+	"benchmark":       {temperature: new(0.0), tokens: 200, reads: true},
+	"caption":         {tokens: 400, reads: true},
+	"character-check": {temperature: new(0.0), tokens: 300, reads: true},
+	"chat":            {several: true},
 	"chat-prompts":    {temperature: new(1.0), tokens: 500, each: 350, least: 2000},
-	"describe":        {tokens: 800},
+	"describe":        {tokens: 800, reads: true},
 	"dream":           {temperature: new(1.0), tokens: 1500},
 	"enhance-batch":   {tokens: 500, each: 450, least: 2000},
-	"ideas":           {temperature: new(1.0), tokens: 700, each: 90, least: 2500},
-	"ideas-digest":    {tokens: 500},
+	"ideas":           {temperature: new(1.0), tokens: 700, each: 90, least: 2500, several: true},
+	"gallery-title":   {reads: true},
+	"guide":           {reads: true},
+	"ideas-digest":    {tokens: 500, reads: true},
 	"ideas-prompt":    {temperature: new(1.0), tokens: 500, each: 700, least: 2000},
-	"inspect":         {tokens: 400},
+	"inspect":         {tokens: 400, reads: true},
+	"library-fill":    {reads: true},
+	"loras":           {reads: true},
 	"motion":          {tokens: 3000},
 	"next-steps":      {tokens: 4500},
-	"quality":         {tokens: 650},
+	"quality":         {tokens: 650, reads: true},
 	"run-name":        {tokens: 300},
+	"saved":           {reads: true},
 	"storyboard":      {tokens: 500, each: 350, least: 2000},
+	"summary":         {reads: true},
+	"taste-themes":    {reads: true},
+	"taste-tidy":      {reads: true},
+	"template-pick":   {reads: true},
 }
 
 // mostTokens is as long a reply as a job writing many prompts may ask for.
