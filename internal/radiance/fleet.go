@@ -140,14 +140,15 @@ func (c *Client) FleetLoad(ctx context.Context) (Fleet, error) {
 		return c.fetchFleet(ctx)
 	}
 	c.mu.Lock()
-	kept, writes := c.fleetCache, c.fleetWrites
-	fresh := !c.fleetAt.IsZero() && time.Since(c.fleetAt) < ttl
+	writes := c.fleetWrites
 	c.mu.Unlock()
-	if fresh {
-		return cloneFleet(kept), nil
+	kept := func() (Fleet, bool) {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		return c.fleetCache, c.fleetWrites == writes && !c.fleetAt.IsZero() && time.Since(c.fleetAt) < ttl
 	}
 	// Callers that find it out of date share one request for the next, each with its own copy.
-	fleet, err := shared(ctx, c, fmt.Sprintf("fleet %d", writes), func(ctx context.Context) (Fleet, error) {
+	fleet, err := shared(ctx, c, fmt.Sprintf("fleet %d", writes), kept, func(ctx context.Context) (Fleet, error) {
 		found, err := c.fetchFleet(ctx)
 		if err != nil {
 			return found, err

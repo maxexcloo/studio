@@ -200,10 +200,11 @@ func TestBackgroundLoadsAnEmbeddingModelOnlyWhenThatEvictsNothing(t *testing.T) 
 		}
 		return after > before
 	}
-	// A parked embedding model loads when everything is idle and a card has room for it.
+	// A parked embedding model loads when everything is idle and a card has room for it, however long the
+	// request then takes.
 	fleet.Room("parked", 3<<30, false)
-	if !sent(Embedding, radiancefake.EmbedModel) {
-		t.Fatal("an idle fleet with room didn't load the embedding model")
+	if err := b.Do(t.Context(), Embedding, radiancefake.EmbedModel, embed(client)); err != nil {
+		t.Fatalf("an idle fleet with room didn't load the embedding model: %v", err)
 	}
 	// A resident two-card model, a card without room or work in flight would be disturbed.
 	fleet.Room("parked", 3<<30, true)
