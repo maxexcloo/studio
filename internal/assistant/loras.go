@@ -59,7 +59,12 @@ func (s *Service) suggestLoRAs(ctx context.Context, a accounts.Account, input In
 	if err != nil {
 		return Draft{}, err
 	}
-	available = slices.DeleteFunc(available, func(name string) bool { return restricted[name] })
+	unused, err := s.neverLoRA(ctx, a.ID)
+	if err != nil {
+		return Draft{}, err
+	}
+	// This only adds to a draft, so a LoRA they chose for it themselves stands.
+	available = slices.DeleteFunc(available, func(name string) bool { return restricted[name] || unused(name) })
 	names := []string{}
 	type candidate struct {
 		Name        string   `json:"name"`

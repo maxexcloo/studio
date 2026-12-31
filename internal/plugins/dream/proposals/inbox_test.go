@@ -2,6 +2,7 @@ package proposals
 
 import (
 	"database/sql"
+	"fmt"
 	"slices"
 	"testing"
 
@@ -32,6 +33,23 @@ func TestWaitingSuggestionsKeepToNever(t *testing.T) {
 		}
 		for by, brief := range map[string]wire.Brief{"dream": {Description: "hats on hooks"}, "you": {Description: "hats on pegs"}} {
 			if _, _, err := addProposal(ctx, tx, a.ID, wire.Proposal{By: by, Kind: "project", Key: by, Title: "From " + by, Draft: wire.ProjectInput{Name: "Hooks", Brief: brief}}); err != nil {
+				return err
+			}
+		}
+		// One whose project, or whose other project to merge, is deleted goes with it.
+		for _, merged := range []bool{false, true} {
+			gone, err := projects.WriteProject(ctx, tx, a.ID, 0, wire.ProjectInput{Name: fmt.Sprint("Gone ", merged), Enabled: true, Brief: wire.Brief{Description: "ropes"}}, projects.Change{By: "you"})
+			if err != nil {
+				return err
+			}
+			p := wire.Proposal{By: "dream", Kind: "brief", Key: gone.Name, Title: gone.Name, ProjectID: &gone.ID, Draft: gone.Input()}
+			if merged {
+				p.Kind, p.ProjectID, p.MergeID = "merge", nil, &gone.ID
+			}
+			if _, _, err := addProposal(ctx, tx, a.ID, p); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, "DELETE FROM dream_projects WHERE id=?", gone.ID); err != nil {
 				return err
 			}
 		}

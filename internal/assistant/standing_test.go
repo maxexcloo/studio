@@ -148,6 +148,34 @@ func TestASavedRecreationKeepsToNever(t *testing.T) {
 	}
 }
 
+// A LoRA marked Never, by its name or its role, isn't suggested, even where the writer names it.
+func TestSuggestedLoRAsKeepToNever(t *testing.T) {
+	t.Parallel()
+	facts := taste.Facts{Role: func(string) string { return "style" }}
+	for name, c := range map[string]struct {
+		never []taste.Ref
+		want  int
+	}{
+		"nothing marked": {nil, 1},
+		"another marked": {[]taste.Ref{{Kind: "loras", ID: "ink", Never: true}}, 1},
+		"its name":       {[]taste.Ref{{Kind: "loras", ID: radiancefake.Adapter, Never: true}}, 0},
+		"its role":       {[]taste.Ref{{Kind: "roles", ID: "style", Never: true}}, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s, a, _ := replying(t, `{"loras":[{"name":"`+radiancefake.Adapter+`","strength":0.8,"reason":"It suits."}]}`)
+			offerLoRA(t, s)
+			a.Access.Features["loras"] = true
+			s.Enabled = func(id string) bool { return id == "taste" }
+			s.Core = domains.New(domains.Offers{Taste: domainstest.Taste{Steers: taste.Steering{Never: taste.Side{Refs: c.never}}, Knows: facts}})
+			draft, err := s.suggestLoRAs(t.Context(), a, Input{Model: "cloud/talker", GenerationModel: radiancefake.ImageModel, Prompt: "a lantern"})
+			if err != nil || len(draft.LoRAs) != c.want {
+				t.Errorf("suggested %+v, want %d: %v", draft.LoRAs, c.want, err)
+			}
+		})
+	}
+}
+
 func unpromptedItem(t *testing.T, s *Service, a accounts.Account) items.Media {
 	t.Helper()
 	item := items.Media{AccountID: a.ID, Kind: "image", MIME: "image/png", Width: 8, Height: 8, Path: "p.png"}
