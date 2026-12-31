@@ -29,6 +29,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // Service manages the files.
@@ -85,20 +86,21 @@ func (s *Service) titled(ctx context.Context, downloads []agent.Download) []titl
 		return out
 	}
 	names := map[[2]string]string{}
-	_ = s.Store.Read(ctx, func(tx *sql.Tx) error {
+	if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT kind, id, name FROM library_items WHERE owner_id=0 AND kind IN ('loras', 'models')`)
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
-		for rows.Next() {
+		_, err = database.Collect(rows, func(rows *sql.Rows) (none struct{}, err error) {
 			var kind, id, name string
-			if rows.Scan(&kind, &id, &name) == nil {
-				names[[2]string{kind, id}] = name
-			}
-		}
-		return rows.Err()
-	})
+			err = rows.Scan(&kind, &id, &name)
+			names[[2]string{kind, id}] = name
+			return none, err
+		})
+		return err
+	}); err != nil && ctx.Err() == nil {
+		slog.Warn("read the names of downloads", "error", err)
+	}
 	for i, d := range downloads {
 		out[i] = titledDownload{Download: d}
 		kind := map[string]string{"loras": "loras", records.ModelKind: records.ModelKind}[d.Directory]
