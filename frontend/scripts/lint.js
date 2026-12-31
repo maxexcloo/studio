@@ -165,11 +165,10 @@ const eachImport = (context, check) => {
   };
 };
 
-/** Where cache keys are written: `src/data`, and a feature's one `cache.ts` (the rule in `parts.ts`). */
+/** Where cache keys are written: `src/data`, and a plugin's one `cache.ts` (the rule in `parts.ts`). */
 const keyHome = (path) =>
-  /\/frontend\/src\/(?:data\/|features\/[^/]+\/(?:[^/]+\/)?cache\.ts$)|\.(?:test|fixture)\.tsx?$/.test(
-    path,
-  );
+  /\/frontend\/src\/data\/|\.(?:test|fixture)\.tsx?$/.test(path) ||
+  (!!pluginOf(path) && /\/features\/[^/]+\/(?:[^/]+\/)?cache\.ts$/.test(path));
 /** A query client's calls that take a key first. */
 const KEYED = ["getQueryData", "getQueryState", "setQueryData", "setQueryDefaults"];
 
@@ -177,28 +176,55 @@ export default {
   meta: { name: "studio" },
   rules: {
     // A cache key has one home, so what fills a query and what refreshes it can't come to differ.
+    // A plugin's key is known anywhere by its first word. A core one is known only where a query
+    // takes it: written there, on either side of a choice, or in a variable or function of the same
+    // file. One held in an object or a list, passed to a function or imported goes unseen.
     "cache-keys": {
       create(context) {
         if (keyHome(context.filename)) return {};
         const bare = (node) =>
           /^TS(?:As|Satisfies)/.test(node?.type) ? bare(node.expression) : node;
         /** Whether an array is a key written as text, or built from another key (`[...keys.sets, "all"]`). */
-        const written = (node) => {
-          const array = bare(node);
-          if (array?.type !== "ArrayExpression") return false;
-          const [first] = array.elements;
+        const written = ({ elements: [first] }) => {
           if (first?.type !== "SpreadElement") return pathOf(first) !== undefined;
           const { argument } = first;
           const from = argument.type === "CallExpression" ? argument.callee : argument;
           return from.type === "MemberExpression" && /^keys$|Keys$/.test(from.object.name);
         };
-        /** One `ArrayExpression` reports already. */
-        const ofPlugin = (node) => pathOf(bare(node).elements[0]) === "plugin";
+        /** What a name of this file's own stands for: a variable's value, or a function. */
+        const named = (id) => {
+          for (let scope = context.sourceCode.getScope(id); scope; scope = scope.upper) {
+            const def = scope.set.get(id.name)?.defs[0];
+            if (def?.type === "FunctionName") return def.node;
+            // A value taken out of another is no key written here.
+            if (def) return def.node.id?.type === "Identifier" ? def.node.init : undefined;
+          }
+        };
+        /** What a function's own `return`s, or an arrow's expression, give. */
+        const returned = (fn) =>
+          fn?.body?.type === "BlockStatement"
+            ? fn.body.body.filter((n) => n.type === "ReturnStatement").map((n) => n.argument)
+            : [fn?.body];
+        const seen = new Set();
+        /** Reports each key written in what a query takes, once. */
+        const visit = (key) => {
+          const node = bare(key);
+          if (!node || seen.has(node)) return;
+          seen.add(node);
+          if (node.type === "ConditionalExpression")
+            [node.consequent, node.alternate].forEach(visit);
+          else if (node.type === "Identifier") visit(named(node));
+          else if (node.type === "CallExpression" && node.callee.type === "Identifier")
+            returned(named(node.callee)).forEach(visit);
+          // `ArrayExpression` below reports a plugin's.
+          else if (node.type === "ArrayExpression" && written(node))
+            if (pathOf(node.elements[0]) !== "plugin") report(node);
+        };
         const report = (node) =>
           context.report({
             node,
             message:
-              "Name this cache key in its home, src/data or its feature's cache.ts (scripts/parts.ts).",
+              "Name this cache key in its home, src/data or its plugin's cache.ts (scripts/parts.ts).",
           });
         return {
           ArrayExpression(node) {
@@ -206,11 +232,10 @@ export default {
           },
           CallExpression({ arguments: [key], callee }) {
             const called = callee.type === "MemberExpression" && callee.property.name;
-            if (KEYED.includes(called) && written(key) && !ofPlugin(key)) report(key);
+            if (KEYED.includes(called)) visit(key);
           },
           Property(node) {
-            if (node.key.name === "queryKey" && written(node.value) && !ofPlugin(node.value))
-              report(node.value);
+            if (node.key.name === "queryKey") visit(node.value);
           },
         };
       },
