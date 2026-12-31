@@ -186,6 +186,23 @@ func withPictures(kind string, references []provenance.Reference, pictures []int
 	return out
 }
 
+// besidePictures is a still's history once its characters' pictures are among its references, with a step
+// saying so where the model had no room for them all. A clip starts from a picture of them instead.
+func besidePictures(history provenance.PromptHistory, kind string, references []provenance.Reference, pictures []int64) provenance.PromptHistory {
+	left := 0
+	for _, id := range pictures {
+		if !slices.ContainsFunc(references, func(r provenance.Reference) bool { return r.ID == id }) {
+			left++
+		}
+	}
+	if kind != "image" || left == 0 {
+		return history
+	}
+	prompt, negative := history.Words()
+	return history.With(provenance.PromptStep{Step: provenance.StepSkipped, Prompt: prompt, Negative: negative,
+		Detail: fmt.Sprintf("%d of %d character pictures left out, as the model takes no more", left, len(pictures))})
+}
+
 // aspectWords are the shapes assistants name in words.
 var aspectWords = map[string]string{"portrait": "2:3", "vertical": "2:3", "tall": "2:3",
 	"landscape": "3:2", "horizontal": "3:2", "wide": "3:2", "square": "1:1"}

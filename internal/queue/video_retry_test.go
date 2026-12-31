@@ -358,4 +358,9 @@ func TestACloudVideoMovingToALocalModelKeepsItsSize(t *testing.T) {
 	if !ok || moved.Model != "sibling" || string(moved.Request) != `{"prompt":"a gum tree","size":"1360x768"}` {
 		t.Fatalf("moved %v to %s as %s", ok, moved.Model, moved.Request)
 	}
+	if !slices.ContainsFunc(moved.History, func(s provenance.PromptStep) bool {
+		return s.Step == provenance.StepSkipped && strings.HasPrefix(s.Detail, "Negative prompt left out") && s.Negative == ""
+	}) {
+		t.Errorf("nothing says its negative prompt was left out: %+v", moved.History)
+	}
 }

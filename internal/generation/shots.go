@@ -115,6 +115,7 @@ func (s Service) Shots(ctx context.Context, a accounts.Account, model, aspect st
 		}
 		if len(names) > 0 {
 			history = history.With(provenance.PromptStep{Step: provenance.StepCharacters, Detail: strings.Join(names, ", "), Prompt: prompt})
+			history = besidePictures(history, kind, settings.References, pictures)
 		}
 		takes[i] = take{on, settings, history, prompt}
 	}
