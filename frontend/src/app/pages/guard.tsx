@@ -80,8 +80,8 @@ function newBuild(look: Look = {}) {
 /**
  * Catches a failed query below it with a line and Try Again, which refetches what failed; `compact`
  * is one small line for toolbars and footers, `bare` Try Again alone where a line beside it has no
- * room, `gone` what a 404 shows instead, and `of` which one is shown, where another may take its
- * place in the same boundary.
+ * room, `gone` what a 404 shows instead, `of` which one is shown, where another may take its place in
+ * the same boundary, and `head` what stays above any of them, such as a phone's way back.
  */
 export function Guard(props: {
   what: string;
@@ -89,6 +89,7 @@ export function Guard(props: {
   class?: string;
   compact?: boolean;
   gone?: JSX.Element;
+  head?: JSX.Element;
   of?: string;
   children: JSX.Element;
 }) {
@@ -105,7 +106,12 @@ export function Guard(props: {
           },
         );
         if (props.gone && error() instanceof StudioError && (error() as StudioError).status === 404)
-          return props.gone;
+          return (
+            <>
+              {props.head}
+              {props.gone}
+            </>
+          );
         const { again, show } = recovery(error(), reset);
         const retry = (
           <Button
@@ -135,7 +141,12 @@ export function Guard(props: {
             {`Couldn't load ${props.what}.`}
           </Empty>
         );
-        return show(failure, props);
+        return (
+          <>
+            {props.head}
+            {show(failure, props)}
+          </>
+        );
       }}
     >
       {props.children}
