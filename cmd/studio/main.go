@@ -233,7 +233,7 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 	jobs.LimitRuns(queue.RunLimits{Upscale: cfg.Generation.UpscaleRuns, Audio: cfg.Generation.AudioRuns, Cloud: cfg.Generation.CloudRuns})
 	jobs.SetBreaker(queue.Breaker{After: cfg.Generation.PauseAfter, For: time.Duration(cfg.Generation.PauseMinutes) * time.Minute})
 	jobs.SetGPUUse(cfg.Radiance.GPUUse)
-	client.Turn = jobs.TextTurn
+	client.Turn = asking.Turns(jobs)
 	tasks := &taskGroup{running: map[string]int{}}
 	var server *http.Server
 	// One deadline covers the whole stop. Work without a Radiance ID may finish first, as a restart

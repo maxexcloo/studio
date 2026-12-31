@@ -13,7 +13,7 @@ import (
 
 // The queue's parts import only those before them here, so each is read and tested without the rest;
 // "." is the queue itself. A new part takes its place in this list.
-var parts = []string{"fleet", "failures", "capability", "jobrequest", "prompthistory", ".", "provider"}
+var parts = []string{"fleet", "failures", "capability", "jobrequest", "prompthistory", "rewrites", ".", "provider"}
 
 func TestPartsImportOnlyThoseBeforeThem(t *testing.T) {
 	const queue = "github.com/maxexcloo/studio/internal/queue"

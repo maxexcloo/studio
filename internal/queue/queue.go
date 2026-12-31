@@ -19,11 +19,11 @@
 // The Queue, its lock and the Reporter a run answers to are this package. What stands without them is
 // under it, each part importing only those before it (boundaries_test.go): fleet, what Radiance has
 // loaded and why it holds a request; failures, why a job is refused or a run fails; capability, what a
-// model's card lets a request set; jobrequest, what a job asks for, fitted to that card; and
-// prompthistory, the steps its words took. Only provider, which makes the jobs Radiance runs, builds on
-// the queue: it answers to the Reporter, and the queue knows it by the methods it has. Rewriting prompts
-// (rewrites.go) and giving text models their turns (text.go) stay here for now, apart from scheduling
-// and running.
+// model's card lets a request set; jobrequest, what a job asks for, fitted to that card; prompthistory,
+// the steps its words took; and rewrites, which rewrites its request ahead of its model. Only provider,
+// which makes the jobs Radiance runs, builds on the queue: it answers to the Reporter, and the queue
+// knows it by the methods it has. Text models take turns on the same cards: the queue says whether one
+// may go (text.go), and asking.Turns waits for it.
 package queue
 
 import (
@@ -39,6 +39,7 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
+	"github.com/maxexcloo/studio/internal/queue/rewrites"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/jobs"
@@ -62,7 +63,6 @@ type Queue struct {
 	files       *media.Files
 	hub         *events.Hub
 	prepareHook Prepare
-	expandHook  Prepare
 	cloudKind   func(model string) string
 	// cloudResolutions are a cloud model's resolutions (SetCloud).
 	cloudResolutions func(model string) []string
@@ -116,11 +116,9 @@ type Queue struct {
 	mu       sync.Mutex
 	draining bool
 	active   map[int64]*run
-	// expansions are the waiting Radiance jobs' rewritten requests by job, and rewrites each run's
-	// still to finish; q.mu guards both.
-	expansions map[int64]*expansion
-	rewrites   map[rewriteRun]*rewrites
-	rewriters  func(context.Context, accounts.Account) int
+	// rewriter rewrites the waiting Radiance jobs' requests ahead of their models. Its own lock is taken after
+	// q.mu, never before.
+	rewriter *rewrites.Rewriter
 	// view is Radiance's fleet as last read, and deferred the jobs that wait for another model
 	// before their own loads; q.mu guards them alongside lastModel, turn and fleetDirty.
 	view       *fleetView
@@ -139,7 +137,7 @@ type Queue struct {
 	stopped map[int64]int
 	wg      sync.WaitGroup
 	// textHolds counts background text requests that wait for or hold the GPUs, which Dream's
-	// next run waits out (TextTurn, BetweenDream). textWake closes and swaps when a paced model finishes.
+	// next run waits out (AskTurn, BetweenDream). textWake closes and swaps when a paced model finishes.
 	textHolds int
 	textWake  chan struct{}
 	// storage is set while Studio can't write to its data folder, and closes once it can (keep), looking
@@ -153,10 +151,11 @@ type Queue struct {
 
 func New(ctx context.Context, db *store.Store, files *media.Files, hub *events.Hub, providers map[string]Provider) *Queue {
 	q := &Queue{ctx: ctx, db: db, files: files, fitter: jobrequest.NewFitter(db, files), hub: hub, providers: providers, active: make(map[int64]*run),
-		expansions: map[int64]*expansion{}, rewrites: map[rewriteRun]*rewrites{}, passed: map[string]bool{}, deferred: map[int64]deferral{}, runWaits: map[int64]runWait{}, turns: map[int64]time.Time{}, upgradeTried: map[int64]time.Time{},
+		passed: map[string]bool{}, deferred: map[int64]deferral{}, runWaits: map[int64]runWait{}, turns: map[int64]time.Time{}, upgradeTried: map[int64]time.Time{},
 		streaks: map[string]int{}, paused: map[string]time.Time{}, failedAt: map[string]time.Time{}, stopped: map[int64]int{}, textWake: make(chan struct{}), again: make(chan struct{}, 1),
 		storagePoll: 10 * time.Second, saveDelays: []time.Duration{time.Second, 3 * time.Second, 10 * time.Second}, preloaded: map[string]time.Time{}}
 	q.reuser = jobrequest.NewReuser(db, q.ProviderOf)
+	q.rewriter = rewrites.New(ctx, db.Accounts, q.fitter, rewrites.Hooks{Go: q.wg.Go, Warm: q.warmAhead, HoldReason: q.holdReason, Changed: q.releaseNext})
 	return q
 }
 

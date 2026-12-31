@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue/failures"
+	"github.com/maxexcloo/studio/internal/queue/rewrites"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
@@ -42,8 +43,9 @@ type run struct {
 	mu  sync.Mutex
 	job jobs.Job
 	// sent is when the job's current provider had its request, for sample.
-	sent      time.Time
-	expansion *expansion
+	sent time.Time
+	// rewritten is its request as rewritten ahead, nil for one rewritten as it runs.
+	rewritten *rewrites.Rewritten
 	finishing bool
 	// requeue stops a request and puts it back to wait: Dream's, which a person's work needs the
 	// GPUs for, a video Radiance hasn't started while an image waits, one whose pool member can't
@@ -165,12 +167,12 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 		}
 		if err == nil {
 			defer batch.Close()
-			if active.expansion != nil {
+			if active.rewritten != nil {
 				status := job.Status
-				job, err = active.expansion.job, active.expansion.err
+				job, err = active.rewritten.Job, active.rewritten.Err
 				job.Status = status
 			} else {
-				job, err = q.expanded(ctx, job)
+				job, err = q.rewriter.Now(ctx, job)
 			}
 			// One resumed after a restart keeps the steps it was sent with.
 			if err == nil && job.RadianceID == "" {
