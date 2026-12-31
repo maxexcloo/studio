@@ -20,6 +20,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/projects"
 	"github.com/maxexcloo/studio/internal/plugins/dream/requests"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/characters"
@@ -140,7 +141,8 @@ func (s *Service) MakeJobs(ctx context.Context, a accounts.Account, c wire.Card,
 	}
 	batch := make([]jobs.Job, 0, c.Members)
 	seed := rand.Uint32()
-	// A new idea's model was drawn with it; other cards without one draw theirs now.
+	// A new idea's model was drawn with it; other cards without one draw theirs now, as does one whose model
+	// has gone since, which its jobs say.
 	model := in.Model
 	if !slices.Contains(models, model) {
 		model = m.Model(models, scores, rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())))
@@ -230,6 +232,9 @@ func (s *Service) MakeJobs(ctx context.Context, a accounts.Account, c wire.Card,
 			kind = provenance.StepTaste
 		}
 		job.History = history.With(provenance.PromptStep{Step: kind, Prompt: params["prompt"].(string), Negative: steered})
+		if in.Model != "" && !fixed && memberModel != in.Model {
+			job = s.Queue.Moved(a, job, in.Model, queue.NotAvailable)
+		}
 		// A comparison asks about what its sides name, so one that would run without a LoRA isn't made.
 		if c.Source == "comparison" && !requests.Carries(job.Request, named) {
 			return nil, ErrLoRAs

@@ -18,6 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/requests"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/plugins/dream/writer"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
@@ -296,7 +297,7 @@ func TestMakeJobsFiltersTextOnlyVideoModelsForStartFrameCards(t *testing.T) {
 	if err := library.Migrate(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	s := New(&core.Service{Store: db, Core: dreamtest.Tasted(db, nil)})
+	s := New(&core.Service{Store: db, Core: dreamtest.Tasted(db, nil), Queue: queue.New(ctx, db, nil, nil, nil)})
 	var cardID int64
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at,source,inputs)
@@ -316,6 +317,37 @@ func TestMakeJobsFiltersTextOnlyVideoModelsForStartFrameCards(t *testing.T) {
 	jobs, err := s.MakeJobs(ctx, a, c, []string{"t2v-only", "i2v"}, nil, cards, 5, learn.Leaning{})
 	if err != nil || len(jobs) != 1 || jobs[0].Model != "i2v" {
 		t.Fatalf("expected fallback to i2v model, got jobs=%+v err=%v", jobs, err)
+	}
+}
+
+// An idea whose model has gone since it was written says it switched, and its prompt is adapted to the new one;
+// one that keeps its model says nothing.
+func TestAnIdeaWhoseModelWentIsAdaptedAndSaysSo(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := dreamtest.DreamStore(t)
+	if err := library.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	s := New(&core.Service{Store: db, Core: dreamtest.Tasted(db, nil), Queue: queue.New(ctx, db, nil, nil, nil)})
+	a.Access.Features = map[string]bool{"promptAssistant": true}
+	c := wire.Card{Kind: "image", Provider: provenance.ProviderRadiance, Members: 1, Source: "taste", Prompt: "a lantern sways",
+		Inputs: json.RawMessage(`{"model":"painter","writer":"scribe"}`)}
+	c.ID = dreamtest.Shelf{T: t, DB: db, A: a}.Card("image", "taste", "pending", map[string]any{"prompt": c.Prompt, "inputs": string(c.Inputs)})
+	for _, model := range []string{"painter", "drafter"} {
+		made, err := s.MakeJobs(ctx, a, c, []string{model}, nil, nil, 5, learn.Leaning{})
+		if err != nil || len(made) != 1 || made[0].Model != model {
+			t.Fatalf("made %+v on %s: %v", made, model, err)
+		}
+		job := made[0]
+		last := job.History[len(job.History)-1]
+		if model == "painter" {
+			if job.Enhance != "" || job.Fallback != "" || last.Step == provenance.StepSwitched {
+				t.Errorf("a card that keeps its model says %q, enhanced %q: %+v", job.Fallback, job.Enhance, job.History)
+			}
+		} else if job.Enhance != settings.EnhanceGuides || last.Step != provenance.StepSwitched || last.From != "painter" || job.Fallback == "" {
+			t.Errorf("a card whose model went says %q, enhanced %q: %+v", job.Fallback, job.Enhance, job.History)
+		}
 	}
 }
 

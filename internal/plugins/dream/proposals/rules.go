@@ -18,11 +18,22 @@ import (
 // variety is the line a Vary proposal adds to a brief's description.
 const variety = "vary the setting, pose, framing and lighting from one result to the next"
 
-// issues maps a report's wording to what a brief avoids for it.
-var issues = []struct{ pattern, avoid string }{
-	{"anatom", "distorted anatomy"}, {"artefact", "visual artifacts"}, {"artifact", "visual artifacts"},
-	{"face", "distorted faces"}, {"hand", "malformed hands"}, {"pose", "people placed as no real body could be"}, {"text", "garbled text"},
-	{"wrong subject", "drifting from the subject"},
+// issues maps a kind of problem a report names, as the report form does, to what a brief avoids for it.
+var issues = []struct{ kind, avoid string }{
+	{"Anatomy", "distorted anatomy"}, {"Artefacts", "visual artifacts"}, {"Face", "distorted faces"}, {"Hands", "malformed hands"},
+	{"Pose", "people placed as no real body could be"}, {"Text", "garbled text"}, {"Wrong Subject", "drifting from the subject"},
+}
+
+// reports says whether a report names a kind of problem: the form lists the kinds chosen between commas, and
+// an assistant puts one before what it saw, as in "Hands: six fingers". Words that only mention one, such as
+// "the wall's texture" or "the hands are fine", name none.
+func reports(report, kind string) bool {
+	for part := range strings.FieldsFuncSeq(report, func(r rune) bool { return r == ',' || r == ';' || r == '\n' }) {
+		if named, _, _ := strings.Cut(part, ":"); strings.EqualFold(strings.TrimSpace(named), kind) {
+			return true
+		}
+	}
+	return false
 }
 
 // ruleProposals are the proposals Dream makes from its own records: a project's pacing from its
@@ -87,28 +98,28 @@ func ruleProposals(ctx context.Context, tx *sql.Tx, account int64) ([]wire.Propo
 					Why: "Its recent results look alike", ProjectID: &id, Draft: draft, Evidence: alike})
 			}
 		}
-		reports, err := tx.QueryContext(ctx, `SELECT x.id,lower(x.issue) FROM dream_members m JOIN dream_cards c ON c.id=m.card_id
+		rows, err := tx.QueryContext(ctx, `SELECT x.id,x.issue FROM dream_members m JOIN dream_cards c ON c.id=m.card_id
 			JOIN media x ON x.id=m.media_id WHERE c.account_id=?1 AND x.account_id=?1 AND c.project_id=?2 AND x.issue<>''
 			AND x.deleted_at IS NULL AND c.created_at>?3 ORDER BY x.id DESC LIMIT 100`, account, p.ID, time.Now().Add(-snooze).UnixMilli())
 		if err != nil {
 			return nil, err
 		}
 		found := map[string][]int64{}
-		for reports.Next() {
+		for rows.Next() {
 			var media int64
 			var note string
-			if err := reports.Scan(&media, &note); err != nil {
-				reports.Close()
+			if err := rows.Scan(&media, &note); err != nil {
+				rows.Close()
 				return nil, err
 			}
 			for _, issue := range issues {
-				if strings.Contains(note, issue.pattern) && !slices.Contains(found[issue.avoid], media) {
+				if reports(note, issue.kind) && !slices.Contains(found[issue.avoid], media) {
 					found[issue.avoid] = append(found[issue.avoid], media)
 				}
 			}
 		}
-		reports.Close()
-		if err := reports.Err(); err != nil {
+		rows.Close()
+		if err := rows.Err(); err != nil {
 			return nil, err
 		}
 		for _, issue := range issues {
