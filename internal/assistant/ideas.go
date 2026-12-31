@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	libraryguides "github.com/maxexcloo/studio/internal/library/guides"
+	libraryloras "github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/library/modelrecords"
 	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/ideas"
@@ -38,7 +39,7 @@ func (s *Service) ideasFor(ctx context.Context, a accounts.Account, b *ideas.Bri
 	if b.Kind == "video" && motion.Structured(prompting) {
 		b.Check = ideas.Checks(b.Check, b.Unwanted, func(prompt string) string { return motion.FormProblem(prompt, prompting) })
 	}
-	about, err := s.aboutLoRAs(ctx, a, loras)
+	about, err := libraryloras.About(ctx, s.Store, a, loras)
 	if err != nil || model == "" {
 		b.About = target.LoRASelection(about, nil)
 		return "", err
