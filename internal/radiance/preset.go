@@ -40,8 +40,8 @@ func (c Choice) Named() string {
 
 // Variety tells a writer how far a batch's prompts should differ, by a chat's or preset's Variety.
 var Variety = map[string]string{
-	"low":  " Keep the prompts of one batch close to one another: the same subject, composition and setting, varying only small details such as pose, expression or lighting, unless the person asks otherwise.",
-	"high": " Make the prompts of one batch clearly different from one another: vary the subject's look, the composition, camera angle, setting, time of day, lighting and palette, while keeping everything the person asked for.",
+	"low":  " Keep the prompts of one batch alike but for small details, unless the person asks otherwise.",
+	"high": " Make the prompts of one batch as unlike one another as what the person asked for allows, in how they look as well as what they show.",
 }
 
 type accountKey struct{}

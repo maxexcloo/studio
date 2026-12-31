@@ -23,6 +23,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/tools"
 )
 
 // testChat is a Chat service with one conversation, "c", on the cloud model "cloud/talker", which
@@ -57,20 +58,22 @@ func say(t *testing.T, s *Service, a accounts.Account, turns <-chan plugin.ChatT
 	}
 }
 
-// Taste is for what the person wants generated: Chat is told other facts stay in the
-// conversation.
+// Taste is for what the person wants generated: Chat is offered memory for other facts.
 func TestChatKeepsOtherFactsOutOfTaste(t *testing.T) {
 	t.Parallel()
 	type asked struct {
-		system string
+		memory string
 		tools  []string
 	}
 	requests := make(chan asked, 4)
 	turns := make(chan plugin.ChatTurn, 8)
-	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, tools []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
-		r := asked{system: messages[0].Content}
+	s, a := testChat(t, func(_ context.Context, _ string, _ []radiance.ChatMessage, tools []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
+		var r asked
 		for _, tool := range tools {
 			r.tools = append(r.tools, tool.Function.Name)
+			if tool.Function.Name == "memory" {
+				r.memory = tool.Function.Description
+			}
 		}
 		requests <- r
 		return radiance.ChatMessage{Role: "assistant", Content: "Noted."}, nil
@@ -85,7 +88,7 @@ func TestChatKeepsOtherFactsOutOfTaste(t *testing.T) {
 	const words = "Remember this for later: my favourite colour is teal"
 	say(t, s, a, turns, words)
 	r := <-requests
-	if !strings.Contains(r.system, "Anything else they ask you to remember for later chats, save with memory") || !slices.Contains(r.tools, "edit_taste") {
+	if !strings.Contains(r.memory, "Never for what they want in pictures or video, which is Taste's") || !slices.Contains(r.tools, "edit_taste") {
 		t.Fatalf("a generating chat was not told taste is only for generation: %+v", r)
 	}
 }
@@ -94,17 +97,20 @@ func TestChatKeepsOtherFactsOutOfTaste(t *testing.T) {
 // conversation's cards show it, so its reply says what is true.
 func TestChatSaysGenerationIsQueued(t *testing.T) {
 	t.Parallel()
-	type asked struct {
-		system string
-		last   radiance.ChatMessage
+	for _, name := range []string{"generate", "edit", "animate", "more_like_this"} {
+		t.Run(name, func(t *testing.T) { t.Parallel(); saysQueued(t, name) })
 	}
+}
+
+func saysQueued(t *testing.T, name string) {
+	type asked struct{ last radiance.ChatMessage }
 	requests := make(chan asked, 4)
 	turns := make(chan plugin.ChatTurn, 8)
 	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
-		requests <- asked{system: messages[0].Content, last: messages[len(messages)-1]}
+		requests <- asked{last: messages[len(messages)-1]}
 		if len(requests) == 1 {
 			call := radiance.ChatCall{ID: "call", Type: "function"}
-			call.Function.Name, call.Function.Arguments = "generate", `{"prompts":["A heron at dawn"],"title":"Heron at Dawn","notes":"A heron, as asked."}`
+			call.Function.Name, call.Function.Arguments = name, `{"id":1,"prompts":["A heron at dawn"],"title":"Heron at Dawn","notes":"A heron, as asked."}`
 			return radiance.ChatMessage{Role: "assistant", Calls: []radiance.ChatCall{call}}, nil
 		}
 		return radiance.ChatMessage{Role: "assistant", Content: "I queued one picture of a heron."}, nil
@@ -113,20 +119,16 @@ func TestChatSaysGenerationIsQueued(t *testing.T) {
 			turns <- value.(plugin.ChatTurn)
 		}
 	})
-	s.Tools = map[string]plugin.Tool{"generate": {Mutates: true, InputSchema: json.RawMessage(`{"type":"object"}`),
+	s.Tools = map[string]plugin.Tool{name: {Mutates: true, InputSchema: json.RawMessage(`{"type":"object"}`),
 		Call: func(context.Context, accounts.Account, json.RawMessage) (any, error) {
-			return map[string]any{"jobs": []map[string]any{{"id": 1, "status": "queued"}}, "note": "Queued, not made yet"}, nil
+			return map[string]any{"jobs": []map[string]any{{"id": 1, "status": "queued"}}, "note": tools.NotMade}, nil
 		}}}
 
 	say(t, s, a, turns, "Make a picture of a heron")
 	<-requests
 	r := <-requests
-	if !strings.Contains(r.system, "A generation tool only queues the work") || r.last.Role != "tool" || !strings.Contains(r.last.Content, "Queued, not made yet") {
+	if r.last.Role != "tool" || !strings.Contains(r.last.Content, tools.NotMade) {
 		t.Fatalf("the assistant was not told its pictures are queued: %+v", r)
-	}
-	if !strings.Contains(r.system, "loras or suggest_loras") ||
-		!strings.Contains(r.system, "then total, then prompts") {
-		t.Fatalf("the assistant was not told to batch generate calls and call LoRA tools only before generate: %q", r.system)
 	}
 }
 

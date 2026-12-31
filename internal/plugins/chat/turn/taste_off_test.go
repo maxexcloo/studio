@@ -19,7 +19,8 @@ import (
 // only by looking for it; with it on, the tool is offered from the start.
 func TestChatLeavesTasteAloneWhereOff(t *testing.T) {
 	t.Parallel()
-	for _, on := range []bool{true, false} {
+	for _, c := range []struct{ on, tools bool }{{true, true}, {false, true}, {true, false}, {false, false}} {
+		on := c.on
 		var system string
 		var offered []string
 		turns := make(chan plugin.ChatTurn, 8)
@@ -46,8 +47,20 @@ func TestChatLeavesTasteAloneWhereOff(t *testing.T) {
 		for i := range 20 {
 			s.Tools[fmt.Sprintf("extra_tool_%02d", i)] = plugin.Tool{Description: "Extra tool", InputSchema: json.RawMessage(`{"type":"object"}`)}
 		}
+		if !c.tools {
+			s.Cloud.Models = func(context.Context) ([]radiance.Model, error) {
+				return []radiance.Model{{ID: "cloud/talker", Capabilities: radiance.Capabilities{Chat: true}}}, nil
+			}
+		}
 		say(t, s, a, turns, "Hello")
 		s.wait()
+		// Their rules hold with their taste off, and what they ask for wins over them all the same.
+		if !strings.Contains(system, "wins over their taste") || !strings.Contains(system, "linen") {
+			t.Errorf("%+v: told %s", c, system)
+		}
+		if !c.tools {
+			continue
+		}
 		if slices.Contains(offered, "taste") != on {
 			t.Errorf("on %t: offered %q", on, offered)
 		}

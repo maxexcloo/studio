@@ -48,10 +48,8 @@ func TestTasteIsKeptToByLeavingOut(t *testing.T) {
 		t.Errorf("taste should say how to keep to its lines: %q", got)
 	}
 	for _, rule := range []string{Craft, Dislikes} {
-		for _, form := range []string{`"no X"`, `"without X"`, `"X-free"`} {
-			if !strings.Contains(rule, form) {
-				t.Errorf("%q should rule out %s", rule, form)
-			}
+		if !strings.Contains(rule, Unnamed) {
+			t.Errorf("%q should keep what is unwanted from being named", rule)
 		}
 	}
 }
@@ -71,9 +69,9 @@ func TestRulesAloneAreNotFramedAsTaste(t *testing.T) {
 	}
 }
 
-// What is asked of a body must show, whoever writes the prompt, and clothes that are named stay.
+// What is asked of a body must show, whoever writes the prompt, by what the writer adds and nothing asked for.
 func TestCraftShowsWhatIsAskedOfABody(t *testing.T) {
-	for _, part := range []string{"something about a body is asked for", "say how it looks on this person", "Clothes that are named stay"} {
+	for _, part := range []string{"asked of a body shows", "how it looks on this person", "you add reveal it"} {
 		if !strings.Contains(Craft, part) {
 			t.Errorf("how a prompt is written leaves out %q", part)
 		}

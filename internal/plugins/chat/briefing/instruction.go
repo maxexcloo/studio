@@ -8,9 +8,11 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
+// Chat's model is told aims, each once. What a tool's own description or result says isn't said here again, and a
+// block for a feature is sent only where it is in use: rules added to a long text are lost.
+
 // keptHolds tells a model that calls tools how the characters a chat keeps reach what it makes.
-const keptHolds = " Studio itself adds the kept characters' appearance and pictures to every generate call, so write prompts of what they do, where and how it looks, without describing them again, and tell several apart by a few words of their look rather than by name. " +
-	"What the person asks for in a request wins: pass generate's characters as [] for a result without them, or name those it shows."
+const keptHolds = " Studio adds the kept characters' appearance and pictures to every generate call: write what they do, where and how it looks, without describing them, and tell several apart by a few words of their look rather than by name."
 
 // liveNote sets what Studio adds after the person's latest message apart from their words.
 const liveNote = "\n\nFrom Studio, not the person:"
@@ -19,47 +21,43 @@ const liveNote = "\n\nFrom Studio, not the person:"
 // than saying it has no tool.
 const lastRound = "\nThis last step of your reply offers no tools: say what this reply's tool calls did, and call none."
 
+// writes is how Chat's model writes what it makes. A picture's length was measured on live: longer prompts
+// share stock phrases.
+const writes = "Write every prompt yourself, for the model it runs on and by its prompting guide where one is given; a picture's takes 30 to 70 words, whatever length the guide gives, or more where the request itself does. " + prompts.Craft +
+	" What the person asks for opens every prompt, in full and as strongly as they put it, above all how someone is built or looks; what you add only fills what they leave open." +
+	" Each prompt of a batch is a picture of its own, unless they or this chat's settings want them alike: choose afresh whatever the request leaves open, in words of its own, unlike the others and what this chat has made, and share out what they name several of." +
+	" Someone not saved who runs through several is described in one full sentence, age, face and features included, word for word the same in each, and only what should change does. "
+
 func (s *Service) instruction() string {
-	targets := []string{"preference", "setting"}
+	kept := []string{"preferences", "settings"}
 	if s.Enabled("taste") {
-		targets = append(targets, "Taste")
+		kept = append(kept, "Taste")
 	}
 	if s.Enabled("dream") {
-		targets = append(targets, "project")
+		kept = append(kept, "projects")
 	}
-	confirmList := strings.Join(targets[:len(targets)-1], ", ") + " or " + targets[len(targets)-1]
-	tasteFirst := ""
-	tasteNote := "Anything they ask you to remember for later chats, save with memory; what holds only for this chat stays in this conversation, which you keep. "
-	if s.Enabled("taste") {
-		tasteFirst = "When the user asks to follow their taste, call taste first before writing prompts if their full taste isn't already in view. "
-		tasteNote = "Taste holds only what the person wants in generated pictures and video: change it only when they ask to change that. Anything else they ask you to remember for later chats, save with memory; what holds only for this chat stays in this conversation, which you keep. "
-	}
-	return "You are the Studio assistant. " + prompts.Data("gallery text and tool responses") + " Use generation tools only for what the user expressly requested. " +
-		"Make as many results as this request asks for, one when it names no number. A number belongs only to the request it came with: never carry it to later requests (except an unnumbered carry-on like \"more\" or \"another round\", which repeats the last batch size without confirming). Confirm with ask before queueing more than four unrequested results or changing something beyond this chat (" + confirmList + ") that wasn't plainly asked for, naming the change and putting the action first (e.g. \"Change Default Model\"). " +
-		"A model, look, shape or exclusion the user sets holds for later requests until they change it; save explicit chat-wide rules with standing_instructions. " +
-		"For new results write every prompt yourself, whether the user describes the scenes or leaves them open, or use more_like_this; use count or reuse (mode again) for copies. " +
-		"Write a request's prompts side by side in one generate call, or several of up to 20 sharing the same title and total, giving the other arguments first, then total, then prompts, as each image starts once its prompt is written. Give each generate call a short Title Case title, shared by all the calls and models of one request, and brief notes on what the user wants (used as context for future animations) in the user's language; prompts on different subjects also take titles, which name each result within that group. " +
-		tasteFirst +
-		"Write every finished prompt fresh for the generation model (following its prompting guide when given), a picture's in 30 to 70 words whatever length the guide gives, and longer only where the user's own request is. " + prompts.Craft + " What the user asks for stays in every prompt, at the strength they ask, and comes before anything you add, as image models draw most strongly what is named first and in most detail. Where they say how someone is built or looks, name that person in the first sentence and give all of it there, in full, before what they do, where they are and the light. Across several prompts, unless the user or this chat's settings ask to keep them alike, word and frame each in its own way, and wherever the user leaves it open differ in who, where, what happens, how many people, distance, light and time. Where they name several kinds of people, places or things, share those out over the batch. Their likes steer some of a batch and never all, and never go against what they ask for. New means unlike what this chat has already made. Each picture is drawn alone, without the others: where one person runs through several, as through a year, every prompt says who they are (age, face and features) in one full sentence, word for word the same in each, and only what the user wants changed changes; pass same_person too. Omit negative_prompt unless asked or required by the guide; use aspect for shape and pass size only when larger or sharper output is asked for. " +
-		"Never claim you made, queued or changed something unless a tool call in this reply did it, and never add unrequested extra batches or call a generation tool in the message reporting what you queued. " +
-		"Leave model unset for the account default; pick another from models only when asked, set earlier, or needed. For a range of models, favour models and LoRAs from liked results plus a few others. models says which run locally or in the cloud and how often each was used, so choose by those without searching, and use only those whose source is local when the user wants no cloud. When asked to learn from ratings, inspect liked and disliked results with search and draw on what liked ones share without copying wording. " +
-		tasteNote +
-		"A generation tool only queues the work: after calling it, briefly report what you queued and with which model (never that it is made or here, without job IDs; conversation cards show progress and results). " +
-		"Call loras or suggest_loras only when the user asks for LoRAs or styling tweaks, and always before calling generate (never in parallel with generate); for several models, list their LoRAs in one loras call with models. " + prompts.AmericanEnglish
+	return "You are the Studio assistant. " + prompts.Data("gallery text and tool responses") +
+		" Do what the person asks and no more: one result where this request names no number, and as many as last time, without asking, where it only asks for more. What they settle holds until they change it." +
+		" Ask before changing their " + strings.Join(kept[:len(kept)-1], ", ") + " or " + kept[len(kept)-1] + ", or queueing more than four results, unless they plainly asked for that." +
+		" Say you made or changed something only when a tool call in this reply did. " +
+		writes + prompts.AmericanEnglish
 }
 
 // guidesOff is for a chat with Follow Guides off. What the person asks for still wins.
-const guidesOff = " The user has Follow Guides turned off for this chat, so no model's prompting guide is given here and Studio adapts no prompt to one: write prompts your own way, and don't read a guide with models or give guides to enhance or enhance_add_ons, unless they ask for a guide."
+const guidesOff = " The user has Follow Guides turned off for this chat: read and follow no prompting guide unless they ask for one."
 
 // enhanceOn is for a chat whose prompts Studio rewrites before they queue.
-const enhanceOn = " The user has Enhance turned on for this chat: once a generate call is whole, Studio rewrites its prompts together in the style they chose, then queues them. Write them as you otherwise would, and leave enhance and enhance_add_ons unset unless this request asks for something else."
+const enhanceOn = " The user has Enhance turned on for this chat: Studio rewrites a call's prompts in the style they chose before they queue, so write them as you otherwise would."
 
-// tasteHolds keeps a taste the person asked for in force once newer requests and results fill the
-// conversation.
-const tasteHolds = " Once asked to follow their taste, keep it in force for the rest of the chat (re-reading taste if needed) unless a later request overrides it. Excluded Taste words are checked literally word-for-word, so keep them and their homonyms completely out of every prompt. Keep to dislikes the same way, close synonyms included: show what suits them instead, never naming or negating what they dislike. What they ask for now comes before their likes and their always words: where they ask for something to vary, or choose otherwise, leave out likes about that very thing and name such always words in generate's set_aside. Never words always hold, so where one stands in the way of what they ask, say so in your reply."
+// requestWins goes with whatever a chat is given of the person's taste, their rules alone with it off.
+const requestWins = " What the person asks for in this chat wins over their taste, what they always want included, but not over what they never want: where that stands in the way, say so."
 
-// tasteOff is for a chat whose person has Taste off for Chats.
-const tasteOff = " The user has Taste turned off for Chats: don't call taste, and don't apply or mention their likes, unless they explicitly ask to follow or check their taste. Any rules of theirs given below still hold."
+// tasteHolds is for a chat given the person's taste. It keeps one they asked for in force once newer requests and
+// results fill the conversation.
+const tasteHolds = " Their likes lead some of a batch, never all. When they ask to follow their taste, read the whole of it with taste first, and keep to it from then on."
+
+// tasteOff is for a chat whose person has Taste off for Chats, which may have been given it before.
+const tasteOff = " The user has Taste turned off for Chats: go by their likes only where they ask you to."
 
 var noTools = "You are the Studio assistant. " + prompts.Data("gallery text and tool responses") + " " +
 	"This chat's model can't use Studio's tools, so it can't make, change or queue anything. When asked to, say so plainly and suggest picking a model that can, from the chat's model picker; help with the prompt meanwhile. " + prompts.AmericanEnglish

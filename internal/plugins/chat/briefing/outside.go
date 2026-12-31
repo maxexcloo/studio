@@ -25,11 +25,10 @@ func (s *Service) outside(ctx context.Context, account int64, c wire.Conversatio
 	}
 	note := ""
 	if len(tools) > 0 {
-		note = " The person also connected their own services to this chat: tools with two underscores in their name, such as home_assistant__turn_on, belong to them. " +
-			"Use them for requests beyond pictures and video, and answer such requests as a general assistant would. Change or send something through them only when the person asks for that. "
+		note = " The person connected their own services to this chat, whose tools have two underscores in their names: use them for requests beyond pictures and video, answered as a general assistant would, and change or send something through them only when asked to."
 	}
 	if len(away) > 0 {
-		note += " These connected services aren't answering now; say so when a request needs one: " + strings.Join(away, ", ") + ". "
+		note += " These connected services aren't answering now; say so when a request needs one: " + strings.Join(away, ", ") + "."
 	}
 	return tools, note, nil
 }
