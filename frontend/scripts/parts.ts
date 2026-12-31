@@ -200,10 +200,10 @@ export const PARTS: Record<string, Record<string, Part>> = {
     },
   },
   queries: {
-    // `within.fixture` is open to other areas' tests alone.
+    // The fixtures are open to other areas' tests alone.
     client: {
       job: "The one query client, and how a screen reads through it: one reader for all, by ID in batches, and reporting what failed.",
-      open: ["client", "gate", "observed", "within.fixture"],
+      open: ["client", "gate", "observed", "sent.fixture", "within.fixture"],
     },
     account: {
       job: "The account signed in: who it is, its settings and what it may use, its event stream, and what administrators read for all.",

@@ -25,7 +25,8 @@ import { type Attachment, textTypes } from "../unsent/attachments";
  */
 export function AttachChip(props: {
   items: Attachment[];
-  onAdd: (a: Omit<Attachment, "key">) => void;
+  /** Asked for as a picture is picked, whose chat may not be the open one once its frame is made. */
+  adder: () => (a: Omit<Attachment, "key">) => void;
   onRemove: (id: number) => void;
   onFiles: (files: FileList) => void;
   images: boolean;
@@ -34,15 +35,17 @@ export function AttachChip(props: {
   const [typed, q, setQ] = createSearch();
   const [filters, setFilters] = createSignal<PickerFilter>(fresh);
   const ids = () => props.items.flatMap((a) => (a.id ? [a.id] : []));
-  const pick = async (items: StoreMedia[], add: boolean) => {
+  const pick = async (items: StoreMedia[], on: boolean) => {
+    const picked = ids(),
+      add = props.adder();
     for (const m of items) {
-      if (!add) {
-        if (ids().includes(m.id)) props.onRemove(m.id);
+      if (!on) {
+        if (picked.includes(m.id)) props.onRemove(m.id);
         continue;
       }
-      if (ids().includes(m.id)) continue;
+      if (picked.includes(m.id)) continue;
       const id = await referenceOf(m);
-      props.onAdd({ id, name: m.title || "Image", url: thumbUrl({ id }) });
+      add({ id, name: m.title || "Image", url: thumbUrl({ id }) });
     }
   };
   const accept = () =>

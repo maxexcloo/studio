@@ -139,6 +139,25 @@ test("a conversation pinned while a search loads shows pinned in what it brings"
   vi.unstubAllGlobals();
 });
 
+test("text sent or cleared on another device has its thread read again, and nothing else changes it", async () => {
+  const client = new QueryClient();
+  const registry = createRegistry([chat]);
+  const emit = (type: string, payload: unknown) =>
+    registry.handle(client, { payload, type } as Parameters<typeof registry.handle>[1]);
+  const unsent = () =>
+    client.getQueryData<Thread>(chatKeys.conversation("c1"))?.conversation.unsent;
+  const reads = (thread: object) =>
+    vi.stubGlobal("fetch", async () => Response.json({ conversation: thread, messages: [] }));
+  reads({ ...conversation, unsent: "Half a thought" });
+  await client.fetchQuery(chatQueries.conversation("c1"));
+  emit("chat.conversation.changed", conversation);
+  expect(unsent()).toBe("Half a thought");
+  reads(conversation);
+  emit("chat.unsent.cleared", { conversationId: "c1" });
+  await vi.waitFor(() => expect(unsent()).toBe(""));
+  vi.unstubAllGlobals();
+});
+
 test("removed messages leave the open thread, and queued ones still wait", () => {
   const client = new QueryClient();
   const registry = createRegistry([chat]);

@@ -12,7 +12,7 @@ import { mediaName } from "./civitai-tiles";
 import { useCivitaiSavedMedia, useCivitaiSavedModels } from "./queries";
 
 /** A saved thing with what Civitai says of it now. */
-export type SavedEntry = { savedAt: number; note: string } & (
+type SavedEntry = { savedAt: number; note: string } & (
   | { kind: "model"; model: CivitaiModel }
   | { kind: "media"; item: CivitaiItem }
 );
@@ -143,7 +143,7 @@ export function useSavedEntries(saved: Saved, on: () => boolean) {
     },
   };
 }
-export type SavedEntries = ReturnType<typeof useSavedEntries>;
+type SavedEntries = ReturnType<typeof useSavedEntries>;
 
 /** The sort of what is saved, as a listing's is. */
 export const SavedSort = () => (

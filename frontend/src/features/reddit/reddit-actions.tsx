@@ -68,7 +68,7 @@ export const promptOf = (p: RedditPost) =>
   p.metadata?.prompt ? stripLoraTags(p.metadata.prompt) : p.title;
 
 /** The subreddit and the author a post can be followed by, named as the post writes them. */
-export const followable = (p: RedditPost): Member[] => [
+const followable = (p: RedditPost): Member[] => [
   ...(p.subreddit && !p.subreddit.startsWith("u_")
     ? [{ kind: "subreddit" as const, name: p.subreddit }]
     : []),

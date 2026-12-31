@@ -98,7 +98,11 @@ export default {
       // The list leaves out chats with nothing said yet.
       const listed = conversation.preview || conversation.cover;
       relist(client, conversation.id, listed ? conversation : undefined);
-      patchThread(client, conversation.id, (thread) => ({ ...thread, conversation }));
+      // It says nothing of the unsent text.
+      patchThread(client, conversation.id, (thread) => ({
+        ...thread,
+        conversation: { ...conversation, unsent: thread.conversation.unsent },
+      }));
     },
     "chat.conversation.deleted": ({ id }, client) => {
       relist(client, id);
@@ -138,6 +142,13 @@ export default {
         // What takes their place comes as events, so the page before starts from there.
         nextBefore: thread.nextBefore && after ? Math.min(thread.nextBefore, after + 1) : 0,
       })),
+    // Sent or cleared, on this device or another. Read again rather than emptied, as this may be heard
+    // late, after text saved since.
+    "chat.unsent.cleared": ({ conversationId }, client) => {
+      const queryKey = chatKeys.conversation(conversationId);
+      if (client.getQueryData<Thread>(queryKey)?.conversation.unsent)
+        void client.refetchQueries({ exact: true, queryKey });
+    },
     "gallery.purged": ({ ids }, client) => dropResults(client, ids ?? []),
     // What a chat makes joins what it has made as it finishes, for its viewer and its counts.
     "media.created": ({ hidden, id, origin, originRef }, client) => {

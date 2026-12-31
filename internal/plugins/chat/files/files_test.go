@@ -2,10 +2,13 @@ package files
 
 import (
 	"database/sql"
+	"errors"
 	"slices"
 	"testing"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/assistant"
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat/chattest"
 	"github.com/maxexcloo/studio/internal/store/database"
 )
@@ -57,5 +60,9 @@ func TestUnusedFilesAreCleared(t *testing.T) {
 	}
 	if got := files(); !slices.Equal(got, []int64{1, 4}) {
 		t.Fatalf("after clearing unattached files, %v remain", got)
+	}
+	// One attached and sent only now says it has gone, not that there are too many.
+	if _, err := New(assistant.New(plugin.Services{Store: db, DataDir: t.TempDir()})).Attached(ctx, 1, []int64{4, 5}); !errors.Is(err, ErrGone) {
+		t.Fatalf("a file since cleared was refused with %v", err)
 	}
 }

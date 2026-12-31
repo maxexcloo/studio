@@ -25,7 +25,21 @@ func TestChatKeepsUnsentMessagesOnTheAccount(t *testing.T) {
 	}
 	apitest.Request(t, f, "PUT", path+"/draft", `{"unsent":"`+strings.Repeat("x", 1<<17+1)+`"}`, nil, 400).Body.Close()
 	apitest.Request(t, f, "PUT", base+"/missing/draft", `{"unsent":"x"}`, nil, 404).Body.Close()
-	apitest.Request(t, f, "POST", path+"/messages", `{"content":"Half a thought"}`, nil, 202).Body.Close()
+	unsent := func() string {
+		t.Helper()
+		return apitest.ReadJSON[struct{ Conversation struct{ Unsent string } }](t, apitest.Request(t, f, "GET", path, "", nil, 200)).Conversation.Unsent
+	}
+	// Text saved since on another device stays, whether this one sends or clears its own.
+	apitest.Request(t, f, "POST", path+"/messages", `{"content":"Something else"}`, nil, 202).Body.Close()
+	apitest.Request(t, f, "PUT", path+"/draft", `{"unsent":"","was":"Something else"}`, nil, 204).Body.Close()
+	if got := unsent(); got != "Half a thought" {
+		t.Fatalf("sending something else left %q", got)
+	}
+	other := apitest.Stream(t, f, "")
+	apitest.Request(t, f, "POST", path+"/messages", "{\"content\":\"Half a thought\\n\\n```a.txt\\nx\\n```\"}", nil, 202).Body.Close()
+	if got := string(apitest.EventOf(t, other, "chat.unsent.cleared").Data); !strings.Contains(got, `"conversationId"`) {
+		t.Fatalf("other devices heard %s of a sent message", got)
+	}
 	for !strings.Contains(string(apitest.EventOf(t, ev, "chat.turn").Data), `"status":"idle"`) {
 	}
 	if got := apitest.ReadJSON[struct{ Conversation struct{ Unsent string } }](t, apitest.Request(t, f, "GET", path, "", nil, 200)); got.Conversation.Unsent != "" {

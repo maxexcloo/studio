@@ -3311,6 +3311,7 @@ export interface StudioEventMap {
   "chat.read": ChatConversationRead;
   "chat.thinking": ChatStreamedText;
   "chat.turn": PluginChatTurn;
+  "chat.unsent.cleared": ChatClearedUnsent;
   "civitai.bookmark.changed": Record<string, never>;
   "civitai.hides.changed": PluginHideChange;
   "civitai.places.changed": CivitaiPlaceChange;
@@ -3406,6 +3407,7 @@ export const STUDIO_EVENT_NAMES = [
   "chat.read",
   "chat.thinking",
   "chat.turn",
+  "chat.unsent.cleared",
   "civitai.bookmark.changed",
   "civitai.hides.changed",
   "civitai.places.changed",
@@ -3618,6 +3620,8 @@ export type CapabilityVideoLength = { "fps": number; "frameStep": number; "maxFr
 
 export type ChatAllowRequestInput = { "always": boolean; };
 
+export type ChatClearedUnsent = { "conversationId": string; };
+
 export type ChatConversation = { "characters"?: Array<number>; "contextFrom"?: number; "cover"?: number; "enhance"?: string; "enhanceAddOns"?: Array<string> | null; "error"?: string; "fallbackModel"?: string; "id": string; "instructions"?: string; "match"?: ChatMatch; "model": string; "next"?: Array<string>; "pinned"?: boolean; "preview"?: string; "servers"?: Array<string>; "status": string; "temperature"?: number; "thinking"?: string; "title": string; "topP"?: number; "turn"?: string; "unsent"?: string; "updatedAt": number; "variety"?: string; "waiting"?: string; };
 
 export type ChatConversationEditInput = { "characters"?: Array<number> | null; "enhance"?: string | null; "enhanceAddOns"?: Array<string> | null; "enhanceDefault"?: boolean; "fallbackModel"?: string | null; "instructions"?: string | null; "model"?: string | null; "pinned"?: boolean | null; "servers"?: Array<string> | null; "temperature"?: number | null; "thinking"?: string | null; "title"?: string | null; "topP"?: number | null; "variety"?: string | null; };
@@ -3672,7 +3676,7 @@ export type ChatThreadMessage = { "conversationId": string; "message": ChatMessa
 
 export type ChatThreadPage = { "conversation": ChatConversation; "draft": ChatDraft | null; "messages": Array<ChatMessage> | null; "nextAfter": number; "nextBefore"?: number; };
 
-export type ChatUnsentMessageInput = { "unsent": string; };
+export type ChatUnsentMessageInput = { "unsent": string; "was"?: string | null; };
 
 export type ChatVersions = { "count": number; "ids": Array<number> | null; "index": number; };
 

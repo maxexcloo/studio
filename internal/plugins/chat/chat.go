@@ -130,7 +130,7 @@ func answer(err error) error {
 		return plugin.InputError(err.Error())
 	case errors.Is(err, turn.ErrImages), errors.Is(err, conversations.ErrBlind):
 		return failures.FieldError{Field: "images", Err: err}
-	case errors.Is(err, files.ErrFiles), errors.Is(err, files.ErrDocuments):
+	case errors.Is(err, files.ErrFiles), errors.Is(err, files.ErrGone), errors.Is(err, files.ErrDocuments):
 		return failures.FieldError{Field: "files", Err: err}
 	case errors.Is(err, conversations.ErrRunning), errors.Is(err, conversations.ErrIdle), errors.Is(err, conversations.ErrMade):
 		return plugin.ConflictError(err.Error())

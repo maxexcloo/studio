@@ -26,7 +26,7 @@ const shownRunes = 120
 // so a reply can follow "the second one" or "all of these" and notice what finished or failed
 // since it queued it. With it comes what each job made, oldest first. A chat that queued nothing has
 // neither.
-func (s *Service) work(ctx context.Context, account int64, c wire.Conversation) (string, []Made, error) {
+func (s *Service) work(ctx context.Context, account int64, c wire.Conversation) (string, []madeByJob, error) {
 	listed, err := s.Store.Jobs.JobsFrom(ctx, account, provenance.Origin{Kind: "chat", Ref: c.ID}, madeWindow)
 	if err != nil || len(listed) == 0 {
 		return "", nil, err
@@ -49,7 +49,7 @@ func (s *Service) work(ctx context.Context, account int64, c wire.Conversation) 
 		waiting, gone int
 	}
 	groups := map[string]*group{}
-	var made []Made
+	var made []madeByJob
 	for _, id := range slices.Sorted(maps.Keys(newest)) {
 		j := newest[id]
 		title := j.SetTitle
@@ -66,7 +66,7 @@ func (s *Service) work(ctx context.Context, account int64, c wire.Conversation) 
 		}
 		switch j.Status {
 		case "done":
-			one := Made{Job: id, Shows: cmp.Or(wording.Line(h3.Descriptive(j.Prompt), shownRunes), title)}
+			one := madeByJob{Job: id, Shows: cmp.Or(wording.Line(h3.Descriptive(j.Prompt), shownRunes), title)}
 			for _, r := range j.Results {
 				one.Items = append(one.Items, fmt.Sprint(r.ID))
 			}
