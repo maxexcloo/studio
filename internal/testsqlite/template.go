@@ -197,3 +197,20 @@ func Plan(t testing.TB, s *store.Store, query string, args ...any) string {
 	}
 	return strings.Join(steps, "; ")
 }
+
+// CutShort has each of db's reads from here on whose query holds text fail after its first row, as a
+// fault on disk would. Reads inside a write are untouched.
+func CutShort(t testing.TB, db *store.Store, text string) {
+	t.Helper()
+	var id int
+	var name, path string
+	if err := db.ReadDB.QueryRowContext(t.Context(), "PRAGMA database_list").Scan(&id, &name, &path); err != nil {
+		t.Fatal(err)
+	}
+	whole, cut := db.ReadDB, sql.OpenDB(cutting{path, text})
+	db.ReadDB = cut
+	t.Cleanup(func() {
+		db.ReadDB = whole
+		cut.Close()
+	})
+}

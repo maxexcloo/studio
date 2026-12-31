@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/taste/preferences"
@@ -170,5 +171,36 @@ func TestThemesSayWhatFellBack(t *testing.T) {
 	out := group()
 	if !strings.Contains(out.Lost, "go by their words") || !slices.Equal(themed(out.Liked), []string{"boats & harbor"}) {
 		t.Errorf("without a text model: %+v", out)
+	}
+}
+
+// An account whose work can't be grouped waits for its next look, as any other does, so the rest get theirs.
+func TestAFailedGroupingHoldsUpNoOtherAccount(t *testing.T) {
+	t.Parallel()
+	s, broken := service(t)
+	ctx := t.Context()
+	s.Embedder, s.model = &tastetest.SceneEmbedder{}, "embed"
+	other, err := s.Store.Accounts.Account(ctx, "other", "Other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range []int64{broken.ID, other.ID} {
+		tastetest.JudgedNow(t, s.Store, a, "a harbor", 1, 0)
+	}
+	const unread = `{"model":"embed","themes":"unread"}`
+	tastetest.Write(t, s.Store, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "INSERT INTO taste_themes VALUES (?,?,-1)", broken.ID, unread)
+		return err
+	})
+	for range 2 {
+		if grouped, _, err := s.ThemesNext(ctx); !grouped || err != nil {
+			t.Fatalf("grouped %t, %v", grouped, err)
+		}
+	}
+	if grouped, next, err := s.ThemesNext(ctx); grouped || err != nil || time.Until(next) < themeGap-time.Minute {
+		t.Errorf("both looks should be done until %v: %t, %v", next, grouped, err)
+	}
+	if _, known, err := s.grouping(ctx, other.ID); !known || err != nil {
+		t.Errorf("the other account was grouped %t, %v", known, err)
 	}
 }

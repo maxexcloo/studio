@@ -27,7 +27,7 @@ func TestLongClipIsMadeInParts(t *testing.T) {
 		`{"video_generation":true,"video_min_frames":1,"video_max_frames":8,"video_max_long_frames":40,"video_frame_step":1,"video_fps_num":8,"video_fps_den":1}`)}); err != nil {
 		t.Fatal(err)
 	}
-	job := jobs.Job{Kind: "video", Model: "first", Request: []byte(`{"prompt":"a boat leaves, crosses and lands","seconds":2.5,"seed":7}`)}
+	job := jobs.Job{Kind: "video", Model: "first", Request: []byte(`{"prompt":"a boat leaves, crosses and lands","seconds":2.5,"seed":18446744073709551615}`)}
 	if _, err := q.Admit(t.Context(), a, job); err == nil || !strings.Contains(err.Error(), "up to 1.00 seconds") {
 		t.Fatalf("a long clip with nothing to write its parts: %v", err)
 	}
@@ -43,6 +43,8 @@ func TestLongClipIsMadeInParts(t *testing.T) {
 		jobrequest.SetClipParts(params, parts)
 		return nil
 	})
+	// Each part goes on from the clip's seed, here the largest there is, so no two share one.
+	seeds := map[string]string{"leaves": "18446744073709551615", "crosses": "0", "lands": "1"}
 	check := func(job jobs.Job, sent ...string) {
 		t.Helper()
 		done, _ := last(t, q, a, job)
@@ -65,6 +67,9 @@ func TestLongClipIsMadeInParts(t *testing.T) {
 		for i, request := range fleet.sent {
 			if text(request["prompt"]) != sent[i] || request["parts"] != nil || (request["input_reference"] != nil) != (sent[i] != "leaves") {
 				t.Errorf("request %d is %s", i, text(request["prompt"]))
+			}
+			if got := string(request["seed"]); got != seeds[sent[i]] {
+				t.Errorf("the part that %s has seed %s, want %s", sent[i], got, seeds[sent[i]])
 			}
 		}
 		if kept, _ := os.ReadDir(filepath.Dir(q.Files().PartsDir(job.ID))); len(kept) != 0 {

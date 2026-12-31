@@ -17,6 +17,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // Dream's model and LoRA mix. Dream is Studio's testing bed, so models newly added or little run go
@@ -151,13 +152,12 @@ func ReadMix(ctx context.Context, tx *sql.Tx, account int64, kind string) (Mix, 
 	if err != nil {
 		return m, err
 	}
-	for rows.Next() {
+	if _, err := database.Collect(rows, func(rows *sql.Rows) (none struct{}, err error) {
 		var model string
 		var liked bool
 		var raw []byte
 		if err := rows.Scan(&model, &liked, &raw); err != nil {
-			rows.Close()
-			return m, err
+			return none, err
 		}
 		var loras []string
 		_ = json.Unmarshal(raw, &loras)
@@ -169,8 +169,8 @@ func ReadMix(ctx context.Context, tx *sql.Tx, account int64, kind string) (Mix, 
 			}
 			m.Judged[key] = t
 		}
-	}
-	if err := rows.Close(); err != nil {
+		return none, nil
+	}); err != nil {
 		return m, err
 	}
 	rows, err = tx.QueryContext(ctx, `SELECT j.model,j.request FROM dream_cards c JOIN dream_jobs d ON d.card_id=c.id JOIN jobs j ON j.id=d.job_id
@@ -179,12 +179,11 @@ func ReadMix(ctx context.Context, tx *sql.Tx, account int64, kind string) (Mix, 
 	if err != nil {
 		return m, err
 	}
-	for rows.Next() {
+	if _, err := database.Collect(rows, func(rows *sql.Rows) (none struct{}, err error) {
 		var model string
 		var request []byte
 		if err := rows.Scan(&model, &request); err != nil {
-			rows.Close()
-			return m, err
+			return none, err
 		}
 		m.Made++
 		m.Used["model:"+model]++
@@ -193,8 +192,8 @@ func ReadMix(ctx context.Context, tx *sql.Tx, account int64, kind string) (Mix, 
 		for _, l := range StackOf(params.LoRAs) {
 			m.Used["lora:"+l.Name]++
 		}
-	}
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return none, nil
+	}); err != nil {
 		return m, err
 	}
 	if kind == "video" {
@@ -208,19 +207,16 @@ func ReadMix(ctx context.Context, tx *sql.Tx, account int64, kind string) (Mix, 
 	if err != nil {
 		return m, err
 	}
-	for rows.Next() {
+	if _, err := database.Collect(rows, func(rows *sql.Rows) (none struct{}, err error) {
 		var model string
 		var n int
-		if err := rows.Scan(&model, &n); err != nil {
-			rows.Close()
-			return m, err
-		}
+		err = rows.Scan(&model, &n)
 		m.runs[model] = n
-	}
-	if err := rows.Close(); err != nil {
+		return none, err
+	}); err != nil {
 		return m, err
 	}
-	deckRows, err := tx.QueryContext(ctx, `SELECT j.request FROM dream_cards c JOIN dream_jobs d ON d.card_id=c.id JOIN jobs j ON j.id=d.job_id
+	rows, err = tx.QueryContext(ctx, `SELECT j.request FROM dream_cards c JOIN dream_jobs d ON d.card_id=c.id JOIN jobs j ON j.id=d.job_id
 		WHERE c.account_id=?1 AND c.kind=?2 AND c.status IN ('ready','generating') AND d.active=1
 		UNION ALL
 		SELECT coalesce(c.inputs->'$.params','{}') FROM dream_cards c
@@ -231,11 +227,10 @@ func ReadMix(ctx context.Context, tx *sql.Tx, account int64, kind string) (Mix, 
 	if err != nil {
 		return m, err
 	}
-	for deckRows.Next() {
+	if _, err := database.Collect(rows, func(rows *sql.Rows) (none struct{}, err error) {
 		var raw []byte
-		if err := deckRows.Scan(&raw); err != nil {
-			deckRows.Close()
-			return m, err
+		if err := rows.Scan(&raw); err != nil {
+			return none, err
 		}
 		var params struct{ LoRAs any }
 		_ = json.Unmarshal(raw, &params)
@@ -244,28 +239,24 @@ func ReadMix(ctx context.Context, tx *sql.Tx, account int64, kind string) (Mix, 
 				m.InDeck[l.Name] = true
 			}
 		}
-	}
-	if err := deckRows.Close(); err != nil {
+		return none, nil
+	}); err != nil {
 		return m, err
 	}
-	mediaRows, err := tx.QueryContext(ctx, `SELECT DISTINCT l.name FROM dream_cards c JOIN dream_jobs d ON d.card_id=c.id
+	rows, err = tx.QueryContext(ctx, `SELECT DISTINCT l.name FROM dream_cards c JOIN dream_jobs d ON d.card_id=c.id
 		JOIN media m ON m.job_id=d.job_id JOIN media_loras l ON l.media_id=m.id
 		WHERE c.account_id=?1 AND c.kind=?2 AND c.status='ready' AND d.active=1 AND m.deleted_at IS NULL`, account, kind)
 	if err != nil {
 		return m, err
 	}
-	for mediaRows.Next() {
-		var name string
-		if err := mediaRows.Scan(&name); err != nil {
-			mediaRows.Close()
-			return m, err
-		}
+	names, err := database.Collect(rows, func(rows *sql.Rows) (name string, err error) { return name, rows.Scan(&name) })
+	if err != nil {
+		return m, err
+	}
+	for _, name := range names {
 		if name != "" {
 			m.InDeck[name] = true
 		}
-	}
-	if err := mediaRows.Close(); err != nil {
-		return m, err
 	}
 	seconds, err := core.ModelSeconds(ctx, tx, kind)
 	if err != nil {

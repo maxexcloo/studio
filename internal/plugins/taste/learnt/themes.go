@@ -91,7 +91,18 @@ func (s *Service) ThemesNext(ctx context.Context) (bool, time.Time, error) {
 	if at := time.UnixMilli(due); at.After(time.Now()) {
 		return false, at, nil
 	}
-	return true, time.Time{}, s.regroup(ctx, account)
+	err = s.regroup(ctx, account)
+	if err == nil || ctx.Err() != nil {
+		return true, time.Time{}, err
+	}
+	slog.Warn("Taste themes", "account", account, "error", err)
+	// A failed look waits for its next turn too, so one account's fault holds up no other's.
+	return true, time.Time{}, s.Store.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO taste_themes VALUES (?1,json_object('model',?2,'lost',?3),?4)
+			ON CONFLICT(account_id) DO UPDATE SET value=iif(value->>'model'=?2,value,excluded.value),due_at=excluded.due_at`,
+			account, s.model, "Studio learns from single words for now, as grouping your work by theme failed.", time.Now().Add(themeGap).UnixMilli())
+		return err
+	})
 }
 
 // regroup makes an account's themes again where its work changed, keeping the old ones when the
