@@ -740,6 +740,8 @@ test("A handed draft typed over keeps its picture with its words in New Chat @sh
   page,
   request,
 }) => {
+  // Held back, the event stream can't bring another spec's New Chat draft, which the account shares.
+  await page.route(/\/api\/events/, () => {});
   const other = await chatWithReply(request, "Other", "One");
   const [image] = (await generate(request, { prompt: unique("A pier to ask about") })).results;
   await open(page, `/images/${image}`);
