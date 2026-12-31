@@ -29,9 +29,17 @@ func FormProblem(prompt string, p models.Prompting) string {
 	return "Your prompt has section labels, which this model doesn't read; write it as plain prose."
 }
 
-// Plain is a sectioned prompt as one line of prose, its sound and music with it.
-func Plain(prompt string) string {
-	text := strings.NewReplacer("<Picture 1>", "the opening image", "<Picture 2>", "the closing image").Replace(h3.Descriptive(prompt))
+// Plain is a sectioned prompt as one line of prose, its sound and music with it. It calls the pictures the
+// clip opens and ends on by name, where its first two are those, and leaves out its numbers for any other.
+func Plain(prompt string, opening, closing bool) string {
+	var names []string
+	if opening {
+		names = append(names, "the opening image")
+		if closing {
+			names = append(names, "the closing image")
+		}
+	}
+	text := h3.Descriptive(h3.Pictures(strings.ReplaceAll(prompt, h3.FirstFrame, ""), names...))
 	return strings.TrimSuffix(strings.Join(strings.Fields(text), " "), " N/A")
 }
 
@@ -63,7 +71,7 @@ func (b *Brief) Adapt(prompt string) []radiance.ChatMessage {
 func (b Brief) CheckAdapted(w *Written) string {
 	problem := b.Check(w)
 	if w.usable && !Structured(b.Prompting) && (h3.Descriptive(w.Prompt) != w.Prompt || strings.Contains(w.Prompt, "<Picture ")) {
-		w.Prompt = Plain(w.Prompt)
+		w.Prompt = Plain(w.Prompt, b.Opening != nil, b.Closing != nil)
 		problem = strings.TrimSpace(problem + " Your prompt still carries MiniMax H3 labels or tags; rewrite it as one plain present-tense paragraph.")
 	}
 	return problem

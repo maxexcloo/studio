@@ -272,32 +272,44 @@ func TestSwitchingAHeldRunKeepsTheJobsNoOtherModelCanMake(t *testing.T) {
 	}
 }
 
-// A picture's finished prompt was written to its model's guide, so a move to another family adapts it.
-// A person's own words, and a move within the family, keep the prompt as it is.
+// A picture's finished prompt was written to its model's guide, so a move to another family adapts it,
+// whatever queued it. A person's own words, and a move within the family, keep the prompt as it is.
 func TestAFinishedPromptIsAdaptedToTheModelItMovesTo(t *testing.T) {
 	t.Parallel()
 	f := newSwitchFixture(t, 0)
+	const prompt = "a gum tree"
+	moved := func(origin string, wrote provenance.PromptStepKind, enhance string, addOns []string, to string) string {
+		t.Helper()
+		job, ok := f.q.Closest(t.Context(), f.account, jobs.Job{Kind: "image", Model: "first", Origin: origin, Enhance: enhance, EnhanceAddOns: addOns,
+			History: provenance.PromptHistory{{Step: wrote, Prompt: prompt}}, Request: []byte(`{"prompt":"` + prompt + `"}`)}, []string{to})
+		if !ok || job.Model != to {
+			t.Fatalf("a %q job moved to %q, want %q", origin, job.Model, to)
+		}
+		return job.Enhance
+	}
+	if got := moved("chat", provenance.StepChat, "", nil, "another"); got != "off" {
+		t.Errorf("an account without the prompt assistant moved at %q", got)
+	}
 	f.account.Access.Features = map[string]bool{"promptAssistant": true}
 	for _, c := range []struct {
-		origin, enhance, to, want string
-		addOns                    []string
+		origin   string
+		wrote    provenance.PromptStepKind
+		enhance  string
+		addOns   []string
+		to, want string
 	}{
-		{"chat", "", "another", settings.EnhanceGuides, nil},
-		{"dream", "", "another", settings.EnhanceGuides, nil},
-		{"chat", "", "sibling", "off", nil},
-		{"chat", "", "another", "off", []string{settings.AddOnNegative}},
-		{"chat", "improve:tidy", "another", "improve:tidy", nil},
-		{"", "", "another", "off", nil},
-		{provenance.OriginComposer, "", "another", "off", nil},
+		{"chat", provenance.StepChat, "", nil, "another", settings.EnhanceGuides},
+		{"dream", provenance.StepDream, "", nil, "another", settings.EnhanceGuides},
+		{"", provenance.StepWritten, "", nil, "another", settings.EnhanceGuides},
+		{"chat", provenance.StepChat, "", nil, "sibling", "off"},
+		{"chat", provenance.StepChat, "", []string{settings.AddOnNegative}, "another", "off"},
+		{"chat", provenance.StepChat, "improve:tidy", nil, "another", "improve:tidy"},
+		{"", provenance.StepTyped, "", nil, "another", "off"},
+		{"compare", provenance.StepTyped, "", nil, "another", "off"},
+		{"dream", provenance.StepEdited, "", nil, "another", "off"},
 	} {
-		moved, ok := f.q.Closest(t.Context(), f.account, jobs.Job{Kind: "image", Model: "first", Origin: c.origin, Enhance: c.enhance, EnhanceAddOns: c.addOns,
-			Request: []byte(`{"prompt":"a gum tree"}`)}, []string{c.to})
-		if !ok || moved.Model != c.to || moved.Enhance != c.want {
-			t.Errorf("a %q job at %q moved to %q at %q, want %q at %q", c.origin, c.enhance, moved.Model, moved.Enhance, c.to, c.want)
+		if got := moved(c.origin, c.wrote, c.enhance, c.addOns, c.to); got != c.want {
+			t.Errorf("a %q prompt queued from %q at %q moved to %q at %q, want %q", c.wrote, c.origin, c.enhance, c.to, got, c.want)
 		}
-	}
-	f.account.Access.Features = nil
-	if moved, ok := f.q.Closest(t.Context(), f.account, jobs.Job{Kind: "image", Model: "first", Origin: "chat", Request: []byte(`{"prompt":"a gum tree"}`)}, []string{"another"}); !ok || moved.Enhance != "off" {
-		t.Errorf("an account without the prompt assistant moved at %q: %v", moved.Enhance, ok)
 	}
 }

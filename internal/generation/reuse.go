@@ -111,7 +111,7 @@ func (s Service) Reuse(ctx context.Context, a accounts.Account, args ReuseReques
 		return nil, nil, err
 	}
 	if args.Prompt == nil && args.Kind != "audio" && a.Access.Features["promptAssistant"] && (args.AddOns == nil || slices.Contains(*args.AddOns, settings.AddOnGuides)) {
-		r.Moved = func(item items.Media) (string, error) { return s.movedLevel(ctx, a, item.Model, args.Model) }
+		r.Moved = func(item items.Media) (string, error) { return s.movedLevel(ctx, a, item, args.Model) }
 	}
 	switch args.Mode {
 	case "", "again":
@@ -130,15 +130,19 @@ func (s Service) Reuse(ctx context.Context, a accounts.Account, args ReuseReques
 	return out, skipped, err
 }
 
-// movedLevel is the Enhance level of a finished prompt run on another model than it was written for:
-// adapted to that model's guide, where it has one of its own.
-func (s Service) movedLevel(ctx context.Context, a accounts.Account, from, to string) (string, error) {
+// movedLevel is the Enhance level of an item's prompt run on another model than it was written for: adapted
+// to that model's guide where it has one of its own, unless the words are a person's.
+func (s Service) movedLevel(ctx context.Context, a accounts.Account, item items.Media, to string) (string, error) {
+	made, err := s.Store.Items.MediaPromptHistory(ctx, a.ID, item.ID)
+	if err != nil || !made.Before().Written().Theirs(item.Prompt) {
+		return "", err
+	}
 	entries, err := s.entries(ctx, a, "")
 	if err != nil {
 		// A cloud model's guide is found by its name.
-		slog.Warn("Look up the guides of a reused prompt's models", "from", from, "to", to, "error", err)
+		slog.Warn("Look up the guides of a reused prompt's models", "from", item.Model, "to", to, "error", err)
 	}
-	was, err := s.guidesOf(ctx, a, entries, from)
+	was, err := s.guidesOf(ctx, a, entries, item.Model)
 	if err != nil {
 		return "", err
 	}

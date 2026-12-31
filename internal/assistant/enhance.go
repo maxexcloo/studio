@@ -22,6 +22,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/jobs"
+	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
@@ -104,6 +105,16 @@ func (m *enhanceMemo) once(ctx context.Context, key enhanceKey, write func() (en
 type enhanceKey struct {
 	account, run                                  int64
 	model, style, addOns, loras, prompt, negative string
+	// clip is what else a clip's prompt is written to (adapted); the zero one for any other rewrite.
+	clip clipKey
+}
+
+// clipKey is how a clip's model takes its prompt, and the clip's length and the pictures it opens and ends on.
+type clipKey struct {
+	prompting        models.Prompting
+	audio            bool
+	seconds          float64
+	opening, closing int64
 }
 
 type enhancement struct{ prompt, negative, model, guide string }
@@ -228,7 +239,8 @@ func (s *Service) Enhance(ctx context.Context, a accounts.Account, job *jobs.Job
 			return false, err
 		}
 	}
-	key := enhanceKey{a.ID, job.RewriteRun(), target, style, strings.Join(job.EnhanceAddOns, ","), strings.Join(loraTexts, "\x00"), prompt, negative}
+	key := enhanceKey{account: a.ID, run: job.RewriteRun(), model: target, style: style, addOns: strings.Join(job.EnhanceAddOns, ","), loras: strings.Join(loraTexts, "\x00"),
+		prompt: prompt, negative: negative}
 	written, err := s.enhanced.once(ctx, key, func() (enhancement, error) {
 		return s.rewrite(ctx, a, job, style, loras, prompt, negative)
 	})

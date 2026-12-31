@@ -4,6 +4,7 @@
 package h3
 
 import (
+	"cmp"
 	"fmt"
 	"regexp"
 	"slices"
@@ -66,11 +67,8 @@ func Described(prompt string) (description, after string) {
 	return description, prompt[len(description):]
 }
 
-var (
-	pictures = regexp.MustCompile(`\s*<Picture \d+>`)
-	// gap is the space a marker left before punctuation.
-	gap = regexp.MustCompile(`\s+([.,;:!?])`)
-)
+// gap is the space a marker left before punctuation.
+var gap = regexp.MustCompile(`\s+([.,;:!?])`)
 
 // Shown is what a sectioned prompt describes, as one plain line for people to read: its description
 // without its markup, sound or music. It is "" for a prompt that already reads as it is written.
@@ -82,8 +80,36 @@ func Shown(prompt string) string {
 		prompt, _, _ = strings.Cut(after, Soundscape)
 		prompt, _, _ = strings.Cut(prompt, Music)
 	}
-	text := pictures.ReplaceAllString(Descriptive(prompt), "")
+	text := Pictures(Descriptive(prompt))
 	return gap.ReplaceAllString(strings.Join(strings.Fields(text), " "), "$1")
+}
+
+var (
+	// speech is a speaker's line, with the punctuation after it where there is any.
+	speech = regexp.MustCompile(`(?s)\s*(?:\(S\d(?:,S\d)*\)\s*)?\bsays:\s*<d>.*?</d>([.,;:]?)`)
+	// pointer is a mention of a picture the clip is made from, with the words that point to it.
+	pointer = regexp.MustCompile(`(?i)(?:\s*\b(?:(?:as )?(?:seen|shown) )?(?:from|in|of|on)\b)?\s*<Picture \d+>`)
+)
+
+// Still is what a sectioned prompt describes as a picture can show it: Shown without the words spoken,
+// which it would draw as lettering. Any other prompt is as it was.
+func Still(prompt string) string {
+	silent := speech.ReplaceAllStringFunc(prompt, func(line string) string {
+		return " speaks" + cmp.Or(speech.FindStringSubmatch(line)[1], ".")
+	})
+	return cmp.Or(Shown(silent), prompt)
+}
+
+// Pictures is a prompt with each picture it numbers called by its name, the first name being Picture 1's,
+// for a model that numbers none. One without a name goes, with the words that point to it.
+func Pictures(prompt string, names ...string) string {
+	return pointer.ReplaceAllStringFunc(prompt, func(mention string) string {
+		tag := numbered.FindStringSubmatch(mention)
+		if n, err := strconv.Atoi(tag[1]); err == nil && n >= 1 && n <= len(names) {
+			return strings.Replace(mention, tag[0], names[n-1], 1)
+		}
+		return ""
+	})
 }
 
 // opening is a sectioned prompt up to where its description's own words start.

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
@@ -21,6 +22,23 @@ func TestAComparisonAdaptsOnlyBetweenFamilies(t *testing.T) {
 		}
 		if len(*sent) != want {
 			t.Errorf("comparing with %s asked for %d prompts, want %d", target, len(*sent), want)
+		}
+	}
+}
+
+// A prose clip made again on a cloud model Radiance doesn't list is written to that model, but not for
+// another of its own maker's.
+func TestARemasterIsWrittenForAnUnlistedCloudModel(t *testing.T) {
+	t.Parallel()
+	for source, want := range map[string]bool{"ltx-2.5": true, "grok-imagine-video": false} {
+		services, a, sent := dreamtest.FakeChat(t, "resident", dreamtest.Written("She walks down the timber pier."))
+		s := New(&core.Service{Services: services})
+		if err := library.Migrate(t.Context(), s.Store); err != nil {
+			t.Fatal(err)
+		}
+		c := wire.Card{Kind: "video", Source: "remaster", Prompt: "She walks down the pier.", Inputs: json.RawMessage(`{"model":"grok-imagine-video-1.5"}`)}
+		if err := s.WriteRemasterPrompt(t.Context(), a, &c, source, nil); err != nil || len(*sent) > 0 != want {
+			t.Errorf("a clip from %s was written again %t, want %t: %v", source, len(*sent) > 0, want, err)
 		}
 	}
 }

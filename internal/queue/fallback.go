@@ -13,7 +13,6 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/jobs"
-	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
@@ -117,10 +116,12 @@ func (q *Queue) ownModels(ctx context.Context, a accounts.Account, job jobs.Job)
 const unenhanced = "off"
 
 // adapts reports whether a job without an Enhance level, moved from another model, has its prompt adapted
-// to its new one's guide: a picture's that Chat, MCP or Dream wrote to the guide of another family. A person's
-// own runs as they typed it, and a clip's is put in its model's form as it runs.
+// to its new one's guide: a picture's that a writer wrote to the guide of another family, whoever ran it since.
+// A person's own words run as they typed them, and a clip's prompt is put in its model's form as it runs.
 func (q *Queue) adapts(a accounts.Account, job jobs.Job, from string) bool {
-	if job.Kind != "image" || job.Origin == "" || job.Origin == provenance.OriginComposer || !a.Access.Features["promptAssistant"] ||
+	var prompt string
+	_ = json.Unmarshal(jobrequest.Params(job.Request)["prompt"], &prompt)
+	if job.Kind != "image" || !job.History.Before().Theirs(prompt) || !a.Access.Features["promptAssistant"] ||
 		job.EnhanceAddOns != nil && !slices.Contains(job.EnhanceAddOns, settings.AddOnGuides) {
 		return false
 	}

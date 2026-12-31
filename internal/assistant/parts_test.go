@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net/http/httptest"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/library/records"
@@ -98,8 +100,8 @@ func TestAMovedClipIsWrittenAgainForItsNewFamily(t *testing.T) {
 	}
 }
 
-// A picture made from a clip's prompt is drawn from what the clip shows, with none of its labels, and
-// a clip stays in sections where its model reads them.
+// A picture or voice made from a clip's prompt takes what the clip shows, with none of its labels, and a clip
+// stays in sections where its model reads them or Radiance doesn't list it.
 func TestOnlyAModelThatReadsSectionsIsSentThem(t *testing.T) {
 	t.Parallel()
 	const h3 = "integrated_multimodal_description: [Shot 1] The gull of <Picture 1> lands.\n\noverall_soundscape: Waves.\n\nnon_diegetic_music: N/A"
@@ -112,8 +114,10 @@ func TestOnlyAModelThatReadsSectionsIsSentThem(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, c := range []struct{ kind, model, want string }{
-		{"image", radiancefake.ImageModel, "The gull of lands."},
+		{"image", radiancefake.ImageModel, "The gull lands."},
+		{"audio", "voice", "The gull lands."},
 		{"video", radiancefake.VideoModel, h3},
+		{"video", "dropped-h3", h3},
 	} {
 		prompt, _ := json.Marshal(h3)
 		params := map[string]json.RawMessage{"prompt": prompt}
@@ -124,6 +128,40 @@ func TestOnlyAModelThatReadsSectionsIsSentThem(t *testing.T) {
 		if _ = json.Unmarshal(params["prompt"], &got); got != c.want {
 			t.Errorf("a %s model was sent %q, want %q", c.kind, got, c.want)
 		}
+	}
+}
+
+// The clips of a run share one rewrite of a prompt they are all written to, and another length has its own.
+func TestARunsClipsShareTheirRewrite(t *testing.T) {
+	t.Parallel()
+	const h3 = "integrated_multimodal_description: [Shot 1] A gull lands."
+	s, a := partsService(t)
+	var asked atomic.Int32
+	s.Cloud.Converse = func(context.Context, string, []radiance.ChatMessage, []radiance.ChatTool, func(string)) (radiance.ChatMessage, error) {
+		asked.Add(1)
+		return radiance.ChatMessage{Role: "assistant", Content: `{"prompt":"A gull lands on the rail."}`}, nil
+	}
+	send := func(id, run int64, seconds string) {
+		prompt, _ := json.Marshal(h3)
+		params := map[string]json.RawMessage{"prompt": prompt, "seconds": json.RawMessage(seconds)}
+		job := jobs.Job{ID: id, GroupID: run, Kind: "video", Model: radiancefake.VideoModel, Origin: "compare"}
+		if err := s.expand(t.Context(), a, &job, params); err != nil || string(params["prompt"]) != `"A gull lands on the rail."` {
+			t.Errorf("job %d was sent %s: %v", id, params["prompt"], err)
+		}
+	}
+	// One clip may take two asks, where its first reply isn't as it should be.
+	send(1, 1, `"5"`)
+	alone := asked.Swap(0)
+	var wg sync.WaitGroup
+	for id := range int64(3) {
+		wg.Go(func() { send(id+7, 7, `"5"`) })
+	}
+	wg.Wait()
+	if got := asked.Swap(0); got != alone {
+		t.Errorf("three clips took %d asks, want one clip's %d", got, alone)
+	}
+	if send(10, 7, `"8"`); asked.Load() == 0 {
+		t.Error("a longer clip took the shorter one's rewrite")
 	}
 }
 

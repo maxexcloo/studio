@@ -191,6 +191,12 @@ func TestGenerateAdaptsAPromptToEachModelsGuide(t *testing.T) {
 			t.Errorf("reuse with %s sent %q, want %q", arguments, sent, want)
 		}
 	}
+	// A person's own words run as they typed them.
+	apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"image","model":%q,"request":{"prompt":"a quay","enhance":"off"}}`, radiancefake.InpaintModel), nil, 202).Body.Close()
+	typed := apitest.ReadJSONBytes[jobs.Job](t, apitest.EventOf(t, events, "job.done").Data).Results[0].ID
+	if sent, _, _ = made("again", fmt.Sprintf(`{"ids":[%d],"count":1,"model":%q}`, typed, radiancefake.PoolModel), 1); sent[radiancefake.PoolModel][0] != "a quay" {
+		t.Errorf("a typed prompt reused on another model was sent %q", sent)
+	}
 	tool = "generate"
 	apitest.Exec(t, f, `DELETE FROM library_items WHERE kind='guides' AND id=?`, radiancefake.PoolModel)
 	pool := fmt.Sprintf(`{"prompt":"a pier","enhance":"guides","models":[%q],"count":1}`, radiancefake.PoolModel)
