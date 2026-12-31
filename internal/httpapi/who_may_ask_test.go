@@ -175,6 +175,7 @@ var routesFor = map[string][]string{
 		"PUT /api/plugins/chat/conversations/{id}/read",
 		"POST /api/plugins/chat/conversations/{id}/regenerate",
 		"POST /api/plugins/chat/conversations/{id}/stop",
+		"POST /api/plugins/chat/conversations/{id}/summary",
 		"POST /api/plugins/chat/files",
 		"GET /api/plugins/chat/files/{fileId}",
 		"GET /api/plugins/chat/presets",

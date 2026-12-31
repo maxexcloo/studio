@@ -58,6 +58,12 @@ test("A long chat says how much room is left and marks where its summary, which 
   const room = page.getByRole("group", { name: "Room", exact: true });
   await expect(room.getByText("0%", { exact: true })).toBeVisible();
   await expect(room.getByRole("button", { name: /They want red herons\./ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Continue in New Chat", exact: true }).click();
+  await expect(page).toHaveURL(/\/chat\/new$/);
+  await expect(
+    page.getByRole("button", { name: `Remove Summary of ${title}`, exact: true }),
+  ).toBeVisible();
 });
 
 test("Chat search finds a chat by what its reply said @shared", async ({ page, request }) => {

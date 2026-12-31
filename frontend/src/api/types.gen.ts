@@ -2386,6 +2386,14 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
+  "POST /api/plugins/chat/conversations/{id}/summary": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: ChatWholeSummary;
+    transport: "json";
+  };
   "POST /api/plugins/chat/files": {
     params: Record<string, never>;
     query: { "name"?: string; };
@@ -3679,6 +3687,8 @@ export type ChatThreadPage = { "conversation": ChatConversation; "draft": ChatDr
 export type ChatUnsentMessageInput = { "unsent": string; "was"?: string | null; };
 
 export type ChatVersions = { "count": number; "ids": Array<number> | null; "index": number; };
+
+export type ChatWholeSummary = { "summary": string; };
 
 export type ChoosingAssistantStatus = { "away": boolean; "done": number; "model": string; "name"?: string; };
 
