@@ -50,7 +50,7 @@ const guidesOff = " The user has Follow Guides turned off for this chat: read an
 const enhanceOn = " The user has Enhance turned on for this chat: Studio rewrites a call's prompts in the style they chose before they queue, so write them as you otherwise would."
 
 // requestWins goes with whatever a chat is given of the person's taste, their rules alone with it off.
-const requestWins = " What the person asks for in this chat wins over their taste, what they always want included, but not over what they never want: where that stands in the way, say so, calling it your taste."
+const requestWins = ` What the person asks for in this chat wins over their taste, what they always want included, but not over what they never want: where that stands in the way, say so, as "your taste".`
 
 // tasteHolds is for a chat given the person's taste. It keeps one they asked for in force once newer requests and
 // results fill the conversation.
