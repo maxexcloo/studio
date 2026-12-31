@@ -160,3 +160,50 @@ func TestMotionIdeasForAClipGoByItsLastFrame(t *testing.T) {
 	}
 	apitest.Request(t, f, "POST", "/api/assistant", fmt.Sprintf(`{"action":"next-steps","model":"cloud/fixture-vision","mediaId":%d,"mode":"edit"}`, clip), nil, 400).Body.Close()
 }
+
+// A template for one of images or clips is refused for the other as change templates are, and in a mixed
+// batch fails only the items it doesn't suit.
+func TestAnimateRefusesATemplateForTheOtherKindOfItem(t *testing.T) {
+	t.Parallel()
+	f := actionStudio(t)
+	apitest.Request(t, f, "PUT", "/api/library/items/styles/drift", `{"name":"Drift","data":{"kind":"animate","instruction":"It drifts.","group":"Camera","actions":["animate"]}}`, nil, 201).Body.Close()
+	added := apitest.AddItems(t, f, []apitest.FixtureItem{
+		{Kind: "image", Prompt: "a pond", Params: "{}", Width: 64, Height: 64, Created: 1000},
+		{Kind: "video", Prompt: "a creek", Params: "{}", Width: 64, Height: 64, Created: 1000},
+	})
+	still, clip := added[0], added[1]
+	const refusal = "Choose a known Library style"
+	body := func(theme string, ids ...int64) string {
+		sent, _ := json.Marshal(map[string]any{"ids": ids, "model": radiancefake.ChatModel, "generationModel": radiancefake.VideoModel, "seconds": 5, "theme": theme})
+		return string(sent)
+	}
+	type answer struct {
+		Prompts []struct {
+			ID            int64
+			Prompt, Error string
+		}
+		Jobs []jobs.Job
+	}
+	for _, c := range []struct {
+		theme         string
+		suits, doesnt int64
+	}{{"animate:settle", clip, still}, {"animate:pick-next", clip, still}, {"drift", still, clip}} {
+		for path, ok := range map[string]int{"/api/assistant/animate/prompts": 200, "/api/assistant/animate": 202} {
+			response := apitest.Request(t, f, "POST", path, body(c.theme, c.doesnt), nil, 400)
+			said, _ := io.ReadAll(response.Body)
+			response.Body.Close()
+			if !strings.Contains(string(said), refusal) {
+				t.Errorf("%s of the wrong item said %s", c.theme, said)
+			}
+			mixed := apitest.ReadJSON[answer](t, apitest.Request(t, f, "POST", path, body(c.theme, still, clip), nil, ok))
+			for _, p := range mixed.Prompts {
+				if suits := p.ID == c.suits; suits != (p.Prompt != "") || suits != (p.Error == "") || !suits && p.Error != refusal {
+					t.Errorf("%s in a mixed batch: %+v", c.theme, mixed.Prompts)
+				}
+			}
+			if ok == 202 && (len(mixed.Jobs) != 1 || mixed.Jobs[0].ParentID == nil || *mixed.Jobs[0].ParentID != c.suits) {
+				t.Errorf("%s in a mixed batch queued %+v", c.theme, mixed.Jobs)
+			}
+		}
+	}
+}

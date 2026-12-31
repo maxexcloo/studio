@@ -142,7 +142,17 @@ func (s *Service) defaultSeconds(ctx context.Context, a accounts.Account, model 
 	return seconds, nil
 }
 
-func (s *Service) animateBrief(ctx context.Context, a accounts.Account, models []radiance.Model, input AnimateInput) (animateBrief, error) {
+// clipAction is what making a clip from item is to a template: animating an image, or extending a clip.
+func clipAction(item items.Media) string {
+	if item.Kind == "video" {
+		return templates.ActionExtend
+	}
+	return templates.ActionAnimate
+}
+
+// animateBrief is the brief of a request for its items that action (clipAction) makes clips from, and
+// templates.ErrUnknown where its theme isn't for that.
+func (s *Service) animateBrief(ctx context.Context, a accounts.Account, models []radiance.Model, input AnimateInput, action string) (animateBrief, error) {
 	video, err := s.Generation(ctx, models, input.GenerationModel)
 	if err != nil || video.Kind != "video" {
 		return animateBrief{}, ErrGeneration
@@ -184,11 +194,11 @@ func (s *Service) animateBrief(ctx context.Context, a accounts.Account, models [
 		if err != nil {
 			return brief, err
 		}
-		if style.Modifier {
+		if style.Modifier || !style.Allows(action) {
 			return brief, templates.ErrUnknown
 		}
 		if style.Pick {
-			if brief.choice, err = style.Choice(ctx, s.Store, a, "", Seeded()); err != nil {
+			if brief.choice, err = style.Choice(ctx, s.Store, a, action, Seeded()); err != nil {
 				return brief, err
 			}
 			break
@@ -230,7 +240,7 @@ func (s *Service) animateBrief(ctx context.Context, a accounts.Account, models [
 		if !style.Modifier {
 			return brief, templates.ErrUnknown
 		}
-		if slices.ContainsFunc(kept, style.Clashes) || !style.Suits(video) {
+		if slices.ContainsFunc(kept, style.Clashes) || !style.Suits(video) || !style.Allows(action) {
 			continue
 		}
 		kept, own = append(kept, style), append(own, style.Instruction)
@@ -253,7 +263,7 @@ func (s *Service) picking(ctx context.Context, a accounts.Account, models []radi
 		return b, err
 	}
 	input.Theme = theme.ID
-	picked, err := s.animateBrief(ctx, a, models, input)
+	picked, err := s.animateBrief(ctx, a, models, input, clipAction(*b.Opening))
 	picked.picked = theme.Name
 	return picked, err
 }
@@ -472,9 +482,26 @@ func (s *Service) Animate(ctx context.Context, a accounts.Account, input Animate
 			}
 		}
 	}
-	brief, err := s.animateBrief(ctx, a, models, input)
-	if err != nil {
-		return result, err
+	// Images and clips each have a brief of their own, and a template for only one of them fails the other's
+	// items alone.
+	briefs, unsuited := map[string]animateBrief{}, map[string]bool{}
+	for _, item := range items {
+		action := clipAction(item)
+		if _, ok := briefs[action]; ok || unsuited[action] {
+			continue
+		}
+		brief, err := s.animateBrief(ctx, a, models, input, action)
+		switch {
+		case errors.Is(err, templates.ErrUnknown):
+			unsuited[action] = true
+		case err != nil:
+			return result, err
+		default:
+			briefs[action] = brief
+		}
+	}
+	if len(briefs) == 0 {
+		return result, templates.ErrUnknown
 	}
 	if input.Prompt == "" {
 		if _, err := s.Texts().Model(ctx, a, input.Model); err != nil {
@@ -509,6 +536,13 @@ func (s *Service) Animate(ctx context.Context, a accounts.Account, input Animate
 		drafts := result.Prompts[n*takes : (n+1)*takes]
 		for i := range drafts {
 			drafts[i] = motionDraft{ID: item.ID}
+		}
+		brief, ok := briefs[clipAction(item)]
+		if !ok {
+			for i := range drafts {
+				drafts[i].Error = templates.ErrUnknown.Error()
+			}
+			continue
 		}
 		if input.Prompt != "" {
 			itemBrief := brief
@@ -621,7 +655,7 @@ func (s *Service) Animate(ctx context.Context, a accounts.Account, input Animate
 		clips := max(1, input.Count)
 		for i, draft := range written {
 			in := jobs.JobInput{Prompt: draft.Prompt, Enhance: enhanceOff}
-			if brief.Seconds > 0 {
+			if brief := briefs[clipAction(item)]; brief.Seconds > 0 {
 				in.Seconds = &brief.Seconds
 			}
 			in.LoRAs, in.References = input.LoRAs, []provenance.Reference{{ID: item.ID}}

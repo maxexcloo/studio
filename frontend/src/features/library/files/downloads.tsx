@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/solid-query";
 import { Upload } from "lucide";
 import { createSignal, createUniqueId, Show, untrack } from "solid-js";
 
-import { MAX_LINK, type AgentDownload } from "../../../api/types.gen";
+import { MAX_LINK } from "../../../api/types.gen";
 import { civitaiLink, civitaiVersion } from "../../../app/browse/civitai-link";
 import { createSearch } from "../../../lib/lists/search";
 import { bytes, fileTitle } from "../../../lib/values/format";
@@ -44,8 +44,8 @@ export function AddFile(props: {
     /** Goes on to what is asked about next, once this one is sent. */
     next: () => void;
     skip: () => void;
-    /** Its download as it starts, or nothing where it couldn't. */
-    installed: (d?: AgentDownload) => void;
+    /** Its file, once that is uploaded or its download starts, or nothing where it couldn't. */
+    installed: (file?: { name: string }) => void;
   };
 }) {
   const download = useDownload();
@@ -130,8 +130,11 @@ export function AddFile(props: {
       const named = name() || chosen.name;
       // Activity shows its progress; a notice tells when it lands, wherever the person is.
       upload.mutate({ directory: folder(), modelDir: modelDir(), name: named, file: chosen }).then(
-        () => toast.success(`${fileTitle(named)} is ready`),
-        () => {},
+        () => {
+          toast.success(`${fileTitle(named)} is ready`);
+          offer?.installed({ name: named });
+        },
+        () => offer?.installed(),
       );
     } else if (installing() && to)
       install
@@ -152,7 +155,7 @@ export function AddFile(props: {
           modelDir: modelDir(),
           name: name() || undefined,
         })
-        .catch(() => {});
+        .then(offer?.installed, () => offer?.installed());
   };
   return (
     <Modal

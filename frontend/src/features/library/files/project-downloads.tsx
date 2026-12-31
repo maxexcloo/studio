@@ -1,7 +1,7 @@
 import { createEffect, createSignal, For, lazy, Loading, Show, untrack } from "solid-js";
 
 import { api } from "../../../api/client";
-import type { AgentDownload, MediaAIResource } from "../../../api/types.gen";
+import type { MediaAIResource } from "../../../api/types.gen";
 import {
   offerDownloads,
   offered,
@@ -124,9 +124,9 @@ function Offers(props: {
               leave(w);
               next();
             },
-            installed: (d?: AgentDownload) => {
+            installed: (file?: { name: string }) => {
               if (!w.source) return;
-              if (d) void join(w, d.name.replace(/\.[^.]+$/, "")).catch(reportError);
+              if (file) void join(w, file.name.replace(/\.[^.]+$/, "")).catch(reportError);
               else leave(w);
             },
           }}

@@ -137,6 +137,19 @@ test("A project offers each LoRA a Civitai image needs before it downloads, and 
   await expect(page.getByText(`Ink Wash joins ${name}`)).toBeVisible();
   expect(sent).toEqual([{ link: "https://civitai.com/models/7?modelVersionId=70", kind: "lora" }]);
   expect(await sources()).toContainEqual(["lora", "ink-wash"]);
+  // A file from this device joins by its own name.
+  await page.route("**/api/library/files/loras/**", (route) =>
+    route.fulfill({ status: 201, json: {} }),
+  );
+  await add();
+  await offer.getByLabel("Upload a File").setInputFiles({
+    name: "ink-wash-mine.safetensors",
+    mimeType: "application/octet-stream",
+    buffer: Buffer.from("weights"),
+  });
+  await offer.getByRole("button", { name: "Upload", exact: true }).click();
+  await expect.poll(sources).toContainEqual(["lora", "ink-wash-mine"]);
+  expect(sent).toHaveLength(1);
 });
 
 test("Add & Try by Itself is on for a new project and stays off once turned off @shared", async ({

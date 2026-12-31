@@ -25,8 +25,7 @@ type Choice struct {
 // Open reports whether there is anything to choose.
 func (c Choice) Open() bool { return c.Asks != "" }
 
-// Choice is what a Pick for Me template chooses among: all in its folder that action (edit, recreate, or neither)
-// may use, in an order drawn by rng so none is always first.
+// Choice is what a Pick for Me template chooses among: all in its folder that action (Allows) may use, in an order drawn by rng so none is always first.
 func (t Template) Choice(ctx context.Context, db *store.Store, a accounts.Account, action string, rng *rand.Rand) (Choice, error) {
 	list, err := List(ctx, db, a, t.Kind)
 	if err != nil {

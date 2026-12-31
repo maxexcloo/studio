@@ -266,7 +266,6 @@ export function useReddit() {
   const toProject = useAddToProject();
   const toCharacter = useCharacterRow();
   const toIterate = useIterateRow();
-  /** Posts to add to a project, each with its images and videos imported as it is added. */
   /** The LoRAs and models a post says it used: its shown image's own, else what its text says. */
   const usedBy = async (p: RedditPost) => {
     const first = p.media?.[0];
@@ -279,6 +278,7 @@ export function useReddit() {
         : null;
     return (file ?? p.metadata)?.resources ?? [];
   };
+  /** Posts to add to a project, each with its images and videos imported as it is added. */
   const postsToAdd = (posts: RedditPost[]): ToAdd => ({
     used: () => Promise.all(posts.map(usedBy)),
     title: posts[0]?.title ?? "",
