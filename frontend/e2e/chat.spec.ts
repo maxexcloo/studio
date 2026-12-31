@@ -1,5 +1,13 @@
 import { chatRuns, expect, isPhone, open, test, unique, upload } from "./fixtures";
-import { chooseView, pick, searchGallery, shown, viewButton, viewerReady } from "./helpers";
+import {
+  chooseView,
+  closeViewer,
+  pick,
+  searchGallery,
+  shown,
+  viewButton,
+  viewerReady,
+} from "./helpers";
 import {
   chatWithReply,
   createChat,
@@ -321,6 +329,30 @@ test("The viewer steps from a chat result on through the chat's other results", 
   await viewerReady(page);
   await page.keyboard.press("ArrowRight");
   await expect(page).toHaveURL(new RegExp(`/images/${second}\\?`));
+});
+
+test("A chat result pressed as a reply grows below it still opens", async ({ page, request }) => {
+  const title = unique("Kite Press");
+  const id = await chatRuns(request, title, [unique("A green kite")]);
+  await openChat(page, { id, title });
+  const result = log(page).locator(`a[data-id]${shown}`);
+  const made = await result.getAttribute("data-id");
+  await result.hover();
+  await page.mouse.down();
+  // Grows by far more than the picture's height before the press ends.
+  const messages = log(page).locator("[data-message]");
+  const before = await messages.count();
+  const lines = Array.from({ length: 60 }, (_, i) => `Line ${i + 1}.`).join("\n\n");
+  await request.post(`/api/plugins/chat/conversations/${id}/messages`, {
+    data: { content: `fixture:reply ${lines}` },
+  });
+  await expect(messages).toHaveCount(before + 2);
+  await expect(log(page)).not.toHaveAttribute("aria-busy", "true");
+  await page.mouse.up();
+  await expect(page).toHaveURL(new RegExp(`/images/${made}\\?`));
+  // The chat goes on to its end once the press is over.
+  await closeViewer(page, new RegExp(`/chat/${id}$`));
+  await expect(messages.last().getByText("Line 60.", { exact: true })).toBeInViewport();
 });
 
 test("A generation's Open leads to what it made @shared", async ({ page, request }) => {
