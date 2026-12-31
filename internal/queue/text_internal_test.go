@@ -184,10 +184,8 @@ func TestTheGapHoldsDreamsNextRun(t *testing.T) {
 }
 
 // No gap is coming without Dream's next run behind the one under way, nor once someone's own work comes, and whoever
-// waits for one is told as soon as that is so.
+// waits for one is told as soon as that is so: at live's textPoll only the run's end wakes it, just as that work goes.
 func TestNoGapIsAwaitedInVain(t *testing.T) {
-	textPoll = 10 * time.Millisecond
-	t.Cleanup(func() { textPoll = 2 * time.Second })
 	f := newAffinityFixture(t)
 	none := func(when string) {
 		t.Helper()
