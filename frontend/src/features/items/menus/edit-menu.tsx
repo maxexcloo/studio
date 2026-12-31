@@ -22,7 +22,7 @@ import { noop, ready } from "../../../queries/client/client";
 import { useReadsImages } from "../../../queries/models/assistant";
 import { offered, useMediaModels, useModelName } from "../../../queries/models/models";
 import { askText } from "../../../ui/dialogs/dialogs";
-import { Icon, icon } from "../../../ui/marks/icon";
+import { icon } from "../../../ui/marks/icon";
 import type { MenuItem } from "../../../ui/menus/menu";
 import { byLabel, each, group, menuSection, onEach } from "../../../ui/menus/menu-items";
 import { useTakesReferences } from "../../composer/draft/current";
