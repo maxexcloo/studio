@@ -856,16 +856,39 @@ func TestChatDefersInfrequentBuiltinTools(t *testing.T) {
 	}
 }
 
-// Chat is told the day where the person is and runs its tools in that time zone, which the message
-// carries, so a queued or resumed turn keeps it.
-func TestChatKnowsThePersonsDay(t *testing.T) {
+// Nothing a reply's model is sent says what day it is, as it set scenes on that day, until the model asks. It then
+// searches by a day the person means, in their time zone, which the message carries, so a queued or resumed turn
+// keeps it.
+func TestChatHearsTheDayOnlyWhenItAsks(t *testing.T) {
 	t.Parallel()
-	asked := make(chan string, 8)
+	const zone = "Pacific/Kiritimati"
+	// 14 hours ahead of UTC, it is already tomorrow there for most of the day.
+	there, err := time.LoadLocation(zone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var first string
 	turns := make(chan plugin.ChatTurn, 16)
-	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
-		if messages[len(messages)-1].Role == "user" && strings.HasPrefix(messages[0].Content, "You are the Studio assistant.") {
-			asked <- messages[len(messages)-1].Content
-			return radiance.ChatMessage{Role: "assistant", Calls: []radiance.ChatCall{{ID: "1", Type: "function", Function: radiance.ChatFunction{Name: "search", Arguments: "{}"}}}}, nil
+	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, tools []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
+		call := func(name, arguments string) (radiance.ChatMessage, error) {
+			return radiance.ChatMessage{Role: "assistant", Calls: []radiance.ChatCall{{ID: name, Type: "function", Function: radiance.ChatFunction{Name: name, Arguments: arguments}}}}, nil
+		}
+		last := messages[len(messages)-1]
+		switch {
+		case !strings.HasPrefix(messages[0].Content, "You are the Studio assistant."):
+		case last.Role == "user":
+			sent, _ := json.Marshal(map[string]any{"messages": messages, "tools": tools})
+			first = string(sent)
+			return call("today", `{}`)
+		case last.ToolCallID == "today":
+			var now struct{ Date string }
+			_ = json.Unmarshal([]byte(last.Content), &now)
+			day, err := time.Parse(time.DateOnly, now.Date)
+			if err != nil {
+				t.Errorf("today answered %q", last.Content)
+			}
+			yesterday := day.AddDate(0, 0, -1).Format(time.DateOnly)
+			return call("search", fmt.Sprintf(`{"from":%q,"until":%q}`, yesterday, yesterday))
 		}
 		return radiance.ChatMessage{Role: "assistant", Content: "Two pictures."}, nil
 	}, func(kind string, value any) {
@@ -873,22 +896,19 @@ func TestChatKnowsThePersonsDay(t *testing.T) {
 			turns <- value.(plugin.ChatTurn)
 		}
 	})
-	zones := make(chan string, 1)
+	type search struct{ zone, from string }
+	searches := make(chan search, 1)
 	s.Tools = map[string]plugin.Tool{"search": {InputSchema: json.RawMessage(`{"type":"object"}`),
-		Call: func(ctx context.Context, _ accounts.Account, _ json.RawMessage) (any, error) {
-			zones <- s.Zone(ctx).String()
+		Call: func(ctx context.Context, _ accounts.Account, raw json.RawMessage) (any, error) {
+			var args struct{ From string }
+			_ = json.Unmarshal(raw, &args)
+			searches <- search{s.Zone(ctx).String(), args.From}
 			return []string{}, nil
 		}}}
-	// 14 hours ahead of UTC, it is already tomorrow there for most of the day.
-	const zone = "Pacific/Kiritimati"
-	there, err := time.LoadLocation(zone)
-	if err != nil {
-		t.Fatal(err)
-	}
-	day := func() string { return time.Now().In(there).Format("Monday, 2 January 2006") }
-	before := day()
+	yesterday := func() string { return time.Now().In(there).AddDate(0, 0, -1).Format(time.DateOnly) }
+	before := yesterday()
 	if _, err := s.begin(t.Context(), a, "c", "", nil, func(context.Context, *sql.Tx, wire.Conversation) (*int64, []wire.Message, error) {
-		return nil, []wire.Message{{ChatMessage: radiance.ChatMessage{Role: "user", Content: "What did I make today?"}, TimeZone: zone}}, nil
+		return nil, []wire.Message{{ChatMessage: radiance.ChatMessage{Role: "user", Content: "What did I make yesterday?"}, TimeZone: zone}}, nil
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -897,10 +917,13 @@ func TestChatKnowsThePersonsDay(t *testing.T) {
 			break
 		}
 	}
-	if said := <-asked; !strings.Contains(said, before) && !strings.Contains(said, day()) {
-		t.Errorf("Chat was not told it is %s: %q", before, said)
+	now := time.Now().In(there)
+	for _, told := range []string{fmt.Sprint(now.Year()), now.Format("2 January"), now.Format("January 2"), now.Weekday().String()} {
+		if strings.Contains(first, told) {
+			t.Errorf("the model was sent %q before it asked for the day: %s", told, first)
+		}
 	}
-	if got := <-zones; got != zone {
-		t.Errorf("the tool ran in %s", got)
+	if got := <-searches; got.zone != zone || got.from != before && got.from != yesterday() {
+		t.Errorf("searched %+v, want %s in %s", got, before, zone)
 	}
 }

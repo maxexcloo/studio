@@ -45,7 +45,7 @@ func (s *Service) Offer(a accounts.Account, model radiance.Capabilities, withToo
 		}
 		step.Offered = append(step.Offered, shown(name, tool, a))
 	}
-	step.Offered = append(step.Offered, standingDefinition, enhanceDefinition, charactersDefinition, memoryDefinition, askDefinition, planDefinition)
+	step.Offered = append(step.Offered, standingDefinition, enhanceDefinition, charactersDefinition, memoryDefinition, askDefinition, planDefinition, todayDefinition)
 	// Past a handful, infrequent built-in and connected tools are found by search rather than all sent each step.
 	manyOutside := len(outside) > fewTools
 	if deferBuiltins || manyOutside {

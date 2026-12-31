@@ -2,6 +2,7 @@ import type { APIRequestContext, Locator, Page } from "@playwright/test";
 
 import { expect, generate, holdFirst, open, test, unique } from "./fixtures";
 import { openResults, pick, selectionBar, tile } from "./helpers";
+import { createChat, openChat } from "./helpers-chat";
 import { openFiles } from "./helpers-files";
 
 const made = async (request: APIRequestContext, path: string, data: object) =>
@@ -153,6 +154,22 @@ const FORMS: Form[] = [
         await pick(page, "Edit");
       };
     },
+  },
+  {
+    title: "Save as Preset",
+    field: "Name",
+    to: /^\/api\/plugins\/chat\/presets$/,
+    answer: [],
+    async ready(page, request) {
+      await severalPeople(page);
+      await openChat(page, await createChat(request, "Saved Slowly"));
+      return async () => {
+        await page.getByRole("button", { name: "Chat Settings", exact: true }).click();
+        await page.getByRole("button", { name: "Save as Preset…", exact: true }).click();
+      };
+    },
+    // Kept off the account, which other specs share.
+    fill: (form) => form.getByText("Offer to Everyone", { exact: true }).click(),
   },
   {
     title: "New Group",
