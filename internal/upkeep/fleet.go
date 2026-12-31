@@ -43,7 +43,8 @@ func (b *Background) check(ctx context.Context, work Work, model string) (wait t
 	if target == nil {
 		return b.poll, model + " is not in Radiance's fleet", true
 	}
-	if target.State != "resident" && !b.parks(ctx, *target, work) && (work == Text || !room(fleet, *target, work)) {
+	fits := work != Text && room(fleet, *target, work)
+	if target.State != "resident" && !fits && !b.parks(ctx, *target, work) {
 		return b.poll, target.ID + " is " + target.State, target.State == "failed"
 	}
 	if target.Waiting > 0 {
@@ -63,7 +64,7 @@ func (b *Background) check(ctx context.Context, work Work, model string) (wait t
 				why += " for " + m.WaitingFor
 			}
 			return b.poll, why, false
-		case (work == Vision || target.State != "resident") && m.InFlight > 0 && m.ID != embedder && !slices.Contains(m.Aliases, embedder):
+		case (work == Vision || target.State != "resident" && !fits) && m.InFlight > 0 && m.ID != embedder && !slices.Contains(m.Aliases, embedder):
 			return b.poll, m.ID + " is running", false
 		}
 	}
@@ -80,20 +81,18 @@ func (b *Background) parks(ctx context.Context, m radiance.FleetModel, work Work
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	hours := b.hoursOf(taskOf(ctx, work))
-	if g := gapOf(ctx); g != nil && g == b.gap && g.open {
-		return true
-	}
 	return b.release != nil || work == Vision && (b.catching || hours.Location != nil && hours.From != hours.To && hours.Open(b.now()))
 }
 
-// embeddingRoom is the free memory a card needs before background work loads an embedding model
-// whose charge Radiance doesn't know yet, as it learns a model's charge when it first loads.
+// embeddingRoom is the free memory a card needs before background work loads an embedding model beside one at
+// work, or one whose charge Radiance doesn't know yet, as it learns a model's charge when it first loads.
 const embeddingRoom = 5 << 29 // 2.5 GiB
 
-// room reports whether loading m would evict nothing: m is cold or parked, no model runs or waits,
-// no two-card model is resident, and a card has room for it. Only embedding and vision models load
-// this way, a vision model only once Radiance knows its charge; production parks or evicts them as
-// usual when it needs the room.
+// room reports whether loading m would evict nothing: m is cold or parked, no model waits, and a card has room for
+// it. An embedding model, small and quick to load, may do so beside models at work, as the room Radiance states is
+// what theirs leave: Dream keeps every GPU busy, so its ideas would seldom be compared by meaning otherwise. A vision
+// model may not, nor beside a resident two-card model, nor before Radiance knows its charge. Radiance parks or evicts
+// either as usual when it needs the room.
 func room(f radiance.Fleet, m radiance.FleetModel, work Work) bool {
 	if m.TextServer || work == Vision && m.Charge == 0 {
 		return false
@@ -101,11 +100,20 @@ func room(f radiance.Fleet, m radiance.FleetModel, work Work) bool {
 	if m.State != "cold" && m.State != "parked" {
 		return false
 	}
+	need := cmp.Or(m.Charge, embeddingRoom)
 	for _, other := range f.Models {
-		if !other.Adapter && other.TextServer == m.TextServer && (other.InFlight > 0 || other.Waiting > 0 || other.State == "resident" && other.TP >= 2) {
+		if other.Adapter || other.TextServer != m.TextServer {
+			continue
+		}
+		if other.Waiting > 0 {
 			return false
 		}
+		if other.InFlight > 0 || other.State == "resident" && other.TP >= 2 {
+			if work != Embedding {
+				return false
+			}
+			need = max(need, embeddingRoom)
+		}
 	}
-	need := cmp.Or(m.Charge, embeddingRoom)
 	return slices.ContainsFunc(f.Cards, func(c radiance.FleetCard) bool { return c.FreeBytes >= need })
 }

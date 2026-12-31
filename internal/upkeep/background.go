@@ -73,7 +73,7 @@ func newLane() lane {
 // (vision also only while no model runs anything, and inside the window or once nobody has used
 // Studio for the idle time), at most the rate cap between them, and each backing off while Radiance
 // is busy. A model that failed to load holds nothing, whatever waits for it. Only an embedding or
-// vision model may load, and only while that evicts nothing, except that inside a set window vision
+// vision model may load, and only while that evicts nothing (room), except that inside a set window vision
 // work may have Radiance park idle models for it. Inside a task's hours it also takes turns with
 // Dream (takeTurn), which otherwise keeps the fleet busy without end. It waits while the fleet can't
 // be read. Work for a cloud model goes through cloud instead, which has its own turns, rate cap and
@@ -107,14 +107,6 @@ type Background struct {
 	// Between holds Dream's next run and waits out its current one, until release
 	// (queue.BetweenDream); nil never does.
 	Between func(ctx context.Context) (release func(), ok bool)
-	// Gap waits for the gap between two of Dream's runs and holds the next until release (queue.DreamGap), for InGap;
-	// nil has none.
-	Gap func(ctx context.Context) (release func(), ok bool)
-	// Refresh has the next reading of the fleet made afresh (Client.InvalidateFleet), as one may be two seconds old;
-	// nil trusts the last.
-	Refresh func()
-	// gap is the one awaited or open now, nil without.
-	gap *gap
 	// hours are the tasks' own windows; a task without one keeps window.
 	hours map[Task]Window
 	// waiting are the requests in Do, and running the tasks whose request Radiance has.
@@ -185,9 +177,6 @@ func (b *Background) wakeChan() <-chan struct{} {
 func (b *Background) Do(ctx context.Context, work Work, model string, call func(context.Context) error) error {
 	if b.cloud != nil && modelnames.IsCloud(model) {
 		return b.cloud.Do(ctx, work, model, call)
-	}
-	if gapOf(ctx) != nil {
-		return b.doInGap(ctx, work, model, call)
 	}
 	lane := b.lane(work)
 	w := b.join(ctx, work)

@@ -61,9 +61,6 @@ type Compiler struct {
 	// Background says Embed waits its turn behind other work, so what it runs out of time for holds back
 	// only other background calls.
 	Background bool
-	// Turn says background work has its turn already (upkeep.Background.InGap), so one it lately gave up waiting
-	// for doesn't hold it back.
-	Turn bool
 	// Memory keeps digests and embeddings between calls; nil keeps none.
 	Memory *Memory
 }
@@ -388,7 +385,7 @@ func (c Compiler) vectors(ctx context.Context, texts []string) ([][]float32, str
 	if len(missing) == 0 {
 		return out, ""
 	}
-	if why := c.Memory.resting(c.Background && !c.Turn); why != "" {
+	if why := c.Memory.resting(c.Background); why != "" {
 		return nil, why
 	}
 	wait := embedWait
