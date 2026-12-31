@@ -228,3 +228,10 @@ func AfterFirstRow(t testing.TB, db *store.Store, text string, then func() error
 		}
 	})
 }
+
+// OneReader leaves db one connection to read with, so a read that takes a second inside its
+// transaction waits for itself.
+func OneReader(t testing.TB, db *store.Store) {
+	t.Helper()
+	db.ReadDB.SetMaxOpenConns(1)
+}

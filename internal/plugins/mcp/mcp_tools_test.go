@@ -366,6 +366,13 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	if reply := call("generate", `{"prompts":["a street of neon signs","a chrome car"]}`); !reply.IsError || !strings.Contains(reply.Content[0].Text, `never includes "neon", "chrome"`) {
 		t.Fatalf("generate ran a prompt their taste never includes: %+v", reply)
 	}
+	// So are a comparison's, wherever it gives them.
+	for _, given := range []string{`"prompt":"a neon street","matrix":{"models":["a","b"]}`, `"matrix":{"prompts":["a neon street"],"models":["a","b"]}`,
+		`"variants":[{"kind":"image","model":"a","settings":{"prompt":"a neon street"}}]`, `"vary":{"axis":"prompt","values":["a street","a neon street"],"base":{"kind":"image","model":"a"}}`} {
+		if reply := call("variants", `{"action":"run",`+given+`}`); !reply.IsError || !strings.Contains(reply.Content[0].Text, `never includes "neon"`) {
+			t.Fatalf("a comparison ran a prompt their taste never includes, %s: %+v", given, reply)
+		}
+	}
 	if reply := call("generate", `{"prompt":"a street without neon","aspect":"2:3","dry_run":true}`); !reply.IsError || !strings.Contains(reply.Content[0].Text, `never uses shape "portrait"`) {
 		t.Fatalf("generate ran a shape their taste never uses: %+v", reply)
 	}

@@ -125,7 +125,14 @@ func (s *DB) KeepOptimised(ctx context.Context) {
 
 // Optimise analyses the tables that have changed enough to need it, reading a sample of each.
 func (s *DB) Optimise(ctx context.Context) error {
-	_, err := s.WriteDB.ExecContext(ctx, "PRAGMA optimize")
+	conn, err := s.WriteDB.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	start := time.Now()
+	_, err = conn.ExecContext(ctx, "PRAGMA optimize")
+	held("Refreshing the database's statistics held it", start, longWrite)
 	return err
 }
 
@@ -188,7 +195,13 @@ func (s *DB) migrating(ctx context.Context, apply func(*sql.Tx) error) error {
 
 // Read gives a plugin queries against a consistent snapshot.
 func (s *DB) Read(ctx context.Context, use func(*sql.Tx) error) error {
-	return transact(ctx, s.ReadDB, &sql.TxOptions{ReadOnly: true}, use)
+	var start time.Time
+	err := transact(ctx, s.ReadDB, &sql.TxOptions{ReadOnly: true}, func(tx *sql.Tx) error {
+		start = time.Now()
+		return use(tx)
+	})
+	held("A read transaction held one of the database's connections", start, longRead)
+	return err
 }
 
 // Write serialises plugin writes with Studio's other SQLite transactions.
@@ -199,17 +212,31 @@ func (s *DB) Write(ctx context.Context, use func(*sql.Tx) error) error {
 		start = time.Now()
 		return use(tx)
 	})
-	// Studio writes through one connection, so a long transaction stalls every other write.
-	if held := time.Since(start); !start.IsZero() && held > time.Second {
-		var callers []string
-		for skip := 1; skip <= 2; skip++ {
-			if _, file, line, ok := runtime.Caller(skip); ok {
-				callers = append(callers, fmt.Sprintf("%s:%d", filepath.Base(file), line))
-			}
-		}
-		slog.Warn("A write transaction held the database", "for", held.Round(time.Millisecond), "callers", strings.Join(callers, " < "))
-	}
+	held("A write transaction held the database", start, longWrite)
 	return err
+}
+
+// longWrite and longRead are how long a transaction may hold its connection before the log names it. Studio
+// writes through one, so a long write stalls every other, and reads share 12.
+const (
+	longWrite = time.Second
+	longRead  = 3 * time.Second
+)
+
+// held logs that a connection was held since start, zero where none was had, for longer than most, and who
+// called the function that calls it.
+func held(what string, start time.Time, most time.Duration) {
+	took := time.Since(start)
+	if start.IsZero() || took <= most {
+		return
+	}
+	var callers []string
+	for skip := 2; skip <= 3; skip++ {
+		if _, file, line, ok := runtime.Caller(skip); ok {
+			callers = append(callers, fmt.Sprintf("%s:%d", filepath.Base(file), line))
+		}
+	}
+	slog.Warn(what, "for", took.Round(time.Millisecond), "callers", strings.Join(callers, " < "))
 }
 
 // Writes counts what has been written, so whoever keeps a session or an account in memory reads it
@@ -227,7 +254,10 @@ func (s *DB) DryRun(ctx context.Context, use func(*sql.Tx) error) error {
 		return err
 	}
 	defer tx.Rollback()
-	return use(tx)
+	start := time.Now()
+	err = use(tx)
+	held("A trial write held the database", start, longWrite)
+	return err
 }
 
 func transact(ctx context.Context, db *sql.DB, options *sql.TxOptions, use func(*sql.Tx) error) error {

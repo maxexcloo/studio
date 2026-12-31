@@ -1,6 +1,7 @@
 package proposals
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -182,10 +183,10 @@ func (s *Service) writeDrafts(ctx context.Context, a accounts.Account) ([]wire.P
 		if before := declined[m.project.ID]; len(before) > 0 {
 			instruction += "\nEdits they declined before; propose nothing like them:\n- " + strings.Join(before, "\n- ")
 		}
-		reply, err := askDraft(ctx, s, a, instruction, func(reply *struct {
+		reply, err := askDraft(ctx, s, a, instruction, []wire.Project{m.project}, func(reply *struct {
 			Skip             bool
 			Field, Text, Why string
-		}) string {
+		}, unwanted func(...string) string) string {
 			if reply.Skip {
 				return ""
 			}
@@ -202,7 +203,10 @@ func (s *Service) writeDrafts(ctx context.Context, a accounts.Account) ([]wire.P
 			if reply.Text == "" || len(reply.Text) > limit {
 				return `Your reply had no usable "text".`
 			}
-			return ""
+			if reply.Field == "avoid" {
+				return ""
+			}
+			return unwanted(reply.Text)
 		})
 		if errors.Is(err, asking.ErrUnusable) {
 			continue
@@ -235,15 +239,15 @@ func (s *Service) writeDrafts(ctx context.Context, a accounts.Account) ([]wire.P
 			prompts.JSON(`{`+newProject+`}`),
 			whySpelling, prompts.Data("the chat's title, instructions and prompts below")) +
 			"\nChat: " + chat.title + "\nIts standing instructions: " + chat.instructions + "\nPrompts of results they liked:\n- " + strings.Join(chat.prompts, "\n- ")
-		reply, err := askDraft(ctx, s, a, instruction, func(reply *struct {
+		reply, err := askDraft(ctx, s, a, instruction, nil, func(reply *struct {
 			Skip                                  bool
 			Name, Description, Styles, Scope, Why string
 			Examples                              []string
-		}) string {
+		}, unwanted func(...string) string) string {
 			if reply.Skip {
 				return ""
 			}
-			return checkNewProject(reply.Name, reply.Description, reply.Styles, reply.Examples, names)
+			return cmp.Or(checkNewProject(reply.Name, reply.Description, reply.Styles, reply.Examples, names), unwanted(reply.Name, reply.Description, reply.Styles))
 		})
 		if err != nil && !errors.Is(err, asking.ErrUnusable) {
 			return out, err
@@ -272,18 +276,18 @@ func (s *Service) writeDrafts(ctx context.Context, a accounts.Account) ([]wire.P
 		strings.Join(names, ", ") + ")" + unlikeClause(taken) + ", propose at most one new project; otherwise return {\"projects\":[]}. " + broadly + " " +
 		prompts.JSON(`{"projects": [{`+newProject+`, "results": [<numbers>]}]}`) +
 		"\n" + whySpelling + " " + prompts.Data("the prompts") + "\n" + list.String()
-	reply, err := askDraft(ctx, s, a, instruction, func(reply *struct {
+	reply, err := askDraft(ctx, s, a, instruction, nil, func(reply *struct {
 		Projects []struct {
 			Name, Description, Styles, Scope, Why string
 			Examples                              []string
 			Results                               []int
 		}
-	}) string {
+	}, unwanted func(...string) string) string {
 		if len(reply.Projects) == 0 {
 			return ""
 		}
 		idea := reply.Projects[0]
-		if problem := checkNewProject(idea.Name, idea.Description, idea.Styles, idea.Examples, names); problem != "" {
+		if problem := cmp.Or(checkNewProject(idea.Name, idea.Description, idea.Styles, idea.Examples, names), unwanted(idea.Name, idea.Description, idea.Styles)); problem != "" {
 			return problem
 		}
 		var seen []int
@@ -343,8 +347,9 @@ func unlikeClause(taken []string) string {
 const whySpelling = "Write the brief's fields in American English and \"why\" in Australian English."
 
 // askDraft has the assistant model answer a proposal's instruction in a JSON object, read into T and
-// checked by check (asking.Write). What the account never wants is ruled out of every draft.
-func askDraft[T any](ctx context.Context, s *Service, a accounts.Account, instruction string, check func(*T) string) (T, error) {
+// checked by check (asking.Write), which is given what refuses the words of a brief that name what the account
+// never wants (taste.Unwanted), but for what the projects it starts from say already.
+func askDraft[T any](ctx context.Context, s *Service, a accounts.Account, instruction string, from []wire.Project, check func(reply *T, unwanted func(brief ...string) string) string) (T, error) {
 	if s.Assistant == nil || s.Radiance == nil {
 		return *new(T), choosing.ErrNoModel
 	}
@@ -352,9 +357,11 @@ func askDraft[T any](ctx context.Context, s *Service, a accounts.Account, instru
 	if err != nil {
 		return *new(T), err
 	}
-	if never := taste.Never(steering.Phrases()); never != "" {
-		instruction = never + "\n" + instruction
+	for _, p := range from {
+		steering = steering.Allowing(p.Name, p.Brief.Description, p.Brief.Styles)
 	}
+	never := steering.Phrases()
+	instruction = prompts.Lines(taste.Never(never), instruction)
 	ctx = asking.WithJob(ctx, "dream-proposal")
 	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
 	if err != nil {
@@ -362,7 +369,9 @@ func askDraft[T any](ctx context.Context, s *Service, a accounts.Account, instru
 	}
 	return asking.Write(ctx, []radiance.ChatMessage{{Role: "user", Content: instruction}}, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
 		return s.writer.WriterReply(ctx, a, models, messages)
-	}, check)
+	}, func(reply *T) string {
+		return check(reply, func(brief ...string) string { return taste.Unwanted(strings.Join(brief, "\n"), never) })
+	})
 }
 
 const briefEdit = `{"field": "description|styles|avoid", "text": "<the updated field>", "why": "<one short line>"}`

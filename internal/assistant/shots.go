@@ -79,7 +79,7 @@ func (s *Service) writeShots(ctx context.Context, a accounts.Account, brief doma
 			if t.Prompt == "" {
 				return fmt.Sprintf("Shot %d had no \"prompt\".", i+1)
 			}
-			if why := unwanted(t.Prompt); why != "" {
+			if why := unwanted(t.Prompt + "\n" + t.Camera); why != "" {
 				return fmt.Sprintf("Shot %d: %s", i+1, why)
 			}
 		}

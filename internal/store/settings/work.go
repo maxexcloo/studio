@@ -2,6 +2,7 @@ package settings
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"strings"
 
@@ -123,12 +124,24 @@ var ErrWorkDefaults = fmt.Errorf("Choose an image count of 0 to %d and a video l
 func (s *Store) Work(ctx context.Context) (WorkDefaults, int64, error) {
 	var saved savedWork
 	version, err := s.Setting(ctx, "work", &saved)
+	return s.workOf(saved), version, err
+}
+
+// WorkIn is Work read through a transaction already open, which must not wait for a second connection.
+func (s *Store) WorkIn(ctx context.Context, tx *sql.Tx) (WorkDefaults, error) {
+	var saved savedWork
+	_, err := setting(ctx, tx, "work", &saved)
+	return s.workOf(saved), err
+}
+
+// workOf is the saved count and length with the models of Administration › Models.
+func (s *Store) workOf(saved savedWork) WorkDefaults {
 	models, _ := s.models.Roles()
 	return WorkDefaults{
 		ImageModelFast: models.ImageFast, ImageModelQuality: models.ImageQuality,
 		VideoModelFast: models.VideoFast, VideoModelQuality: models.VideoQuality,
 		TextModel: models.Text, ImageCount: saved.ImageCount, VideoSeconds: saved.VideoSeconds,
-	}, version, err
+	}
 }
 
 // ImageCount is how many images a request that names no count makes for the account: its

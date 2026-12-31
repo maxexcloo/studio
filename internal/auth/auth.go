@@ -26,6 +26,8 @@ const sessionCookie = "studio_session"
 const (
 	cookieAge    = 400 * 24 * time.Hour
 	sessionTouch = time.Hour
+	// touchWait is how long a request waits to note its session's use.
+	touchWait = 250 * time.Millisecond
 )
 
 type Service struct {
@@ -107,11 +109,7 @@ func (s *Service) Authenticate(w http.ResponseWriter, r *http.Request) (Session,
 		key := accounts.TokenHash(cookie.Value)
 		account, used, err := s.sessions.read(r.Context(), s.db, key)
 		if err == nil && account.Local == s.local {
-			if time.Since(used) > sessionTouch {
-				if err := s.db.Accounts.TouchSession(r.Context(), key); err != nil {
-					return Session{}, err
-				}
-				s.sessions.forget(key)
+			if time.Since(used) > sessionTouch && s.touch(r.Context(), key) {
 				s.cookie(w, sessionCookie, cookie.Value, int(cookieAge.Seconds()))
 			}
 			return Session{Account: account, Key: key}, nil
@@ -132,6 +130,20 @@ func (s *Service) Authenticate(w http.ResponseWriter, r *http.Request) (Session,
 		return Session{Account: account}, nil
 	}
 	return s.start(w, r, account)
+}
+
+// touch notes that a session was used now, and reports whether it could. A write under way may hold the
+// database for many seconds, and noting a use isn't worth keeping every request of a page waiting for it, so
+// one that can't be noted soon is left to the session's next request.
+func (s *Service) touch(ctx context.Context, key string) bool {
+	ctx, cancel := context.WithTimeout(ctx, touchWait)
+	defer cancel()
+	if err := s.db.Accounts.TouchSession(ctx, key); err != nil {
+		slog.Warn("A session's use wasn't noted; its next request tries again", "error", err)
+		return false
+	}
+	s.sessions.forget(key)
+	return true
 }
 
 // Open starts single-user Studio's session as a browser opens one of its pages. Without one the page works

@@ -1,6 +1,7 @@
 package proposals
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -56,15 +57,15 @@ func (s *Service) fromBrowsing(ctx context.Context, a accounts.Account, names, t
 	instruction := prompts.Lines("These describe pictures a person saved while browsing other sites, newest first. Only if a clear idea recurs across at least four of them that is distinct from existing projects ("+
 		strings.Join(names, ", ")+")"+unlikeClause(taken)+", write one Dream project for new images of it; otherwise reply {\"skip\":true}. "+broadly,
 		prompts.JSON(`{`+newProject+`}`), whySpelling, prompts.Data("the descriptions")) + "\n" + list.String()
-	reply, err := askDraft(ctx, s, a, instruction, func(reply *struct {
+	reply, err := askDraft(ctx, s, a, instruction, nil, func(reply *struct {
 		Skip                                  bool
 		Name, Description, Styles, Scope, Why string
 		Examples                              []string
-	}) string {
+	}, unwanted func(...string) string) string {
 		if reply.Skip {
 			return ""
 		}
-		return checkNewProject(reply.Name, reply.Description, reply.Styles, reply.Examples, names)
+		return cmp.Or(checkNewProject(reply.Name, reply.Description, reply.Styles, reply.Examples, names), unwanted(reply.Name, reply.Description, reply.Styles))
 	})
 	if errors.Is(err, asking.ErrUnusable) || err == nil && reply.Skip {
 		return nil, nil

@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/chat"
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
 	"github.com/maxexcloo/studio/internal/plugins/storyboard"
+	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store/characters"
 )
@@ -73,8 +74,8 @@ func studio(t *testing.T, dir string) apitest.Fixture {
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
 	f := apitest.PluginStudioIn(t, dir, upstream.URL,
-		map[string]plugin.Plugin{"chat": chat.Plugin{}, "mcp": mcp.Plugin{}, "storyboard": storyboard.Plugin{}},
-		map[string]config.Plugin{"chat": {Enabled: true}, "storyboard": {Enabled: true},
+		map[string]plugin.Plugin{"chat": chat.Plugin{}, "mcp": mcp.Plugin{}, "storyboard": storyboard.Plugin{}, "taste": taste.Plugin{}},
+		map[string]config.Plugin{"chat": {Enabled: true}, "storyboard": {Enabled: true}, "taste": {Enabled: true},
 			"mcp": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}}})
 	// Studio's own Fast pick, the cold fixture, makes no pictures.
 	apitest.Request(t, f, "PATCH", "/api/preferences", fmt.Sprintf(`{"imageModel":%q}`, radiancefake.ImageModel), nil, 200).Body.Close()
@@ -192,6 +193,10 @@ func TestMCPPlansAStoryboard(t *testing.T) {
 		t.Fatalf("lengths: %+v", made)
 	}
 	call("storyboard", `{"action":"create","characters":["Nobody"]}`, true)
+	// The person may run its shots later, so none keeps what their taste never includes.
+	call("edit_taste", `{"dislikes":{"refs":[{"kind":"words","id":"neon","never":true}]}}`, false)
+	call("storyboard", `{"action":"create","shots":[{"prompt":"A pier","camera":"wide, past neon signs"}]}`, true)
+	call("storyboard", fmt.Sprintf(`{"action":"edit_shot","id":%d,"shot":%d,"prompt":"A neon pier"}`, made.ID, made.Shots[0].ID), true)
 	edited := call("storyboard", fmt.Sprintf(`{"action":"edit_shot","id":%d,"shot":%d,"camera":"wide, still"}`, made.ID, made.Shots[1].ID), false)
 	if edited.Shots[1].Camera != "wide, still" || edited.Shots[1].Prompt != "A gull" {
 		t.Fatalf("edited: %+v", edited)

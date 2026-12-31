@@ -170,7 +170,7 @@ func (s *Service) rewritePrompts(ctx context.Context, a accounts.Account, model 
 	_ = json.Unmarshal(arguments, &asked)
 	always = always.Without(asked.SetAside)
 	ctx, writers := asking.WithWriters(asking.WithPrompts(ctx, len(positions)))
-	rewritten, err := choosing.WriteAs(ctx, s.Texts(), a, model, prompts.Written(a, how.instruction, string(given)), func(reply *rewrites) string {
+	rewritten, err := choosing.WriteAs(ctx, s.Texts(), a, model, prompts.Written(a, prompts.Lines(how.instruction, taste.Never(always.Phrases())), string(given)), func(reply *rewrites) string {
 		if len(reply.Prompts) != len(positions) {
 			return fmt.Sprintf(`Your reply's "prompts" should hold %d prompts, one for each given.`, len(positions))
 		}

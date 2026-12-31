@@ -137,3 +137,24 @@ type browsing struct {
 func (b browsing) Browsed(context.Context, *sql.Tx, int64, []string, int) ([]taste.Browsed, error) {
 	return b.saved, nil
 }
+
+// A brief Dream suggests names nothing the account never wants, but for what the project's own brief says.
+func TestASuggestedBriefKeepsToNever(t *testing.T) {
+	t.Parallel()
+	const hatted, plain = "sailors in wide hats", "sailors at dusk"
+	for from, want := range map[string]string{"sailors": plain, "sailors and their hats": hatted} {
+		services, a, sent := dreamtest.FakeChat(t, "resident", `{"text":"`+hatted+`"}`, `{"text":"`+plain+`"}`)
+		dreamtest.NeverHats(t, services.Store, a.ID)
+		base := &core.Service{Services: services}
+		s := New(base)
+		reply, err := askDraft(t.Context(), s, a, "Edit the brief.", []wire.Project{{Brief: wire.Brief{Description: from}}}, func(reply *struct{ Text string }, unwanted func(...string) string) string {
+			return unwanted(reply.Text)
+		})
+		if err != nil || reply.Text != want {
+			t.Errorf("a brief of %q became %q: %v", from, reply.Text, err)
+		}
+		if told := strings.Contains((*sent)[0], taste.NeverLead+"hats"); told != (want == plain) {
+			t.Errorf("a brief of %q: told %v", from, told)
+		}
+	}
+}
