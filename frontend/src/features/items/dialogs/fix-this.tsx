@@ -1,4 +1,4 @@
-import { createEffect, createSignal, Show } from "solid-js";
+import { createSignal, Show } from "solid-js";
 
 import type { StoreMedia } from "../../../api/types.gen";
 import { Button } from "../../../ui/buttons/button";
@@ -6,7 +6,7 @@ import { TextArea, TextField } from "../../../ui/fields/text-field";
 import { DialogFooter, Modal } from "../../../ui/layers/modal";
 import { ErrorMessage } from "../../../ui/marks/error-message";
 import { Editor, type MaskEditor } from "../../composer/mask/mask-editor";
-import { type Fix, fixOpen, setFixOpen } from "./dialogs";
+import type { Fix } from "./dialogs";
 import { findFault } from "./queries";
 
 /**
@@ -14,19 +14,17 @@ import { findFault } from "./queries";
  * instruction that puts it right, and Fix repairs what is marked. The mask and the words can both be put right first,
  * or done by hand where nothing was found, as the model can be wrong.
  */
-export function FixThis(props: { item: StoreMedia; run: (fix: Fix) => Promise<boolean> }) {
+export function FixThis(props: {
+  open: boolean;
+  item: StoreMedia;
+  run: (fix: Fix) => Promise<boolean>;
+  onClose: () => void;
+}) {
   const [editor, setEditor] = createSignal<MaskEditor | undefined>(undefined, { ownedWrite: true });
   const [fault, setFault] = createSignal("");
   const [repair, setRepair] = createSignal("");
   const [unmarked, setUnmarked] = createSignal(false);
   const [sending, setSending] = createSignal(false);
-  // Each opening starts afresh.
-  createEffect(fixOpen, (open) => {
-    if (!open) return;
-    setFault("");
-    setRepair("");
-    setUnmarked(false);
-  });
   const find = () => {
     const named = fault().trim(),
       { id } = props.item;
@@ -45,17 +43,17 @@ export function FixThis(props: { item: StoreMedia; run: (fix: Fix) => Promise<bo
     setSending(true);
     const sent = await props.run({ prompt: repair().trim(), mask, fault: fault().trim() });
     setSending(false);
-    if (sent) setFixOpen(false);
+    if (sent) props.onClose();
   };
   return (
     <Modal
-      open={fixOpen()}
-      onOpenChange={setFixOpen}
+      open={props.open}
+      onOpenChange={(open) => !open && props.onClose()}
       title="Fix This"
       class="w-[min(44rem,calc(100vw-1rem))]"
       footer={
         <DialogFooter>
-          <Button variant="tertiary" onClick={() => setFixOpen(false)}>
+          <Button variant="tertiary" onClick={() => props.onClose()}>
             Cancel
           </Button>
           <Button

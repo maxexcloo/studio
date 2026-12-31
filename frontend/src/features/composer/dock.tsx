@@ -46,6 +46,7 @@ import {
 } from "./assistant/prompt-tools";
 import { CurrentModel, readCurrent, useCurrent } from "./draft/current";
 import {
+  addItemReference,
   addReference,
   addVoices,
   composer,
@@ -53,7 +54,6 @@ import {
   droppedId,
   recreate,
   referenceFailed,
-  referenceOf,
   switchKind,
   updateDraft,
   type Kind,
@@ -286,10 +286,11 @@ function Docked() {
     // A file without a type is sent too, for Studio to tell what it is.
     const wanted = files.filter((f) => !f.type || f.type.startsWith(voices ? "audio/" : "image/"));
     if (!wanted.length) return false;
+    const { kind } = composer;
     const results = (await upload.mutate(wanted)) ?? [];
     for (const { media } of results) {
       if (voices && media?.kind === "audio") addVoices([media]);
-      else if (!voices && media?.kind === "image") addReference(media.id);
+      else if (!voices && media?.kind === "image") addReference(media.id, kind);
       flush();
     }
     const failed = results.find((r) => r.error);
@@ -304,10 +305,12 @@ function Docked() {
     if (files.length) return void addFiles(files);
     const id = e.dataTransfer && droppedId(e.dataTransfer);
     if (id) {
+      const { kind } = composer,
+        voices = clones();
       void (async () => {
         const m = await fetchItem(id);
-        if (m.kind !== "audio") addReference(await referenceOf(m));
-        else if (clones()) addVoices([m]);
+        if (m.kind !== "audio") await addItemReference(m, undefined, kind);
+        else if (voices) addVoices([m]);
       })().catch(referenceFailed);
       if (!open()) navigate("/create");
     }

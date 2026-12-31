@@ -20,6 +20,7 @@ import { SwitchRow } from "../../../ui/fields/switch";
 import { FacetChips } from "../../../ui/filters/active-filters";
 import { FilterFacets } from "../../../ui/filters/filter-facets";
 import { FilterPopup } from "../../../ui/filters/filter-popup";
+import { EachOpening } from "../../../ui/layers/opening";
 import { Empty } from "../../../ui/marks/empty";
 import { Icon } from "../../../ui/marks/icon";
 import { Menu, MoreButton } from "../../../ui/menus/menu";
@@ -150,7 +151,9 @@ export function Projects() {
         project={[...projects.data, ...deleted()].find((p) => p.id === open())}
         onEdit={setEditing}
       />
-      <ProjectForm project={editing()} onClose={() => setEditing(undefined)} />
+      <EachOpening of={editing()} onClose={() => setEditing(undefined)}>
+        {(project, opening) => <ProjectForm {...opening} project={project} />}
+      </EachOpening>
     </>
   );
 }

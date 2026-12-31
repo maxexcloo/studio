@@ -14,11 +14,7 @@ export type NewProject = {
 };
 
 export const [asked, setAsked] = createSignal<NewProject>();
-export const [asking, setAsking] = createSignal(false);
-export const openNewProject = (from: NewProject) => {
-  setAsked(from);
-  setAsking(true);
-};
+export const openNewProject = (from: NewProject) => void setAsked(from);
 
 /** A draft holding only a name and brief, for `openNewProject`. */
 export const plainDraft = (name = "", description = ""): DreamProjectInput => ({

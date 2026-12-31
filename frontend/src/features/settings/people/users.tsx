@@ -24,6 +24,7 @@ import { hasPlugin, useMe } from "../../../queries/account/settings";
 import { Toolbar } from "../../../ui/bars/toolbar";
 import { Button } from "../../../ui/buttons/button";
 import { Confirm } from "../../../ui/dialogs/confirm";
+import { EachOpening } from "../../../ui/layers/opening";
 import { Empty } from "../../../ui/marks/empty";
 import { Icon } from "../../../ui/marks/icon";
 import { SortMenu, type SortChoice } from "../../../ui/menus/sort-menu";
@@ -169,9 +170,6 @@ export default function Users() {
       );
     return sorting.descending ? list.reverse() : list;
   });
-  const close = () => setDialog(undefined);
-  // Kept while its dialog closes.
-  const shown = createMemo((prev?: Dialog) => dialog() ?? prev);
   const confirmation = (d: Dialog) =>
     d.account &&
     (
@@ -310,27 +308,26 @@ export default function Users() {
           )}
         </For>
       </Group>
-      <Show when={shown()} keyed>
-        {(d) => (
+      <EachOpening of={dialog()} onClose={() => setDialog(undefined)}>
+        {(d, opening) => (
           <Switch>
             <Match when={d.kind === "new" || d.kind === "rename" || d.kind === "password"}>
               <AccountForm
-                open={!!dialog()}
+                {...opening}
                 dialog={d}
                 groups={sortedBy(admin.data?.groups ?? [], (g) => g.name).map((g) => g.name)}
                 groupId={(name) => admin.data?.groups?.find((g) => g.name === name)?.id ?? ""}
                 defaultGroup={groupName(admin.data?.defaultGroup ?? null)}
-                onDone={close}
               />
             </Match>
             <Match when={d.kind === "settings"}>
-              <PersonSettings open={!!dialog()} account={d.account!} onClose={close} />
+              <PersonSettings {...opening} account={d.account!} />
             </Match>
             <Match when={confirmation(d)}>
               {(c) => (
                 <Confirm
-                  open={!!dialog()}
-                  onOpenChange={(open) => !open && close()}
+                  open={opening.open}
+                  onOpenChange={(open) => !open && opening.onClose()}
                   title={c().title}
                   action={c().title}
                   danger
@@ -350,7 +347,7 @@ export default function Users() {
             </Match>
           </Switch>
         )}
-      </Show>
+      </EachOpening>
     </>
   );
 }
