@@ -98,8 +98,8 @@ func (s Side) Parts() []string {
 }
 
 // Steering is what an area's prompt writer receives of an account's taste: the likes marked always,
-// the dislikes marked never and the learnt avoidances whatever the area; the other likes and
-// dislikes and what Studio learnt while the area is on.
+// the dislikes marked never whatever the area; the other likes and dislikes, those learnt among
+// them, and what Studio learnt while the area is on.
 type Steering struct {
 	On       bool   `json:"on"`
 	Likes    Side   `json:"likes"`
@@ -145,13 +145,15 @@ func themeNames(themes []Theme) string {
 // Phrases lists the words and tags never to include.
 func (s Steering) Phrases() []string { return s.Never.Phrases() }
 
-// Allowing is the steering without the Never words and tags that own names: what the person typed, or
-// the prompt being changed, stands whatever their taste, which rules only what Studio writes.
+// Allowing is the steering without the Never and disliked words and tags that own names: what the
+// person typed, or the prompt being changed, stands whatever their taste, which rules only what Studio writes.
 func (s Steering) Allowing(own ...string) Steering {
-	s.Never.Refs = slices.DeleteFunc(slices.Clone(s.Never.Refs), func(r Ref) bool {
+	named := func(r Ref) bool {
 		return (r.Kind == "words" || r.Kind == "tags") &&
 			slices.ContainsFunc(own, func(text string) bool { return Names(h3.Descriptive(text), r.ID) })
-	})
+	}
+	s.Never.Refs = slices.DeleteFunc(slices.Clone(s.Never.Refs), named)
+	s.Dislikes.Refs = slices.DeleteFunc(slices.Clone(s.Dislikes.Refs), named)
 	return s
 }
 
@@ -273,12 +275,6 @@ func (s Steering) Apart() (rest Steering, words []Ref) {
 	}
 	s.Likes.Refs = others
 	return s, words
-}
-
-// Avoided are the words and tags drawn choices leave out: those never to include and, while the
-// area's taste is on, those disliked.
-func (s Steering) Avoided() []string {
-	return slices.Concat(s.Phrases(), s.Dislikes.IDs("words"), s.Dislikes.IDs("tags"))
 }
 
 // Lines labels the steering for a text model, Always and Never last.

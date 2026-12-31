@@ -77,7 +77,7 @@ type Writing struct {
 	Sized   bool
 }
 
-// SoftDislikes lists the explicit words and tags the account dislikes while Dream's taste is on.
+// SoftDislikes lists the words and tags the account dislikes, by its own word or learnt, while Dream's taste is on.
 func SoftDislikes(steering taste.Steering) []string {
 	if !steering.On {
 		return nil

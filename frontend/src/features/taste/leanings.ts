@@ -40,11 +40,10 @@ export function learntOf(profile: TasteProfile, rates?: LikeRatesData) {
     } else side.set(key, { ...entry, from: [...from] });
   };
   for (const a of (profile.asks ?? []).filter((a) => !a.suggested)) {
-    const asked = `Asked ${count(a.count, "Time")}`;
     add(a.kind === "want" ? towards : away, {
       kind: "words",
       id: a.phrase,
-      from: a.kind === "want" ? [asked] : ["Left Out Everywhere", asked],
+      from: [`Asked ${count(a.count, "Time")}`],
       ask: a.id,
     });
   }

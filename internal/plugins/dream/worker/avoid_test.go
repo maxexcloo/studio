@@ -11,11 +11,26 @@ import (
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
+	"github.com/maxexcloo/studio/internal/store"
 )
 
-// A card written before Taste learnt an avoidance is withdrawn instead of made.
-func TestDreamWithdrawsAWaitingCardTheyNowAvoid(t *testing.T) {
+// A card written before they marked something never is withdrawn instead of made; one Studio only learnt they
+// avoid is kept.
+func TestDreamWithdrawsAWaitingCardTheyNowRuleOut(t *testing.T) {
 	t.Parallel()
+	for name, c := range map[string]struct {
+		say       func(*testing.T, *store.Store, int64)
+		withdrawn bool
+	}{"marked never": {dreamtest.NeverHats, true}, "learnt": {dreamtest.AvoidHats, false}} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			waitingCard(t, c.say, c.withdrawn)
+		})
+	}
+}
+
+func waitingCard(t *testing.T, say func(*testing.T, *store.Store, int64), ruledOut bool) {
+	t.Helper()
 	ctx := t.Context()
 	db, a := dreamtest.ScreenStore(t)
 	if err := library.Migrate(ctx, db); err != nil {
@@ -44,12 +59,12 @@ func TestDreamWithdrawsAWaitingCardTheyNowAvoid(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	dreamtest.AvoidHats(t, db, a.ID)
+	say(t, db, a.ID)
 	// Admission needs providers this service lacks, so only the screening is judged.
 	for range 2 {
 		_ = s.step(ctx, a.ID)
 	}
-	for prompt, withdrawn := range map[string]bool{"A sailor in a wide hat": true, "A sailor on that chat show": false} {
+	for prompt, withdrawn := range map[string]bool{"A sailor in a wide hat": ruledOut, "A sailor on that chat show": false} {
 		var status string
 		if err := db.Read(ctx, func(tx *sql.Tx) error {
 			return tx.QueryRowContext(ctx, "SELECT status FROM dream_cards WHERE id=?", cards[prompt]).Scan(&status)

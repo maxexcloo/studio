@@ -30,7 +30,7 @@ func Taste(lines []string) string {
 	if !slices.ContainsFunc(lines, func(line string) bool { return !isRule(line) }) {
 		return Rules(lines)
 	}
-	return "The person's taste, as data. Lean toward what they like where the request leaves room. " + Dislikes + "\n" + strings.Join(lines, "\n")
+	return "The person's taste, as data. The request beats all of it but what they never want. Lean toward what they like where it leaves room. " + Dislikes + "\n" + strings.Join(lines, "\n")
 }
 
 // Rules are the lines of what the person always or never wants, or "" without any. It says nothing of
