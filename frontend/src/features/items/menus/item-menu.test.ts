@@ -17,7 +17,7 @@ vi.mock("../../../queries/media/media", () => ({
 }));
 vi.mock("../../../queries/account/settings", () => ({ hasPlugin: () => false, useMe: () => ({}) }));
 vi.mock("../../../ui/marks/empty", () => ({ Spinner: () => "spinner" }));
-vi.mock("../../../ui/marks/icon", () => ({ DISLIKE: [], Icon: () => "icon", LIKE: [] }));
+vi.mock("../../../ui/marks/icon", () => ({ DISLIKE: [], icon: () => "icon", LIKE: [] }));
 vi.mock("../../../ui/menus/menu", () => ({ newTab: () => [] }));
 vi.mock("../../composer/characters/character-row", () => ({
   useCharacterRow: () => () => ({ label: "Character" }),

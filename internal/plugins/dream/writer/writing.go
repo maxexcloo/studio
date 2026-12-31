@@ -96,17 +96,10 @@ func ClipTasteLines(steering taste.Steering, rng *rand.Rand, notes []taste.Note)
 	return lines
 }
 
-// leads are the loaded LoRAs whose purpose decides what the idea shows (loras.LoRA.Leads), and any
-// the Library describes that the idea explores.
+// leads are the loaded LoRAs whose purpose decides what the idea shows (loras.LoRA.Leads).
 func (w Writing) leads() []string {
-	return slices.DeleteFunc(slices.Clone(w.LoRAs), func(name string) bool {
-		l := w.Known.Of(name)
-		return !l.Leads() && !(w.exploresLoRA() && l.Known())
-	})
+	return slices.DeleteFunc(slices.Clone(w.LoRAs), func(name string) bool { return !w.Known.Of(name).Leads() })
 }
-
-// exploresLoRA reports whether the idea is there to try the LoRA it loads.
-func (w Writing) exploresLoRA() bool { return w.Aim != "" && len(w.LoRAs) > 0 }
 
 // aims are what this idea alone is asked for, for whoever names it and whoever writes it.
 func (w Writing) aims() (idea []string) {

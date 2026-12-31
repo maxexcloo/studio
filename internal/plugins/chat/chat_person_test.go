@@ -20,8 +20,8 @@ func TestOnePersonFollowsTheFirstPicture(t *testing.T) {
 		held   bool
 		told   string
 	}{
-		"a model that takes pictures":       {[]string{radiancefake.ImageModel}, true, "others' reference, which holds"},
-		"none named":                        {nil, true, "others' reference, which holds"},
+		"a model that takes pictures":       {[]string{radiancefake.ImageModel}, true, "is the others' reference"},
+		"none named":                        {nil, true, "is the others' reference"},
 		"a model that takes none":           {[]string{radiancefake.ColdModel}, false, "takes no reference picture"},
 		"several models, which go by words": {[]string{radiancefake.ImageModel, radiancefake.InpaintModel}, false, ""},
 	} {

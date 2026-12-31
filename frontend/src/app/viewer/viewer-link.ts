@@ -64,13 +64,34 @@ export const [keeping, setKeeping] = createSignal<
   ((id: number) => (() => Promise<boolean>) | undefined) | undefined
 >(undefined, { ownedWrite: true });
 
+/**
+ * What Dream's deck calls a waiting comparison's side, by its item, which the viewer keeps on screen;
+ * none for any other item. Dream sets it while its deck is mounted.
+ */
+export const [sideNames, setSideNames] = createSignal<
+  ((id: number) => string | undefined) | undefined
+>(undefined, { ownedWrite: true });
+
+/**
+ * The item the last viewer over another page showed, and that page's address: one that shows an
+ * item at a time, as a comparison does, comes back to it once, then clears it.
+ */
+export const [lastShown, setLastShown] = createSignal<{ from: string; id: number } | undefined>(
+  undefined,
+  { ownedWrite: true },
+);
+
 /** What a tile knew of the item it opened, which the viewer shows until the item's record arrives. */
 export const opening = new Map<number, Pick<StoreMedia, "id" | "kind" | "width" | "height">>();
 onAccountReset(() => {
   opening.clear();
   setAcceptable(undefined);
+  setLastShown(undefined);
   setListing(undefined);
 });
+
+/** The comparison an address opens, if it opens one. */
+export const comparisonAt = (path = "") => Number(/^\/compare\/(\d+)/.exec(path)?.[1] ?? 0);
 
 /** Whether an address is an item's viewer. */
 export const isViewer = (pathname: string) => /^\/(images|videos|audio)\/\d/.test(pathname);

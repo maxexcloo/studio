@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"math"
 	"math/rand/v2"
 	"slices"
 	"strings"
@@ -44,6 +45,10 @@ func (m matrix) variants(provider func(kind, model string) provenance.Provider) 
 		seed = *m.Base.Settings.Seed
 	} else {
 		seed = uint64(rand.Uint32())
+	}
+	// Counting on from the largest seed would go round to 0.
+	if seed > math.MaxUint64-uint64(count-1) {
+		return nil, 0, errInput
 	}
 	rounds := len(m.Prompts) * count
 	first := rounds

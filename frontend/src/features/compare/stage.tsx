@@ -1,6 +1,8 @@
-import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
+import { useLocation } from "@solidjs/router";
+import { createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
+import { lastShown, setLastShown } from "../../app/viewer/viewer-link";
 import { sound } from "../../lib/playback/sound";
 import { Empty } from "../../ui/marks/empty";
 import type { Side as SideOf } from "../viewer/compare/compare-sides";
@@ -16,10 +18,10 @@ const GAP = 8,
   LABEL = 44;
 
 /**
- * The sides in the chosen layout over one action bar for the selected side: the one last tapped,
- * else the winner's, else the first, which it opens with in view. The grid shows every side at
- * the sides' shape, as large as fits its box, and scrolls once they would be too small; Split shows
- * the selected side against another. Only the selected side plays its sound.
+ * The sides in the chosen layout over one action bar for the selected side: the one last tapped or
+ * seen in the viewer, else the winner's, else the first, which it opens with in view. The grid shows
+ * every side at the sides' shape, as large as fits its box, and scrolls once they would be too
+ * small; Split shows the selected side against another. Only the selected side plays its sound.
  */
 export function Stage(props: {
   sides: SideOf[];
@@ -33,7 +35,11 @@ export function Stage(props: {
   onPick?: (m: StoreMedia) => void;
   onRetry?: (s: SideOf) => Promise<unknown>;
 }) {
-  const [tapped, setTapped] = createSignal<string>();
+  // The viewer takes the comparison's place while open, so coming back makes it anew.
+  const location = useLocation();
+  const back = untrack(() => (lastShown()?.from === location.pathname ? lastShown() : undefined));
+  const [tapped, setTapped] = createSignal<string | undefined>(back && `m${back.id}`);
+  onSettled(() => void (back && setLastShown(undefined)));
   const [against, setAgainst] = createSignal<string>();
   const chosen = () =>
     props.sides.find((s) => s.key === tapped()) ??

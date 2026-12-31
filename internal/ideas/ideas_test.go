@@ -431,3 +431,14 @@ func TestClipsAreSteeredByWhatHappensInThem(t *testing.T) {
 		t.Errorf("summed up %d times: %q", len(summed), summed)
 	}
 }
+
+// Ideas that start from a picture keep apart from how a long clip ends, too.
+func TestIdeasKeepApartFromHowAClipEnds(t *testing.T) {
+	t.Parallel()
+	recent := []string{strings.Repeat("she waits and waits ", 28) + "then walks to the harbor"}
+	compiler := Compiler{Embed: meaning, Embedder: "embed", Memory: NewMemory()}
+	picked, _, lost := compiler.Select(t.Context(), Brief{Kind: "video", Opens: "A keeper", Recent: recent}, []string{"she runs to the harbor", "she runs to the woods"}, 1)
+	if lost != "" || !slices.Equal(picked, []int{1}) {
+		t.Errorf("picked %v, %q", picked, lost)
+	}
+}

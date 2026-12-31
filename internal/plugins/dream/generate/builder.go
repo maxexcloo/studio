@@ -177,28 +177,21 @@ func (b builder) trying(model string) string {
 // lessLikedApproach is what the writer is told of a model whose results the person has liked less.
 const lessLikedApproach = "Results from this model have been liked less so far, so change the approach: lean into its prompting guide and what it does best, and try a fresh subject, style and way of wording it instead of the usual ones."
 
-// experiment varies how a less liked model runs, by turns drawn evenly: clean, at the guidance a
-// third up or down within its card's range, or with other LoRAs of the catalogue, which it returns to
-// offer the writer.
-func (b builder) experiment(model string, catalogue []string, params map[string]any) []wire.LoRA {
-	switch b.rng.IntN(3) {
-	case 0:
-		return b.offer(model, catalogue, nil)
-	case 1:
-		guidance := b.learnt.Guidance[model]
-		if guidance <= 1 || b.learnt.Distilled[model] {
-			break
-		}
-		next := guidance * 4 / 3
-		if b.rng.IntN(2) == 0 {
-			next = guidance * 2 / 3
-		}
-		if r := b.cards[model].GuidanceRange; len(r) == 2 {
-			next = min(max(next, r[0]), r[1])
-		}
-		params["guidance_scale"] = max(1, math.Round(next*2)/2)
+// experiment runs a less liked model, by turns drawn evenly, as it is or at the guidance a third up or down
+// within its card's range.
+func (b builder) experiment(model string, params map[string]any) {
+	guidance := b.learnt.Guidance[model]
+	if guidance <= 1 || b.learnt.Distilled[model] || b.rng.IntN(2) == 0 {
+		return
 	}
-	return nil
+	next := guidance * 4 / 3
+	if b.rng.IntN(2) == 0 {
+		next = guidance * 2 / 3
+	}
+	if r := b.cards[model].GuidanceRange; len(r) == 2 {
+		next = min(max(next, r[0]), r[1])
+	}
+	params["guidance_scale"] = max(1, math.Round(next*2)/2)
 }
 
 // source is the liked result a taste idea's basis came from, with its model and settings; empty
@@ -259,33 +252,20 @@ func (b builder) reach(n int) int {
 	return b.rng.IntN(n)
 }
 
-// prefer sets what the account's comparisons and Taste favour on a new card for model (prefer).
-func (b builder) prefer(model string, params map[string]any) {
-	learn.Prefer(params, model, b.catalogue[model], b.learnt, b.rng.Float64(), b.mix, b.rng)
-}
-
 // offeredLoRAs is how many LoRAs a writer is offered.
 const offeredLoRAs = 3
 
-// offer is up to offeredLoRAs of a catalogue for the writer to choose from, in no order: the first of
-// those already drawn, one untried, and the rest drawn (DrawLoRA), each at the strength Dream starts
-// it from. LoRAs unseen cards and the latest results load rest, so the offer keeps changing.
-func (b builder) offer(model string, catalogue []string, first []wire.LoRA) []wire.LoRA {
-	rest := slices.DeleteFunc(slices.Clone(catalogue), func(name string) bool { return !b.mix.Offers(name) })
+// offer is the LoRAs of those that fit a card whose turn it is (learn.Mix.NextLoRAs), each at the strength
+// comparisons favour, for its writer to load where one suits the idea; none where the card isn't a LoRA's.
+func (b builder) offer(fitting []string) []wire.LoRA {
+	if !b.mix.TakesLoRA(b.steering.TraitLean("loras")) {
+		return nil
+	}
 	var out []wire.LoRA
-	add := func(l wire.LoRA) {
-		out = append(out, l)
-		rest = slices.DeleteFunc(rest, func(name string) bool { return name == l.Name })
+	for _, name := range b.mix.NextLoRAs(fitting, offeredLoRAs, b.rng) {
+		out = append(out, b.learnt.Favoured(name))
 	}
-	if len(first) > 0 {
-		add(first[0])
-	}
-	if fresh := b.mix.Untried(rest, b.rng); fresh != "" {
-		add(b.learnt.Recorded(fresh))
-	}
-	for len(out) < offeredLoRAs && len(rest) > 0 {
-		add(b.learnt.Favoured(b.mix.DrawLoRA(rest, func(name string) float64 { return b.learnt.Suits(name, model) }, b.rng)))
-	}
+	// In no order, so a writer that takes the first passes none over for good.
 	b.rng.Shuffle(len(out), func(i, j int) { out[i], out[j] = out[j], out[i] })
 	return out
 }

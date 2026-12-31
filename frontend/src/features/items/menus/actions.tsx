@@ -27,7 +27,7 @@ import { hasPlugin, useMe } from "../../../queries/account/settings";
 import { noop } from "../../../queries/client/client";
 import { useDelete, useRating } from "../../../queries/media/media";
 import { Spinner } from "../../../ui/marks/empty";
-import { DISLIKE, LIKE, Icon } from "../../../ui/marks/icon";
+import { DISLIKE, LIKE, icon } from "../../../ui/marks/icon";
 import { newTab, type MenuItem } from "../../../ui/menus/menu";
 import { copyMenu, menuSection } from "../../../ui/menus/menu-items";
 import { useCharacterRow } from "../../composer/characters/character-row";
@@ -39,8 +39,6 @@ import { copyActions, download, downloadGif, makingGif, shareItem } from "../sen
 import { ABOUT } from "./about";
 import { useItemMenus } from "./action-menus";
 import { useCollectionItems } from "./selection-menus";
-
-const icon = (of: Parameters<typeof Icon>[0]["of"]) => <Icon of={of} />;
 
 const CREATE = {
   animate: ["Animate", Clapperboard],

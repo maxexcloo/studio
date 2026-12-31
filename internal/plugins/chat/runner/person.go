@@ -26,11 +26,11 @@ const making = "Making the first picture, which the rest follow"
 
 // What the model hears of the picture the rest of a call for one person follow.
 const (
-	personHeld = "Picture %d is the others' reference, which holds the person's face. For more of them after this reply, pass it in references instead of same_person and end each prompt with: " + keepPerson
-	drifts     = " so only the words hold the person's face and it may drift. Tell the user"
-	personFree = "This model takes no reference picture," + drifts + ", and offer to make them again on a model that takes one, which models marks editsImages."
+	personHeld = "Picture %d is the others' reference. For more of this person in a later reply, pass it in references instead of same_person and end each prompt with: " + keepPerson
+	drifts     = " so the person's face may drift. Tell the user"
+	personFree = "This model takes no reference picture," + drifts + ", and offer one that does, marked editsImages in models."
 	personLost = "The first picture failed," + drifts + "."
-	personLate = "The first picture took too long to be the others' reference," + drifts + "."
+	personLate = "The first picture took too long," + drifts + "."
 )
 
 // errFirstStopped ends a batch whose first picture the person cancelled.
@@ -39,7 +39,7 @@ var errFirstStopped = errors.New("The person cancelled the first picture")
 const cutByFirst = "The person cancelled the first picture, which the rest were to follow, so none of the rest queued."
 
 // keepPerson asks a picture made from the first for the same person in a scene of its own.
-const keepPerson = "Keep the face and features of the person in the reference image; the rest of the picture is as described here."
+const keepPerson = "Keep the face and features of the person in the reference image; the rest is as described here."
 
 // A follow is the picture later calls of the same run follow, by the run's turn and title.
 type follow struct {
