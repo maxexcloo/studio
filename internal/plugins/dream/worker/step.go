@@ -28,11 +28,11 @@ const yieldPoll = 30 * time.Second
 // snapshot is what one scheduling step reads before it decides.
 type snapshot struct {
 	state wire.AccountState
-	// pending are the cards waiting to run, and loved the kinds that made a love or saved card lately,
-	// whose love and saved cards let the rest of the mix go ahead. stale are the saved cards to withdraw.
-	pending []wire.Card
-	loved   map[string]bool
-	stale   []int64
+	// pending are the cards waiting to run, and savedLately the kinds that made a saved card lately, whose
+	// saved cards let the rest go ahead. stale are the saved cards to withdraw.
+	pending     []wire.Card
+	savedLately map[string]bool
+	stale       []int64
 	// lapsed are the cards that failed over a day ago, which leave the deck by themselves.
 	lapsed     []int64
 	deck       wire.DeckCounts
@@ -84,7 +84,7 @@ func lapsedFailures(ctx context.Context, tx *sql.Tx, account int64, now time.Tim
 
 func (s *Service) read(ctx context.Context, a accounts.Account) (snapshot, error) {
 	account := a.ID
-	v := snapshot{allowance: map[string]wire.Quota{}, loved: map[string]bool{}}
+	v := snapshot{allowance: map[string]wire.Quota{}, savedLately: map[string]bool{}}
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		var err error
 		if v.state, err = s.ReadState(ctx, tx, a); err != nil {
@@ -114,12 +114,12 @@ func (s *Service) read(ctx context.Context, a accounts.Account) (snapshot, error
 		if v.stale, err = staleSaved(ctx, tx, account, s.SavedSites(v.state.Settings)); err != nil {
 			return err
 		}
-		// Each kind, provider, and love and saved cards have their own room, so many of one never hide the others.
+		// Each kind, provider and the saved cards have their own room, so many of one never hide the others.
 		// A clip written without a picture goes after those that animate one they like (card.plain).
 		rows, err := tx.QueryContext(ctx, `SELECT id,format,members,source,kind,prompt,reason,source_id,parent_card,project_id,provider,inputs
-		    FROM (SELECT *,row_number() OVER (PARTITION BY kind,provider,CASE WHEN source IN ('love','saved') THEN source END ORDER BY plain,id) AS place
+		    FROM (SELECT *,row_number() OVER (PARTITION BY kind,provider,source='saved' ORDER BY plain,id) AS place
 		        FROM (SELECT *,kind='video' AND source='taste' AND provider!='cloud' AS plain FROM dream_cards WHERE account_id=? AND status='pending' AND source!='character'))
-		    WHERE place<=20 ORDER BY source IN ('love','saved') DESC,plain,id`, account)
+		    WHERE place<=20 ORDER BY source='saved' DESC,plain,id`, account)
 		if err != nil {
 			return err
 		}
@@ -136,28 +136,12 @@ func (s *Service) read(ctx context.Context, a accounts.Account) (snapshot, error
 			if v.allowance[kind], err = s.Allowance(ctx, tx, account, v.state.Effective, kind, time.Now()); err != nil {
 				return err
 			}
-			var loved bool
-			if err := tx.QueryRowContext(ctx, `SELECT coalesce(max(source IN ('love','saved')),0) FROM (SELECT c.source FROM dream_cards c JOIN dream_jobs d ON d.card_id=c.id
-			    WHERE c.account_id=? AND c.kind=? GROUP BY c.id ORDER BY max(d.job_id) DESC LIMIT ?)`, account, kind, loveEvery-1).Scan(&loved); err != nil {
+			var lately bool
+			if err := tx.QueryRowContext(ctx, `SELECT coalesce(max(source='saved'),0) FROM (SELECT c.source FROM dream_cards c JOIN dream_jobs d ON d.card_id=c.id
+			    WHERE c.account_id=? AND c.kind=? GROUP BY c.id ORDER BY max(d.job_id) DESC LIMIT ?)`, account, kind, savedEvery-1).Scan(&lately); err != nil {
 				return err
 			}
-			v.loved[kind] = loved
-			// Love and saved cards share a lane by turns while both wait, love first.
-			var last string
-			if err := tx.QueryRowContext(ctx, `SELECT c.source FROM dream_cards c JOIN dream_jobs d ON d.card_id=c.id
-			    WHERE c.account_id=? AND c.kind=? AND c.source IN ('love','saved') ORDER BY d.job_id DESC LIMIT 1`, account, kind).Scan(&last); err != nil && !errors.Is(err, sql.ErrNoRows) {
-				return err
-			}
-			first := "love"
-			if last == "love" {
-				first = "saved"
-			}
-			slices.SortStableFunc(v.pending, func(x, y wire.Card) int {
-				if x.Kind != kind || y.Kind != kind || !paced(x) || !paced(y) {
-					return 0
-				}
-				return boolOrder(y.Source == first) - boolOrder(x.Source == first)
-			})
+			v.savedLately[kind] = lately
 		}
 		return nil
 	})
@@ -178,11 +162,8 @@ func (v snapshot) idleDue(delay time.Duration, now time.Time) time.Time {
 	return time.Time{}
 }
 
-// loveEvery is how many cards of a kind Dream makes for each love or saved card, while it has others to make.
-const loveEvery = 4
-
-// paced reports whether a card waits in the lane of those a like or a save asked for.
-func paced(c wire.Card) bool { return c.Source == "love" || c.Source == "saved" }
+// savedEvery is how many cards of a kind Dream makes for each saved card, while it has others to make.
+const savedEvery = 4
 
 // kinds lists the media kinds Dream may make next: the kind of an unfinished Radiance run, then
 // the one furthest behind its daily limit.
@@ -296,16 +277,16 @@ func (s *Service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 	}
 	// One a vision model is yet to look at is written once it has.
 	v.pending = slices.DeleteFunc(v.pending, func(c wire.Card) bool { return s.generate.Looking(c.ID) })
-	var loves []wire.Card
+	var saves []wire.Card
 	until, _ := s.unwritten.Load(id)
 	rest, _ := until.(time.Time)
 	resting := now.Before(rest)
 	v.pending = slices.DeleteFunc(v.pending, func(c wire.Card) bool {
-		held := paced(c) && (v.loved[c.Kind] || resting)
-		if held {
-			loves = append(loves, c)
+		waits := c.Source == "saved" && (v.savedLately[c.Kind] || resting)
+		if waits {
+			saves = append(saves, c)
 		}
-		return held
+		return waits
 	})
 	// Each kind's feed cards and the comparisons stop at their own unseen limits; a full kind
 	// leaves the other going, and only comparisons can still use a full kind.
@@ -342,9 +323,6 @@ func (s *Service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 		}
 		kinds = open
 	}
-	if len(v.pending)+len(loves) == 0 && state.Effective.MixNew+state.Effective.MixComparisons+state.Effective.MixExisting == 0 {
-		return s.transition(ctx, id, state.Version, core.Waiting, "Every Mix Source Is Off", time.Time{})
-	}
 	if len(bare) > 0 {
 		kinds = slices.DeleteFunc(slices.Clone(kinds), func(kind string) bool { return slices.Contains(bare, kind) })
 		switch {
@@ -356,7 +334,7 @@ func (s *Service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 		case tight:
 			return s.limited(ctx, id, state.Version, tomorrow(now), "Daily Limit Reached")
 		default:
-			return s.poll(ctx, id, state.Version, bareRetry, "Nothing to Make From Your Mix")
+			return s.poll(ctx, id, state.Version, bareRetry, "Nothing to Make")
 		}
 	}
 	// Kinds with a card already waiting go first, or last while Dream writes ahead; an unfinished
@@ -505,9 +483,9 @@ func (s *Service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 	var pending wire.Card
 	if i >= 0 {
 		pending = v.pending[i]
-		// More Like This, a series, a continuation or a remaster goes before a card written ahead, and
+		// More Like This, a continuation or a remaster goes before a card written ahead, and
 		// an animation in place of a clip written without a picture.
-		if !slices.Contains([]string{"steer", "series", "extend", "remaster"}, pending.Source) {
+		if !slices.Contains([]string{"steer", "extend", "remaster"}, pending.Source) {
 			if first, err := propose(pending); err == nil {
 				// The animation is made in the plain clip's place, not ahead of it.
 				if first.Source == "animate" {
@@ -527,9 +505,9 @@ func (s *Service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 			return nil
 		}
 		if errors.Is(err, generate.ErrNothing) || errors.Is(err, generate.ErrUnwritten) {
-			// With nothing else to make, a love or saved card needn't let the mix go ahead.
-			if i := slices.IndexFunc(loves, fits); i >= 0 {
-				pending, written, err = loves[i], true, nil
+			// With nothing else to make, a saved card needn't let others go ahead.
+			if i := slices.IndexFunc(saves, fits); i >= 0 {
+				pending, written, err = saves[i], true, nil
 			}
 		}
 		if errors.Is(err, generate.ErrUnwritten) {
@@ -568,30 +546,22 @@ func (s *Service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 	if pending.Provider != provider {
 		models = cloudModels
 	}
-	if paced(pending) {
-		what := "new takes of this idea"
-		if pending.Source == "saved" {
-			what = "a prompt from what you saved"
-			made := generate.SavedModels{Models: models, Cards: cards, Families: families, Seconds: state.Work.VideoSeconds, LongClips: state.Effective.LongClips}
-			if pending.Provider == provenance.ProviderRadiance {
-				if err := readCatalogue(); err != nil {
-					return err
-				}
-				made.Catalogue = catalogue
+	if pending.Source == "saved" {
+		made := generate.SavedModels{Models: models, Cards: cards, Families: families, Seconds: state.Work.VideoSeconds, LongClips: state.Effective.LongClips}
+		if pending.Provider == provenance.ProviderRadiance {
+			if err := readCatalogue(); err != nil {
+				return err
 			}
-			err = s.generate.WriteSaved(ctx, a, &pending, made, *lean)
-		} else if pending.Kind == "image" {
-			err = s.generate.WriteLovePrompts(ctx, a, &pending, models, lean.Steering)
-		} else {
-			err = s.generate.WriteLoveClip(ctx, a, &pending, models, cards, state.Work.VideoSeconds, state.Effective.LongClips, *lean)
+			made.Catalogue = catalogue
 		}
+		err = s.generate.WriteSaved(ctx, a, &pending, made, *lean)
 		switch {
 		case ctx.Err() != nil:
 			return ctx.Err()
 		case errors.Is(err, radiance.ErrRefused):
-			return s.failCard(ctx, id, pending.ID, "The text model declined to write "+what)
+			return s.failCard(ctx, id, pending.ID, "The text model declined to write a prompt from what you saved")
 		case errors.Is(err, radiance.ErrUnusable):
-			return s.failCard(ctx, id, pending.ID, "The text model couldn't write usable "+what)
+			return s.failCard(ctx, id, pending.ID, "The text model couldn't write a usable prompt from what you saved")
 		case errors.Is(err, generate.ErrLooking):
 			s.Signal(id)
 			return nil
@@ -609,7 +579,7 @@ func (s *Service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 			slog.Warn("Dream could not write a card, so asks again soon", "account", id, "card", pending.ID, "error", err)
 			// Others go ahead of it until the writer is asked again, unless there were none.
 			s.unwritten.Store(id, now.Add(writerRetry))
-			if slices.ContainsFunc(loves, func(c wire.Card) bool { return c.ID == pending.ID }) {
+			if slices.ContainsFunc(saves, func(c wire.Card) bool { return c.ID == pending.ID }) {
 				return s.poll(ctx, id, state.Version, writerRetry, unwrittenStatus(generate.Unwritten(err)))
 			}
 			s.Signal(id)

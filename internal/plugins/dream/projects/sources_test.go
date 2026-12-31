@@ -59,8 +59,8 @@ func TestSourcesJoinTheProject(t *testing.T) {
 	lora := add(`{"kind":"lora","site":"civitai","title":"Coral","name":"coral-v2"}`)
 	add(`{"kind":"image","site":"civitai","title":"Dusk","media":[` + strconv.FormatInt(media, 10) + `]}`)
 	add(`{"kind":"lora","site":"civitai","title":"Kelp","name":"kelp"}`)
-	// Each is tried as the project's: the first LoRA at two strengths, the picture from its recipe,
-	// and the second LoRA at two strengths and against the first.
+	// Each LoRA is tried as the project's, the picture never made again: the first at two strengths and
+	// the second LoRA at two strengths and against the first.
 	tried := func() []string {
 		t.Helper()
 		var out []string
@@ -80,7 +80,7 @@ func TestSourcesJoinTheProject(t *testing.T) {
 		return out
 	}
 	// Kelp is still downloading, so it waits until its record lands.
-	want := []string{"comparison strength:coral-v2", "revisit "}
+	want := []string{"comparison strength:coral-v2"}
 	if got := tried(); !slices.Equal(got, want) {
 		t.Errorf("tried %q, want %q", got, want)
 	}

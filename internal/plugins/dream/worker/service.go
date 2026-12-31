@@ -30,7 +30,7 @@ type Service struct {
 	unjudged sync.Map
 	// characterRests holds, by account, when Dream next tries to write a character after failing to.
 	characterRests sync.Map
-	// unwritten holds, by account, until when its love and saved cards let others go ahead, as the
+	// unwritten holds, by account, until when its saved cards let others go ahead, as the
 	// writer couldn't write them.
 	unwritten sync.Map
 	// settling holds, by account, the lock its cards settle and are said to generate under.

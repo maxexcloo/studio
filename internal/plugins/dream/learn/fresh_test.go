@@ -23,8 +23,8 @@ func shelfBases(g dreamtest.Shelf, kind, source string) (ids []int64) {
 	return ids
 }
 
-// A picture counts as animated through any copy of it, a clip since deleted, any Dream card's clip and
-// a job still to run; not through a new scene made from it, or a clip that failed.
+// A picture counts as animated through any picture it was made from or that was made from it, a new scene
+// too, a clip since deleted, any Dream card's clip and a job still to run; not through a clip that failed.
 func TestAnAnimatedPictureIsNeverAnimatedAgain(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
@@ -57,7 +57,7 @@ func TestAnAnimatedPictureIsNeverAnimatedAgain(t *testing.T) {
 		}, false},
 		"a new scene's clip": {func(g dreamtest.Shelf, picture int64) {
 			g.Clip(g.Image("scene", map[string]any{"parent_id": picture, "origin": "dream", "hidden": 1}), nil)
-		}, true},
+		}, false},
 		"a deleted clip": {func(g dreamtest.Shelf, picture int64) {
 			g.Exec("DELETE FROM media WHERE id=?", g.Clip(picture, nil))
 		}, false},
@@ -98,8 +98,9 @@ func TestAnAnimatedPictureIsNeverAnimatedAgain(t *testing.T) {
 	}
 }
 
-// Unused work goes first by how it was taken, then used work by how often and how long ago it was used.
-func TestBasesGoFromUnusedToLeastUsed(t *testing.T) {
+// Work goes first by how it was taken, then what the person went on from by how often and how long ago; and
+// what Dream ever made something of, in whatever way, never comes back.
+func TestEachSourceIsUsedOnce(t *testing.T) {
 	t.Parallel()
 	g := dreamtest.NewShelf(t)
 	use := func(id int64, times int, last int64) int64 {
@@ -120,8 +121,12 @@ func TestBasesGoFromUnusedToLeastUsed(t *testing.T) {
 	g.Exec("INSERT INTO gallery_collections(account_id,id,name) VALUES (?,'c','C')", g.A.ID)
 	g.Exec("INSERT INTO gallery_collection_media(account_id,collection_id,media_id) VALUES (?,'c',?)", g.A.ID, collection)
 	liked := g.Image("liked", dreamtest.Star)
-	// A love pair comes with every like, so it is no use of one.
-	g.Card("image", "love", "pending", map[string]any{"source_id": liked})
+	g.Card("image", "revisit", "failed", map[string]any{"source_id": liked})
+	for _, source := range []string{"love", "comparison", "revisit", "change", "series", "steer", "animate"} {
+		for _, kind := range []string{"image", "video"} {
+			g.Card(kind, source, "decided", map[string]any{"source_id": g.Image("used by "+source+" "+kind, dreamtest.Star), "created_at": 1})
+		}
+	}
 
 	// None of these may start anything.
 	g.Image("fresh", map[string]any{"created_at": time.Now().UnixMilli()})
@@ -133,15 +138,35 @@ func TestBasesGoFromUnusedToLeastUsed(t *testing.T) {
 	g.Choose(g.Card("image", "explore", "decided", nil), g.Image("discarded", nil), "pass")
 
 	pair := func(ids []int64) []int64 { slices.Sort(ids); return ids }
-	got := shelfBases(g, "image", "revisit")
+	got := shelfBases(g, "image", "animate")
 	if len(got) != 9 || got[0] != liked || !slices.Equal(pair(got[1:3]), pair([]int64{accepted, collection})) ||
 		!slices.Equal(pair(got[3:5]), pair([]int64{composed, imported})) || !slices.Equal(got[5:], []int64{once, onceLately, twice, often}) {
 		t.Fatalf("bases %v, want liked %d, accepted %d and collected %d, composed %d and imported %d, then %v", got,
 			liked, accepted, collection, composed, imported, []int64{once, onceLately, twice, often})
 	}
-	// An import has neither the model nor the settings a series or a change runs on.
-	if got := shelfBases(g, "image", "series"); len(got) != 8 || slices.Contains(got, imported) {
-		t.Fatalf("a series may start from %v", got)
+	// An import has neither the model nor the settings a comparison runs on.
+	if got := shelfBases(g, "image", "comparison"); len(got) != 8 || slices.Contains(got, imported) {
+		t.Fatalf("a comparison may start from %v", got)
+	}
+}
+
+// A side of a comparison, once liked, starts no other comparison, nor does a side of one made from it; it may
+// still get its first video.
+func TestAComparisonsSideStartsNoOther(t *testing.T) {
+	t.Parallel()
+	g := dreamtest.NewShelf(t)
+	source := g.Image("a pier", dreamtest.Star)
+	if got := shelfBases(g, "image", "comparison"); !slices.Equal(got, []int64{source}) {
+		t.Fatalf("a liked picture should be compared: %v", got)
+	}
+	g.Card("image", "comparison", "decided", map[string]any{"source_id": source, "created_at": 1})
+	side := g.Image("a side", map[string]any{"verdict": "star", "origin": "dream", "parent_id": source})
+	g.Image("a side's side", map[string]any{"verdict": "star", "origin": "dream", "parent_id": side})
+	if got := shelfBases(g, "image", "comparison"); len(got) != 0 {
+		t.Errorf("a comparison would start from %v, of a line already compared", got)
+	}
+	if got := shelfBases(g, "image", "animate"); !slices.Contains(got, side) {
+		t.Errorf("a liked side should still get its video: %v", got)
 	}
 }
 

@@ -42,7 +42,7 @@ func (c Card) History(in Inputs, member int, source items.Media, made provenance
 		idea = provenance.PromptHistory{in.Ideas[member]}
 	}
 	var led provenance.PromptHistory
-	if from := strings.TrimSpace(source.Prompt); from != "" && (c.Source == "change" || c.Source == "remaster" || from == strings.TrimSpace(c.Prompt)) {
+	if from := strings.TrimSpace(source.Prompt); from != "" && (c.Source == "remaster" || from == strings.TrimSpace(c.Prompt)) {
 		led = made.LedTo(source.Prompt, negative)
 		rewritten = true
 	} else if rewritten {
@@ -58,13 +58,10 @@ func (c Card) History(in Inputs, member int, source items.Media, made provenance
 	}
 	led = append(led, idea...)
 	kind := provenance.StepVaried
-	switch {
-	case c.Source == "change":
-		kind = provenance.StepChanged
-	case c.Source == "remaster", c.Axis == "model":
+	if c.Source == "remaster" || c.Axis == "model" {
 		kind = provenance.StepAdapted
 	}
-	return led.With(provenance.PromptStep{Step: kind, Model: in.Writer, Detail: detail(in.Change), Prompt: prompt, Negative: negative})
+	return led.With(provenance.PromptStep{Step: kind, Model: in.Writer, Detail: detail(""), Prompt: prompt, Negative: negative})
 }
 
 // Pictureless reports whether the card is a clip written without a picture only as there was none to open
@@ -117,8 +114,9 @@ type Card struct {
 	Format string `json:"format"`
 	// Members is how many results the card holds: a comparison has two or three sides, a set a series.
 	Members int `json:"members"`
-	// Source names where the idea came from (explore, taste, project, steer, comparison, series,
-	// revisit, change, remaster, animate, extend, love, character or saved); a comparison's Question is what it asks,
+	// Source names where the idea came from (explore, taste, project, steer, comparison,
+	// remaster, animate, extend, character or saved, and series, change, love or
+	// revisit on cards from when Dream made again what a person had); a comparison's Question is what it asks,
 	// Axis the setting its sides vary and Subject what they show.
 	Source string `json:"source"`
 	// SourceGroup is where the card came from as the deck's Filters offer it: a key of sourceGroups.
@@ -158,7 +156,7 @@ func (c Card) Rests(resting map[string]time.Time) bool {
 	var in Inputs
 	_ = json.Unmarshal(c.Inputs, &in)
 	models := []string{}
-	if slices.Contains([]string{"remaster", "comparison", "extend", "change"}, c.Source) {
+	if slices.Contains([]string{"remaster", "comparison", "extend"}, c.Source) {
 		models = append(models, in.Model)
 	}
 	for _, side := range in.Sides {

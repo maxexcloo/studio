@@ -283,11 +283,7 @@ var (
 )
 
 // chatShare is how often a clip that would animate a gallery image takes one from a recent chat first.
-// Of those, bridgeShare first look for two to join.
-const (
-	chatShare   = 1. / 3
-	bridgeShare = .5
-)
+const chatShare = 1. / 3
 
 // recentChats and recentChat bound the chats a clip continues: how many of the latest, and how lately
 // each was updated.

@@ -157,16 +157,14 @@ func (s *Service) ResetLimit(ctx context.Context, a accounts.Account, in wire.Ki
 
 var quotaChanged = events.Of[wire.QuotaChange]("dream.quota")
 
-// Category is the deck mix group a card's source belongs to. A new video idea animates a gallery image
-// first, so an animation is new.
+// Category is what of a day a card's source counts to: what Dream came up with itself, new ideas and the
+// first clip of a picture; comparisons; or what the person asked for or Dream once made of what they had.
 func Category(source string) string {
 	switch source {
 	case "comparison":
-		return "comparison"
-	case "revisit", "series", "remaster", "extend", "change":
-		return "existing"
-	case "love", "character", "saved":
-		return ""
+		return source
+	case "explore", "taste", "project", "animate", "character":
+		return "new"
 	}
-	return "new"
+	return "asked"
 }

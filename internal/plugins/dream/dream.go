@@ -81,6 +81,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "GET", Path: "/state", Handler: plugin.Handle(guard(s.deck.State))},
 			{Method: "GET", Path: "/count", Handler: plugin.Handle(guard(s.deck.CardCounts))},
 			{Method: "GET", Path: "/like-rates", Handler: plugin.Handle(guard(s.deck.LikeRates))},
+			{Method: "GET", Path: "/source-rates", Handler: plugin.Handle(guard(s.deck.SourceRates))},
 			{Method: "GET", Path: "/morning", Handler: plugin.Handle(guard(s.deck.Morning))},
 			{Method: "GET", Path: "/estimate", Handler: plugin.Handle(s.deck.Estimate)},
 			{Method: "GET", Path: "/quality", Handler: plugin.Handle(s.quality.Report)},

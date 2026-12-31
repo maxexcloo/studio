@@ -47,22 +47,6 @@ func TestEnhancersAreComparedOnlyOnOrOff(t *testing.T) {
 	}
 }
 
-// With a chat model to reword it, a base's prompt is compared as written and reworded, all else alike.
-func TestWordingIsComparedWhereAWriterCanRewordIt(t *testing.T) {
-	source := Base{Model: "a", Prompt: "a lantern", Params: map[string]any{"guidance_scale": 4.0}}
-	wording := func(k Learnt) []Axis {
-		return slices.DeleteFunc(ComparisonAxes(source, []string{"a"}, nil, nil, k, dreamtest.Seeded()), func(x Axis) bool { return x.Name != "wording" })
-	}
-	if axes := wording(Learnt{}); len(axes) != 0 {
-		t.Fatalf("wording can't be compared without a writer: %+v", axes)
-	}
-	axes := wording(Learnt{Reword: true})
-	if len(axes) != 1 || len(axes[0].sides) != 2 || axes[0].third != nil || Differences(axes[0].sides[0], axes[0].sides[1], nil) != 0 ||
-		axes[0].weight >= axisWeights["lora"] {
-		t.Fatalf("wording should be an occasional comparison of two sides with the same settings: %+v", axes)
-	}
-}
-
 func TestComparisonSidesDifferInOneWay(t *testing.T) {
 	// Not parallel: it swaps the process's logger to read what was logged.
 	var logs bytes.Buffer

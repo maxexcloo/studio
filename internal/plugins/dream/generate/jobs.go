@@ -108,7 +108,7 @@ func (s *Service) MakeJobs(ctx context.Context, a accounts.Account, c wire.Card,
 	// A remaster's model is its point; a side's model is what its comparison asks about; an extend
 	// continues its clip on the clip's own model; a change edits on an editing model or recreates
 	// on its source's.
-	fixed := c.Source == "remaster" || c.Source == "comparison" || c.Source == "extend" || c.Source == "change"
+	fixed := c.Source == "remaster" || c.Source == "comparison" || c.Source == "extend"
 	if in.Model != "" && fixed && !slices.Contains(models, in.Model) {
 		return nil, ErrLimits
 	}
@@ -155,10 +155,8 @@ func (s *Service) MakeJobs(ctx context.Context, a accounts.Account, c wire.Card,
 		memberSeed := uint64(seed) + uint64(i)
 		prompt := c.Prompt
 		if i < len(in.Sides) {
-			// A comparison's sides share a seed; a love pair's takes each have their own.
-			if c.Source != "love" {
-				memberSeed = uint64(seed)
-			}
+			// A comparison's sides share a seed.
+			memberSeed = uint64(seed)
 			if in.Sides[i].Model != "" {
 				if !slices.Contains(models, in.Sides[i].Model) {
 					return nil, ErrLimits
@@ -180,13 +178,10 @@ func (s *Service) MakeJobs(ctx context.Context, a accounts.Account, c wire.Card,
 		params["prompt"] = lean.Steering.Complete(prompt)
 		negative, _ := params["negative_prompt"].(string)
 		history := c.History(in, i, source, made, project, negative)
-		// A recreated change keeps its source's seed.
-		if _, kept := params["seed"]; !kept || c.Source != "change" {
-			params["seed"] = memberSeed
-		}
+		params["seed"] = memberSeed
 		if c.Kind == "image" {
 			if card, ok := cards[memberModel]; ok {
-				requests.FitModelParams(params, card, memberModel != in.Model || c.Source == "comparison" || c.Source == "love")
+				requests.FitModelParams(params, card, memberModel != in.Model || c.Source == "comparison")
 			}
 		}
 		if c.Kind == "video" {
@@ -202,7 +197,7 @@ func (s *Service) MakeJobs(ctx context.Context, a accounts.Account, c wire.Card,
 			return nil, fmt.Errorf("encode Dream input: %w", err)
 		}
 		job := jobs.Job{Kind: c.Kind, Provider: c.Provider, Model: memberModel, Request: request, ParentID: c.SourceID, SetID: &set, Origin: "dream",
-			Action: cmp.Or(in.Mode, cardActions[c.Source]), ResultTitle: title}
+			Action: cardActions[c.Source], ResultTitle: title}
 		for i, id := range in.References {
 			ref := provenance.Reference{ID: id, Muted: slices.Contains(in.Muted, id)}
 			if i < len(in.Roles) {

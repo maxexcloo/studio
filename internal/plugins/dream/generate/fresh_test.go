@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	"github.com/maxexcloo/studio/internal/plugins/dream/requests"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
+	"github.com/maxexcloo/studio/internal/plugins/dream/writer"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
@@ -38,49 +39,35 @@ func TestNeverRulesOutWhatAnImageShows(t *testing.T) {
 	})
 }
 
-// Two clips of one picture are one to remaster or compare: a card for either stands for both.
-func TestClipsOfOnePictureAreRemadeOnce(t *testing.T) {
+// Two drafts of one picture are one to remake: a standing remake of either stands for both. A clip from a
+// quick model is remade only with Draft First, and one from a full model never.
+func TestDraftsOfOnePictureAreRemadeOnce(t *testing.T) {
 	t.Parallel()
-	month := time.Now().Add(-learn.RetakeRest - time.Hour).UnixMilli()
 	for name, c := range map[string]struct {
-		source, status       string
-		at                   int64
-		remastered, compared bool
+		source, status string
+		first, quick   bool
+		remade         bool
 	}{
-		"no card":                 {"animate", "decided", 1, true, true},
-		"a remaster":              {"remaster", "decided", 0, false, false},
-		"an old remaster":         {"remaster", "decided", month, false, true},
-		"a withdrawn remaster":    {"remaster", "withdrawn", 0, true, true},
-		"a comparison":            {"comparison", "ready", 0, false, false},
-		"an old comparison":       {"comparison", "decided", month, true, true},
-		"a love pair":             {"love", "pending", 0, false, false},
-		"an old love pair":        {"love", "decided", month, true, true},
-		"a love pair that failed": {"love", "failed", 0, true, true},
+		"no remake yet":      {"animate", "decided", true, true, true},
+		"a remake":           {"remaster", "decided", true, true, false},
+		"a withdrawn remake": {"remaster", "withdrawn", true, true, true},
+		"a full model's":     {"animate", "decided", true, false, false},
+		"without the switch": {"animate", "decided", false, true, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			g := dreamtest.NewShelf(t)
 			picture := g.Image("a lantern", dreamtest.Star)
-			first := g.Clip(picture, map[string]any{"verdict": "star", "width": 832, "height": 480})
-			second := g.Clip(picture, map[string]any{"verdict": "star", "width": 832, "height": 480})
-			at := c.at
-			if at == 0 {
-				at = time.Now().UnixMilli()
-			}
-			g.Card("video", c.source, c.status, map[string]any{"source_id": first, "created_at": at})
+			first := g.Clip(picture, map[string]any{"width": 832, "height": 480})
+			second := g.Clip(picture, map[string]any{"width": 832, "height": 480})
+			g.Choose(g.Card("video", "animate", "decided", map[string]any{"decided_at": time.Now().UnixMilli()}), second, "like")
+			g.Card("video", c.source, c.status, map[string]any{"source_id": first})
 			g.Read(func(ctx context.Context, tx *sql.Tx) error {
-				b := builder{tx: tx, ctx: ctx, account: g.A, kind: "video", provider: provenance.ProviderRadiance, models: []string{"full"},
-					cards: map[string]capability.Set{"full": {StartFrame: true}}, shapes: map[string]requests.Shape{"m": {Width: 832, Height: 480}, "full": {Rank: 2, Width: 832, Height: 480}}}
-				again, _, err := b.remake(true, second)
-				if (again.SourceID != nil) != c.remastered {
-					t.Errorf("remastered: %t", again.SourceID != nil)
-				}
-				return err
-			})
-			g.Read(func(ctx context.Context, tx *sql.Tx) error {
-				got, err := learn.LikedBases(ctx, tx, g.A.ID, "video", "comparison", 100, true)
-				if slices.ContainsFunc(got, func(b learn.Base) bool { return b.ID == second }) != c.compared {
-					t.Errorf("clips to compare: %v", got)
+				b := builder{tx: tx, ctx: ctx, account: g.A, kind: "video", provider: provenance.ProviderRadiance, models: []string{"full"}, settings: wire.Personal{DraftFirst: c.first}, draft: &writer.Writing{},
+					cards: map[string]capability.Set{"full": {StartFrame: true}}, shapes: map[string]requests.Shape{"m": {Width: 832, Height: 480, Quick: c.quick}, "full": {Rank: 2, Width: 832, Height: 480}}}
+				again, err := b.remaster()
+				if (again.SourceID != nil) != c.remade {
+					t.Errorf("remade: %t", again.SourceID != nil)
 				}
 				return err
 			})
@@ -88,35 +75,18 @@ func TestClipsOfOnePictureAreRemadeOnce(t *testing.T) {
 	}
 }
 
-// Draft First still remakes a draft once its like has grown a love pair.
-func TestADraftIsRemadeBesideItsLovePair(t *testing.T) {
-	t.Parallel()
-	g := dreamtest.NewShelf(t)
-	clip := g.Clip(g.Image("a lantern", dreamtest.Star), map[string]any{"width": 832, "height": 480})
-	g.Choose(g.Card("video", "animate", "decided", map[string]any{"decided_at": time.Now().UnixMilli()}), clip, "like")
-	g.Card("video", "love", "pending", map[string]any{"source_id": clip})
-	g.Read(func(ctx context.Context, tx *sql.Tx) error {
-		b := builder{tx: tx, ctx: ctx, account: g.A, kind: "video", provider: provenance.ProviderRadiance, models: []string{"full"}, settings: wire.Personal{DraftFirst: true},
-			cards: map[string]capability.Set{"full": {StartFrame: true}}, shapes: map[string]requests.Shape{"m": {Width: 832, Height: 480, Quick: true}, "full": {Rank: 2, Width: 832, Height: 480}}}
-		c, _, err := b.remake(false, 0)
-		if c.SourceID == nil {
-			t.Error("the liked draft wasn't remade")
-		}
-		return err
-	})
-}
-
-// A continuation takes turns with other clips.
-func TestContinuationsTakeTurns(t *testing.T) {
+// Dream continues at most one clip in eight, and leaves one alone for a while once it couldn't write on.
+func TestContinuationsAreFew(t *testing.T) {
 	t.Parallel()
 	g := dreamtest.NewShelf(t)
 	clip := g.Clip(g.Image("a lantern", dreamtest.Star), nil)
 	g.Choose(g.Card("video", "animate", "decided", map[string]any{"decided_at": time.Now().UnixMilli()}), clip, "keep")
+	s := New(&core.Service{Store: g.DB})
 	continued := func() (yes bool) {
 		g.Read(func(ctx context.Context, tx *sql.Tx) error {
-			b := builder{tx: tx, ctx: ctx, account: g.A, kind: "video", provider: provenance.ProviderRadiance, models: []string{"m"},
+			b := builder{s: s, tx: tx, ctx: ctx, account: g.A, kind: "video", provider: provenance.ProviderRadiance, models: []string{"m"},
 				settings: wire.Personal{TargetLength: core.AutoLength}, cards: map[string]capability.Set{"m": {StartFrame: true}}}
-			c, err := b.pacedContinuation()
+			c, err := b.continuation()
 			yes = c.SourceID != nil
 			return err
 		})
@@ -126,12 +96,18 @@ func TestContinuationsTakeTurns(t *testing.T) {
 		t.Fatal("a kept clip should be continued")
 	}
 	g.Card("video", "extend", "pending", nil)
-	if continued() {
-		t.Fatal("two continuations ran in a row")
+	for range continuedEvery - 1 {
+		if continued() {
+			t.Fatal("a clip was continued too soon after another")
+		}
+		g.Card("video", "animate", "pending", nil)
 	}
-	g.Card("video", "animate", "pending", nil)
 	if !continued() {
-		t.Fatal("after another clip, the kept one should be continued")
+		t.Fatal("after seven other clips, the kept one should be continued")
+	}
+	s.uncontinued.Store(clip, time.Now().Add(continueRest))
+	if continued() {
+		t.Fatal("a clip whose continuation couldn't be written came back at once")
 	}
 }
 
