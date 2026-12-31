@@ -40,21 +40,32 @@ test("A colour scheme or theme previews with the account menu still open @shared
   await expect(page.locator("html")).toHaveAttribute("data-preset", "bloom");
 });
 
-test("A phone submenu's heading and Back stay in view while its rows scroll", async ({ page }) => {
+test("A phone submenu's heading and Back stay in view while its rows scroll", async ({
+  page,
+  request,
+}) => {
   test.skip(!isPhone(page), "Phones drill into submenus");
-  await page.setViewportSize({ width: 390, height: 420 });
-  await open(page, "/images");
-  await page.getByRole("button", { name: "Account", exact: true }).tap();
-  await page.getByRole("menuitem", { name: "Theme" }).tap();
+  const list = Array.from({ length: 20 }, (_, i) => ({
+    id: `col-${i}`,
+    name: `Collection ${String(i + 1).padStart(2, "0")}`,
+    count: i,
+  }));
+  await page.route("**/api/gallery/collections", (route) => route.fulfill({ json: list }));
+  const [id] = (await generate(request, { prompt: unique("A tall menu cove") })).results;
+  await open(page, `/images/${id}`);
+  await viewerReady(page);
+  await viewerAction(page, "More");
+  await page.getByRole("menuitem", { name: "Add to Collection", exact: true }).tap();
   const up = page.getByRole("menu").getByRole("button", { name: "Back", exact: true });
   await expect(up).toBeVisible();
+  await expect(page.getByRole("menuitemcheckbox", { name: /^Collection 01/ })).toBeVisible();
   const menu = up.locator("xpath=ancestor::*[@role='menu'][1]");
   const before = (await up.boundingBox())!.y;
   const scrolled = await menu.evaluate((el) => {
-    const list = Array.from(el.children).find((c) => c.scrollHeight > c.clientHeight);
-    if (!list) return 0;
-    list.scrollTop = list.scrollHeight;
-    return list.scrollTop;
+    const scroller = Array.from(el.children).find((c) => c.scrollHeight > c.clientHeight);
+    if (!scroller) return 0;
+    scroller.scrollTop = scroller.scrollHeight;
+    return scroller.scrollTop;
   });
   expect(scrolled).toBeGreaterThan(0);
   expect(Math.abs((await up.boundingBox())!.y - before)).toBeLessThan(1);
