@@ -49,11 +49,18 @@ test("A version joining the viewer leaves each picture under its own details @sh
 }) => {
   const prompt = unique("A counted quay");
   await generate(request, { prompt, count: 5 });
+  // A version has its original's title, so the search would find it: left out here, it joins the
+  // viewer from outside what that pages through.
+  await page.route(/\/api\/media\?/, async (route) => {
+    const response = await route.fetch(),
+      json = await response.json();
+    json.items = json.items?.filter((m: { prompt: string }) => m.prompt === prompt);
+    await route.fulfill({ response, json });
+  });
   await openResults(page, prompt, 5);
   const ids = await page
     .locator(`a[data-id]${shown}`)
     .evaluateAll((all) => all.map((a) => Number((a as HTMLElement).dataset.id)));
-  // Its words are its own, so the search leaves it out of what the viewer pages through.
   const [version] = (
     await generate(request, { prompt: unique("Fog") }, "done", {
       action: "recreate",
