@@ -10,7 +10,6 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/chat/calls"
 	"github.com/maxexcloo/studio/internal/plugins/chat/chattest"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
-	"github.com/maxexcloo/studio/internal/plugins/chat/files"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/plugins/chat/writer"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
@@ -32,7 +31,7 @@ func TestARunIsNamedAfterItQueues(t *testing.T) {
 				<-name
 				return radiance.ChatMessage{Role: "assistant", Content: `{"title":"Harbour Fog","notes":"Fog over boats."}`}, nil
 			}, func(string, any) {})
-			talk := conversations.New(shared, files.New(shared))
+			talk := conversations.New(shared)
 			s := New(shared, talk, calls.New(shared, talk), writer.New(shared, talk))
 			tool := plugin.Tool{Call: func(ctx context.Context, a accounts.Account, _ json.RawMessage) (any, error) {
 				defer close(queued)

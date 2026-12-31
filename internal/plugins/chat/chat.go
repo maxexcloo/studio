@@ -75,7 +75,7 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 	// This assistant is Chat's own, for its writing alone: the core's runs everything in the background.
 	a := assistant.New(deps)
 	files := files.New(a)
-	conversations := conversations.New(a, files)
+	conversations := conversations.New(a)
 	presets := presets.New(a)
 	calls := calls.New(a, conversations)
 	origin := origin.New(a, conversations, files)

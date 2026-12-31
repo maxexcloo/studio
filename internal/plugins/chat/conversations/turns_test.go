@@ -25,7 +25,7 @@ func answered(t *testing.T) (*Service, *store.Store) {
 	exec(`INSERT INTO chat_conversations(id,account_id,title,model,status,error,turn,updated_at,head) VALUES ('c',1,'C','m','idle','','t',1,2)`)
 	exec(`INSERT INTO chat_messages(id,conversation_id,turn,role,content,value,queue,parent) VALUES
 		(1,'c','t','user','Hello','{}','',0),(2,'c','t','assistant','Hi','{}','',1)`)
-	return newService(assistant.New(plugin.Services{Store: db, DataDir: t.TempDir(), Publish: func(int64, string, any) error { return nil }})), db
+	return New(assistant.New(plugin.Services{Store: db, DataDir: t.TempDir(), Publish: func(int64, string, any) error { return nil }})), db
 }
 
 // A reply that starts just after a removal has read its chat keeps the thread it answers.

@@ -6,8 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/plugins/chat/files"
-
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat/chattest"
@@ -52,7 +50,7 @@ func TestListSearchesTitlesAndMessages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := newService(assistant.New(plugin.Services{Store: db}))
+	s := New(assistant.New(plugin.Services{Store: db}))
 	found := func(query string) []string {
 		list, _, err := s.page(ctx, account, false, listing{Query: query}, "", 10)
 		if err != nil {
@@ -144,5 +142,3 @@ func TestShownKeepsWhatTheThreadReads(t *testing.T) {
 		t.Fatal(got)
 	}
 }
-
-func newService(a *assistant.Service) *Service { return New(a, files.New(a)) }

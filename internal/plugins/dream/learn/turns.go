@@ -52,9 +52,11 @@ func readTurns(ctx context.Context, tx *sql.Tx, account int64, kind string) (Tur
 		if err := rows.Scan(&inputs, &project, &made); err != nil {
 			return none, err
 		}
-		var in wire.Inputs
+		in := wire.ReadInputs(inputs)
 		var stacks []any
-		_, _ = json.Unmarshal(inputs, &in), json.Unmarshal(made, &stacks)
+		if err := json.Unmarshal(made, &stacks); err != nil {
+			return none, err
+		}
 		stacks = append(stacks, in.Params["loras"])
 		for _, side := range in.Sides {
 			stacks = append(stacks, side.Params["loras"])

@@ -156,7 +156,7 @@ func (s *Service) Step(ctx context.Context, account int64) error {
 	}
 	ctx = asking.Because(asking.WithJob(ctx, "quality"), vision, statistics.ReasonVision)
 	now := time.Now()
-	day := now.UTC().Truncate(24 * time.Hour)
+	day, tomorrow := core.LocalDay(now)
 	var mediaID, cardID int64
 	var prompt string
 	var b wire.Brief
@@ -204,7 +204,7 @@ func (s *Service) Step(ctx context.Context, account int64) error {
 		if next != nil {
 			s.Quality.Schedule(account, time.UnixMilli(*next))
 		} else if waiting {
-			s.Quality.Schedule(account, day.Add(24*time.Hour))
+			s.Quality.Schedule(account, tomorrow)
 		}
 		return nil
 	}

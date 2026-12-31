@@ -28,7 +28,7 @@ import (
 // newService makes Chat's parts and the turns that draw on them.
 func newService(a *assistant.Service) *Service {
 	f := files.New(a)
-	c := conversations.New(a, f)
+	c := conversations.New(a)
 	k, w := calls.New(a, c), writer.New(a, c)
 	return New(a, Parts{Files: f, Conversations: c, Calls: k, Origin: origin.New(a, c, f), Writer: w, Briefing: briefing.New(a),
 		Answering: answering.New(a, c), Runner: runner.New(a, c, k, w)})

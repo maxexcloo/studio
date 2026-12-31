@@ -2,6 +2,7 @@ package wire
 
 import (
 	"encoding/json"
+	"log/slog"
 	"strconv"
 	"strings"
 
@@ -125,4 +126,17 @@ type ClipWriting struct {
 	Known    loras.LoRAs
 	// Approach is how to treat a model whose results have been liked less.
 	Approach string
+}
+
+// ReadInputs is a card's Inputs as stored, empty where it has none. One that can't be read is as if it had
+// none, and logged, since nothing stored should be.
+func ReadInputs(raw []byte) Inputs {
+	var in Inputs
+	if len(raw) == 0 {
+		return in
+	}
+	if err := json.Unmarshal(raw, &in); err != nil {
+		slog.Warn("Could not read what a Dream card was made from", "error", err)
+	}
+	return in
 }

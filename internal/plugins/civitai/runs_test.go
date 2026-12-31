@@ -149,6 +149,6 @@ func TestASecondRunTakesALoraThatJustLanded(t *testing.T) {
 	}
 	run("two herons")
 	// Even one whose record someone deleted is known by what lies beside its file.
-	apitest.Request(t, f, "DELETE", "/api/library/items/loras/harbour?version=1", "", nil, 204).Body.Close()
+	apitest.Request(t, f, "DELETE", "/api/library/items/loras/harbour?version=1", "", nil, 200).Body.Close()
 	run("three herons")
 }

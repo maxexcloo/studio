@@ -55,9 +55,7 @@ func TestUnusedFilesAreCleared(t *testing.T) {
 	if got := files(); !slices.Equal(got, []int64{1, 4, 5}) {
 		t.Fatalf("after deleting a message and a chat, files %v remain", got)
 	}
-	if err := db.Write(ctx, func(tx *sql.Tx) error { return ClearUnattached(ctx, tx) }); err != nil {
-		t.Fatal(err)
-	}
+	New(assistant.New(plugin.Services{Store: db})).Clear(ctx)
 	if got := files(); !slices.Equal(got, []int64{1, 4}) {
 		t.Fatalf("after clearing unattached files, %v remain", got)
 	}

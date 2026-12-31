@@ -160,8 +160,7 @@ func underWay(c wire.Card) bool {
 
 // faultsOf is what was wrong with the pictures of a character set aside, by role.
 func faultsOf(c wire.Card) map[string][]string {
-	var in wire.Inputs
-	_ = json.Unmarshal(c.Inputs, &in)
+	in := wire.ReadInputs(c.Inputs)
 	if in.Character == nil {
 		return nil
 	}
@@ -212,7 +211,7 @@ func (s *Service) characterStep(ctx context.Context, a accounts.Account, v snaps
 	var had wire.Inputs
 	if i := in("pending"); i >= 0 {
 		c = cards[i]
-		_ = json.Unmarshal(c.Inputs, &had)
+		had = wire.ReadInputs(c.Inputs)
 	}
 	maker, err := s.characterMaker(ctx, a, v, had.Model, now)
 	if err != nil || maker.model == "" {
@@ -269,8 +268,7 @@ func (s *Service) continueCharacter(ctx context.Context, a accounts.Account, v s
 		s.Schedule(a.ID, tomorrow(now))
 		return false, nil
 	}
-	var in wire.Inputs
-	_ = json.Unmarshal(c.Inputs, &in)
+	in := wire.ReadInputs(c.Inputs)
 	maker, err := s.characterMaker(ctx, a, v, in.Model, now)
 	if err != nil {
 		return false, err
@@ -379,8 +377,7 @@ func characterModels(work settings.WorkDefaults, models []string, speed func(str
 // made up, whose card it adds. It answers no card after withdrawing one whose words describe
 // someone under 18.
 func (s *Service) newCharacter(ctx context.Context, a accounts.Account, c wire.Card, m pictureMaker) (wire.Card, error) {
-	var in wire.Inputs
-	_ = json.Unmarshal(c.Inputs, &in)
+	in := wire.ReadInputs(c.Inputs)
 	if in.Character == nil {
 		in.Character = &wire.CharacterInput{}
 	}

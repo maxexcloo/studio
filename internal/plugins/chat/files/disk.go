@@ -24,7 +24,7 @@ import (
 // they were, or to a Studio without a data directory, as some tests start, is in its row instead.
 //
 // Rows go in many ways, by the triggers in Chat's migrations and an account's erasing among them, so
-// Sweep compares the folder with the rows and removes the files none has.
+// Clear compares the folder with the rows and removes the files none has.
 
 // storedFile is a file as its row holds it: on disk under hash, or as data where that is empty.
 type storedFile struct {
@@ -106,7 +106,7 @@ func writeFile(path string, data []byte) error {
 	return os.Rename(path+".part", path)
 }
 
-// Tidy removes the files of accounts erased while Studio runs, which Chat isn't told of.
+// Tidy clears files nothing attaches, and from disk those whose rows went, each minute.
 func (s *Service) Tidy(ctx context.Context) {
 	tick := time.NewTicker(time.Minute)
 	defer tick.Stop()
@@ -115,21 +115,31 @@ func (s *Service) Tidy(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
-			s.Sweep(ctx)
+			s.Clear(ctx)
 		}
 	}
+}
+
+// Clear removes the files uploaded over a day ago that no message attaches, then sweeps the disk.
+func (s *Service) Clear(ctx context.Context) {
+	if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `DELETE FROM chat_files WHERE created_at<?
+			AND NOT EXISTS (SELECT 1 FROM chat_message_files m WHERE m.file_id=chat_files.id)`, time.Now().Add(-24*time.Hour).UnixMilli())
+		return err
+	}); err != nil && ctx.Err() == nil {
+		slog.Warn("Clear chat files nothing attaches", "error", err)
+	}
+	s.sweep(ctx)
 }
 
 // diskName matches the names of files on disk, a cut-short write's included.
 var diskName = regexp.MustCompile(`^([0-9a-f]{64})(\.part)?$`)
 
-// Sweep removes from disk the files no row has any more. One that can't go now goes next time.
-func (s *Service) Sweep(ctx context.Context) {
+// sweep removes from disk the files no row has any more. One that can't go now goes next time.
+func (s *Service) sweep(ctx context.Context) {
 	if s.DataDir == "" {
 		return
 	}
-	// What asked for it is done, so its going away doesn't stop this.
-	ctx = context.WithoutCancel(ctx)
 	// No file is written before its row while this is held.
 	s.disk.Lock()
 	defer s.disk.Unlock()

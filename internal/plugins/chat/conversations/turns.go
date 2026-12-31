@@ -262,12 +262,9 @@ type cutTurn struct {
 	ID      string
 }
 
-// CutTurns ends the turns a shutdown cut and lists them, clearing files never attached.
+// CutTurns ends the turns a shutdown cut and lists them.
 func (s *Service) CutTurns(ctx context.Context) (cuts []cutTurn, err error) {
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
-		if err := files.ClearUnattached(ctx, tx); err != nil {
-			return err
-		}
 		rows, err := tx.QueryContext(ctx, `UPDATE chat_conversations SET status='idle' WHERE status='running' RETURNING account_id,id`)
 		if err != nil {
 			return err

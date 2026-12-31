@@ -157,7 +157,7 @@ func TestLoraFileWithoutARecordIsRecordedAsItsSourceSays(t *testing.T) {
 	}
 	hidden()
 	// Put there after Studio looked, which it next does in an hour.
-	apitest.Request(t, f, "DELETE", "/api/library/items/loras/fog?version=2", "", nil, 204).Body.Close()
+	apitest.Request(t, f, "DELETE", "/api/library/items/loras/fog?version=2", "", nil, 200).Body.Close()
 	put("mist")
 	if items := listed(); len(items) != 1 || items[0].ID != "mist" || items[0].Version != 0 || !items[0].Uncensored {
 		t.Errorf("the file without a record: %+v", items)

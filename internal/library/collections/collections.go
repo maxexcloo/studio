@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strconv"
 
@@ -185,16 +186,21 @@ type deletion struct {
 	Version string `json:"-" query:"version"`
 }
 
+// deleted answers a deletion. Warning says what of it is left.
+type deleted struct {
+	Warning string `json:"warning,omitempty"`
+}
+
 // Delete deletes a record at the version read, and a LoRA's file with it.
-func (s *Service) Delete(ctx context.Context, a accounts.Account, in deletion) (plugin.None, error) {
+func (s *Service) Delete(ctx context.Context, a accounts.Account, in deletion) (deleted, error) {
 	kind, id := in.Kind, in.ID
 	owner, err := s.owner(ctx, a, in.recordRef, true)
 	if err != nil {
-		return plugin.None{}, err
+		return deleted{}, err
 	}
 	version, err := strconv.ParseInt(in.Version, 10, 64)
 	if err != nil || version <= 0 {
-		return plugin.None{}, plugin.ToolError{Message: "Provide the record version"}
+		return deleted{}, plugin.ToolError{Message: "Provide the record version"}
 	}
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 		err := tx.QueryRowContext(ctx, `DELETE FROM library_items WHERE owner_id=? AND kind=? AND id=?
@@ -208,15 +214,21 @@ func (s *Service) Delete(ctx context.Context, a accounts.Account, in deletion) (
 		return err
 	})
 	if err != nil {
-		return plugin.None{}, err
+		return deleted{}, err
 	}
 	// A LoRA's file goes with its record, or it would be listed again as an unsaved row.
+	var out deleted
 	if kind == "loras" && owner == 0 && s.Agent != nil {
 		err = s.files.Drop(ctx, files.FolderFile{Directory: "loras", Name: id + ".safetensors"})
 		if missing, ok := errors.AsType[*agent.Error](err); ok && missing.Status == 404 {
 			err = nil
 		}
+		// The record is gone all the same.
+		if err != nil {
+			slog.Warn("Could not remove a deleted LoRA's file", "lora", id, "error", err)
+			out.Warning = "The LoRA's record is deleted, but its file could not be removed, so it is still listed"
+		}
 	}
 	s.Changed(ctx, core.ItemDeleted, records.Entry{Owner: owner, Kind: kind, ID: id, Version: version})
-	return plugin.None{}, plugin.DownloadError(err)
+	return out, nil
 }
