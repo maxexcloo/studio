@@ -7,7 +7,20 @@ import (
 	"unicode"
 )
 
-// Overlap is how alike two prompts are, as the Jaccard similarity of their content words other
+// How alike two prompts are by Overlap, one scale for whoever compares them, with how many of its words
+// each shares with one as long. They were set by judgement, not measured against real prompts.
+const (
+	// Akin prompts share half of their words: enough to notice where they were written to be unlike.
+	Akin = 0.35
+	// Repeating prompts share five words in eight: what one shows happens again in the other.
+	Repeating = 0.45
+	// Same prompts share three words in four: one picture or action in other words.
+	Same = 0.6
+	// Copied prompts share six words in seven: one is the other with a detail changed.
+	Copied = 0.75
+)
+
+// Overlap is how alike two prompts are, from 0 to 1, as the Jaccard similarity of their content words other
 // than base's, so variations of one prompt compare by what they change.
 func Overlap(a, b, base string) float64 {
 	skip := contentWords(base)
