@@ -47,10 +47,10 @@ func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
 		Aim: "a new concept", Far: true,
 		Steering: []string{"What they like: boats"}, Disliked: []string{"Clowns"},
 		Project: &wire.Project{Name: "Harbours", Brief: wire.Brief{Description: "Working harbours", Avoid: "cars"}}}
-	for range RecentIdeas {
+	for range ideas.RecentIdeas {
 		w.Recent = append(w.Recent, long)
 	}
-	messages := w.Messages(accounts.Account{}, strings.Repeat("g", 10))
+	messages := w.Fresh(accounts.Account{}, strings.Repeat("g", 10)).Messages("")
 	system, user := messages[0].Content, messages[1].Content
 	for _, want := range []string{"image model image-model", "American English", "gggggggggg"} {
 		if !strings.Contains(system, want) {
@@ -73,7 +73,7 @@ func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
 		}
 	}
 	// Whoever names the idea is asked for the same, and it is chosen apart from what they passed on.
-	named := w.brief(ideas.Brief{}, "guide")
+	named := w.Fresh(accounts.Account{}, "guide").Brief(ideas.Brief{})
 	for _, want := range []string{"This idea explores a new concept.", "its brief comes first", "go well outside"} {
 		if !strings.Contains(named.Goal, want) {
 			t.Errorf("the idea should be asked for %q: %s", want, named.Goal)
@@ -82,11 +82,11 @@ func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
 	if !slices.Contains(named.Beside, "Clowns") || !strings.Contains(named.Context, "Working harbours") || !slices.Equal(named.Likes, []string{"A harbour in mist"}) {
 		t.Errorf("the idea should have the brief, likes and what was passed on: %+v", named)
 	}
-	if w.Project = nil; !strings.Contains(w.Messages(accounts.Account{}, "")[1].Content, "Explore fresh ground") {
+	if w.Project = nil; !strings.Contains(w.Fresh(accounts.Account{}, "").Messages("")[1].Content, "Explore fresh ground") {
 		t.Error("an idea outside a project should choose a new subject")
 	}
 	w.Basis = long
-	built := w.Messages(accounts.Account{}, "")
+	built := w.Fresh(accounts.Account{}, "").Messages("")
 	if !strings.Contains(built[1].Content, "Build on the liked prompt marked as the basis") || strings.Contains(built[1].Content, "Explore fresh ground") ||
 		!strings.Contains(built[1].Content, "- Basis: a quiet harbour") || !strings.Contains(built[1].Content, "Rendered: A harbour in mist") {
 		t.Errorf("a taste idea should build on its liked prompt, shown with its caption:\n%s\n%s", built[0].Content, built[1].Content)
@@ -95,15 +95,15 @@ func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
 	// providers' prefix caches hold it.
 	other := w
 	other.Basis = ""
-	if built[0].Content != other.Messages(accounts.Account{}, "")[0].Content {
+	if built[0].Content != other.Fresh(accounts.Account{}, "").Messages("")[0].Content {
 		t.Error("ideas for one model should share the instruction")
 	}
 	other.Model = "other-model"
-	if shared, _, _ := strings.Cut(built[0].Content, "image-model"); !strings.HasPrefix(other.Messages(accounts.Account{}, "")[0].Content, shared) || len(shared) < 1000 {
+	if shared, _, _ := strings.Cut(built[0].Content, "image-model"); !strings.HasPrefix(other.Fresh(accounts.Account{}, "").Messages("")[0].Content, shared) || len(shared) < 1000 {
 		t.Error("ideas for different models should share the instruction up to the model")
 	}
 	w.Basis, w.Kind = "", "video"
-	if video := w.Messages(accounts.Account{}, "guide")[0].Content; !strings.Contains(video, "the medium and look their taste favors") || !strings.Contains(video, "never a photograph") ||
+	if video := w.Fresh(accounts.Account{}, "guide").Messages("")[0].Content; !strings.Contains(video, "the medium and look their taste favors") || !strings.Contains(video, "never a photograph") ||
 		!strings.Contains(video, "only for what it can show and move") {
 		t.Errorf("a video idea's opening scene should follow their taste, without the model's format:\n%s", video)
 	}
@@ -111,7 +111,7 @@ func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
 		t.Errorf("the writer should see the like it builds on and no other, not %d", n)
 	}
 	for line := range strings.SplitSeq(user, "\n") {
-		if len([]rune(line)) > LikeCharacters+2 {
+		if len([]rune(line)) > 600+2 {
 			t.Fatalf("every line should be bounded: %d runes", len([]rune(line)))
 		}
 	}
@@ -131,7 +131,7 @@ func TestWriterRejectsExclusionsAndRepeats(t *testing.T) {
 		"integrated_multimodal_description: A keeper climbs a tower.":                 "format",
 		"[Shot 1] A keeper climbs a lighthouse tower at night.":                       "format",
 	} {
-		if got := w.Problem(prompt); want == "" && got != "" || want != "" && !strings.Contains(got, want) {
+		if got := w.Fresh(accounts.Account{}, "").Problem(prompt); want == "" && got != "" || want != "" && !strings.Contains(got, want) {
 			t.Errorf("%q: problem %q, want %q", prompt, got, want)
 		}
 	}
@@ -464,9 +464,10 @@ func TestWriteClipWritesTheMotionPromptForTheModel(t *testing.T) {
 		t.Fatal(err)
 	}
 	*chosen = nil
-	if theme, pictures, err := p.pick(ctx, a2, models, picking, motion.Brief{Opening: &items.Media{Kind: "image", Caption: "A quiet pier."}}, []string{"data:image/png;base64,AA=="}); err != nil ||
-		theme.Name != "Pause" || pictures != nil || len(*chosen) != 1 || strings.Contains((*chosen)[0], "base64") {
-		t.Fatalf("chose %q with %d pictures left, %v: %v", theme.Name, len(pictures), err, *chosen)
+	clip := motion.Clip{Pictures: []string{"data:image/png;base64,AA=="}, Ask: p.Ask(a2, models), See: p.see(a2, models), Wait: WriterWait}
+	if theme, err := pick(ctx, picking, motion.Brief{Opening: &items.Media{Kind: "image", Caption: "A quiet pier."}}, &clip); err != nil ||
+		theme.Name != "Pause" || clip.Pictures != nil || len(*chosen) != 1 || strings.Contains((*chosen)[0], "base64") {
+		t.Fatalf("chose %q with %d pictures left, %v: %v", theme.Name, len(clip.Pictures), err, *chosen)
 	}
 
 	// Without a theme an animate card whose writer fails returns false rather than falling back to
@@ -591,12 +592,12 @@ func TestWriterRejectsCollagesAndLists(t *testing.T) {
 		"Two friends walk side by side along a frosted pier before dawn.":         false,
 		"A painter studies three frames of her work leaning against a cold wall.": false,
 	} {
-		if got := w.Problem(prompt) != ""; got != rejected {
-			t.Errorf("%q: rejected %v, want %v (%s)", prompt, got, rejected, w.Problem(prompt))
+		if got := w.Fresh(accounts.Account{}, "").Problem(prompt) != ""; got != rejected {
+			t.Errorf("%q: rejected %v, want %v (%s)", prompt, got, rejected, w.Fresh(accounts.Account{}, "").Problem(prompt))
 		}
 	}
 	comic := Writing{Project: &wire.Project{Brief: wire.Brief{Description: "A four-panel comic strip about a lighthouse cat."}}}
-	if problem := comic.Problem("Four panels: a cat climbs, slips, dangles and naps."); problem != "" {
+	if problem := comic.Fresh(accounts.Account{}, "").Problem("Four panels: a cat climbs, slips, dangles and naps."); problem != "" {
 		t.Errorf("a brief that asks for panels should get them: %s", problem)
 	}
 }
@@ -605,7 +606,7 @@ func TestWriterRejectsCollagesAndLists(t *testing.T) {
 func TestTasteIdeasMakeUpNewPeople(t *testing.T) {
 	t.Parallel()
 	w := Writing{Template: "A new idea from a liked prompt.", Kind: "image", Model: "m", Basis: "A potter", Saved: []string{"a tall man with a beard"}}
-	messages := w.Messages(accounts.Account{}, "")
+	messages := w.Fresh(accounts.Account{}, "").Messages("")
 	asked := messages[0].Content + messages[1].Content
 	for _, want := range []string{"Anyone shown is someone new", "a tall man with a beard"} {
 		if !strings.Contains(asked, want) {
@@ -877,9 +878,11 @@ func TestAClipsIdeaComesFromItsPicture(t *testing.T) {
 			}}
 		a.Access.Features = map[string]bool{"cloudModels": true}
 		s := New(&core.Service{Services: services})
-		steps, picture, err := s.clipIdea(t.Context(), a, nil, motion.Brief{Opening: &items.Media{Kind: "image", Caption: "A keeper"}}, ideas.Brief{}, []string{"data:image/webp;base64,AA=="})
-		if err != nil || len(steps) != 1 || (len(picture) == 0) != blind {
-			t.Fatalf("blind %v: got %+v, pictures %q, %v", blind, steps, picture, err)
+		clip := motion.Clip{Brief: motion.Brief{Opening: &items.Media{Kind: "image", Caption: "A keeper"}}, Pictures: []string{"data:image/webp;base64,AA=="},
+			Ask: s.Ask(a, nil), See: s.see(a, nil), Wait: WriterWait}
+		steps, err := clip.Idea(t.Context(), func(ask ideas.Ask) ideas.Compiler { return s.Compiler(ask, true) }, ideas.Brief{})
+		if err != nil || len(steps) != 1 || (len(clip.Pictures) == 0) != blind {
+			t.Fatalf("blind %v: got %+v, pictures %q, %v", blind, steps, clip.Pictures, err)
 		}
 		if len(sighted) == 0 || !strings.Contains(sighted[0].Content, "is attached") {
 			t.Errorf("blind %v: the picture wasn't shown, or not said to be: %+v", blind, sighted)
@@ -965,7 +968,8 @@ func TestARefusedPictureIsNotWrittenBlind(t *testing.T) {
 			}}
 		a.Access.Features = map[string]bool{"cloudModels": true}
 		s := New(&core.Service{Services: services})
-		steps, _, err := s.clipIdea(ctx, a, nil, motion.Brief{Opening: &items.Media{Kind: "image"}}, ideas.Brief{}, []string{"data:image/webp;base64,AA=="})
+		clip := motion.Clip{Brief: motion.Brief{Opening: &items.Media{Kind: "image"}}, Pictures: []string{"data:image/webp;base64,AA=="}, Ask: s.Ask(a, nil), See: s.see(a, nil), Wait: WriterWait}
+		steps, err := clip.Idea(ctx, func(ask ideas.Ask) ideas.Compiler { return s.Compiler(ask, true) }, ideas.Brief{})
 		cancel()
 		if err == nil || steps != nil || blind != 0 {
 			t.Errorf("%s: got %+v, %v with %d asked blind", name, steps, err, blind)

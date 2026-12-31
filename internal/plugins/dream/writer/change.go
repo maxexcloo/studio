@@ -6,13 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
-	"strings"
 
 	"github.com/maxexcloo/studio/internal/library/guides"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
-	"github.com/maxexcloo/studio/internal/llm/prompts"
+	"github.com/maxexcloo/studio/internal/llm/rewriting"
 	"github.com/maxexcloo/studio/internal/llm/target"
-	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -37,27 +35,14 @@ func (s *Service) Changed(ctx context.Context, a accounts.Account, w Writing) (s
 	}
 	w.Known, w.about = s.hydrateLoRAAbout(ctx, a, w.Known, w.LoRAs)
 	w.strengths = s.strengths(ctx, a, w.Model)
-	written, err := write(ctx, s, a, models, w.ChangeMessages(a, target.GuideIn(w.Model, guides, w.run())), func(written *struct{ Prompt string }) string {
-		written.Prompt = strings.TrimSpace(written.Prompt)
-		switch {
-		case written.Prompt == "":
-			return "Your reply had no prompt."
-		case core.Normalised(written.Prompt) == core.Normalised(w.Source):
-			return "Your prompt is the source prompt unchanged; apply the change."
-		case prompts.RefersBack(written.Prompt) != "":
-			return `Your prompt refers to another prompt ("` + prompts.RefersBack(written.Prompt) + `"); write it to stand on its own.`
-		case core.Excluded(written.Prompt, w.Excluded):
-			return "Your prompt includes something their taste says never to include."
-		}
-		return ""
-	})
+	written, err := w.Applied(a, target.GuideIn(w.Model, guides, w.run())).Write(ctx, s.Ask(a, models))
 	if err != nil {
 		if !errors.Is(err, choosing.ErrNoModel) {
 			slog.Warn("Dream's writer failed", "error", err)
 		}
 		return "", err
 	}
-	return core.TrimPrompt(written.Prompt), nil
+	return core.TrimPrompt(written), nil
 }
 
 // AdaptPrompt rewrites sourcePrompt into the format and conventions of targetModel's prompting
@@ -68,29 +53,15 @@ func (s *Service) AdaptPrompt(ctx context.Context, a accounts.Account, models []
 	if err != nil {
 		slog.Warn("Dream's writer could not read the model's prompting guide", "model", targetModel, "error", err)
 	}
-	goal := "Rewrite the prompt for the image model " + targetModel + " following its prompting guide below. What it shows stays exactly the same, so models are compared fairly; change only its form, and drop wording that conflicts with the guide."
-	system := prompts.Lines(goal, prompts.Data("the prompt"), prompts.Content(a.Access.Features["uncensoredModels"]),
-		prompts.AmericanEnglish, prompts.JSON(`{"prompt": "<the prompt>"}`), target.GuideIn(targetModel, guides, target.GuideRun{Kind: "image"}))
-	user := prompts.Lines("Prompt: "+sourcePrompt, taste.Never(never))
-	written, err := write(ctx, s, a, models, []radiance.ChatMessage{{Role: "system", Content: system}, {Role: "user", Content: user}}, func(written *struct{ Prompt string }) string {
-		written.Prompt = strings.TrimSpace(written.Prompt)
-		switch {
-		case written.Prompt == "":
-			return "Your reply had no prompt."
-		case prompts.RefersBack(written.Prompt) != "":
-			return `Your prompt refers to another prompt ("` + prompts.RefersBack(written.Prompt) + `"); write it to stand on its own.`
-		case core.Excluded(written.Prompt, never):
-			return "Your prompt includes something their taste says never to include."
-		}
-		return ""
-	})
+	written, err := rewriting.Fitted{Prompt: sourcePrompt, Model: targetModel, Guide: target.GuideIn(targetModel, guides, target.GuideRun{Kind: "image"}),
+		Never: never, Explicit: a.Access.Features["uncensoredModels"]}.Write(ctx, s.Ask(a, models))
 	if err != nil {
 		if !errors.Is(err, choosing.ErrNoModel) {
 			slog.Warn("Dream's prompt adapter failed", "model", targetModel, "error", err)
 		}
 		return "", err
 	}
-	return core.TrimPrompt(written.Prompt), nil
+	return core.TrimPrompt(written), nil
 }
 
 // WriteComparisonPrompts adapts each non-source model side of a model comparison to that model's

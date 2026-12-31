@@ -8,6 +8,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/llm/rewriting"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/review"
@@ -65,11 +66,7 @@ func (s *Service) remake(ctx context.Context, account, id int64, model string, f
 		if err != nil {
 			return err
 		}
-		change := "Place every person as a real body could be, with their weight on something that can carry it and nothing passing through anything else."
-		if fault.where != "" {
-			change += " The last picture went wrong here: " + fault.where
-		}
-		written, err := s.writer.Changed(ctx, a, writer.Writing{Kind: "image", Model: model, Mode: "remake", Change: change, Source: c.prompt,
+		written, err := s.writer.Changed(ctx, a, writer.Writing{Kind: "image", Model: model, Mode: "remake", Change: rewriting.Placed(fault.where), Source: c.prompt,
 			Excluded: lean.Steering.Phrases()})
 		switch {
 		case err == nil:

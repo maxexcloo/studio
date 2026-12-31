@@ -18,7 +18,6 @@ import (
 	"github.com/maxexcloo/studio/internal/library/templates"
 	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/modelnames"
-	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	"github.com/maxexcloo/studio/internal/plugins/dream/projects"
 	"github.com/maxexcloo/studio/internal/plugins/dream/requests"
@@ -97,7 +96,7 @@ type builder struct {
 // Unwanted reports whether any prompt a card would run names what the account's Taste never includes.
 func Unwanted(c wire.Card, never []string) bool {
 	in := wire.ReadInputs(c.Inputs)
-	return slices.ContainsFunc(append(in.Prompts, c.Prompt), func(prompt string) bool { return core.Excluded(prompt, never) })
+	return slices.ContainsFunc(append(in.Prompts, c.Prompt), func(prompt string) bool { return taste.Excluded(prompt, never) })
 }
 
 // usable keeps the sources new work may build on: none whose prompt, caption or tags name a Taste
@@ -106,14 +105,14 @@ func Unwanted(c wire.Card, never []string) bool {
 // remain.
 func (b builder) usable(bases []learn.Base) []learn.Base {
 	bases = slices.DeleteFunc(bases, func(x learn.Base) bool {
-		return core.Excluded(strings.Join(append([]string{x.Prompt, x.Caption}, x.Tags...), "\n"), b.steering.Phrases()) || (!b.steering.On && !x.DreamLiked)
+		return taste.Excluded(strings.Join(append([]string{x.Prompt, x.Caption}, x.Tags...), "\n"), b.steering.Phrases()) || (!b.steering.On && !x.DreamLiked)
 	})
 	disliked := writer.SoftDislikes(b.steering)
 	if len(disliked) == 0 || len(bases) == 0 {
 		return bases
 	}
 	if preferred := slices.DeleteFunc(slices.Clone(bases), func(x learn.Base) bool {
-		return core.Excluded(x.Prompt, disliked)
+		return taste.Excluded(x.Prompt, disliked)
 	}); len(preferred) > 0 {
 		return preferred
 	}

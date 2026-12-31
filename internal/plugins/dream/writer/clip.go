@@ -10,9 +10,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library/guides"
 	"github.com/maxexcloo/studio/internal/library/templates"
-	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
-	"github.com/maxexcloo/studio/internal/llm/h3"
 	"github.com/maxexcloo/studio/internal/llm/ideas"
 	"github.com/maxexcloo/studio/internal/llm/motion"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
@@ -26,8 +24,6 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
-	"github.com/maxexcloo/studio/internal/store/provenance"
-	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // WriteClip fixes a video card's length and replaces its prompt with a motion prompt a chat model
@@ -60,9 +56,8 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 		}
 	}
 	sourcePrompt := c.Prompt
+	clip := motion.Clip{Wait: WriterWait, Avoided: w.Avoided}
 	brief := motion.Brief{Model: in.Model, Theme: w.Theme, Decided: w.Decided, Talk: w.Talk, Context: w.Context, Scene: c.Prompt, Taste: w.Taste, Never: w.Excluded, Explicit: a.Access.Features["uncensoredModels"]}
-	// notes say in Prompt History what the clip was written without, and what was chosen for its picture.
-	var notes []string
 	brief.Seconds, _ = core.Number(in.Params["seconds"])
 	loaded := learn.Names(learn.StackOf(in.Params["loras"]))
 	known, about := s.hydrateLoRAAbout(ctx, a, w.Known, append(slices.Clone(loaded), learn.Names(w.Offered)...))
@@ -93,7 +88,7 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 	}
 	if brief.Guides, err = guides.Texts(ctx, s.Store, a, radiance.Kin(models, in.Model)); err != nil {
 		slog.Warn("Dream's motion writer could not read the model's prompting guide", "model", in.Model, "error", err)
-		notes = append(notes, "Written without the model's prompting guide, which couldn't be read")
+		clip.Notes = append(clip.Notes, "Written without the model's prompting guide, which couldn't be read")
 	}
 	if w.Opening != 0 {
 		item, err := s.Store.Items.Media(ctx, a.ID, w.Opening)
@@ -104,9 +99,8 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 		}
 		brief.Opening = &item
 	}
-	var pictures []string
 	if picture := s.framePicture(ctx, brief.Opening); picture != "" {
-		pictures = []string{picture}
+		clip.Pictures = []string{picture}
 	}
 	if brief.Opening != nil {
 		from := *brief.Opening
@@ -125,9 +119,9 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 		return err
 	}
 	brief.Fresh = true
+	clip.Ask, clip.See = s.Ask(a, models), s.see(a, models)
 	if w.Choice.Open() && brief.Opening != nil {
-		var theme templates.Template
-		theme, pictures, err = s.pick(ctx, a, models, w.Choice, brief, pictures)
+		theme, err := pick(ctx, w.Choice, brief, &clip)
 		if err != nil {
 			slog.Warn("Dream could not choose what suits the clip's picture", "error", err)
 			resetLong()
@@ -135,11 +129,10 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 		}
 		brief.Theme = theme.Direction()
 		brief.Settle(theme.Decides())
-		notes = append(notes, "Pick for Me chose "+theme.Name)
+		clip.Notes = append(clip.Notes, "Pick for Me chose "+theme.Name)
 	}
 	if w.Modifiers.Open() && brief.Opening != nil {
-		var modifier templates.Template
-		modifier, pictures, err = s.pick(ctx, a, models, w.Modifiers, brief, pictures)
+		modifier, err := pick(ctx, w.Modifiers, brief, &clip)
 		switch {
 		case ctx.Err() != nil:
 			resetLong()
@@ -147,13 +140,13 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 		case err != nil:
 			// A clip needs no modifier, so it goes on without one.
 			slog.Warn("Dream could not choose a modifier for the clip", "error", err)
-			notes = append(notes, "Written without a modifier, as none could be chosen")
+			clip.Notes = append(clip.Notes, "Written without a modifier, as none could be chosen")
 		case modifier.Instruction == "":
-			notes = append(notes, "Dream chose no modifier")
+			clip.Notes = append(clip.Notes, "Dream chose no modifier")
 		default:
 			brief.Modifiers = []string{modifier.Instruction}
 			brief.Settle(modifier.Decides())
-			notes = append(notes, "Dream chose the "+modifier.Name+" modifier")
+			clip.Notes = append(clip.Notes, "Dream chose the "+modifier.Name+" modifier")
 		}
 	}
 	// A slow vision model leaves the text writer part of the wait, and once it fails the text writer
@@ -162,7 +155,8 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 		// A new idea's clip opens on the idea it was chosen for already.
 		base, err := s.ideasBrief(ctx, a, "video", w.Excluded)
 		if err == nil {
-			in.Ideas, pictures, err = s.clipIdea(ctx, a, models, brief, base, pictures)
+			clip.Brief = brief
+			in.Ideas, err = clip.Idea(ctx, func(ask ideas.Ask) ideas.Compiler { return s.Compiler(ask, true) }, base)
 		}
 		if err != nil {
 			slog.Warn("Dream could not come up with what the clip shows", "source", c.Source, "error", err)
@@ -171,54 +165,14 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 		}
 	}
 	brief.Concept, in.Guides = in.Ideas[0].Prompt, []string{guide}
-	ask := func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
-		if len(pictures) > 0 {
-			seen := brief
-			seen.Seeing = true
-			looked := seen.Messages()
-			looked[1].Images = pictures
-			if len(messages) > 2 {
-				looked = append(looked, messages[2:]...)
-			}
-			looking, cancel := context.WithTimeout(ctx, WriterWait/2)
-			reply, err := s.Assistant.AnswerSeeing(s.Writing(looking, a), s.Radiance, models, looked)
-			cancel()
-			if err == nil || asking.Declined("", err) {
-				return reply, err
-			}
-			if !errors.Is(err, choosing.ErrNoModel) {
-				slog.Warn("Dream's vision writer failed; falling back to text writer", "error", err)
-			}
-			pictures, notes = nil, append(notes, unseen)
-		}
-		return s.WriterReply(ctx, a, models, messages)
+	clip.Brief, clip.Given = brief, sourcePrompt+" "+w.Context
+	if brief.Opening != nil {
+		clip.Given += " " + brief.Opening.Caption
 	}
-	written, err := asking.Write(asking.WithJob(ctx, "motion"), brief.Messages(), ask, func(written *motion.Written) string {
-		problem := brief.Check(written)
-		if written.Usable() && c.Source == "extend" {
-			const repeats = "Your prompt repeats the previous clip's prompt; continue from where it ended with a new beat and fresh camera move instead of replaying it."
-			got, prev := h3.Descriptive(written.Prompt), h3.Descriptive(sourcePrompt)
-			if core.Normalised(got) == core.Normalised(prev) {
-				return written.Refuse(repeats)
-			}
-			if wording.Overlap(got, prev, "") >= wording.Repeating {
-				problem = written.Fault(problem, repeats)
-			}
-		}
-		if !written.Usable() {
-			return problem
-		}
-		given := sourcePrompt + " " + w.Context
-		if brief.Opening != nil {
-			given += " " + brief.Opening.Caption
-		}
-		if i := slices.IndexFunc(w.Avoided, func(phrase string) bool {
-			return core.Excluded(written.Prompt, []string{phrase}) && !core.Excluded(given, []string{phrase})
-		}); i >= 0 {
-			return written.Refuse(`Your prompt includes "` + w.Avoided[i] + `", which their taste dislikes; rewrite it without that.`)
-		}
-		return problem
-	})
+	if c.Source == "extend" {
+		clip.Before = sourcePrompt
+	}
+	written, err := clip.Write(ctx)
 	if err != nil {
 		if !errors.Is(err, choosing.ErrNoModel) {
 			slog.Warn("Dream's motion writer failed; skipping static animate fallback", "source", c.Source, "error", err)
@@ -228,7 +182,7 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 	}
 	c.Prompt = core.TrimPrompt(written.Prompt)
 	written.Note(&in.Ideas[0])
-	for _, note := range notes {
+	for _, note := range clip.Notes {
 		if !strings.Contains(in.Ideas[0].Detail, note) {
 			in.Ideas[0].Detail = strings.TrimPrefix(in.Ideas[0].Detail+" · "+note, " · ")
 		}
@@ -285,7 +239,7 @@ func (s *Service) WriteRemasterPrompt(ctx context.Context, a accounts.Account, c
 	if slices.Contains(in.Roles, "end") {
 		brief.Closing = &items.Media{Kind: "image"}
 	}
-	written, err := write(ctx, s, a, models, brief.Adapt(c.Prompt), brief.CheckAdapted)
+	written, err := brief.Fit(ctx, c.Prompt, s.Ask(a, models))
 	if err != nil {
 		if !errors.Is(err, choosing.ErrNoModel) {
 			slog.Warn("Dream's remaster adapter failed", "model", in.Model, "error", err)
@@ -296,63 +250,16 @@ func (s *Service) WriteRemasterPrompt(ctx context.Context, a accounts.Account, c
 	return nil
 }
 
-// clipIdea chooses what a clip shows, with a model that reads images looking at the picture it opens on
-// where there is one, and otherwise from what is written of it. A refusal is final, as the motion writer's
-// is. It returns the picture for the motion writer, or none once no model could look at it.
-func (s *Service) clipIdea(ctx context.Context, a accounts.Account, models []radiance.Model, brief motion.Brief, base ideas.Brief, pictures []string) ([]provenance.PromptStep, []string, error) {
-	if len(pictures) > 0 {
-		brief.Seeing = true
-		seen := brief.Ideas(base)
-		seen.Images = pictures
-		looking, cancel := context.WithTimeout(ctx, WriterWait/3)
-		defer cancel()
-		steps, err := s.chooseBy(looking, s.Compiler(func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
-			// Summing up recent work needs no eyes.
-			if !slices.ContainsFunc(messages, func(m radiance.ChatMessage) bool { return len(m.Images) > 0 }) {
-				return s.WriterReply(ctx, a, models, messages)
-			}
-			return s.Assistant.AnswerSeeing(s.Writing(ctx, a), s.Radiance, models, messages)
-		}, true), seen, 1)
-		if err == nil {
-			return steps, pictures, nil
-		}
-		if asking.Declined("", err) || ctx.Err() != nil {
-			return nil, nil, err
-		}
-		if !errors.Is(err, choosing.ErrNoModel) {
-			slog.Warn("Dream's vision writer could not come up with what the clip shows; falling back to text writer", "error", err)
-		}
-		brief.Seeing = false
+// see is how Dream's writing is answered for an account by a model that reads images.
+func (s *Service) see(a accounts.Account, models []radiance.Model) ideas.Ask {
+	return func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
+		return s.Assistant.AnswerSeeing(s.Writing(ctx, a), s.Radiance, models, messages)
 	}
-	steps, err := s.choose(ctx, a, models, brief.Ideas(base), 1)
-	if err == nil && brief.Opening != nil {
-		steps[0].Detail = strings.TrimPrefix(steps[0].Detail+" · "+unseen, " · ")
-	}
-	return steps, nil, err
 }
 
-// unseen says a clip's writer had only words for the picture it opens on.
-const unseen = "Written from the picture's description, not from looking at it"
-
-// pick makes a choice, a project's Pick for Me or a modifier, for the picture a clip opens on, with a model that sees it, else
-// from what is written of it. It returns the picture for what is asked next, or none once no model could look at it,
-// so a slow vision model is waited for once.
-func (s *Service) pick(ctx context.Context, a accounts.Account, models []radiance.Model, choice templates.Choice, brief motion.Brief, pictures []string) (templates.Template, []string, error) {
-	picked, err := choice.Make(ctx, prompts.Lines(brief.Source(), brief.Context, taste.Taste(brief.Taste)), pictures, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
-		if len(pictures) > 0 {
-			looking, cancel := context.WithTimeout(ctx, WriterWait/3)
-			reply, err := s.Assistant.AnswerSeeing(s.Writing(looking, a), s.Radiance, models, messages)
-			cancel()
-			if err == nil || asking.Declined("", err) || ctx.Err() != nil {
-				return reply, err
-			}
-			pictures = nil
-		}
-		messages = slices.Clone(messages)
-		messages[1].Images = pictures
-		return s.WriterReply(ctx, a, models, messages)
-	})
-	return picked, pictures, err
+// pick makes a choice, a project's Pick for Me or a modifier, for the picture a clip opens on (motion.Clip.Look).
+func pick(ctx context.Context, choice templates.Choice, brief motion.Brief, clip *motion.Clip) (templates.Template, error) {
+	return choice.Make(ctx, prompts.Lines(brief.Source(), brief.Context, taste.Taste(brief.Taste)), clip.Pictures, clip.Look)
 }
 
 // framePicture is the picture a clip opens on, for a model that reads images: an image's

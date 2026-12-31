@@ -3,22 +3,11 @@ package core
 import (
 	"context"
 	"database/sql"
-	"slices"
 	"strconv"
 	"strings"
-	"unicode"
 
-	"github.com/maxexcloo/studio/internal/llm/h3"
-	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/store/database"
 )
-
-// Excluded reports whether a prompt names a word or tag the account's Taste never includes, leaving
-// out the labels of a model's format.
-func Excluded(prompt string, never []string) bool {
-	text := h3.Descriptive(prompt)
-	return slices.ContainsFunc(never, func(e string) bool { return taste.Names(text, e) })
-}
 
 // Number reads a request number, which seconds carry as text.
 func Number(value any) (float64, bool) {
@@ -94,23 +83,4 @@ func Column(ctx context.Context, tx *sql.Tx, query string, args ...any) ([]strin
 		var value string
 		return value, rows.Scan(&value)
 	})
-}
-
-// Distinct keeps up to limit non-empty values, each once, ignoring case and punctuation.
-func Distinct(values []string, limit int) []string {
-	seen := map[string]bool{}
-	var out []string
-	for _, value := range values {
-		key := Normalised(value)
-		if key != "" && !seen[key] && len(out) < limit {
-			seen[key] = true
-			out = append(out, strings.TrimSpace(value))
-		}
-	}
-	return out
-}
-
-// Normalised is text's letters and digits in lower case, its words one space apart.
-func Normalised(text string) string {
-	return strings.Join(strings.FieldsFunc(strings.ToLower(text), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) }), " ")
 }

@@ -10,20 +10,18 @@ import (
 	"math/rand/v2"
 	"regexp"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/generation"
 	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
+	"github.com/maxexcloo/studio/internal/llm/ideas"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
-	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/deck"
 	"github.com/maxexcloo/studio/internal/plugins/dream/generate"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
-	"github.com/maxexcloo/studio/internal/plugins/dream/projects"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/plugins/dream/writer"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
@@ -36,7 +34,6 @@ import (
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
 	"github.com/maxexcloo/studio/internal/store/statistics"
-	"github.com/maxexcloo/studio/internal/wording"
 )
 
 const (
@@ -542,13 +539,11 @@ func adult(appearance string) bool {
 	return !under18 && (stated || decade.MatchString(appearance))
 }
 
-type writtenCharacter struct{ Name, Appearance string }
-
 // writeCharacter names a character and writes their appearance on a local text model, from words
 // about them or, without any, as someone new inside what the account likes. Each is an adult,
 // unlike the characters it saved and turned down.
-func (s *Service) writeCharacter(ctx context.Context, a accounts.Account, words string, m pictureMaker) (writtenCharacter, error) {
-	var none writtenCharacter
+func (s *Service) writeCharacter(ctx context.Context, a accounts.Account, words string, m pictureMaker) (ideas.Person, error) {
+	var none ideas.Person
 	if s.Assistant == nil {
 		return none, choosing.ErrNoModel
 	}
@@ -569,11 +564,8 @@ func (s *Service) writeCharacter(ctx context.Context, a accounts.Account, words 
 	}); err != nil {
 		return none, err
 	}
-	system := []string{prompts.WriteCharacter, `They are always an adult: "appearance" states their age in years.`, prompts.AmericanEnglish, prompts.Content(a.Access.Features["uncensoredModels"])}
-	var user []string
-	if words != "" {
-		user = append(user, "Words: "+words)
-	} else {
+	person := ideas.NewPerson{Words: words, Never: m.lean.Steering.Phrases(), Explicit: a.Access.Features["uncensoredModels"], Adult: adult}
+	if words == "" {
 		liked, err := s.Taste().Inspiration(ctx, m.lean.Facts, a.ID, "dream")
 		if err != nil {
 			return none, err
@@ -584,45 +576,17 @@ func (s *Service) writeCharacter(ctx context.Context, a accounts.Account, words 
 		}
 		rng := rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
 		rng.Shuffle(len(liked), func(i, j int) { liked[i], liked[j] = liked[j], liked[i] })
-		system = append(system, "Nobody describes them to you: make up someone new, whom the person would like to see again and again, inside what their taste and liked prompts say of people, and copy nobody from a prompt.")
-		user = append(user, "Taste profile:\n- "+strings.Join(m.lean.Steering.Sampled(rng, plugin.SampledTaste).Lines(), "\n- "), "Liked prompts:")
+		person.Taste = m.lean.Steering.Sampled(rng, plugin.SampledTaste).Lines()
 		for _, l := range liked[:min(len(liked), characterLikes)] {
-			user = append(user, "- "+wording.Line(l.Prompt, writer.LikeCharacters))
+			person.Liked = append(person.Liked, l.Prompt)
 		}
 	}
-	if len(known) > 0 {
-		user = append(user, "People they already have or turned down; make this one clearly different, with another name:")
-		for _, line := range projects.Describe(known) {
-			user = append(user, "- "+wording.Line(line, writer.IdeaCharacters))
-		}
+	for _, c := range known {
+		person.Known = append(person.Known, ideas.Person{Name: c.Name, Appearance: c.Appearance})
 	}
-	never := m.lean.Steering.Phrases()
-	user = append(user, taste.Never(never))
 	ctx, cancel := context.WithTimeout(ctx, writer.WriterWait)
 	defer cancel()
-	messages := []radiance.ChatMessage{{Role: "system", Content: prompts.Lines(system...)}, {Role: "user", Content: prompts.Lines(user...)}}
-	reply := func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
+	return person.Write(ctx, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
 		return s.Assistant.AnswerLocal(s.writer.Writing(ctx, a), s.Radiance, m.Listed, messages)
-	}
-	return asking.Write(asking.WithJob(ctx, "dream"), messages, reply, func(c *writtenCharacter) string {
-		c.Name, c.Appearance = wording.Line(c.Name, 80), wording.Line(c.Appearance, 1000)
-		switch {
-		case c.Name == "" || c.Appearance == "":
-			return `Your reply needs a "name" and an "appearance".`
-		case !adult(c.Appearance):
-			return `State an adult's age in years in "appearance", and nothing that reads as younger than 18.`
-		case slices.ContainsFunc(known, func(k characters.Character) bool { return strings.EqualFold(k.Name, c.Name) }):
-			return "They already have or turned down someone named " + c.Name + "; choose another name."
-		}
-		if i := slices.IndexFunc(never, func(phrase string) bool { return core.Excluded(c.Appearance, []string{phrase}) }); i >= 0 {
-			return `Your appearance includes "` + never[i] + `", which their taste says never to include.`
-		}
-		// Someone from Taste's old cast is kept, whoever they are like.
-		if words == "" && slices.ContainsFunc(known, func(k characters.Character) bool {
-			return wording.Overlap(k.Appearance, c.Appearance, "") >= wording.Repeating
-		}) {
-			return "They are too like someone they already have or turned down; make up someone clearly different."
-		}
-		return ""
 	})
 }
