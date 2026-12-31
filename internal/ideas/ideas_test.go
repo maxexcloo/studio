@@ -2,6 +2,7 @@ package ideas
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -358,5 +359,39 @@ func TestIdeasStartFromWhatTheBriefOpensOn(t *testing.T) {
 		if system, user := w.asked[0].Content, w.asked[1].Content; !strings.HasSuffix(user, want) || strings.Contains(system, "a different starting point in what they like") != (opens == "") {
 			t.Errorf("opening on %q asked:\n%s\n%s", opens, system, user)
 		}
+	}
+}
+
+// Ideas named now may be kept as JSON and chosen from later, as Choose would at once, and a turn for the embedding
+// model goes ahead of a wait lately given up on.
+func TestIdeasNamedNowAreChosenLater(t *testing.T) {
+	t.Parallel()
+	w := &writer{list: func(int) string {
+		return `{"ideas":["boats at the harbor","fog over a pier","a fox in the woods","a baker at dawn","a dune at noon","rain on the dock"]}`
+	}}
+	compiler := Compiler{Ask: w.ask, Embed: meaning, Embedder: "embed", Memory: NewMemory(), Background: true}
+	named, err := compiler.Name(t.Context(), Brief{}, 2)
+	if err != nil || len(named.Ideas) != 6 || named.Wanted != 2 || len(named.Plan.Ideas) != 0 {
+		t.Fatalf("named %+v, %v", named, err)
+	}
+	raw, err := json.Marshal(named)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kept Candidates
+	if err := json.Unmarshal(raw, &kept); err != nil {
+		t.Fatal(err)
+	}
+	compiler.Memory.wait()
+	if plan := compiler.Keep(t.Context(), Brief{}, kept); plan.Compared != "" || len(plan.Ideas) != 2 || len(plan.Lost) != 1 {
+		t.Errorf("while its turn is given up on: %+v", plan)
+	}
+	compiler.Turn = true
+	first := compiler.Keep(t.Context(), Brief{}, kept)
+	if first.Compared != "embed" || len(first.Ideas) != 2 || len(first.Lost) != 0 || first.Given != 6 {
+		t.Errorf("in its turn: %+v", first)
+	}
+	if again := compiler.Keep(t.Context(), Brief{}, kept); !slices.Equal(again.Ideas, first.Ideas) {
+		t.Errorf("chose %q, then %q", first.Ideas, again.Ideas)
 	}
 }

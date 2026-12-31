@@ -173,7 +173,7 @@ func (q *Queue) waitsFor(job jobs.Job, others company, ahead []int64) *hold {
 	if others.quiet {
 		return &hold{why: WaitingForIdle}
 	}
-	if job.Background() && q.textHolds > 0 {
+	if job.Background() && q.holdsDream() {
 		return &hold{why: WaitingForWork}
 	}
 	if others.turn && q.turn.model != job.Model && q.hasTurn(q.turn.model) {

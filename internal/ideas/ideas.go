@@ -55,6 +55,9 @@ type Compiler struct {
 	// Background says Embed waits its turn behind other work, so what it runs out of time for holds back
 	// only other background calls.
 	Background bool
+	// Turn says background work has its turn already (radiance.Background.InGap), so one it lately gave up waiting
+	// for doesn't hold it back.
+	Turn bool
 	// Memory keeps digests and embeddings between calls; nil keeps none.
 	Memory *Memory
 }
@@ -155,11 +158,30 @@ func (n named) Usable() bool { return n.usable }
 
 // Choose names ideas for a brief and keeps the n furthest from recent work and one another.
 func (c Compiler) Choose(ctx context.Context, b Brief, n int) (Plan, error) {
+	named, err := c.Name(ctx, b, n)
+	if err != nil {
+		return Plan{}, err
+	}
+	return c.Keep(ctx, b, named), nil
+}
+
+// Candidates are the ideas a text model named for a brief, before any are chosen (Keep). It may be kept as JSON, and
+// chosen from later.
+type Candidates struct {
+	// Plan is all but the ideas kept and how they were compared, or the whole of it where Ideas is empty.
+	Plan Plan `json:"plan"`
+	// Ideas are those to choose from, and Wanted how many to keep.
+	Ideas  []string `json:"ideas,omitempty"`
+	Wanted int      `json:"wanted,omitempty"`
+}
+
+// Name is Choose's first half: it names ideas for a brief, and leaves n to be chosen from them.
+func (c Compiler) Name(ctx context.Context, b Brief, n int) (Candidates, error) {
 	if c.Ask == nil {
-		return Plan{}, radiance.ErrNoModel
+		return Candidates{}, radiance.ErrNoModel
 	}
 	if n < 1 {
-		return Plan{}, nil
+		return Candidates{}, nil
 	}
 	plan := Plan{}
 	var lost string
@@ -192,7 +214,7 @@ func (c Compiler) Choose(ctx context.Context, b Brief, n int) (Plan, error) {
 		return strings.TrimSpace(fmt.Sprintf(`%d of the ideas in "ideas" can be used, and %d are needed; name others. `, len(usable), n) + why)
 	})
 	if err != nil {
-		return Plan{}, err
+		return Candidates{}, err
 	}
 	plan.Given, plan.Writer, plan.Listed = len(usable), writers.Last(), reply.Listed && !b.Whole
 	if plan.Listed {
@@ -201,23 +223,35 @@ func (c Compiler) Choose(ctx context.Context, b Brief, n int) (Plan, error) {
 			plan.Lost = append(plan.Lost, fmt.Sprintf("The first %d of the %d the request lists", most, len(usable)))
 		}
 		plan.Ideas = usable[:min(most, len(usable))]
-		return plan, nil
+		return Candidates{Plan: plan}, nil
 	}
 	if len(usable) <= n {
 		if plan.Ideas = usable; len(usable) < n {
 			plan.Lost = append(plan.Lost, fmt.Sprintf("Only %d of %d ideas could be used", len(usable), n))
 		}
-		return plan, nil
+		return Candidates{Plan: plan}, nil
 	}
-	picked, compared, lost := c.Select(ctx, b, usable, n)
+	return Candidates{Plan: plan, Ideas: usable, Wanted: n}, nil
+}
+
+// Keep is Choose's second half: it keeps those of the named ideas furthest from the brief's recent work and one
+// another, comparing them by meaning where the embedding model answers.
+func (c Compiler) Keep(ctx context.Context, b Brief, named Candidates) Plan {
+	plan := named.Plan
+	if len(named.Ideas) == 0 {
+		return plan
+	}
+	picked, compared, lost := c.Select(ctx, b, named.Ideas, named.Wanted)
+	plan.Compared = compared
+	// The plan named may be chosen from again.
+	plan.Lost, plan.Ideas = slices.Clone(plan.Lost), nil
 	if lost != "" {
 		plan.Lost = append(plan.Lost, lost)
 	}
-	plan.Compared = compared
 	for _, i := range picked {
-		plan.Ideas = append(plan.Ideas, usable[i])
+		plan.Ideas = append(plan.Ideas, named.Ideas[i])
 	}
-	return plan, nil
+	return plan
 }
 
 // several is how many ideas are asked for to keep n.
@@ -336,7 +370,7 @@ func (c Compiler) vectors(ctx context.Context, texts []string) ([][]float32, str
 	if len(missing) == 0 {
 		return out, ""
 	}
-	if why := c.Memory.resting(c.Background); why != "" {
+	if why := c.Memory.resting(c.Background && !c.Turn); why != "" {
 		return nil, why
 	}
 	wait := embedWait

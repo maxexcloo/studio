@@ -140,7 +140,9 @@ type Queue struct {
 	// textHolds counts background text requests that wait for or hold the GPUs, which Dream's
 	// next run waits out (TextTurn, BetweenDream). textWake closes and swaps when a paced model finishes.
 	textHolds int
-	textWake  chan struct{}
+	// gapHolds counts callers of DreamGap, whom Dream's next run waits out once its current one has ended.
+	gapHolds int
+	textWake chan struct{}
 	// storage is set while Studio can't write to its data folder, and closes once it can (keep), looking
 	// every storagePoll; q.mu guards it. saveDelays are the waits between tries at keeping a result.
 	storage     chan struct{}
