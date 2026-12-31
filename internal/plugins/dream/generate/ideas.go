@@ -61,9 +61,8 @@ func (b builder) steered() (wire.Card, error) {
 const clipProjectShare = .25
 
 // idea is a new idea: a project's brief, a prompt learnt from the account's likes, or exploration,
-// on a model drawn from the mix. Exploring takes turns over trying another model, an untried LoRA
-// and a new concept alone. A new clip animates a gallery image not yet animated, liked ones first,
-// but for its exploring turns, of which half write their own opening scene, and its project and cloud
+// on a model drawn from the mix. Exploring takes turns over trying another model and a new concept alone.
+// A new clip animates a gallery image not yet animated, liked ones first, but for its exploring turns, of which half write their own opening scene, and its project and cloud
 // turns, which all do; without such an image every clip's opening scene is written.
 func (b builder) idea() (wire.Card, error) {
 	clips := b.kind == "video"
@@ -115,9 +114,8 @@ func (b builder) idea() (wire.Card, error) {
 	}
 	fixedModel := onCloud
 	params := map[string]any{}
-	// made is a taste idea made as its basis was: on its model, at its size, with its LoRAs.
+	// made is a taste idea made as its basis was: on its model, at its size.
 	var made bool
-	loraLean := b.steering.TraitLean("loras")
 	var c wire.Card
 	var aim, approach, basis string
 	var origin int64
@@ -136,17 +134,8 @@ func (b builder) idea() (wire.Card, error) {
 		if slices.Contains(b.models, source.Model) && b.rng.IntN(2) == 0 {
 			made = true
 			in.Model, params, onCloud = source.Model, learn.Carried(source.Params), false
-			// A LoRA Taste never wants, no longer installed or shown enough lately is left off, and where
-			// that leaves none the writer is offered others in its place.
-			stack := learn.StackOf(params["loras"])
-			kept := slices.DeleteFunc(slices.Clone(stack), func(l wire.LoRA) bool {
-				return !slices.Contains(b.catalogue[in.Model], l.Name) || b.mix.Overused(l.Name)
-			})
-			if delete(params, "loras"); len(kept) > 0 {
-				params["loras"] = kept
-			} else if slices.ContainsFunc(stack, func(l wire.LoRA) bool { return b.mix.Overused(l.Name) }) && loraLean >= 1 {
-				offered = b.offer(in.Model, slices.DeleteFunc(slices.Clone(b.catalogue[in.Model]), b.mix.Overused), nil)
-			}
+			// Its LoRAs stay behind: they wait their turn as any do.
+			delete(params, "loras")
 		}
 	} else {
 		c = wire.Card{Source: "explore"}
@@ -155,26 +144,13 @@ func (b builder) idea() (wire.Card, error) {
 		if other != "" && !fixedModel {
 			open = append(open, "model")
 		}
-		var fresh string
-		if !onCloud && loraLean >= 1 {
-			fitting := slices.DeleteFunc(slices.Clone(b.catalogue[in.Model]), func(name string) bool {
-				return b.learnt.LoRAs.Conflict(nil, name, "") != ""
-			})
-			if fresh = b.mix.Untried(fitting, b.rng); fresh != "" {
-				open = append(open, "lora")
-			}
-		}
 		switch append(open, "prompt")[b.mix.Explored%(len(open)+1)] {
 		case "model":
 			in.Model, c.Reason, aim = other, b.trying(other), "another model, so show what it does well"
 			if b.mix.LessLiked(other) {
 				approach = lessLikedApproach
-				if loraLean >= 1 {
-					offered = b.experiment(other, b.catalogue[other], params)
-				}
+				b.experiment(other, params)
 			}
-		case "lora":
-			params["loras"], c.Reason, aim = []wire.LoRA{b.learnt.Recorded(fresh)}, "Trying the "+b.learnt.LoRAs.Name(fresh)+" LoRA", "the "+fresh+" LoRA"
 		default:
 			c.Reason, aim = "Exploring a new concept", newConcept
 		}
@@ -182,23 +158,15 @@ func (b builder) idea() (wire.Card, error) {
 		c.Prompt = "A new idea exploring " + aim + "."
 	}
 	// What comparisons taught steers ideas only while Dream's taste is on. An experiment on a less liked
-	// model has chosen its own LoRAs and guidance.
+	// model has chosen its own guidance.
 	if b.steering.On && !onCloud && !made && approach == "" {
-		_, exploring := params["loras"]
-		b.prefer(in.Model, params)
-		// A LoRA drawn so, with a few others for the model, is only offered to the writer, which loads
-		// one where it suits the idea it writes; a LoRA being explored is the idea's point.
-		if drawn := learn.StackOf(params["loras"]); !exploring && len(drawn) > 0 {
-			offered = b.offer(in.Model, b.catalogue[in.Model], drawn)
-			delete(params, "loras")
-		}
+		learn.Prefer(params, in.Model, b.learnt)
 	}
-	// Taste leaning away from LoRAs loads none; leaning to them offers some of the model's.
-	if !made && loraLean < 1 {
-		offered = nil
-		delete(params, "loras")
-	} else if !made && loraLean > 1 && !onCloud && len(offered) == 0 && params["loras"] == nil && approach == "" {
-		offered = b.offer(in.Model, b.catalogue[in.Model], nil)
+	if !onCloud {
+		offered = b.offer(slices.DeleteFunc(slices.Clone(b.catalogue[in.Model]), func(name string) bool {
+			return b.learnt.LoRAs.Conflict(nil, name, "") != ""
+		}))
+		in.Offered = learn.Names(offered)
 	}
 	if !onCloud && !made {
 		b.aspect(in.Model, params)
@@ -209,7 +177,7 @@ func (b builder) idea() (wire.Card, error) {
 	if onCloud {
 		c.Provider = provenance.ProviderCloud
 	}
-	*b.draft = writer.Writing{Template: c.Prompt, Kind: b.kind, Model: in.Model, LoRAs: learn.Names(learn.StackOf(params["loras"])),
+	*b.draft = writer.Writing{Template: c.Prompt, Kind: b.kind, Model: in.Model,
 		Aim: aim, Approach: approach, Basis: basis, Origin: origin, Liked: b.liked(c.Source == "explore", basis), Offered: offered, Known: b.learnt.LoRAs,
 		Shape: b.shapes[in.Model], Card: b.cards[in.Model], Lean: b.steering, OnCloud: onCloud, Sized: made}
 	return wire.WithInputs(c, in), nil

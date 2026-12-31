@@ -171,9 +171,9 @@ func TestNewIdeasTakeTurnsOnCloudModels(t *testing.T) {
 	}
 }
 
-// A taste idea is made as its basis was, so it looks like what they made: the basis's model, size
-// and LoRAs, whatever the mix or the writer would choose.
-func TestTasteIdeasKeepTheirBasisModelSizeAndLoRAs(t *testing.T) {
+// A taste idea is made as its basis was, so it looks like what they made: the basis's model and size,
+// whatever the mix or the writer would choose.
+func TestTasteIdeasKeepTheirBasisModelAndSize(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamtest.DreamStore(t)
@@ -205,8 +205,8 @@ func TestTasteIdeasKeepTheirBasisModelSizeAndLoRAs(t *testing.T) {
 	}
 	var in wire.Inputs
 	_ = json.Unmarshal(c.Inputs, &in)
-	if c.Source != "taste" || in.Model != "theirs" || in.Params["size"] != "832x1248" || !slices.Equal(learn.Names(learn.StackOf(in.Params["loras"])), []string{"grain"}) || !draft.Sized {
-		t.Fatalf("a taste idea should keep its basis's model, size and installed LoRAs: %+v %+v", c, in)
+	if c.Source != "taste" || in.Model != "theirs" || in.Params["size"] != "832x1248" || in.Params["loras"] != nil || !draft.Sized {
+		t.Fatalf("a taste idea should keep its basis's model and size: %+v %+v", c, in)
 	}
 }
 
@@ -231,7 +231,7 @@ func TestClipsTakeTheirModelsFavouredLoRAs(t *testing.T) {
 	for i := range 20 {
 		if err := db.Read(ctx, func(tx *sql.Tx) error {
 			b := builder{tx: tx, ctx: ctx, account: a, kind: "video", models: []string{"clip"}, steering: taste.Steering{On: true},
-				cards: map[string]capability.Set{"clip": {StartFrame: true}}, rng: rand.New(rand.NewPCG(uint64(i), 3)),
+				cards: map[string]capability.Set{"clip": {StartFrame: true}}, rng: rand.New(rand.NewPCG(uint64(i), 3)), mix: learn.Mix{Turns: learn.Turns{Plain: 2}},
 				catalogue: learn.Suited(map[string][]string{"clip": {"motion", "widen"}}, k)}
 			b.learnt.LoRAs, b.learnt.Scores = k, map[string]float64{"lora:motion": 1, "lora:widen": .5}
 			c, err := b.animate()
@@ -253,10 +253,8 @@ func TestClipsTakeTheirModelsFavouredLoRAs(t *testing.T) {
 	}
 }
 
-// A clip on a model whose LoRAs Dream hasn't had judged offers an unjudged LoRA to the motion
-// writer, and once every LoRA has been judged (with no comparison scores yet), keeps offering
-// judged non-poor LoRAs weighted by mix weight.
-func TestClipsTryUnjudgedAndJudgedVideoLoRAs(t *testing.T) {
+// A clip's writer is offered LoRAs when its turn comes, but never one liked poorly or ruled out.
+func TestClipsOfferTheLoRAsInLine(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamtest.DreamStore(t)
@@ -270,55 +268,23 @@ func TestClipsTryUnjudgedAndJudgedVideoLoRAs(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	// Untried LoRA is offered to the motion writer.
-	if err := db.Read(ctx, func(tx *sql.Tx) error {
-		b := builder{tx: tx, ctx: ctx, account: a, kind: "video", models: []string{"clip"}, steering: taste.Steering{On: true},
-			cards: map[string]capability.Set{"clip": {StartFrame: true}}, rng: dreamtest.Seeded(),
-			catalogue: map[string][]string{"clip": {"motion"}}}
-		b.learnt.Scores = map[string]float64{"lora:still_ink": 3}
-		c, err := b.animate()
-		if err != nil {
+	for plain, want := range map[int][]string{1: {}, 2: {"good", "new"}} {
+		m := learn.Mix{Judged: map[string]learn.Tally{"lora:good": {Liked: 8, Total: 10}, "lora:poor": {Liked: 2, Total: 20}}, Turns: learn.Turns{Plain: plain},
+			Lean: learn.Leaning{Steering: taste.Steering{On: true, Never: taste.Side{Refs: []taste.Ref{{Kind: "loras", ID: "avoided", Never: true}}}}}}
+		if err := db.Read(ctx, func(tx *sql.Tx) error {
+			b := builder{tx: tx, ctx: ctx, account: a, kind: "video", models: []string{"clip"}, steering: taste.Steering{On: true},
+				cards: map[string]capability.Set{"clip": {StartFrame: true}}, rng: dreamtest.Seeded(), mix: m,
+				catalogue: map[string][]string{"clip": {"new", "good", "poor", "avoided"}}}
+			c, err := b.animate()
+			got := learn.Names(c.Clip.Offered)
+			slices.Sort(got)
+			if !slices.Equal(got, want) {
+				t.Errorf("after %d plain clips the writer was offered %v, want %v", plain, got, want)
+			}
 			return err
+		}); err != nil {
+			t.Fatal(err)
 		}
-		if len(c.Clip.Offered) != 1 || c.Clip.Offered[0] != (wire.LoRA{Name: "motion", Weight: 1}) {
-			t.Fatalf("expected unjudged LoRA to be offered to motion writer: %+v", c.Clip.Offered)
-		}
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	// Once all video LoRAs have been judged (untried exhausted) with no positive comparison score,
-	// judged non-poor video LoRAs keep being offered while poor/avoided ones are excluded.
-	m := learn.Mix{
-		Judged: map[string]learn.Tally{
-			"lora:good": {Liked: 8, Total: 10},
-			"lora:poor": {Liked: 2, Total: 20},
-		},
-		Lean: learn.Leaning{Steering: taste.Steering{On: true,
-			Never: taste.Side{Refs: []taste.Ref{{Kind: "loras", ID: "avoided", Never: true}}}}},
-	}
-	if got := m.Untried([]string{"good", "poor", "avoided"}, dreamtest.Seeded()); got != "" {
-		t.Fatalf("expected untried to be exhausted, got %q", got)
-	}
-	params := map[string]any{}
-	learn.Prefer(params, "clip", []string{"good", "poor", "avoided"}, learn.Learnt{}, 0, m, dreamtest.Seeded())
-	if got := learn.Names(learn.StackOf(params["loras"])); !slices.Equal(got, []string{"good"}) {
-		t.Fatalf("prefer should fall back to mix-weighted judged LoRA when untried is exhausted, got %v", got)
-	}
-	if err := db.Read(ctx, func(tx *sql.Tx) error {
-		b := builder{tx: tx, ctx: ctx, account: a, kind: "video", models: []string{"clip"}, steering: taste.Steering{On: true},
-			cards: map[string]capability.Set{"clip": {StartFrame: true}}, rng: dreamtest.Seeded(), mix: m,
-			catalogue: map[string][]string{"clip": {"good", "poor", "avoided"}}}
-		c, err := b.animate()
-		if err != nil {
-			return err
-		}
-		if got := learn.Names(c.Clip.Offered); !slices.Equal(got, []string{"good"}) {
-			t.Fatalf("animate should keep offering judged non-poor LoRAs and exclude poor/avoided ones: %v", got)
-		}
-		return nil
-	}); err != nil {
-		t.Fatal(err)
 	}
 }
 
