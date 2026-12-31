@@ -62,7 +62,7 @@ const qualityReply = `"whole": true or false, "fault": "<what is wrong with a bo
 func qualityCheck(prompt string, projectBrief *wire.Brief, wantCaption bool) string {
 	lines := []string{
 		"Check this AI-generated image for faults. Mark each of these from 1 (ruined) to 10 (faultless), judging only what is visible:",
-		"- whole: not a mark but true or false. It is false only where " + prompts.Malformed + ", or where someone the prompt has once is there a second time. " + prompts.NoFault + " Nor is anything the prompt asks for or its style draws on purpose.",
+		"- whole: not a mark but true or false. It is false only for " + prompts.Malformed + ", or where someone the prompt has once is there a second time. " + prompts.NoFault + " Nor is anything the prompt asks for or its style draws on purpose.",
 		"- artifacts: noise, smears, banding, grid or dot patterns, melted detail, waxy or plastic-looking surfaces.",
 		"- anatomy: faces, hands, limbs and proportions are right; 10 when it shows no people or animals.",
 		"- placement: each person sits, lies, leans and stands on, in and beside things as a real body could, with their weight on something that can carry it, nothing passing through furniture, walls or another body, and a posture one could hold; 10 when it shows no people or animals.",
