@@ -18,6 +18,8 @@ import (
 // The rest of Studio's tools choose models and check requests as generate does, through the
 // functions here: generation's, with what it refuses put as a tool's refusal.
 
+type services struct{ plugin.Services }
+
 // generation is the domain the generation tools are adapters over.
 func (s services) generation() generation.Service { return generation.Service{Services: s.Services} }
 

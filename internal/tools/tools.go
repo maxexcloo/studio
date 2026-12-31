@@ -1,28 +1,19 @@
-// Package tools is Studio's own tools, which Chat and MCP offer beside the plugins' tools.
+// Package tools is what every tool shares, Studio's own and the plugins': refusals as a tool words them, readings
+// from Administration's actions, a prompt's history, and choosing models and checking requests as generate does.
+//
+// It holds no tool: each is with its subject, a part of internal/httpapi or a plugin, and what generation decides is
+// internal/generation's.
 package tools
 
 import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"slices"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 )
-
-type services struct{ plugin.Services }
-
-// Studio is every core tool, built on the services plugins receive.
-func Studio(s plugin.Services) map[string]plugin.Tool {
-	core := services{s}
-	tools := map[string]plugin.Tool{}
-	for _, group := range []map[string]plugin.Tool{core.accountTools(), core.adminTools()} {
-		maps.Copy(tools, group)
-	}
-	return tools
-}
 
 // Invalid refuses a call for its arguments, which its caller can mend.
 func Invalid(reason string) error { return fmt.Errorf("%w: %s", plugin.ErrToolArguments, reason) }

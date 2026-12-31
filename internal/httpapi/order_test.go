@@ -12,8 +12,9 @@ import (
 )
 
 // parts are the API's packages in the order they may import one another, each only those before it. The root,
-// which joins them, may import any, and nothing else in Studio does. None imports a plugin.
-var parts = []string{"core", "serving", "signin", "gallery", "mediafiles", "generate", "activity"}
+// which joins them, may import any, and nothing else in Studio does, but that the commands hand in their
+// appsettings.Settings. None imports a plugin.
+var parts = []string{"core", "serving", "signin", "gallery", "mediafiles", "generate", "activity", "people", "appsettings", "personal", "monitoring"}
 
 const (
 	module = "github.com/maxexcloo/studio"
@@ -84,7 +85,7 @@ func TestTheRestOfStudioUsesOnlyTheWholeAPI(t *testing.T) {
 	for _, dir := range []string{"../../cmd", ".."} {
 		imports(t, dir, func(path string, names []string) {
 			for _, name := range names {
-				if part, ok := strings.CutPrefix(name, root+"/"); ok && !strings.HasPrefix(path, "../httpapi/") {
+				if part, ok := strings.CutPrefix(name, root+"/"); ok && !strings.HasPrefix(path, "../httpapi/") && !(dir == "../../cmd" && part == "appsettings") {
 					t.Errorf("%s imports %s, which is the API's own", path, part)
 				}
 			}

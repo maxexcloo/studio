@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/httpapi"
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
+	"github.com/maxexcloo/studio/internal/httpapi/appsettings"
 )
 
 func TestReadyNeedsAWritableDataFolder(t *testing.T) {
@@ -56,7 +57,7 @@ func TestSameOriginEnforcesEnvConfiguredPublicURL(t *testing.T) {
 		t.Fatal(err)
 	}
 	list := config.Settings(nil)
-	settings := &httpapi.Settings{File: file, List: list, Running: file.Values(list, nil)}
+	settings := &appsettings.Settings{File: file, List: list, Running: file.Values(list, nil)}
 	handler := (httpapi.API{Auth: accounts, DB: db, Events: events.New(), Settings: settings, PublicURL: "https://studio.example.org"}).Handler()
 
 	// HTTP downgrade on the same Host must be rejected when public-url is set via env var.

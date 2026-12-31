@@ -10,6 +10,10 @@
 //   - mediafiles: items' files, in and out.
 //   - generate: asking for something to be made, and the models and characters to choose from.
 //   - activity: the work under way, its queue and the services that run it.
+//   - people: everyone here, their groups and what each may use, for an administrator.
+//   - appsettings: Studio's own settings, setup, restart and updates.
+//   - personal: one's own name, preferences, recent prompts and statistics.
+//   - monitoring: how well Studio, Radiance and their connections are doing.
 //
 // What a person can do, Chat and MCP can too, so a part holds the tools for its subject beside its routes, in
 // files named for them (tools.go), and Tools joins them. What tools share with every plugin's is internal/tools.
@@ -40,10 +44,14 @@ import (
 	gallerydomain "github.com/maxexcloo/studio/internal/gallery"
 	"github.com/maxexcloo/studio/internal/generation"
 	"github.com/maxexcloo/studio/internal/httpapi/activity"
+	"github.com/maxexcloo/studio/internal/httpapi/appsettings"
 	"github.com/maxexcloo/studio/internal/httpapi/core"
 	"github.com/maxexcloo/studio/internal/httpapi/gallery"
 	"github.com/maxexcloo/studio/internal/httpapi/generate"
 	"github.com/maxexcloo/studio/internal/httpapi/mediafiles"
+	"github.com/maxexcloo/studio/internal/httpapi/monitoring"
+	"github.com/maxexcloo/studio/internal/httpapi/people"
+	"github.com/maxexcloo/studio/internal/httpapi/personal"
 	"github.com/maxexcloo/studio/internal/httpapi/serving"
 	"github.com/maxexcloo/studio/internal/httpapi/signin"
 	"github.com/maxexcloo/studio/internal/media"
@@ -52,8 +60,6 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
-	"github.com/maxexcloo/studio/internal/store/statistics"
-	"github.com/maxexcloo/studio/internal/tools"
 	"github.com/maxexcloo/studio/internal/updater"
 )
 
@@ -74,7 +80,7 @@ type API struct {
 	// Agent is studio-agent, beside Radiance or in-process; nil where Studio has none.
 	Agent *agent.Client
 	// Settings is nil where Studio runs without studio.yaml, as in tests.
-	Settings *Settings
+	Settings *appsettings.Settings
 	Version  string
 	// Benchmarks is nil where Studio can't run them, as in tests.
 	Benchmarks *benchmark.Runner
@@ -85,17 +91,18 @@ type API struct {
 
 // Admin is the actions core tools share with their screens' routes.
 func (a API) Admin() plugin.Admin {
-	admin := plugin.Admin{Health: untyped(a.diagnostics), Usage: untyped(a.usage), Performance: untyped(a.performance),
-		Connections: untyped(a.connections), ConnectionHealth: untyped(a.allConnectionsHealth), AccountWork: untyped(a.accountWork), DeleteAccount: untyped(a.deleteAccount),
-		Status: untyped(a.activity().Services), Stats: untyped(a.stats), Export: a.mediafiles().Export}
+	people, settings, monitoring := a.people(), a.appsettings(), a.monitoring()
+	admin := plugin.Admin{Health: untyped(monitoring.Diagnostics), Usage: untyped(monitoring.Usage), Performance: untyped(monitoring.Performance),
+		Connections: untyped(monitoring.Connections), ConnectionHealth: untyped(monitoring.AllConnectionsHealth), AccountWork: untyped(people.AccountWork), DeleteAccount: untyped(people.DeleteAccount),
+		Status: untyped(a.activity().Services), Stats: untyped(a.personal().Stats), Export: a.mediafiles().Export}
 	if a.Settings != nil {
-		admin.Settings, admin.SetSetting, admin.Restart = a.appSettings, a.setAppSetting, untyped(a.restart)
+		admin.Settings, admin.SetSetting, admin.Restart = settings.AppSettings, settings.SetAppSetting, untyped(settings.Restart)
 	}
 	if a.Benchmarks != nil {
-		admin.Benchmarks, admin.RunBenchmark, admin.StopBenchmark, admin.DeleteBenchmark = untyped(a.listBenchmarks), untyped(a.runBenchmark), untyped(a.stopBenchmark), untyped(a.deleteBenchmark)
+		admin.Benchmarks, admin.RunBenchmark, admin.StopBenchmark, admin.DeleteBenchmark = untyped(monitoring.ListBenchmarks), untyped(monitoring.RunBenchmark), untyped(monitoring.StopBenchmark), untyped(monitoring.DeleteBenchmark)
 	}
 	if a.Updater != nil {
-		admin.UpdateStatus, admin.CheckUpdate, admin.ApplyUpdate = untyped(a.updateStatus), untyped(a.checkUpdate), untyped(a.applyUpdate)
+		admin.UpdateStatus, admin.CheckUpdate, admin.ApplyUpdate = untyped(settings.UpdateStatus), untyped(settings.CheckUpdate), untyped(settings.ApplyUpdate)
 	}
 	return admin
 }
@@ -108,7 +115,7 @@ func untyped[In, Out any](call plugin.Call[In, Out]) plugin.Call[In, any] {
 // Tools are Studio's own tools, which Chat and MCP offer beside the plugins', built on the services plugins get.
 func Tools(on plugin.Services) map[string]plugin.Tool {
 	all := map[string]plugin.Tool{}
-	for _, part := range []map[string]plugin.Tool{gallery.Tools(on), mediafiles.Tools(on), generate.Tools(on), activity.Tools(on), tools.Studio(on)} {
+	for _, part := range []map[string]plugin.Tool{gallery.Tools(on), mediafiles.Tools(on), generate.Tools(on), activity.Tools(on), people.Tools(on), appsettings.Tools(on), personal.Tools(on), monitoring.Tools(on)} {
 		maps.Copy(all, part)
 	}
 	return all
@@ -164,15 +171,10 @@ func (a API) mediafiles() mediafiles.API {
 	return mediafiles.API{Auth: a.Auth, DB: a.DB, Media: a.Media, Radiance: a.Radiance, Gallery: a.gallery()}
 }
 
-// services are what choosing a model asks of Studio's parts. They don't say which plugins are on, so nothing the
+// generation chooses models and makes jobs of requests. Its services don't say which plugins are on, so nothing the
 // web app sends is held to Taste's Never rules, which are for what Chat and MCP ask.
-func (a API) services() plugin.Services {
-	return plugin.Services{Store: a.DB, Media: a.Media, Radiance: a.Radiance, Queue: a.Queue, Assistant: a.Assistant, Cloud: a.Plugins["cloud"].Cloud}
-}
-
-// generation chooses models and makes jobs of requests.
 func (a API) generation() generation.Service {
-	return generation.Service{Services: a.services()}
+	return generation.Service{Services: plugin.Services{Store: a.DB, Media: a.Media, Radiance: a.Radiance, Queue: a.Queue, Assistant: a.Assistant, Cloud: a.Plugins["cloud"].Cloud}}
 }
 
 // generate is asking Studio to make something.
@@ -187,76 +189,50 @@ func (a API) activity() activity.API {
 	return activity.API{DB: a.DB, Events: a.Events, Queue: a.Queue, Radiance: a.Radiance, Cloud: cloud, Dream: dream}
 }
 
+// people is everyone who uses this Studio.
+func (a API) people() people.API {
+	return people.API{Auth: a.Auth, DB: a.DB, Events: a.Events, Media: a.Media, Queue: a.Queue}
+}
+
+// EraseDeleted finishes erasing the accounts a stop of Studio left partly erased, once, at start.
+func (a API) EraseDeleted(ctx context.Context) { a.people().EraseDeleted(ctx) }
+
+// appsettings is Studio's own settings.
+func (a API) appsettings() appsettings.API {
+	return appsettings.API{Agent: a.Agent, Assistant: a.Assistant, Auth: a.Auth, DB: a.DB, Events: a.Events, Generation: a.generation(), Radiance: a.Radiance,
+		Settings: a.Settings, Updater: a.Updater, PublicURL: a.PublicURL, PluginNames: a.pluginNames}
+}
+
+// PublishUpdate sends an updater status change to every administrator's event stream.
+func (a API) PublishUpdate(ctx context.Context, status updater.Status) {
+	a.appsettings().PublishUpdate(ctx, status)
+}
+
+// personal is what someone sets and sees for themselves.
+func (a API) personal() personal.API {
+	return personal.API{Auth: a.Auth, DB: a.DB, Events: a.Events, Settings: a.appsettings(), PluginNames: a.pluginNames, Version: a.Version}
+}
+
+// monitoring is how well Studio and what it runs on are doing.
+func (a API) monitoring() monitoring.API {
+	return monitoring.API{Agent: a.Agent, Assistant: a.Assistant, Benchmarks: a.Benchmarks, DB: a.DB, Gallery: a.Gallery, Plugins: a.Plugins, Radiance: a.Radiance,
+		Settings: a.Settings, PluginNames: a.pluginNames}
+}
+
 // ownRoutes are the routes no part serves.
 func (a API) ownRoutes() []core.Route {
-	routes := []core.Route{
+	return []core.Route{
 		{Pattern: "GET /api/ping", Handler: plugin.Handle(ping)},
-		{Pattern: "GET /api/me", Handler: plugin.Handle(a.me)},
-		{Pattern: "PATCH /api/me", Handler: plugin.Handle(a.updateMe)},
-		{Pattern: "GET /api/admin", Handler: plugin.Handle(a.admin)},
-		{Pattern: "POST /api/admin/accounts", Handler: plugin.HandleStatus(http.StatusCreated, a.addAccount)},
-		{Pattern: "PATCH /api/admin/accounts/{id}", Handler: plugin.Handle(a.editAccount)},
-		{Pattern: "DELETE /api/admin/accounts/{id}", Handler: plugin.Handle(a.deleteAccount)},
-		{Pattern: "POST /api/admin/groups", Handler: plugin.HandleStatus(http.StatusCreated, a.addGroup)},
-		{Pattern: "PUT /api/admin/groups/{group}", Handler: plugin.Handle(a.saveGroup)},
-		{Pattern: "DELETE /api/admin/groups/{group}", Handler: plugin.Handle(a.deleteGroup)},
-		{Pattern: "PUT /api/admin/default-group", Handler: plugin.Handle(a.setDefaultGroup)},
-		{Pattern: "GET /api/admin/update", Handler: plugin.Handle(a.updateStatus)},
-		{Pattern: "POST /api/admin/update/check", Handler: plugin.Handle(a.checkUpdate)},
-		{Pattern: "POST /api/admin/update", Handler: plugin.HandleStatus(http.StatusAccepted, a.applyUpdate)},
-		{Pattern: "PUT /api/me/features", Handler: plugin.Handle(a.setPersonalFeatures)},
 		{Pattern: "GET /api/events", Handler: plugin.Raw[streamStart, plugin.EventStream]("event-stream", a.stream)},
 		{Pattern: "GET /api/ready", Handler: plugin.Handle(a.ready)},
-		{Pattern: "GET /api/diagnostics", Handler: plugin.Handle(a.diagnostics)},
-		{Pattern: "GET /api/usage-statistics", Handler: plugin.Handle(a.usage)},
-		{Pattern: "GET /api/stats", Handler: plugin.Handle(a.stats)},
-		{Pattern: "GET /api/admin/cards", Handler: plugin.Handle(a.cards)},
-		{Pattern: "GET /api/admin/performance", Handler: plugin.Handle(a.performance)},
-		{Pattern: "GET /api/admin/benchmarks", Handler: plugin.Handle(a.listBenchmarks)},
-		{Pattern: "GET /api/admin/benchmarks/{id}", Handler: plugin.Handle(a.benchmarkDetails)},
-		{Pattern: "POST /api/admin/benchmarks", Handler: plugin.Raw[benchmarkFile, []statistics.Benchmark]("json", a.addBenchmark)},
-		{Pattern: "DELETE /api/admin/benchmarks/{id}", Handler: plugin.Handle(a.deleteBenchmark)},
-		{Pattern: "POST /api/admin/benchmarks/run", Handler: plugin.HandleStatus(http.StatusAccepted, a.runBenchmark)},
-		{Pattern: "DELETE /api/admin/benchmarks/run", Handler: plugin.Handle(a.stopBenchmark)},
-		{Pattern: "GET /api/gallery/owners", Handler: plugin.Handle(a.owners)},
-		{Pattern: "GET /api/admin/accounts/{id}/work", Handler: plugin.Handle(a.accountWork)},
-		{Pattern: "PATCH /api/admin/accounts/{id}/work", Handler: plugin.Handle(a.setAccountWork)},
-		{Pattern: "DELETE /api/admin/accounts/{id}/gallery", Handler: plugin.Handle(a.deleteGallery)},
-		{Pattern: "GET /api/admin/gallery/descriptions", Handler: plugin.Handle(a.descriptions)},
-		{Pattern: "GET /api/admin/assistant", Handler: plugin.Handle(a.assistantStatus)},
-		{Pattern: "GET /api/admin/connections", Handler: plugin.Handle(a.connections)},
-		{Pattern: "GET /api/admin/connections/health", Handler: plugin.Handle(a.connectionsHealth)},
-		{Pattern: "POST /api/admin/radiance/test", Handler: plugin.Handle(a.testRadiance)},
-		{Pattern: "GET /api/admin/radiance/history", Handler: plugin.Handle(a.radianceHistory)},
-		{Pattern: "POST /api/admin/gallery/descriptions", Handler: plugin.Handle(a.describe)},
-		{Pattern: "GET /api/preferences", Handler: plugin.Handle(a.preferences)},
-		{Pattern: "PATCH /api/preferences", Handler: plugin.Handle(a.editPreferences)},
-		{Pattern: "DELETE /api/preferences", Handler: plugin.Handle(a.resetPreferences)},
-		{Pattern: "GET /api/prompts", Handler: plugin.Handle(a.prompts)},
-		{Pattern: "POST /api/prompts", Handler: plugin.Handle(a.likePrompt)},
-		{Pattern: "PATCH /api/prompts/{id}", Handler: plugin.Handle(a.pinPrompt)},
-		{Pattern: "DELETE /api/prompts/{id}", Handler: plugin.Handle(a.forgetPrompt)},
-		{Pattern: "DELETE /api/prompts", Handler: plugin.Handle(a.clearPrompts)},
-		{Pattern: "GET /api/settings/deployment", Handler: plugin.Handle(a.deploymentSettings)},
-		{Pattern: "GET /api/settings/work", Handler: plugin.Handle(a.workDefaults)},
-		{Pattern: "PUT /api/admin/work", Handler: plugin.Handle(a.saveWorkDefaults)},
 	}
-	if a.Settings != nil {
-		routes = append(routes, []core.Route{
-			{Pattern: "GET /api/admin/settings", Handler: plugin.Handle(a.appSettings)},
-			{Pattern: "PUT /api/admin/settings/{key}", Handler: plugin.Handle(a.setAppSetting)},
-			{Pattern: "GET /api/settings/export", Handler: plugin.Raw[plugin.None, plugin.File]("binary", a.exportSettings)},
-			{Pattern: "POST /api/admin/restart", Handler: plugin.HandleStatus(http.StatusAccepted, a.restart)},
-			{Pattern: "POST /api/admin/setup", Handler: plugin.Handle(a.finishSetup)},
-		}...)
-	}
-	return routes
 }
 
 // Routes are Studio's own routes, then each plugin's.
 func (a API) Routes() []Route {
 	var routes []Route
-	for _, part := range [][]core.Route{a.signin().Routes(), a.gallery().Routes(), a.mediafiles().Routes(), a.generate().Routes(), a.activity().Routes(), a.ownRoutes()} {
+	for _, part := range [][]core.Route{a.signin().Routes(), a.gallery().Routes(), a.mediafiles().Routes(), a.generate().Routes(), a.activity().Routes(),
+		a.people().Routes(), a.appsettings().Routes(), a.personal().Routes(), a.monitoring().Routes(), a.ownRoutes()} {
 		for _, route := range part {
 			routes = append(routes, Route{Pattern: route.Pattern, Handler: route.Handler, open: open[route.Pattern]})
 		}
@@ -297,8 +273,9 @@ func (a API) Handler() http.Handler {
 		}
 		mux.HandleFunc(route.Pattern, serve)
 	}
-	mux.HandleFunc(radianceProxyPrefix, signedIn(a.radianceRedirect))
-	mux.HandleFunc(radianceProxyPrefix+"/", signedIn(a.radianceProxy(a.Radiance.Proxy(radianceProxyPrefix))))
+	monitoring, radianceAt := a.monitoring(), monitoring.RadianceProxyPrefix
+	mux.HandleFunc(radianceAt, signedIn(monitoring.RadianceRedirect))
+	mux.HandleFunc(radianceAt+"/", signedIn(monitoring.RadianceProxy(a.Radiance.Proxy(radianceAt))))
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		plugin.Problem(w, http.StatusNotFound, "API route not found")
 	})
@@ -306,7 +283,7 @@ func (a API) Handler() http.Handler {
 	shrunk := serving.Compressed(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		if strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == radianceProxyPrefix || strings.HasPrefix(r.URL.Path, radianceProxyPrefix+"/") {
+		if strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == radianceAt || strings.HasPrefix(r.URL.Path, radianceAt+"/") {
 			w.Header().Set("Cache-Control", "no-store")
 		}
 		// Single-user Studio answers only this computer; health checks still reach it.
@@ -391,47 +368,3 @@ type pong struct {
 }
 
 func ping(context.Context, accounts.Account, plugin.None) (pong, error) { return pong{"ok"}, nil }
-
-// me is the signed-in account and what the web app starts from.
-type me struct {
-	accounts.Account
-	EnabledPlugins []string `json:"enabledPlugins"`
-	// Password says the account signs in with a password, which it can change.
-	Password bool `json:"password"`
-	// Setup opens the setup steps, for the first administrator of a new Studio.
-	Setup   bool   `json:"setup"`
-	Updates bool   `json:"updates,omitempty"`
-	Version string `json:"version"`
-}
-
-func (a API) me(ctx context.Context, account accounts.Account, _ plugin.None) (me, error) {
-	password, err := a.Auth.HasPassword(ctx, account.ID)
-	if err != nil {
-		return me{}, err
-	}
-	setup, err := a.needsSetup(ctx, account)
-	return me{account, a.pluginNames, password, setup, account.Role == accounts.Administrator && a.Updater != nil, a.Version}, err
-}
-
-type displayName struct {
-	Name string `json:"name"`
-}
-
-func (a API) updateMe(ctx context.Context, account accounts.Account, in displayName) (accounts.Account, error) {
-	name := strings.TrimSpace(in.Name)
-	if name == "" || len(name) > accounts.MaxAccountName {
-		return accounts.Account{}, plugin.ToolError{Message: "Provide a display name of up to 128 characters"}
-	}
-	// Someone who signs in with a password is shown by the name they sign in with.
-	if password, err := a.Auth.HasPassword(ctx, account.ID); err != nil {
-		return accounts.Account{}, core.ItemError(err)
-	} else if password {
-		return accounts.Account{}, plugin.Refuse(http.StatusConflict, "Change your username in Settings instead")
-	}
-	account, err := a.DB.Accounts.RenameAccount(ctx, account.ID, name)
-	if err != nil {
-		return accounts.Account{}, core.ItemError(err)
-	}
-	core.NotifyAccess(ctx, a.DB, a.Events.Publish, accounts.AccountChanged, account.ID, "")
-	return account, nil
-}

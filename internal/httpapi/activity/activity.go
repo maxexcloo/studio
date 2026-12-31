@@ -1,8 +1,8 @@
 // Package activity is the work an account has under way and what became of it: its jobs, their previews and
 // settings, its queue and groups, and the services that run them, as routes for the web app and as tools for Chat
 // and MCP. An administrator's controls over everyone's work are here too: holding the queue, a service or Dream,
-// letting a paused model go on, and Unfinished Items. The rules for what runs, waits and is retried are
-// internal/queue's.
+// letting a paused model go on, and Unfinished Items. Chat and MCP hold a service and let a model go on through
+// monitoring's maintenance tool. The rules for what runs, waits and is retried are internal/queue's.
 //
 // This and monitoring look alike, as both show jobs and services. Here people see how work they are waiting for
 // is going, and change it; there an administrator sees how well Radiance, its cards and Studio itself run, and
