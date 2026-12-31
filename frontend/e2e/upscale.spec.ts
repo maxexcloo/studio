@@ -237,6 +237,11 @@ test("Choose… upscales an item once on each model ticked", async ({ page, requ
     .results;
   await open(page, `/images/${image}`);
   await viewerReady(page);
+  // Without an upscale there is nothing to compare or run again.
+  await upscaleMenu(page).click();
+  await expect(page.getByRole("menuitem", { name: "Choose…", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /^(Compare|Run Again)$/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await pickInMenu(page, "Choose…");
   const dialog = page.getByRole("dialog", { name: "Choose Models", exact: true });
   const upscale = dialog.getByRole("button", { name: "Upscale", exact: true });

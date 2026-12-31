@@ -316,7 +316,7 @@ export function useItemJobs(options: Options) {
       parentId: m.id,
       // A size this upscaler can't run, or one that makes nothing larger, runs as the first it can.
       request: {
-        ...(matchedImageSize(m, sizes, size) ?? { scale: 2 }),
+        ...(matchedImageSize([m], sizes, size) ?? { scale: 2 }),
         ...at(engine),
       },
     });

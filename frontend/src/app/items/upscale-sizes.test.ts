@@ -80,14 +80,27 @@ test("an image is offered only the sizes its upscaler's scales reach, with dupli
     { target: 4096 },
   ]);
   // A remembered target matches the scale row that produces identical dimensions.
-  expect(matchedImageSize(square, imageSizes(square, engine(0, 0)), { target: 4096 })).toEqual({
+  expect(matchedImageSize([square], imageSizes(square, engine(0, 0)), { target: 4096 })).toEqual({
     scale: 4,
   });
-  expect(matchedImageSize(square, imageSizes(square, engine(0, 0)), { target: 2048 })).toEqual({
+  expect(matchedImageSize([square], imageSizes(square, engine(0, 0)), { target: 2048 })).toEqual({
     scale: 2,
   });
   // A long side the image already reaches isn't offered.
   expect(imageSizes({ width: 2048, height: 1024 }, engine(0, 0))).not.toContainEqual({
     target: 2048,
   });
+});
+
+test("sizes of several images are one only where every image comes out the same", () => {
+  const small = { width: 1024, height: 1024 },
+    large = { width: 1280, height: 1280 };
+  const mixed = imageSizes(small, engine(0, 0), [small, large]);
+  // 2K is 2× on the smaller alone, and 4K is 4×.
+  expect(mixed).toEqual([{ scale: 2 }, { scale: 4 }, { target: 2048 }, { target: 4096 }]);
+  expect(matchedImageSize([small, large], mixed, { target: 2048 })).toEqual({ target: 2048 });
+  const alike = [small, { ...small }];
+  const same = imageSizes(small, engine(0, 0), alike);
+  expect(same).toEqual([{ scale: 2 }, { scale: 4 }]);
+  expect(matchedImageSize(alike, same, { target: 2048 })).toEqual({ scale: 2 });
 });

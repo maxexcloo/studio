@@ -41,11 +41,11 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>, keys = fals
       hint: new Set(items.map(dims)).size === 1 ? hint : undefined,
     });
   // The scales the image's upscaler runs, then the long sides it reaches, as "2K", each with
-  // what it makes.
-  const sizesOf = (m: StoreMedia): MenuItem[] => {
+  // what it makes; on several, two are one row only where they make the same of every image.
+  const sizesOf = (m: StoreMedia, images: StoreMedia[]): MenuItem[] => {
     const engine = ready(upscalers)?.find((e) => e.id === choices.engine(false));
-    const list = engine ? imageSizes(m, engine) : [];
-    const active = matchedImageSize(m, list, choices.sizeRequest());
+    const list = engine ? imageSizes(m, engine, images) : [];
+    const active = matchedImageSize(images, list, choices.sizeRequest());
     const activeKey = active ? sizeKey(active) : undefined;
     return list.map((s, i) => {
       const key = sizeKey(s);
@@ -188,12 +188,13 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>, keys = fals
       },
     ];
   };
-  // A clip already as large as every upscaler makes it says so in its models' place.
-  const menu = (m: StoreMedia): MenuItem[] => [
+  // A clip already as large as every upscaler makes it says so in its models' place. `all` is what the
+  // menu acts on, where that is more than the item it reads.
+  const menu = (m: StoreMedia, all = [m]): MenuItem[] => [
     ...(m.kind === "video" && !engines(m).length
       ? [{ label: "Already at the Largest Size", disabled: true }]
       : models(m)),
-    ...(m.kind === "video" ? videoSizes(m) : sizesOf(m)),
+    ...(m.kind === "video" ? videoSizes(m) : sizesOf(m, all)),
     ...strength(m),
     ...versions.rows(m, { section: "Show", hint }),
     ...results(m),
