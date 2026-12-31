@@ -36,11 +36,13 @@ export function resultSize(m: Dimensions, s: { scale: number } | { target: numbe
 
 /**
  * The sizes an upscaler makes of an image, smallest first: 2× and 4×, then the long sides it
- * reaches above the image's own. Radiance restores at the smallest of 1×, 2× and 4× that covers the
- * result, so the upscaler must offer that scale.
+ * reaches above the image's own, keeping only the first where two produce the same pixel
+ * dimensions. Radiance restores at the smallest of 1×, 2× and 4× that covers the result, so the
+ * upscaler must offer that scale.
  */
-export const imageSizes = (m: Dimensions, e: JobrequestUpscaleEngine) =>
-  [
+export const imageSizes = (m: Dimensions, e: JobrequestUpscaleEngine) => {
+  const seen = new Set<string>();
+  return [
     ...[2, 4].map((scale) => ({ scale })),
     ...(e.targets ?? [])
       .filter((target) => target > Math.max(m.width, m.height))
@@ -50,8 +52,33 @@ export const imageSizes = (m: Dimensions, e: JobrequestUpscaleEngine) =>
     const restored = [1, 2, 4].find(
       (k) => k * m.width >= made.width && k * m.height >= made.height,
     );
-    return !!restored && !!e.scales?.includes(restored);
+    if (!restored || !e.scales?.includes(restored)) return false;
+    const dims = `${made.width}x${made.height}`;
+    if (seen.has(dims)) return false;
+    seen.add(dims);
+    return true;
   });
+};
+
+/**
+ * The offered image size matching `wanted`: by key first, else by identical pixel dimensions (for
+ * example, remembered `2K` matching `2×` on a 1024×1024 image), else the first offered.
+ */
+export function matchedImageSize(
+  m: Dimensions,
+  sizes: ({ scale: number } | { target: number })[],
+  wanted: Size,
+): ({ scale: number } | { target: number }) | undefined {
+  const exact = sizes.find((s) => sizeKey(s) === sizeKey(wanted));
+  if (exact || "largest" in wanted) return exact ?? sizes[0];
+  const want = resultSize(m, wanted);
+  return (
+    sizes.find((s) => {
+      const made = resultSize(m, s);
+      return made.width === want.width && made.height === want.height;
+    }) ?? sizes[0]
+  );
+}
 
 /**
  * The scales an upscaler makes of a clip, smallest first: Radiance upscales clips by a whole scale

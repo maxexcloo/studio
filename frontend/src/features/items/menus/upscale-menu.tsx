@@ -5,6 +5,7 @@ import { useItemChoices } from "../../../app/items/item-choices";
 import {
   edgeLabel,
   imageSizes,
+  matchedImageSize,
   resultSize,
   sizeKey,
   strengths,
@@ -39,28 +40,26 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>, keys = fals
     ({ items }: Batch) => ({
       hint: new Set(items.map(dims)).size === 1 ? hint : undefined,
     });
-  // The first size is ticked while the remembered one isn't offered, as it then runs.
-  const sizeItems = (sizes: [string, string, string][]): MenuItem[] =>
-    sizes.map(([key, label, hint], i) => ({
-      section: i ? undefined : "Size",
-      label,
-      hint,
-      checked: sizes.some(([k]) => k === choices.size()) ? choices.size() === key : !i,
-      keepOpen: true,
-      onSelect: () => choices.setSize(key),
-      several: madeOf(hint),
-    }));
   // The scales the image's upscaler runs, then the long sides it reaches, as "2K", each with
   // what it makes.
   const sizesOf = (m: StoreMedia): MenuItem[] => {
     const engine = ready(upscalers)?.find((e) => e.id === choices.engine(false));
-    return sizeItems(
-      (engine ? imageSizes(m, engine) : []).map((s): [string, string, string] => [
-        sizeKey(s),
-        "scale" in s ? `${s.scale}×` : edgeLabel(s.target),
-        dims(resultSize(m, s)),
-      ]),
-    );
+    const list = engine ? imageSizes(m, engine) : [];
+    const active = matchedImageSize(m, list, choices.sizeRequest());
+    const activeKey = active ? sizeKey(active) : undefined;
+    return list.map((s, i) => {
+      const key = sizeKey(s);
+      const made = dims(resultSize(m, s));
+      return {
+        section: i ? undefined : "Size",
+        label: "scale" in s ? `${s.scale}×` : edgeLabel(s.target),
+        hint: made,
+        checked: key === activeKey,
+        keepOpen: true,
+        onSelect: () => choices.setSize(key),
+        several: madeOf(made),
+      };
+    });
   };
   // A clip's sizes on its upscaler: Largest, then each whole scale that fits, each with what it makes.
   // Largest is chosen while the remembered size doesn't fit.
@@ -118,21 +117,23 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>, keys = fals
       }))
       .sort(byName);
   };
-  // The upscale shown, else the latest, run again with its model, size and strength.
+  // The upscale shown, else the latest, run again with its model, size and strength; hidden while
+  // the item has no upscales yet, matching Show.
   const results = (m: StoreMedia): MenuItem[] => {
     const all = versions.all(m);
     const u = all.find((x) => x.id === m.upscaleId) ?? all[0];
+    if (!u) return [];
     return [
       versions.compare(m),
       {
         label: "Run Again",
         icon: <Icon of={Shuffle} />,
-        disabled: !u || !engines(m).length,
+        disabled: !engines(m).length,
         onSelect: () => {
-          const size = u!.target
-            ? { target: u!.target }
-            : { scale: u!.scale || Math.round(u!.width / Math.max(1, m.width)) };
-          jobs.upscale(m, size, u!.model || undefined, u!.strength ?? 1);
+          const size = u.target
+            ? { target: u.target }
+            : { scale: u.scale || Math.round(u.width / Math.max(1, m.width)) };
+          jobs.upscale(m, size, u.model || undefined, u.strength ?? 1);
         },
       },
     ];

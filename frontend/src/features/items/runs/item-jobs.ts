@@ -13,7 +13,12 @@ import type {
   StudioRequest,
 } from "../../../api/types.gen";
 import { useItemChoices } from "../../../app/items/item-choices";
-import { imageSizes, type Size, sizeKey, videoFit } from "../../../app/items/upscale-sizes";
+import {
+  imageSizes,
+  matchedImageSize,
+  type Size,
+  videoFit,
+} from "../../../app/items/upscale-sizes";
 import { modelWaitShort } from "../../../data/models/model-wait";
 import { canRun } from "../../../data/models/models";
 import { onAccountReset } from "../../../lib/saved/account-reset";
@@ -311,7 +316,7 @@ export function useItemJobs(options: Options) {
       parentId: m.id,
       // A size this upscaler can't run, or one that makes nothing larger, runs as the first it can.
       request: {
-        ...(sizes.find((s) => sizeKey(s) === sizeKey(size)) ?? sizes[0] ?? { scale: 2 }),
+        ...(matchedImageSize(m, sizes, size) ?? { scale: 2 }),
         ...at(engine),
       },
     });
