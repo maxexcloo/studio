@@ -90,7 +90,8 @@ export function useCards() {
   const missing = () => {
     const m = making()!;
     return ROLES.filter(
-      ({ role }) => !m.pictures[role] && !m.queue.includes(role) && !running(role) && can(),
+      ({ role, byHand }) =>
+        !byHand && !m.pictures[role] && !m.queue.includes(role) && !running(role) && can(),
     );
   };
   createEffect(
@@ -110,7 +111,7 @@ export function useCards() {
     can,
     models: usable,
     missing,
-    /** Makes every missing picture, each from those before it. */
+    /** Makes every missing picture but those made by hand, each from those before it. */
     makeAll: () => change({ queue: [...making()!.queue, ...missing().map(({ role }) => role)] }),
     jobOf,
     running,

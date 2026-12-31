@@ -28,14 +28,14 @@ test("New Character writes and pictures a person from one upload", async ({ page
   await wizard.getByRole("button", { name: "Make All", exact: true }).click();
   const create = wizard.getByRole("button", { name: "Create", exact: true });
   await expect(wizard.getByRole("button", { name: "Make All", exact: true })).toBeHidden();
-  // Three rounds of jobs, one after another.
-  await expect(pictures.locator("img")).toHaveCount(6, { timeout: 20_000 });
+  // Two rounds of jobs, one after the other, but for the pictures made only by hand.
+  await expect(pictures.locator("img")).toHaveCount(4, { timeout: 20_000 });
   await expect(create).toBeEnabled();
 
   // One is dropped, and nothing is saved until Create.
-  await pictures.getByRole("button", { name: "Expressions", exact: true }).click();
+  await pictures.getByRole("button", { name: "Scene", exact: true }).click();
   await pick(page, "Remove");
-  await expect(pictures.locator("img")).toHaveCount(5);
+  await expect(pictures.locator("img")).toHaveCount(3);
   const saved = async () =>
     ((await (await request.get("/api/characters")).json()) as Record<string, unknown>[]).find(
       (c) => c.name === name,
@@ -45,22 +45,23 @@ test("New Character writes and pictures a person from one upload", async ({ page
   await expect(wizard).toBeHidden();
   const character = (await saved())!;
   expect(character.appearance).toMatch(/short silver hair/);
-  expect(
-    [character.face, character.body, character.turnaround, character.angle].every(Boolean),
-  ).toBe(true);
-  expect(character.expressions).toBeUndefined();
+  expect([character.face, character.body, character.turnaround].every(Boolean)).toBe(true);
+  expect([character.angle, character.expressions, character.scene].some(Boolean)).toBe(false);
 
   // It goes back into the same steps to fill its gaps.
   await page.getByRole("button", { name: `Edit ${name}`, exact: true }).click();
   const edit = page.getByRole("dialog", { name: "Edit Character", exact: true });
   await edit.getByText("Pictures", { exact: true }).click();
   await edit.getByRole("button", { name: "Make", exact: true }).click();
-  await expect(
-    edit.getByRole("group", { name: "Pictures", exact: true }).locator("img"),
-  ).toHaveCount(6);
+  const kept = edit.getByRole("group", { name: "Pictures", exact: true });
+  await expect(kept.locator("img")).toHaveCount(4);
+  await kept.getByRole("button", { name: "Expressions", exact: true }).click();
+  await pick(page, "Make");
+  await expect(kept.locator("img")).toHaveCount(5);
   await edit.getByRole("button", { name: "Save", exact: true }).click();
   await expect(edit).toBeHidden();
-  expect((await saved())!.expressions).toBeTruthy();
+  const filled = (await saved())!;
+  expect([filled.scene, filled.expressions].every(Boolean)).toBe(true);
 });
 
 test("An item's menu opened before the saved people load keeps its Character row @shared", async ({

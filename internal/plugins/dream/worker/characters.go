@@ -57,7 +57,7 @@ const characterLooks = 2
 func characterRoles(c *characters.Character, faults map[string][]string) []string {
 	var roles []string
 	stage := 0
-	for _, picture := range prompts.Cards.Cards {
+	for _, picture := range prompts.Cards.Usual() {
 		if *c.Picture(picture.Role) != 0 || len(faults[picture.Role]) >= characterLooks || len(roles) > 0 && picture.Stage != stage {
 			continue
 		}
@@ -193,7 +193,7 @@ func (s *Service) characterStep(ctx context.Context, a accounts.Account, v snaps
 		return s.continueCharacter(ctx, a, v, cards[i], now)
 	}
 	if !p.Characters || in("ready") >= 0 || !v.idleDue(s.Settings.Idle(), now).IsZero() || v.othersBusy ||
-		v.allowance["image"].Available() < len(prompts.Cards.Cards) {
+		v.allowance["image"].Available() < len(prompts.Cards.Usual()) {
 		return false, nil
 	}
 	if limit := p.Unseen(s.Settings, "image"); limit > 0 && v.deck.Image.Ready >= limit {
@@ -305,8 +305,9 @@ type pictureMaker struct {
 }
 
 // characterMaker chooses the model for a character: the one named, which made their earlier
-// pictures, else one that takes pictures, so each looks like the last: the account's image model
-// or one already open first.
+// pictures, else one that takes pictures, so each looks like the last: the account's image model,
+// else that whose characters' pictures had a fault least often (quality.CharacterFaults), one already
+// open first where several are as good.
 func (s *Service) characterMaker(ctx context.Context, a accounts.Account, v snapshot, model string, now time.Time) (pictureMaker, error) {
 	m := pictureMaker{RadianceModels: &core.RadianceModels{Account: a, OthersBusy: v.othersBusy}}
 	models, err := m.Selectable(ctx, s.Service, "image", provenance.ProviderRadiance)
@@ -338,14 +339,7 @@ func (s *Service) characterMaker(ctx context.Context, a accounts.Account, v snap
 		return m, err
 	}
 	work = work.For(prefs).Prefer(versions, func(_, model string) bool { return slices.Contains(models, model) })
-	usual := cmp.Or(work.ImageModel, settings.SpeedFast)
-	if settings.IsSpeed(usual) {
-		class := slices.DeleteFunc(slices.Clone(models), func(id string) bool { return m.Cards[id].Speed != usual })
-		if usual = work.OfSpeed("image", usual); !slices.Contains(models, usual) && len(class) > 0 {
-			usual, models = "", class
-		}
-	}
-	open := slices.IndexFunc(models, func(id string) bool { return m.Resident()[id] })
+	usual, models := characterModels(work, models, func(id string) string { return m.Cards[id].Speed })
 	switch {
 	case len(models) == 0:
 	case slices.Contains(models, model):
@@ -353,9 +347,30 @@ func (s *Service) characterMaker(ctx context.Context, a accounts.Account, v snap
 	case slices.Contains(models, usual):
 		m.model = usual
 	default:
-		m.model = models[max(open, 0)]
+		faults, err := s.quality.CharacterFaults(ctx)
+		if err != nil {
+			return m, err
+		}
+		resident := m.Resident()
+		m.model = slices.MinFunc(models, func(a, b string) int {
+			return cmp.Or(cmp.Compare(faults(a), faults(b)), boolOrder(resident[b])-boolOrder(resident[a]))
+		})
 	}
 	return m, nil
+}
+
+// characterModels is the model the account chose for its images, where it can make a character, and
+// else those to choose between: its chosen class's, or every one where it chose neither, as how fast a
+// model is says nothing of how well it draws a character.
+func characterModels(work settings.WorkDefaults, models []string, speed func(string) string) (chosen string, among []string) {
+	chosen = work.ImageModel
+	if settings.IsSpeed(chosen) {
+		class := slices.DeleteFunc(slices.Clone(models), func(id string) bool { return speed(id) != chosen })
+		if chosen = work.OfSpeed("image", chosen); !slices.Contains(models, chosen) && len(class) > 0 {
+			return "", class
+		}
+	}
+	return chosen, models
 }
 
 // newCharacter writes a card's character: the person its words describe, or without a card someone
@@ -387,7 +402,7 @@ func (s *Service) newCharacter(ctx context.Context, a accounts.Account, c wire.C
 		}
 		return tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,members,source,kind,status,prompt,reason,created_at,provider,inputs)
 			VALUES (?,'set',?,'character','image','pending',?,'Someone new for you',?,'radiance',?) RETURNING id`,
-			a.ID, len(prompts.Cards.Cards), written.Appearance, time.Now().UnixMilli(), string(raw)).Scan(&c.ID)
+			a.ID, len(prompts.Cards.Usual()), written.Appearance, time.Now().UnixMilli(), string(raw)).Scan(&c.ID)
 	})
 	c.Source, c.Inputs = "character", raw
 	c.Character = wire.CharacterOf(c)
