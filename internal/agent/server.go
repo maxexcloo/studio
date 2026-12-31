@@ -139,14 +139,16 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 		retries: []time.Duration{2 * time.Second, 5 * time.Second, 12 * time.Second}, downloads: map[string]*download{}}
 	for name := range directories {
 		folders, err := openFolders(cfg.Directories[name])
+		s.folders[name] = folders
 		if err != nil {
+			s.close()
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
-		s.folders[name] = folders
 	}
 	if cfg.Fleet != "" {
 		f, err := openFleet(cfg.Fleet, s.folders["models"])
 		if err != nil {
+			s.close()
 			return nil, err
 		}
 		s.fleet = f
@@ -154,7 +156,8 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 	return s, nil
 }
 
-// openFolders opens each folder and clears the temp files a previous run left there.
+// openFolders opens each folder and clears the temp files a previous run left there. With an error it
+// gives those it opened, for the caller to close.
 func openFolders(paths []string) ([]folder, error) {
 	if len(paths) == 0 {
 		return nil, errors.New("no folder is set")
@@ -164,19 +167,20 @@ func openFolders(paths []string) ([]folder, error) {
 	for _, dir := range paths {
 		root, err := os.OpenRoot(dir)
 		if err != nil {
-			return nil, err
+			return folders, err
 		}
+		folders = append(folders, folder{filepath.Clean(dir), root})
 		info, err := root.Stat(".")
 		if err != nil {
-			return nil, err
+			return folders, err
 		}
 		if slices.ContainsFunc(opened, func(other fs.FileInfo) bool { return os.SameFile(info, other) }) {
-			return nil, fmt.Errorf("%s is set twice", dir)
+			return folders, fmt.Errorf("%s is set twice", dir)
 		}
 		if err := clearTemps(root); err != nil {
-			return nil, err
+			return folders, err
 		}
-		folders, opened = append(folders, folder{filepath.Clean(dir), root}), append(opened, info)
+		opened = append(opened, info)
 	}
 	return folders, nil
 }

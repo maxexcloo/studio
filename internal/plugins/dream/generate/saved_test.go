@@ -187,6 +187,33 @@ func TestOnlyARecreationBringsALoRAThatRests(t *testing.T) {
 	}
 }
 
+// Studio stopping waits for a look at a saved item to end, before the store it writes to closes.
+func TestStoppingWaitsForALookAtASave(t *testing.T) {
+	t.Parallel()
+	looking := make(chan struct{})
+	var ended atomic.Bool
+	w := savedWorldOf(t, plugin.Saved{Kind: "image", Title: "Morning", Picture: plugin.Picture{Key: "still", Fetch: func(ctx context.Context) (io.ReadCloser, error) {
+		close(looking)
+		<-ctx.Done()
+		// Long enough to show a stop that doesn't wait.
+		time.Sleep(50 * time.Millisecond)
+		ended.Store(true)
+		return nil, ctx.Err()
+	}}})
+	ctx, stop := context.WithCancel(t.Context())
+	w.s.Context = ctx
+	c := w.card("image", true, nil)
+	if _, err := w.write(&c, SavedModels{Models: []string{"plain"}}); err != ErrLooking {
+		t.Fatal(err)
+	}
+	<-looking
+	stop()
+	w.s.Shutdown(ctx)
+	if !ended.Load() {
+		t.Error("Studio stopped while Dream was still looking")
+	}
+}
+
 func TestASaveFallsBackToItsTitleOrIsGone(t *testing.T) {
 	t.Parallel()
 	w := savedWorldOf(t, plugin.Saved{Kind: "image", Title: "Heron at dawn"}, dreamtest.Written("A new bird."))

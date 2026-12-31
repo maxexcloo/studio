@@ -6,7 +6,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -126,8 +125,6 @@ func TestModelFolders(t *testing.T) {
 }
 
 func TestModelFolderSetTwice(t *testing.T) {
-	// The agent that doesn't start leaves its folders for the collector to close, and Windows won't remove them till then.
-	defer runtime.GC()
 	dir := t.TempDir()
 	if _, err := New(t.Context(), Config{Directories: map[string][]string{"loras": {t.TempDir()}, "models": {dir, dir + "/"}}}); err == nil {
 		t.Fatal("one folder was taken as two")
