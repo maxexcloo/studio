@@ -11,7 +11,6 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
 	"github.com/maxexcloo/studio/internal/plugins/dream/generate"
-	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/plugins/dream/writer"
 	"github.com/maxexcloo/studio/internal/prompts"
@@ -43,20 +42,12 @@ func TestRefusedIdeaIsFinal(t *testing.T) {
 // Every prompt Dream has written follows the content access of the account it is for.
 func TestEveryDreamPromptFollowsItsAccountsAccess(t *testing.T) {
 	t.Parallel()
-	change := writer.Writing{Kind: "image", Model: "m", Mode: "edit", Change: "Make it night.", Source: "A pier."}
+	change := writer.Writing{Kind: "image", Model: "m", Change: "Make it night.", Source: "A pier."}
 	for name, write := range map[string]func(*Service, accounts.Account){
 		"idea": func(s *Service, a accounts.Account) {
 			s.writer.WriteIdea(t.Context(), a, &wire.Card{}, writer.Writing{Template: "A new idea.", Kind: "image", Model: "m"})
 		},
-		"change": func(s *Service, a accounts.Account) { s.writer.WriteChange(t.Context(), a, &wire.Card{}, change) },
-		"wording": func(s *Service, a accounts.Account) {
-			c := wire.WithInputs(wire.Card{}, wire.Inputs{Sides: []wire.Side{{Label: learn.NewWording}}})
-			s.writer.WriteWording(t.Context(), a, &c, change)
-		},
-		"series": func(s *Service, a accounts.Account) {
-			c := wire.WithInputs(wire.Card{}, wire.Inputs{Prompts: []string{"A pier."}})
-			s.writer.WriteSeries(t.Context(), a, &c, writer.Writing{Kind: "image", Model: "m", Source: "A pier."})
-		},
+		"change": func(s *Service, a accounts.Account) { s.writer.Changed(t.Context(), a, change) },
 		"clip": func(s *Service, a accounts.Account) {
 			c := wire.Card{Kind: "video", Source: "explore", Prompt: "Waves at a pier.", Inputs: json.RawMessage(`{"model":"h3"}`)}
 			s.writer.WriteClip(t.Context(), a, &c, map[string]capability.Set{}, 5, "off")

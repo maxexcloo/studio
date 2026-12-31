@@ -74,7 +74,7 @@ func characterStudio(t *testing.T, prepare func(apitest.Fixture), replies ...str
 	prepare(f)
 	events := apitest.Stream(t, f, "")
 	apitest.Request(t, f, "PUT", dreamAPI+"/allocation", `{"imageLimit":null,"videoLimit":0}`, nil, 200).Body.Close()
-	apitest.Request(t, f, "PUT", dreamAPI+"/settings", `{"mixNew":0,"mixComparisons":100,"mixExisting":0}`, nil, 200).Body.Close()
+	apitest.Request(t, f, "PUT", dreamAPI+"/settings", `{"mixComparisons":100}`, nil, 200).Body.Close()
 	apitest.Request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	for {
 		waitDream(t, events, "dream.card", "ready")

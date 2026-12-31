@@ -22,8 +22,9 @@ import type { Reason, Verdict } from "./verdict";
 
 type Mix = { label: string; icon: IconNode };
 const GALLERY: Mix = { label: "From Your Gallery", icon: Images };
-/** The sources outside New Ideas, grouped as Dream's Mix settings do; a Like's follow-up is its own. */
+/** The sources outside New Ideas: a picture or clip of theirs, a comparison, a character or a save. */
 const MIXES: Record<string, Mix> = {
+  animate: GALLERY,
   change: GALLERY,
   character: { label: "Character", icon: UserRound },
   comparison: { label: "Comparison", icon: Columns2 },
@@ -33,6 +34,7 @@ const MIXES: Record<string, Mix> = {
   revisit: GALLERY,
   saved: { label: "From a Save", icon: Bookmark },
   series: GALLERY,
+  steer: GALLERY,
 };
 
 /** A card's mix group at its media's top left: an icon, which a comparison and a character name too. It opens how and why the card was made. */

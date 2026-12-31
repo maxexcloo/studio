@@ -354,21 +354,20 @@ func TestWriteIdeaReportsNoIdeaWithoutAUsableReply(t *testing.T) {
 	}
 }
 
-func TestWriteChangeAppliesTheTemplateToTheSourcePrompt(t *testing.T) {
+func TestChangedAppliesTheChangeToTheSourcePrompt(t *testing.T) {
 	t.Parallel()
 	services, a, sent := dreamtest.FakeChat(t, "resident", `{"prompt":"A lantern in fog at dawn."}`)
 	s := New(&core.Service{Services: services})
-	w := Writing{Kind: "image", Model: "editor", Mode: "edit", Change: "Move it to another time of day.", Source: "A lantern in fog."}
-	c := wire.Card{Prompt: "A lantern in fog.\nChange: Another time of day."}
-	if err := s.WriteChange(t.Context(), a, &c, w); err != nil || c.Prompt != "A lantern in fog at dawn." {
-		t.Fatalf("the written change should replace the template: %q", c.Prompt)
+	w := Writing{Kind: "image", Model: "editor", Mode: "remake", Change: "Move it to another time of day.", Source: "A lantern in fog."}
+	if got, err := s.Changed(t.Context(), a, w); err != nil || got != "A lantern in fog at dawn." {
+		t.Fatalf("the prompt should come back changed: %q %v", got, err)
 	}
-	if len(*sent) != 1 || !strings.Contains((*sent)[0], "Change: Move it to another time of day.") || !strings.Contains((*sent)[0], "edits the source image") {
+	if len(*sent) != 1 || !strings.Contains((*sent)[0], "Change: Move it to another time of day.") || !strings.Contains((*sent)[0], "drew badly") {
 		t.Fatalf("the writer should be given the change and the mode: %v", *sent)
 	}
 	unchangedServices, a, _ := dreamtest.FakeChat(t, "resident", `{"prompt":"a lantern in fog"}`)
 	unchanged := New(&core.Service{Services: unchangedServices})
-	if err := unchanged.WriteChange(t.Context(), a, &c, w); !errors.Is(err, radiance.ErrUnusable) {
+	if _, err := unchanged.Changed(t.Context(), a, w); !errors.Is(err, radiance.ErrUnusable) {
 		t.Fatalf("a reply that changes nothing should fail the change: %v", err)
 	}
 }
@@ -608,22 +607,20 @@ func TestWritersPassFullLoRAMetadataAndGuidesAndDropUnchosenLoRAs(t *testing.T) 
 		}
 	}
 
-	// WriteChange passes loaded LoRA details and prompting guides to the change writer.
+	// Changed passes loaded LoRA details and prompting guides to the change writer.
 	services, a, sent = dreamtest.FakeChat(t, "resident", `{"prompt":"A ferryman poles a skiff through misty reeds in sumi ink."}`)
 	s = New(&core.Service{Services: services})
 	seedLoRAs(t, s.Store)
-	c = wire.Card{Prompt: "template", Inputs: json.RawMessage(`{"params":{"loras":[{"name":"ink_wash","weight":0.8}]}}`)}
-	s.WriteChange(ctx, a, &c, Writing{
+	s.Changed(ctx, a, Writing{
 		Kind:   "image",
 		Model:  "m",
-		Mode:   "recreate",
 		Change: "Add morning mist.",
 		Source: "A ferryman poles a skiff through reeds.",
 		LoRAs:  []string{"ink_wash"},
 	})
 	for _, want := range []string{"sumi ink, brushwork", "Describe ink bleeds on cold-press paper.", "Keep backgrounds spare with high contrast."} {
 		if !strings.Contains((*sent)[0], want) {
-			t.Errorf("writeChange prompt missing %q:\n%s", want, (*sent)[0])
+			t.Errorf("a change's prompt missing %q:\n%s", want, (*sent)[0])
 		}
 	}
 
@@ -789,7 +786,7 @@ func TestWriteIdeaPrefersTheUncensoredVersion(t *testing.T) {
 // Dream's writer reads a model's guide for the kind of run it writes.
 func TestTheWriterReadsTheGuideForItsRun(t *testing.T) {
 	t.Parallel()
-	for want, w := range map[string]Writing{"image": {Kind: "image", Mode: "remake"}, "edit": {Kind: "image", Mode: "edit"}, "video": {Kind: "video"}} {
+	for want, w := range map[string]Writing{"image": {Kind: "image", Mode: "remake"}, "video": {Kind: "video"}} {
 		if got := w.run().Kind; got != want {
 			t.Errorf("a %s %s reads the guide for %q, want %q", w.Kind, w.Mode, got, want)
 		}
@@ -874,52 +871,6 @@ func TestWriteClipLooksAtItsPicture(t *testing.T) {
 		if !slices.Equal(looked, []bool{sighted, sighted}) || len(in.Ideas) != 1 || strings.Contains(in.Ideas[0].Detail, "not from looking at it") == sighted {
 			t.Errorf("sighted %v: looked at the picture %v, idea %+v", sighted, looked, in.Ideas)
 		}
-	}
-}
-
-// Two pictures stay joined only where the writer says something happens on the way from one to the other,
-// which the clip's ideas are then told. Otherwise, or where no answer comes, the clip opens on the first
-// alone and its card says so.
-func TestPicturesAreJoinedOnlyWhereSomethingHappens(t *testing.T) {
-	t.Parallel()
-	for name, c := range map[string]struct {
-		alone  string
-		judged []string
-		joined bool
-		width  int
-	}{
-		"something happens": {"Alone", []string{`{"happens":"She lights the lamp.","joins":true}`}, true, 1},
-		"nothing happens":   {"Alone", []string{`{"happens":"","joins":false}`}, false, 1},
-		"no answer":         {"Alone", []string{"none", "none"}, false, 1},
-		"always joined":     {"", nil, true, 1},
-		"another shape":     {"Alone", nil, false, 2},
-	} {
-		services, a, sent := dreamtest.FakeChat(t, "resident", append(c.judged, dreamtest.Written(strings.Replace(dreamtest.H3Prompt, "mid-stride", "nearing <Picture 2>, mid-stride", 1)))...)
-		s := New(&core.Service{Services: services})
-		g := dreamtest.Shelf{T: t, DB: s.Store, A: a}
-		first, second := g.Image("a dark lamp", nil), g.Image("a lit lamp", map[string]any{"width": c.width})
-		card := wire.WithInputs(wire.Card{Kind: "video", Source: "animate", Reason: "Joined", Prompt: "a lit lamp", Clip: wire.ClipWriting{Opening: first, Closing: second, Alone: c.alone}},
-			wire.Inputs{Model: "h3", References: []int64{first, second}, Roles: []string{"start", "end"}})
-		if err := s.WriteClip(t.Context(), a, &card, map[string]capability.Set{"h3": {Kind: "video"}}, 5, "off"); err != nil {
-			t.Errorf("%s: %v", name, err)
-			continue
-		}
-		var in wire.Inputs
-		_ = json.Unmarshal(card.Inputs, &in)
-		want, reason, roles := []int64{first, second}, "Joined", 2
-		if !c.joined {
-			want, reason, roles = []int64{first}, "Alone", 0
-		}
-		if !slices.Equal(in.References, want) || len(in.Roles) != roles || card.Reason != reason {
-			t.Errorf("%s: opens and ends on %v as %v, %q", name, in.References, in.Roles, card.Reason)
-		}
-		if written := (*sent)[len(*sent)-1]; strings.Contains(written, "the closing image as its last frame") != c.joined {
-			t.Errorf("%s: the writer was told otherwise: %s", name, written)
-		}
-	}
-	joined := motion.Brief{Opening: &items.Media{Kind: "image"}, Closing: &items.Media{Kind: "image"}, Between: "She lights the lamp."}
-	if goal := joined.Ideas(ideas.Brief{}).Goal; !strings.Contains(goal, "which every idea has happen: She lights the lamp.") {
-		t.Errorf("the ideas aren't told what happens between: %s", goal)
 	}
 }
 

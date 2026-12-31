@@ -11,6 +11,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"slices"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/library/modelrecords"
@@ -30,35 +31,38 @@ import (
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
-// deckOrder lists the mix categories furthest below their share of the recent deck first. Videos
-// cost much more time per comparison, so their comparison share scales down while keeping user
-// ratios intact (0 stays 0; 100% comparison stays comparison).
-func deckOrder(counts map[string]int, kind string, p wire.Personal) []string {
-	comp := p.MixComparisons
-	if kind == "video" && comp > 0 && p.MixNew+p.MixExisting > 0 {
-		comp = max(1, comp/4)
+// mixCards is how many of the latest pictures' cards the mix counts.
+const mixCards = 50
+
+// comparisonDue reports whether a comparison of two pictures is what keeps the share of pictures that
+// Comparisons asks for, of all those the latest cards hold. All the rest are new ideas.
+func comparisonDue(compared, all, share int) bool {
+	return share > 0 && (compared+2)*100 <= share*(all+2) || share >= 100
+}
+
+// turns are what may be made next, what is due first: a new idea or, for pictures, a comparison. A clip is
+// never compared, as that makes one the person has again.
+func (b builder) turns(full func(source string) bool) ([]func() (wire.Card, error), error) {
+	share := b.settings.MixComparisons
+	if b.kind == "video" {
+		share = 0
 	}
-	mix := map[string]int{"new": p.MixNew, "comparison": comp, "existing": p.MixExisting}
-	sum := float64(mix["new"] + mix["comparison"] + mix["existing"])
-	total := float64(counts["new"] + counts["comparison"] + counts["existing"])
-	deficit := func(kind string) float64 {
-		have := 0.0
-		if total > 0 {
-			have = float64(counts[kind]) / total
-		}
-		return float64(mix[kind])/sum - have
+	var out []func() (wire.Card, error)
+	if share < 100 && !full("") {
+		out = append(out, b.idea)
 	}
-	order := slices.DeleteFunc([]string{"new", "comparison", "existing"}, func(kind string) bool { return mix[kind] == 0 })
-	slices.SortStableFunc(order, func(a, b string) int {
-		switch da, db := deficit(a), deficit(b); {
-		case da > db:
-			return -1
-		case da < db:
-			return 1
-		}
-		return mix[b] - mix[a]
-	})
-	return order
+	if share == 0 || full("comparison") {
+		return out, nil
+	}
+	var compared, all int
+	if err := b.tx.QueryRowContext(b.ctx, `SELECT coalesce(sum(iif(source='comparison',members,0)),0),coalesce(sum(members),0) FROM (SELECT source,members FROM dream_cards
+		WHERE account_id=? AND kind='image' AND status!='withdrawn' ORDER BY id DESC LIMIT ?)`, b.account.ID, mixCards).Scan(&compared, &all); err != nil {
+		return nil, err
+	}
+	if comparisonDue(compared, all, share) {
+		return append([]func() (wire.Card, error){b.comparison}, out...), nil
+	}
+	return append(out, b.comparison), nil
 }
 
 // turn spreads a share of turns evenly: it is true for about share of consecutive values of n.
@@ -143,170 +147,116 @@ func (s *Service) Propose(ctx context.Context, a accounts.Account, state wire.Ac
 		guidance[model] = card.Guidance
 	}
 	// The card is drafted in a read, which may take a while over a large gallery, and written
-	// afterwards only if Dream's state hasn't changed meanwhile. Anything the writer can't
-	// write gives way once to what needs no writing (skipNew).
+	// afterwards only if Dream's state hasn't changed meanwhile.
 	var c wire.Card
 	var dropSteers bool
 	var draft writer.Writing
-	var failure error
-	for skipNew := false; ; skipNew = true {
-		c, dropSteers, draft = wire.Card{}, false, writer.Writing{}
-		err = s.Store.Read(ctx, func(tx *sql.Tx) error {
-			current, err := s.ReadState(ctx, tx, a)
-			if err != nil {
+	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
+		current, err := s.ReadState(ctx, tx, a)
+		if err != nil {
+			return err
+		}
+		if current.Stopped() || current.Version != state.Version {
+			return core.ErrConflict
+		}
+		b := builder{s: s, tx: tx, ctx: ctx, account: a, settings: current.Effective, kind: kind, provider: provider,
+			models: models, cloud: cloud, cards: cards, names: names, available: available, prompts: prompts, modifiers: modifiers, listed: catalogue, shapes: shapes, steering: lean.Steering,
+			learnt: learn.Learnt{Families: families, Fits: fits, Distilled: distilled, Guidance: guidance}, dropSteers: &dropSteers, draft: &draft,
+			rng: rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))}
+		if err := tx.QueryRowContext(ctx, `SELECT count(*),count(CASE kind WHEN ? THEN 1 END) FROM dream_cards WHERE account_id=?`, kind, a.ID).
+			Scan(&b.count, &b.kindCount); err != nil {
+			return err
+		}
+		if b.learnt.Scores, err = learn.AxisScores(ctx, tx, a.ID, s.Compare(), 0); err != nil {
+			return err
+		}
+		if b.learnt.Subjects, b.learnt.Spread, err = learn.SubjectRecords(ctx, tx, a.ID); err != nil {
+			return err
+		}
+		if b.learnt.LoRAs, err = loras.Read(ctx, tx); err != nil {
+			return err
+		}
+		if b.learnt.Own, err = learn.OwnLoRAs(ctx, tx, a.ID); err != nil {
+			return err
+		}
+		b.catalogue = learn.Suited(catalogue, b.learnt.LoRAs)
+		if b.mix, err = learn.ReadMix(ctx, tx, a.ID, kind); err != nil {
+			return err
+		}
+		if b.mix.Added, err = modelrecords.Added(ctx, tx); err != nil {
+			return err
+		}
+		if err = s.learn.KeepRun(ctx, tx, a.ID, kind, &b.mix); err != nil {
+			return err
+		}
+		b.mix.Lean = lean
+		b.learnt.Poor = func(model string) bool { return b.mix.Judged["model:"+model].Poor() }
+		if err = s.quality.SteerByQuality(ctx, tx, a.ID, &b.mix); err != nil {
+			return err
+		}
+		// What they asked for goes before Dream's own ideas while the feed has room: More Like This, a
+		// draft to remake in full (Draft First) and then a clip to continue (Target Length).
+		firsts := []func() (wire.Card, error){b.steered, b.remaster, b.continuation}
+		// A clip written without a picture gives way to an image they like, as a new clip does.
+		if before.Pictureless() {
+			firsts = append(firsts, b.animate)
+		}
+		for _, first := range firsts {
+			if full("") {
+				break
+			}
+			if c, err = first(); err != nil {
 				return err
 			}
-			if current.Stopped() || current.Version != state.Version {
-				return core.ErrConflict
-			}
-			b := builder{s: s, tx: tx, ctx: ctx, account: a, settings: current.Effective, kind: kind, provider: provider,
-				models: models, cloud: cloud, cards: cards, names: names, available: available, prompts: prompts, modifiers: modifiers, listed: catalogue, shapes: shapes, steering: lean.Steering,
-				learnt: learn.Learnt{Families: families, Fits: fits, Distilled: distilled, Guidance: guidance, Reword: s.Assistant != nil && !skipNew}, dropSteers: &dropSteers, draft: &draft,
-				rng: rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))}
-			if err := tx.QueryRowContext(ctx, `SELECT count(*),count(CASE kind WHEN ? THEN 1 END) FROM dream_cards WHERE account_id=?`, kind, a.ID).
-				Scan(&b.count, &b.kindCount); err != nil {
-				return err
-			}
-			if b.learnt.Scores, err = learn.AxisScores(ctx, tx, a.ID, s.Compare(), 0); err != nil {
-				return err
-			}
-			if b.learnt.Subjects, b.learnt.Spread, err = learn.SubjectRecords(ctx, tx, a.ID); err != nil {
-				return err
-			}
-			if b.learnt.LoRAs, err = loras.Read(ctx, tx); err != nil {
-				return err
-			}
-			if b.learnt.Own, err = learn.OwnLoRAs(ctx, tx, a.ID); err != nil {
-				return err
-			}
-			b.catalogue = learn.Suited(catalogue, b.learnt.LoRAs)
-			if b.mix, err = learn.ReadMix(ctx, tx, a.ID, kind); err != nil {
-				return err
-			}
-			if b.mix.Added, err = modelrecords.Added(ctx, tx); err != nil {
-				return err
-			}
-			if err = s.learn.KeepRun(ctx, tx, a.ID, kind, &b.mix); err != nil {
-				return err
-			}
-			b.mix.Lean = lean
-			b.learnt.Poor = func(model string) bool { return b.mix.Judged["model:"+model].Poor() }
-			if err = s.quality.SteerByQuality(ctx, tx, a.ID, &b.mix); err != nil {
-				return err
-			}
-			// More Like This, series, continuations and remasters take their turns before the mix
-			// while the feed has room. A mix category with no room is skipped.
-			steered, series := b.steered, b.series
-			if skipNew {
-				none := func() (wire.Card, error) { return wire.Card{}, nil }
-				steered, series = none, none
-			}
-			firsts := []func() (wire.Card, error){steered, series, b.pacedContinuation, b.remaster}
-			// A draft is remade in full before it would be continued.
-			if b.settings.DraftFirst {
-				firsts = []func() (wire.Card, error){steered, series, b.remaster, b.pacedContinuation}
-			}
-			// A clip written without a picture gives way to an image they like, as a new clip does.
-			if before.Pictureless() {
-				firsts = append(firsts, b.animate)
-			}
-			for _, first := range firsts {
-				if full("") {
-					break
-				}
-				if c, err = first(); err != nil {
-					return err
-				}
-				if c.Prompt != "" {
-					if c.Source == "steer" {
-						if err := b.history(&draft); err != nil {
-							return err
-						}
-					} else if c.Source == "series" {
-						draft.Excluded = b.steering.Phrases()
-					}
-					b.finish(&c)
-					return nil
-				}
-			}
-			if firstOnly {
-				return ErrNothing
-			}
-			counts := map[string]int{}
-			rows, err := tx.QueryContext(ctx, `SELECT source FROM dream_cards WHERE account_id=? AND kind=? AND source NOT IN ('love','character','saved') AND status!='withdrawn'
-				ORDER BY id DESC LIMIT 50`, a.ID, kind)
-			if err != nil {
-				return err
-			}
-			for rows.Next() {
-				var source string
-				if err := rows.Scan(&source); err != nil {
-					rows.Close()
-					return err
-				}
-				counts[core.Category(source)]++
-			}
-			if err := errors.Join(rows.Err(), rows.Close()); err != nil {
-				return err
-			}
-			nothing := ErrNothing
-			for _, group := range deckOrder(counts, kind, current.Effective) {
-				if full(group) || skipNew && (group == "new" || group == "existing" && kind == "image") {
-					continue
-				}
-				switch group {
-				case "new":
-					c, err = b.idea()
-				case "comparison":
-					c, err = b.comparison()
-				case "existing":
-					c, err = b.existing()
-				}
-				if err != nil {
-					return err
-				}
-				if c.Prompt != "" && c.Members > available {
-					nothing = ErrTight
-				} else if c.Prompt != "" {
-					if c.Source == "change" || c.Source == "revisit" || c.Source == "series" || c.Axis == "wording" {
-						draft.Excluded = b.steering.Phrases()
-					} else if c.Source == "comparison" && c.Axis == "model" && c.Kind == "image" {
-						draft.Excluded = b.steering.Phrases()
-					} else if c.Source != "explore" && c.Source != "taste" && c.Source != "project" {
-						draft = writer.Writing{}
-					} else if err := b.history(&draft); err != nil {
+			if c.Prompt != "" {
+				if c.Source == "steer" {
+					if err := b.history(&draft); err != nil {
 						return err
 					}
-					b.finish(&c)
-					return nil
 				}
+				b.finish(&c)
+				return nil
 			}
-			// With nothing else to make, a continuation needn't take turns.
-			if !full("") {
-				if c, err = b.continuation(); err != nil {
-					return err
-				}
-				if c.Prompt != "" {
-					draft = writer.Writing{}
-					b.finish(&c)
-					return nil
-				}
-			}
-			return nothing
-		})
-		if errors.Is(err, ErrNothing) && skipNew {
-			return wire.Card{}, Unwritten(failure)
 		}
+		if firstOnly {
+			return ErrNothing
+		}
+		nothing := ErrNothing
+		makes, err := b.turns(full)
 		if err != nil {
-			return wire.Card{}, err
+			return err
 		}
-		// The writer runs between the read and the write, before the card claims a model.
-		failure = s.writeCard(ctx, a, &c, draft)
-		if failure == nil {
-			break
+		for _, make := range makes {
+			if c, err = make(); err != nil {
+				return err
+			}
+			if c.Prompt != "" && c.Members > available {
+				nothing = ErrTight
+			} else if c.Prompt != "" {
+				switch {
+				case c.Source == "comparison" && c.Axis == "model":
+					draft.Excluded = b.steering.Phrases()
+				case c.Source != "explore" && c.Source != "taste" && c.Source != "project":
+					draft = writer.Writing{}
+				default:
+					if err := b.history(&draft); err != nil {
+						return err
+					}
+				}
+				b.finish(&c)
+				return nil
+			}
 		}
+		return nothing
+	})
+	if err != nil {
+		return wire.Card{}, err
+	}
+	// The writer runs between the read and the write, before the card claims a model. What it can't write
+	// isn't made, nor anything in its place: Dream tries again later.
+	if err := s.writeCard(ctx, a, &c, draft); err != nil {
 		// One the writer can't write uses its turn, so More Like This never holds Dream on it.
-		if c.Source == "steer" && errors.Is(failure, radiance.ErrUnusable) {
+		if c.Source == "steer" && errors.Is(err, radiance.ErrUnusable) {
 			if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 				_, err := tx.ExecContext(ctx, `UPDATE dream_steers SET remaining=remaining-1 WHERE account_id=?`, a.ID)
 				return err
@@ -317,9 +267,7 @@ func (s *Service) Propose(ctx context.Context, a accounts.Account, state wire.Ac
 		if firstOnly {
 			return wire.Card{}, ErrNothing
 		}
-		if skipNew {
-			return wire.Card{}, Unwritten(failure)
-		}
+		return wire.Card{}, Unwritten(err)
 	}
 	if c.Kind == "video" && c.Source == "remaster" {
 		// One that can't be adapted keeps its prompt, as the clip they liked was made from it.
@@ -328,6 +276,9 @@ func (s *Service) Propose(ctx context.Context, a accounts.Account, state wire.Ac
 		if err := s.writer.WriteClip(ctx, a, &c, cards, state.Work.VideoSeconds, state.Effective.LongClips); err != nil &&
 			(c.Source == "extend" || (c.Source == "animate" && s.Assistant != nil)) {
 			// Never queue an unwritten extend card or a static image-prompt animate card when a writer is active.
+			if c.Source == "extend" {
+				s.uncontinued.Store(*c.SourceID, time.Now().Add(continueRest))
+			}
 			if firstOnly {
 				return wire.Card{}, ErrNothing
 			}
@@ -371,14 +322,6 @@ func (s *Service) Propose(ctx context.Context, a accounts.Account, state wire.Ac
 func (s *Service) writeCard(ctx context.Context, a accounts.Account, c *wire.Card, draft writer.Writing) error {
 	draft.Context = s.writer.ContextOf(ctx, a.ID, draft.Origin)
 	switch {
-	case c.Axis == "wording":
-		return s.writer.WriteWording(ctx, a, c, draft)
-	case draft.Change != "":
-		return s.writer.WriteChange(ctx, a, c, draft)
-	case c.Source == "revisit":
-		return s.writer.WriteMoments(ctx, a, c, draft, writer.FreshGoal, writer.FreshLead, 1)
-	case c.Source == "series":
-		return s.writer.WriteSeries(ctx, a, c, draft)
 	case c.Source == "comparison" && c.Axis == "model" && c.Kind == "image":
 		return s.writer.WriteComparisonPrompts(ctx, a, c, draft.Source, draft.Excluded)
 	case draft.Template != "":

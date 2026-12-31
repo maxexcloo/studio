@@ -18,7 +18,7 @@ import (
 )
 
 // axisWeights are how often each kind of comparison is drawn where the base offers it, in percent.
-var axisWeights = map[string]float64{"model": 35, "lora": 30, "strength": 25, "wording": 5, "cfg": 2}
+var axisWeights = map[string]float64{"model": 35, "lora": 30, "strength": 25, "cfg": 2}
 
 // poorCompared is how often a model the account likes poorly is compared, against another.
 const poorCompared = .35
@@ -54,7 +54,7 @@ func (x Axis) Why(on string, k loras.LoRAs) string {
 	case "cfg":
 		return "Comparing guidance on " + on
 	}
-	return "Comparing two wordings of " + on
+	return "Comparing " + on
 }
 
 // Learnt is what past comparisons and the Library tell the planner, with the family of each
@@ -78,13 +78,11 @@ type Learnt struct {
 	// Poor reports whether the account likes a model's results too seldom to compare it as often as
 	// others (poorCompared); nil for none.
 	Poor func(model string) bool
-	// Reword is true where a chat model can reword a prompt for a wording comparison.
-	Reword bool
 }
 
 // ComparisonAxes lists what a comparison from this base can vary, within its project's limits:
 // the model, a LoRA (with or without it, in place of one doing its job, or added to another), a
-// LoRA's strength, guidance and the prompt's wording. Each side's LoRAs make sense together, and sides differ in
+// LoRA's strength and guidance. Each side's LoRAs make sense together, and sides differ in
 // one way only. A settled subject is left out, and the rest weigh by how often their comparisons showed a
 // preference.
 func ComparisonAxes(b Base, models []string, catalogue map[string][]string, p *wire.Project, k Learnt, rng *rand.Rand) []Axis {
@@ -266,10 +264,6 @@ func ComparisonAxes(b Base, models []string, catalogue map[string][]string, p *w
 			}
 		}
 		out = append(out, splitThird(x))
-	}
-	if k.Reword {
-		out = append(out, Axis{Name: "wording", Question: "Which wording?",
-			sides: []wire.Side{same("Original Wording", b.Model, nil), same(NewWording, b.Model, nil)}})
 	}
 	// A comparison is planned only where Radiance has confirmed the LoRAs every side loads, as
 	// MakeJobs makes none whose side would lose one.
@@ -476,12 +470,6 @@ func (k Learnt) paired(name, model string) float64 {
 	}
 	return 1 + float64(use.models[model])/float64(use.loads)
 }
-
-// A wording comparison makes its base again as written and as the writer rewords it (reworded).
-const (
-	NewWording = "New Wording"
-	Reworded   = "Describe the same picture in new words: keep every subject, action, setting, light and framing, and change only the wording and structure, as the model's prompting guide prefers."
-)
 
 // spreadHistory is how many of an axis's latest comparisons set its spread, and maxSpread the
 // widest it gets: guidance three thirds either way, a far model or a LoRA axis three times as

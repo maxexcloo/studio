@@ -17,8 +17,8 @@ import (
 )
 
 // What a person likes or imports from Civitai or Reddit waits as one card each (source "saved"), which
-// closely recreates it or only draws on it, by turns. Its card is made in the love cards' lane, one in
-// loveEvery, so saving many at once never crowds out the mix; it is written only as it is made.
+// closely recreates it or only draws on it, by turns. Its card is made in a lane of its own, one in
+// savedEvery, so saving many at once never crowds out the mix; it is written only as it is made.
 
 // savedWaiting is how many saved cards wait at once, as many as Dream reads of what they saved for
 // project suggestions. The oldest give way, so the lane, a quarter of what Dream makes, keeps to

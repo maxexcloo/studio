@@ -65,9 +65,6 @@ type Brief struct {
 	// receives only the prompt, and Scene is what the clip opens on.
 	Opening, Closing *items.Media
 	Scene            string
-	// Between is what happens on the way from the opening picture to the closing one, where it was worked
-	// out before the clip's idea was asked for.
-	Between string
 	// Decided are the parts the theme, the person's words and the modifiers settle, which an idea
 	// leaves alone; Talk is a theme or modifier about people speaking, which may bring in someone to
 	// speak with.

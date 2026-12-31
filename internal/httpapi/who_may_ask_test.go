@@ -254,6 +254,7 @@ var routesFor = map[string][]string{
 		"POST /api/plugins/dream/reset-limit",
 		"POST /api/plugins/dream/resume",
 		"PUT /api/plugins/dream/settings",
+		"GET /api/plugins/dream/source-rates",
 		"GET /api/plugins/dream/state",
 		"POST /api/plugins/dream/visit",
 		"GET /api/plugins/mcp/servers",

@@ -26,8 +26,8 @@ import (
 
 // sourceGroups gathers card sources as the deck's Filters offer them.
 var sourceGroups = map[string][]string{
-	"ideas":       {"explore", "taste", "steer"},
-	"likes":       {"love", "revisit", "series", "change", "animate", "remaster", "extend"},
+	"ideas":       {"explore", "taste"},
+	"likes":       {"steer", "love", "revisit", "series", "change", "animate", "remaster", "extend"},
 	"comparisons": {"comparison"},
 	"projects":    {"project"},
 	"characters":  {"character"},

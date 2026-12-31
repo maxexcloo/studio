@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -49,7 +50,7 @@ func TestMergedChoicesCarryOver(t *testing.T) {
 	ctx := t.Context()
 	db, a, sub := migratedBefore(t, "146")
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO dream_accounts(account_id,settings) VALUES (?,'{"images":true,"videos":false,"neverPause":true,"pauseAfterUnseenImages":300,"mixNew":70}')`, a.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO dream_accounts(account_id,settings) VALUES (?,'{"images":true,"videos":false,"neverPause":true,"pauseAfterUnseenImages":300,"mixComparisons":10}')`, a.ID); err != nil {
 			return err
 		}
 		_, err := tx.ExecContext(ctx, "INSERT INTO dream_allocations VALUES (?,20,30)", a.ID)
@@ -70,7 +71,7 @@ func TestMergedChoicesCarryOver(t *testing.T) {
 		if image, video := state.OwnLimits.Of(s.Settings, "image"), state.OwnLimits.Of(s.Settings, "video"); image != 20 || video != 0 {
 			t.Errorf("daily limits are %d and %d, want 20 and 0", image, video)
 		}
-		if e := state.Effective; e.PauseAfterUnseenImages != 0 || e.PauseAfterUnseenVideos != 0 || e.MixNew != 70 {
+		if e := state.Effective; e.PauseAfterUnseenImages != 0 || e.PauseAfterUnseenVideos != 0 || e.MixComparisons != 10 {
 			t.Errorf("settings did not carry over: %+v", e)
 		}
 		return nil
@@ -193,5 +194,63 @@ func TestAutomaticUpscalingTurnsOff(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// Comparisons keeps its share while the rest of the mix becomes new ideas, and cards written under the old
+// rules are withdrawn unless they were begun or asked for.
+func TestCardsThatRepeatAreWithdrawn(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a, sub := migratedBefore(t, "177")
+	b, err := db.Accounts.SignIn(ctx, "fixture-other", "Other", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO dream_accounts(account_id,settings) VALUES (?,'{"mixNew":10,"mixComparisons":15,"mixExisting":75,"targetLength":0}'),(?,'{"targetLength":20,"draftFirst":true}')`, a.ID, b.ID); err != nil {
+			return err
+		}
+		for _, account := range []int64{a.ID, b.ID} {
+			for _, card := range []string{"'love','image','pending',''", "'love','image','ready',''", "'love','video','generating',''", "'revisit','image','pending',''", "'revisit','image','pending','Trying what was added to the project'",
+				"'series','image','pending',''", "'change','image','pending',''", "'comparison','video','pending',''", "'animate','video','pending','joined'", "'animate','video','pending','one picture'", "'comparison','image','pending',''", "'remaster','video','pending',''", "'extend','video','pending',''",
+				"'taste','image','pending',''", "'steer','image','pending',''", "'saved','image','pending',''"} {
+				if _, err := tx.ExecContext(ctx, `INSERT INTO dream_cards(account_id,format,prompt,created_at,source,kind,status,reason) VALUES (?,'single','p',0,`+card+`)`, account); err != nil {
+					return err
+				}
+			}
+		}
+		_, err := tx.ExecContext(ctx, `UPDATE dream_cards SET inputs=iif(reason='joined','{"referenceIds":[1,2],"referenceRoles":["start","end"]}','{"referenceIds":[1]}') WHERE source='animate'`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.MigratePlugin(ctx, "dream", sub); err != nil {
+		t.Fatal(err)
+	}
+	for account, want := range map[int64]string{
+		a.ID: "love image,revisit image,revisit image,series image,change image,comparison video,animate video joined,remaster video,extend video",
+		b.ID: "love image,revisit image,revisit image,series image,change image,comparison video,animate video joined",
+	} {
+		var got string
+		if err := db.Read(ctx, func(tx *sql.Tx) error {
+			return tx.QueryRowContext(ctx, "SELECT group_concat(source||' '||kind||iif(source='animate',' '||reason,'') ORDER BY id) FROM dream_cards WHERE account_id=? AND status='withdrawn'", account).Scan(&got)
+		}); err != nil || got != want {
+			t.Errorf("withdrew %q, want %q: %v", got, want, err)
+		}
+	}
+	s := newService(&core.Service{Store: db, Enabled: func(string) bool { return false }})
+	if err := db.Read(ctx, func(tx *sql.Tx) error {
+		state, err := s.ReadState(ctx, tx, a)
+		var saved string
+		if err == nil {
+			err = tx.QueryRowContext(ctx, "SELECT settings FROM dream_accounts WHERE account_id=?", a.ID).Scan(&saved)
+		}
+		if state.Settings.MixComparisons != 15 || strings.Contains(saved, "mixNew") || strings.Contains(saved, "mixExisting") {
+			t.Errorf("the mix became %d from %s", state.Settings.MixComparisons, saved)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
 	}
 }

@@ -1354,6 +1354,14 @@ export interface StudioRoutes {
     response: DreamQualityAnswer;
     transport: "json";
   };
+  "GET /api/plugins/dream/source-rates": {
+    params: Record<string, never>;
+    query: { "since"?: string; "until"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: DreamSourceRates;
+    transport: "json";
+  };
   "GET /api/plugins/dream/state": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -3866,7 +3874,7 @@ export type DreamMorning = { "builtAt": number; "cards": Array<DreamCard> | null
 
 export type DreamPausedState = { "paused": boolean; };
 
-export type DreamPersonal = { "characters": boolean; "draftFirst": boolean; "exploration": string; "learnCivitai": boolean; "learnReddit": boolean; "longClips": string; "mixComparisons": number; "mixExisting": number; "mixNew": number; "pauseAfterUnseenImages": number; "pauseAfterUnseenVideos": number; "targetLength": number; "upscaleKept": string; };
+export type DreamPersonal = { "characters": boolean; "draftFirst": boolean; "exploration": string; "learnCivitai": boolean; "learnReddit": boolean; "longClips": string; "mixComparisons": number; "pauseAfterUnseenImages": number; "pauseAfterUnseenVideos": number; "targetLength": number; "upscaleKept": string; };
 
 export type DreamProject = { "animationTheme"?: string; "archived": boolean; "brief": DreamBrief; "cards": number; "cast"?: DreamCast; "close"?: DreamCloseProject; "constraints": DreamConstraints; "coverIds": Array<number> | null; "enabled": boolean; "favoured": boolean; "id": number; "localTaste": boolean; "name": string; "noModel": boolean; "stats": DreamProjectStats; "tryOff": boolean; "unseen": number; "version": number; };
 
@@ -3914,11 +3922,15 @@ export type DreamSourceInputInput = { "kind": string; "link"?: string; "media"?:
 
 export type DreamSourceList = { "sources": Array<DreamSource> | null; };
 
+export type DreamSourceRate = { "accepted": number; "cards": number; "disliked": number; "kind": string; "liked": number; "setAside": number; "source": string; };
+
+export type DreamSourceRates = { "sources": Array<DreamSourceRate> | null; };
+
 export type DreamSpan = { "max"?: number; "min"?: number; };
 
 export type DreamSpanInput = { "max"?: number | null; "min"?: number | null; };
 
-export type DreamSplit = { "comparison": number; "existing": number; "new": number; };
+export type DreamSplit = { "asked": number; "comparison": number; "new": number; };
 
 export type DreamStateView = { "allocation": DreamAllocation; "cloud": DreamCloudStatus | null; "counts": DreamDeckCounts; "defaults": DreamPersonal; "effective": DreamPersonal; "error": string; "held": boolean; "image": DreamQuota; "lastVisit": number | null; "limits": DreamLimits; "locked": Array<string> | null; "paused": boolean; "pending": number; "ready": number; "resetsAt": string; "resumesAt": number; "settings": DreamPersonal; "status": string; "today": Record<string, DreamSplit> | null; "video": DreamQuota; };
 
@@ -4248,7 +4260,7 @@ export type PluginChatTurn = { "conversationId": string; "error": string; "statu
 
 export type PluginDreamCard = { "aiScore"?: number; "error"?: string; "galleryAdded"?: Array<number> | null; "galleryRemoved"?: Array<number> | null; "id": number; "reviewed"?: number; "status"?: string; "tasteChanged"?: boolean; "verdict"?: string; };
 
-export type PluginDreamSettings = { "characters": boolean; "draftFirst": boolean; "exploration": string; "learnCivitai": boolean; "learnReddit": boolean; "longClips": string; "mixComparisons": number; "mixExisting": number; "mixNew": number; "pauseAfterUnseenImages": number; "pauseAfterUnseenVideos": number; "targetLength": number; "upscaleKept": string; };
+export type PluginDreamSettings = { "characters": boolean; "draftFirst": boolean; "exploration": string; "learnCivitai": boolean; "learnReddit": boolean; "longClips": string; "mixComparisons": number; "pauseAfterUnseenImages": number; "pauseAfterUnseenVideos": number; "targetLength": number; "upscaleKept": string; };
 
 export type PluginDreamState = { "defaults"?: PluginDreamSettings; "effective"?: PluginDreamSettings; "error": string; "paused"?: boolean; "resumesAt": number; "settings"?: PluginDreamSettings; "status": string; };
 
