@@ -74,8 +74,6 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 	for _, name := range loaded {
 		if l := known.Of(name); l.Leads() {
 			brief.LeadLoRAs = append(brief.LeadLoRAs, name)
-			// One made for a camera move settles the clip's.
-			brief.Decided.Camera = brief.Decided.Camera || motion.Named(l.Description+". "+l.Guidance).Camera
 		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, WriterWait)

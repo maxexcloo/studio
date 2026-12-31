@@ -89,7 +89,7 @@ func (t Template) Clashes(other Template) bool {
 	return t.Opposes != "" && t.Opposes == other.ID || other.Opposes != "" && other.Opposes == t.ID
 }
 
-// Speech is what a template settles of who talks. One that says nothing is read for it.
+// Speech is what a template settles of who talks. Of one that says nothing, its words tell the writer.
 type Speech string
 
 const (
@@ -104,36 +104,20 @@ const (
 // Choices lists every Speech a template may state.
 func (Speech) Choices() []Speech { return []Speech{SpeechOpen, SpeechTalk, SpeechSilent, SpeechAsked} }
 
-// Decides are the parts of a clip an Animate template or modifier settles, and whether it asks for
-// people to speak: a Camera template only the move and any other what happens. A modifier or People
-// template that doesn't state its Speech is read for it.
+// Decides are the parts of a clip an Animate template or modifier settles, and whether it asks for people
+// to speak: a modifier or Camera template leaves what happens open, and any other settles it. One that
+// doesn't state its Speech has people talk under People and otherwise leaves it open, and whatever its
+// words say of speech goes before that (motion.Brief).
 func (t Template) Decides() (parts motion.Parts, talk bool) {
 	if t.Instruction == "" {
 		return motion.Parts{}, false
 	}
-	named := motion.Named(t.Instruction)
-	switch {
-	case t.Modifier:
-		parts.Camera = named.Camera
-	case t.Open:
-		parts.Events, parts.Camera = true, true
-	case t.Group == GroupCamera:
-		parts.Camera = true
-	default:
-		parts.Events = true
+	parts.Events = !t.Modifier && (t.Open || t.Group != GroupCamera)
+	says := t.Speech
+	if says == "" && !t.Modifier && t.Group == GroupPeople {
+		says = SpeechTalk
 	}
-	says := cmp.Or(t.Speech, SpeechOpen)
-	if t.Speech == "" && (t.Modifier || t.Group == GroupPeople) {
-		switch {
-		case named.Silent:
-			says = SpeechSilent
-		case t.Group == GroupPeople:
-			says = SpeechTalk
-		case named.Speech:
-			says = SpeechAsked
-		}
-	}
-	parts.Speech, parts.Silent = says != SpeechOpen, says == SpeechSilent
+	parts.Speech, parts.Silent = says != "" && says != SpeechOpen, says == SpeechSilent
 	return parts, says == SpeechTalk
 }
 

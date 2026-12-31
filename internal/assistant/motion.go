@@ -72,10 +72,10 @@ func (s *Service) motionAsk(ctx context.Context, a accounts.Account, key savedKe
 // count words how many beats each idea holds.
 func (m *motionAsk) count() string {
 	least, most := motion.Beats(m.seconds)
-	if least == most {
-		return strconv.Itoa(least)
+	if least > 1 {
+		return fmt.Sprintf("%d to %d", least, most)
 	}
-	return fmt.Sprintf("%d or %d", least, most)
+	return fmt.Sprintf("up to %d", most)
 }
 
 // instruction asks for a menu's motion ideas: small scenes grounded in the image.
@@ -91,7 +91,7 @@ func (m *motionAsk) instruction() string {
 	return strings.Join([]string{
 		fmt.Sprintf(`Under "motion", name %d ideas for a %s second video clip%s that opens on this image as its first frame; Studio shows the person the %d that differ most. Each is a small scene in which something happens, played at the picture's own register, from quiet to wild:`,
 			motionIdeasAsked, strconv.FormatFloat(m.seconds, 'f', -1, 64), sound, motionIdeasCount),
-		`- "beats": ` + m.count() + ` in time order, each one present-tense sentence of 8 to 16 words showing one clear event, which takes 2 to 3 seconds to see. Each happens because of the one before, and the last leaves things visibly different from the opening. A glance can be one where it means something here; a camera move alone never is.`,
+		`- "beats": ` + m.count() + ` in time order, each one present-tense sentence of 8 to 16 words showing one clear event, which takes 2 to 3 seconds to see. Each happens because of the one before, and one that fills the clip is as good as several. A glance can be one where it means something here; a camera move alone never is.`,
 		"- Everyone's look and outfit, the place, style and light stay. Whoever comes in is an adult or an animal who belongs there. " + speech,
 		`- "camera": one sentence starting "The camera" that says how it follows this action. ` + take,
 		"- Make the ideas differ in what happens and how it is told, not only in detail.",

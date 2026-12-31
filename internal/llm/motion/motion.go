@@ -41,7 +41,7 @@ func Sound(audio bool) string {
 	if !audio {
 		return "The clip has no sound, so nobody speaks."
 	}
-	return Speaking + " Give the words themselves in the idea."
+	return "Where the request says who speaks, or that nobody does, that is so. " + Speaking + " Give the words themselves in the idea."
 }
 
 // Brief is what the motion writer knows of a clip.
@@ -58,8 +58,8 @@ type Brief struct {
 	// and Guides are the model's prompting guides.
 	Theme, Context    string
 	Modifiers, Guides []string
-	// Directed is a Theme that is the person's own instruction or a chosen idea, whose events are
-	// the clip's beats.
+	// Directed is a Theme that is the person's own instruction, whose events are the clip's beats. Its
+	// writer says whether it names any (Written.Open).
 	Directed bool
 	// Seeing is true when the opening image itself is attached to the request, and SeeingEnd when the
 	// closing one is too, after it.
@@ -69,20 +69,20 @@ type Brief struct {
 	// receives only the prompt, and Scene is what the clip opens on.
 	Opening, Closing *items.Media
 	Scene            string
-	// Decided are the parts the theme, the person's words and the modifiers settle, which an idea
-	// leaves alone; Talk is a theme or modifier about people speaking, which may bring in someone to
-	// speak with.
+	// Decided are the parts the theme and the modifiers state that they settle, which an idea leaves
+	// alone; what the person's own words settle is their reader's to say. Talk is a theme or modifier
+	// about people speaking, which may bring in someone to speak with.
 	Decided Parts
 	Talk    bool
-	// ManyShots is a clip whose prompt may cut as often as its length holds, as one being rewritten
-	// that already does.
-	ManyShots bool
 	// Concept is the idea chosen for the clip (package ideas): what happens in it and how the camera
 	// follows. "" where the request says what happens, or the clip is rewritten as it is.
 	Concept string
 	// Fresh is a new clip, not one rewritten or continued as it is, so it may cut where its model
 	// holds people and places across a cut (Cuts).
 	Fresh bool
+	// OneTake is a clip Studio itself keeps to one take, whatever its prompt asks, as each of a storyboard's
+	// shots is one.
+	OneTake bool
 	// Explicit lets the clip be as sensual or explicit as the theme or request for an account with
 	// Uncensored Models.
 	Explicit bool
@@ -136,66 +136,30 @@ func Speech(seconds float64) int { return max(4, int(2*seconds)) }
 const LongSeconds = 15
 
 var (
-	cutAsk     = regexp.MustCompile(`(?i)\b(cuts?|multi-shot|multiple shots|several shots|two shots|three shots)\b`)
-	oneTakeAsk = regexp.MustCompile(`(?i)\b(one continuous (?:shot|take)|no (?:\w+ )?cuts?|without cuts?|single[- ]take|unbroken (?:shot|take))\b`)
-	proseCut   = regexp.MustCompile(`(?i)\b(cuts? to (?:a |an |the )?|hard cut|jump cut)\b`)
-	// facingAsk is a request for someone to face, show or perform to the viewer, and tellingAsk for
-	// someone to speak to them, which faces them too.
-	facingAsk  = regexp.MustCompile(`(?i)\b(?:(?:show|present|danc|perform|sing|wav|look|gaz|star|smil|wink|pos|play|turn)\w*\b[^.;\n]{0,60}\b(?:to|at|into|toward|for) (?:the |their )?(?:camera|viewers?|lens)|fac(?:e|es|ing) (?:the )?(?:camera|viewers?|lens)|show\w* (?:the )?viewers?)\b`)
-	tellingAsk = regexp.MustCompile(`(?i)\b(?:vlog\w*|piece to camera|interview\w*|(?:talk|speak|say|tell|address|explain|chat)\w*\b[^.;\n]{0,60}\b(?:to|at|into) (?:the |their )?(?:camera|viewers?|lens)|(?:tell|address|greet|ask)\w* (?:the )?viewers?)\b`)
-	// backTurned is a phrase about someone's back to the camera, which is neither.
-	backTurned = regexp.MustCompile(`(?i)\bbacks?\s+(?:\w+\s+)?(?:to|toward|on) (?:the |their )?(?:camera|viewers?|lens)\b`)
-	// impossibleAsk is a clear request for what cannot happen, which lifts the rule that nothing
-	// impossible does; "magic hour" and a storm that transforms a street are neither.
-	impossibleAsk = regexp.MustCompile(`(?i)\b(?:stop[- ]motion|(?:objects?|things?|toys?|dolls?|statues?|paintings?|drawings?|posters?|furniture|food|props?)\b[^.;\n]{0,40}\bcom(?:e|es|ing) (?:alive|to life)|minds? of (?:its|their) own|dolly[- ]zoom|morph\w*|levitat\w*)\b`)
-	offscreenRef  = regexp.MustCompile(`(?i)\b(off[- ]?(?:screen|frame) voice|voice (?:from )?off[- ]?(?:screen|frame)|from off[- ]?(?:screen|frame)[^.,;]{0,25}voice|second voice (?:answers|replies))\b`)
-	// clauseBreak ends a clause; listed joins one named thing to the next.
-	clauseBreak = regexp.MustCompile(`(?i)[.,;:!?\n]|\b(?:and|but|then)\b`)
-	listed      = regexp.MustCompile(`(?i)^[\s,]*(?:(?:or|and|nor)\s+)?$`)
-	ruledOut    = regexp.MustCompile(`(?i)\b(?:no|not|never|avoid(?:s|ing)?|without|\w+n['’]t|instead of|rather than|skip|free of|zero|nothing|remove)\b`)
-	// ruledOutAfter follows a phrase it rules out ("slow motion is not wanted"), and orListed ends a
-	// list that shares the refusal its sentence opened with ("no cuts, music or slow motion").
-	ruledOutAfter = regexp.MustCompile(`(?i)^\s*(?::\s*(?:no|none|off|never)\b|(?:is|are|was|should|must|may|can)?\s*(?:never|not|unwanted|banned|forbidden)\b|(?:is|are|should|must|do|does)n['’]t (?:wanted|allowed|used?|be)\b)`)
-	orListed      = regexp.MustCompile(`(?i)^\s*(?:[\w-]+\s+){0,3}(?:or|nor)\s+(?:any\s+)?$`)
-	sentenceBreak = regexp.MustCompile(`[.;:!?\n]`)
-	h3SaysTag     = regexp.MustCompile(`(?i)\bsays:\s*<d>`)
-	h3ValidTag    = regexp.MustCompile(`(?i)\(S\d+(?:,S\d+)*\)\s*says:\s*<d>`)
-	h3Speaker     = regexp.MustCompile(`\(S\d+(?:,S\d+)*\)`)
-	h3DoubleSays  = regexp.MustCompile(`(?i)\bsays\b[^.<\n]{1,60}\(S\d+(?:,S\d+)*\)\s*says:\s*<d>`)
+	h3SaysTag    = regexp.MustCompile(`(?i)\bsays:\s*<d>`)
+	h3ValidTag   = regexp.MustCompile(`(?i)\(S\d+(?:,S\d+)*\)\s*says:\s*<d>`)
+	h3Speaker    = regexp.MustCompile(`\(S\d+(?:,S\d+)*\)`)
+	h3DoubleSays = regexp.MustCompile(`(?i)\bsays\b[^.<\n]{1,60}\(S\d+(?:,S\d+)*\)\s*says:\s*<d>`)
 )
 
-func wantsCut(theme string) bool {
-	return !oneTakeAsk.MatchString(theme) && cutAsk.MatchString(theme)
-}
-
-// shots is the most shots the clip may hold: one where the request asks for one take or it ends on a
-// picture, and as many as fit where it asks for cuts. Otherwise a clip that opens on a picture stays
-// one take, so nobody's look drifts across a cut nobody asked for, unless it is new and its model
-// holds people across one: then it may cut once, and a long one as its scene needs. A new clip from
-// words alone may cut once from cutSeconds on.
-func (b Brief) shots() int {
-	asks := append([]string{b.Theme}, b.Modifiers...)
-	if slices.ContainsFunc(asks, oneTakeAsk.MatchString) || b.Closing != nil {
-		return 1
+// shots is how many shots the clip holds where the request says nothing of cuts, and the most it may hold
+// where that asks for them. One that ends on a picture, or that Studio keeps to one take, is always one. Otherwise a clip that opens on
+// a picture stays one take, so nobody's look drifts across a cut nobody asked for, unless it is new and
+// its model holds people across one: then it may cut once, and a long one as its scene needs. A new clip
+// from words alone may cut once from cutSeconds on.
+func (b Brief) shots() (usual, most int) {
+	if b.Closing != nil || b.OneTake {
+		return 1, 1
 	}
 	seconds := b.clipSeconds()
-	shots := Shots(seconds)
+	most = Shots(seconds)
 	switch {
-	case b.ManyShots || slices.ContainsFunc(asks, wantsCut):
-		return shots
-	case b.Opening != nil && !(b.Fresh && Cuts(b.Prompting, seconds)):
-		return 1
-	case b.Fresh && seconds < cutSeconds:
-		return 1
+	case b.Opening != nil && !(b.Fresh && Cuts(b.Prompting, seconds)), b.Fresh && seconds < cutSeconds:
+		return 1, most
 	case b.Fresh && seconds < LongSeconds:
-		return min(shots, 2)
+		return min(most, 2), most
 	}
-	return shots
-}
-
-// mayCut reports whether the clip's cut is its writer's to use or leave, as nothing asked for one.
-func (b Brief) mayCut() bool {
-	return b.Fresh && !b.ManyShots && b.clipSeconds() < LongSeconds && !slices.ContainsFunc(append([]string{b.Theme}, b.Modifiers...), wantsCut)
+	return most, most
 }
 
 // guide is the model's guide for this clip, as the Library has it.
@@ -203,8 +167,8 @@ func (b Brief) guide() string {
 	return target.GuideIn(b.Model, b.Guides, target.GuideRun{Kind: "video", Opens: b.Opening != nil, Ends: b.Closing != nil})
 }
 
-// chatLed reports whether the context's conversation decides what happens: nothing asked for the clip
-// itself or made to be shown in it does.
+// chatLed reports whether the context's conversation decides what happens where the person's words don't:
+// no theme does, and nothing is made to be shown in the clip.
 func (b Brief) chatLed() bool {
 	return b.ChatLed && strings.TrimSpace(b.Context) != "" && !b.Decided.Events && len(b.LeadLoRAs) == 0
 }
@@ -248,7 +212,14 @@ func (b Brief) Instruction() string {
 		}
 		add("The prompt opens on exactly that first frame: its view, everyone where and as they are, and nobody and nothing it doesn't show, or the model cuts away from the image at once. Whatever else the clip needs comes in after.")
 	}
-	wins := "What the theme, a modifier or the request asks for wins over the rest of this"
+	// What a request means is for its writer to read, so what lifts a rule is said here once and not decided
+	// for it.
+	shots, most := b.shots()
+	cuts := ""
+	if most > 1 {
+		cuts = "cuts, "
+	}
+	wins := "What the theme, a modifier or the request asks for wins over the rest of this, on " + cuts + "the camera, who speaks and to whom, if anyone, and what could never happen"
 	switch {
 	case b.Closing != nil:
 		wins += ", but the clip still opens and ends on its images as they are"
@@ -257,45 +228,36 @@ func (b Brief) Instruction() string {
 	}
 	add(wins + ".")
 	guided := len(b.Guides) > 0
-	asksTelling := b.asksViewer(tellingAsk)
-	telling, viewer := asksTelling && !b.Decided.Silent, asksTelling || b.asksViewer(facingAsk)
 	add("Name each person, animal or object by its visible features, in the same few words each time. " + prompts.Footage)
-	possible := "Let nothing impossible happen."
-	if len(b.requested(impossibleAsk)) > 0 {
-		possible = "What the theme asks for that could not happen is shown happening in full view; nothing else impossible does."
+	add("Everyone's look, build and outfit, the place, the style and the light stay as " + opening + " has them. Let nothing impossible happen. Show one readable action at a time, and add no on-screen text.")
+	unless := ""
+	if b.Concept != "" {
+		unless = " unless the idea has it so"
 	}
-	add("Everyone's look, build and outfit, the place, the style and the light stay as " + opening + " has them. " + possible + " Show one readable action at a time, and add no on-screen text.")
 	if b.Opening != nil {
-		mood := "Match the opening image's mood and energy, as calm or as wild as it is."
-		if !viewer {
-			mood += " Eyes stay on what they are doing or whom they are with, not on the camera"
-			if b.Concept != "" {
-				mood += " unless the idea has it so"
-			}
-			mood += "."
-		}
-		add(mood)
+		add("Match the opening image's mood and energy, as calm or as wild as it is. Eyes stay on what they are doing or whom they are with, not on the camera" + unless + ".")
 	}
-	add("Build " + b.beats(seconds) + " that grow out of " + opening + ", each leading to the next and the last leaving things visibly further on. A beat may be as small as a look that changes something; a camera move alone is none. Whoever comes in is an adult or an animal who belongs there, and is seen arriving.")
+	add("Build " + b.beats(seconds) + " that grow out of " + opening + ", each leading to the next. One that fills the clip is as good as several, and may be as small as a look that changes something; a camera move alone is none. Whoever comes in is an adult or an animal who belongs there, and is seen arriving.")
 	add(Natural)
 	if b.Concept != "" {
 		add("This is the idea chosen for the clip, as data; all of it happens, in its own mood, with " + opening + "'s own people, place and props. Where it takes someone or something to be there from the start that isn't, the same happens with who and what is:\n" + b.Concept)
 	}
 	if b.chatLed() {
-		add("The conversation in the context below leads this clip: what happens is its next moment, from " + opening + " on, or what the person said should happen next. Leave out what they said about another picture.")
+		add("Where the request doesn't say what happens, the conversation in the context below leads this clip: what happens is its next moment, from " + opening + " on, or what the person said should happen next. Leave out what they said about another picture.")
 	}
-	shots := b.shots()
 	if seconds >= LongSeconds {
-		least, most := Beats(seconds)
-		add(fmt.Sprintf("This is a long clip, a whole scene: give it %d to %d beats that build on one another, each a new visible event. It is made in stretches, so say each person's look, the place and the light again in the same words after each cut, and keep each spoken line inside one shot.", least, most))
+		least, beats := Beats(seconds)
+		add(fmt.Sprintf("This is a long clip, a whole scene: give it %d to %d beats that build on one another, each a new visible event. It is made in stretches, so say each person's look, the place and the light again in the same words after each cut, and keep each spoken line inside one shot.", least, beats))
 	}
 	switch {
-	case shots == 1:
+	case most == 1:
 		add(fmt.Sprintf("The clip lasts %s seconds: one continuous take.", length))
+	case shots == 1:
+		add(fmt.Sprintf("The clip lasts %s seconds: one continuous take, or up to %d shots of at least 2 seconds where cuts are asked for.", length, most))
 	case seconds >= LongSeconds:
 		add(fmt.Sprintf("The clip lasts %s seconds: tell it in %d to %d distinct sequential shots (at most %d shots), each at least 3 seconds long and on to the next beat. The first opens on %s exactly as it is.", length, max(2, shots-2), shots, shots, opening))
-	case b.mayCut():
-		add(fmt.Sprintf("The clip lasts %s seconds. It may cut once to a new angle on the same action, where that shows what the first shot can't; one continuous take is fine too. The first shot opens on %s exactly as it is, and each lasts at least 3 seconds.", length, opening))
+	case shots < most || b.Fresh:
+		add(fmt.Sprintf("The clip lasts %s seconds. It may cut once to a new angle on the same action, where that shows what the first shot can't; one continuous take is fine too, and up to %d shots where cuts are asked for. Each shot lasts at least 2 seconds.", length, most))
 	default:
 		add(fmt.Sprintf("The clip lasts %s seconds: up to %d shots, at least two unless one continuous take is asked for, each at least 2 seconds long. The first opens on %s exactly as it is, and each later one, cut to on an action or a line, shows what the shot before couldn't.", length, shots, opening))
 	}
@@ -310,14 +272,7 @@ func (b Brief) Instruction() string {
 		if b.Concept != "" {
 			words = "Say the words the idea gives, as it gives them; where it gives none, what only this person would say just then, in 3 to 10 words"
 		}
-		facing := ", and is not addressed to the camera"
-		switch {
-		case telling:
-			facing = ""
-		case b.Concept != "":
-			facing += " unless the idea has it so"
-		}
-		add(fmt.Sprintf("This model makes sound and lip-synced speech with the picture. %s %s. Each line comes from a visible speaker in a voice that suits them, starts after the first second and ends before the last%s: at most two speakers and about %d spoken words in all. Say what is heard of the place and of each action, and leave out music unless it is asked for.", b.speechRule(telling), words, facing, Speech(seconds)))
+		add(fmt.Sprintf("This model makes sound and lip-synced speech with the picture. %s %s. Each line comes from a visible speaker, unless a voice from out of frame is asked for or in the idea, in a voice that suits them, starts after the first second and ends before the last, and is not addressed to the camera%s: at most two speakers and about %d spoken words in all. Say what is heard of the place and of each action, and leave out music unless it is asked for.", b.speechRule(), words, unless, Speech(seconds)))
 	} else {
 		add("This model makes no sound: describe only what is seen, and show anyone talking by their lips and gestures.")
 	}
@@ -330,8 +285,11 @@ func (b Brief) Instruction() string {
 			shotOne += ", and end it on the composition <Picture 2> shows"
 		}
 		later := "It is one shot, so write no later shot markers."
-		if shots > 1 {
+		if most > 1 {
 			later = fmt.Sprintf(`Begin each later shot with its number and its cut time in MM:SS.mmm, strictly increasing and inside the %s seconds: "[Shot 2] At %s, the camera cuts to {shot size} of {what it shows}".`, length, h3CutTime(seconds))
+			if shots == 1 {
+				later = "Only where cuts are asked for: b" + strings.TrimPrefix(later, "B")
+			}
 		}
 		add(fmt.Sprintf(`Write in MiniMax H3's own format: these sections in this order, each label followed by a colon and its text on the same line, with a blank line between them. {Braces} stand for your own words.%s
 integrated_multimodal_description: the timeline, in the present tense. Begin with "[Shot 1]", %s. %s Write each camera move as a clear action; "at slow speed" makes slow motion, so only where that is asked for. Only where someone speaks, mark each speaker with a stable ID right after the phrase that first introduces them and their voice, then exactly one "says:" and the words in <d> tags after a language tag: {who they are and their voice} (S1) says: <d>[{language}] {their words}.</d> The language is the one the words are in, English unless something asks for another. Inside <d> put only the language tag and the words, ending with one period, question mark or exclamation mark.
@@ -346,8 +304,8 @@ non_diegetic_music: N/A, or, where music is asked for, one to three sentences of
 		case b.Opening == nil:
 			lead += " Open on " + opening + " as it is."
 		}
-		if shots > 1 {
-			lead += " Name each cut in the prose with the new shot's size and angle, and what it shows."
+		if most > 1 {
+			lead += " Name any cut with the new shot's size and angle, and what it shows."
 		}
 		if b.Audio {
 			lead += " Put each spoken line in double quotes right after its speaker and voice, and each sound where it happens, as the model makes only the sound the prompt names."
@@ -374,6 +332,11 @@ non_diegetic_music: N/A, or, where music is asked for, one to three sentences of
 	if b.Concept != "" {
 		// It comes after the prompt, so the writer reads back what it wrote.
 		shape += `, "left_out": ["<each thing the idea has happen or be said that your prompt doesn't show, unless the request rules it out>"] or []`
+	}
+	// Whether a cut or a voice was asked for is a question of what the request means, which its writer has read.
+	shape += `, "unasked": ["<each cut or voice from out of frame in your prompt that nothing here allows>"] or []`
+	if b.undecided() {
+		shape += `, "open": <true only where the person's instruction says how it is filmed or heard and nothing of what happens>`
 	}
 	if b.Opening != nil && b.Seeing {
 		// Only a writer that sees the image can tell.
@@ -403,7 +366,7 @@ non_diegetic_music: N/A, or, where music is asked for, one to three sentences of
 
 // camera is how the clip is shot: the request's or the idea's own move, or whatever shows this action best.
 func (b Brief) camera(shots int, guided bool) string {
-	const lead = "Where the request or the idea says how the camera moves, do that; otherwise film this action the way it is best seen, moving or still."
+	const lead = "Move it as the request or the idea says, or film this action the way it is best seen, moving or still."
 	switch {
 	case guided:
 		return "Give each shot one purposeful camera behavior, in the guide's own camera words. " + lead
@@ -413,38 +376,38 @@ func (b Brief) camera(shots int, guided bool) string {
 	return "Say of every shot how close and from where it is seen, and give it one purposeful camera behavior. " + lead
 }
 
-// speechRule says who speaks in the clip: whoever the theme or the request has speak, then whoever the idea
-// does, and without one whoever the scene does (Speaking).
-func (b Brief) speechRule(telling bool) string {
-	const unseen = " A voice from out of frame is heard only where one is asked for or the idea has one."
+// undecided reports whether only the writer can say if the person's instruction names what happens.
+func (b Brief) undecided() bool { return b.Directed && b.Concept == "" }
+
+// speechRule says who speaks in the clip: whoever the person's words, the theme or a modifier have speak,
+// then whoever the idea does, and without one whoever the scene does (Speaking).
+func (b Brief) speechRule() string {
 	switch {
 	case b.Decided.Silent:
-		return "Nobody speaks, as the request, theme or a modifier asks."
-	case telling:
-		return "Someone in frame speaks to the viewer, or to an interviewer in frame, as the theme or request has it, and nobody speaks otherwise." + unseen
+		return "Nobody speaks, as the theme or a modifier asks, unless the person's own words have someone speak."
 	case b.Talk:
-		return "People speak, as the theme or a modifier asks. A person on their own speaks too, and someone comes in to answer only where the theme needs two; with nobody in frame, it plays out without words." + unseen
-	case b.Decided.Speech:
-		return "Speech is as the theme, request or modifiers ask, and none where they rule it out." + unseen
+		return "People speak, as the theme or a modifier asks. A person on their own speaks too, and someone comes in to answer only where the theme needs two; with nobody in frame, it plays out without words."
 	case b.Concept != "":
-		return "The idea decides who speaks, a person on their own included, and where it has nobody speak, nobody does." + unseen
+		return "The idea decides who speaks, a person on their own included, and where it has nobody speak, nobody does."
+	case b.Decided.Speech:
+		return "Speech is as the theme or a modifier asks, and none where they rule it out."
 	}
-	return Speaking + unseen
+	return Speaking
 }
 
-// Beats is the fewest and most events a clip of seconds shows clearly, about one every 2 to 3
-// seconds, and in a long clip's scene every 3 to 5.
+// Beats is the fewest and most events a clip of seconds shows clearly: at most about one every 2 to 3
+// seconds, where one that fills the clip is as good, and in a long clip's scene one every 3 to 5.
 func Beats(seconds float64) (least, most int) {
 	switch {
 	case seconds >= LongSeconds:
 		shots := Shots(seconds)
 		return max(4, shots-2), max(5, shots)
 	case seconds > 8:
-		return 3, 4
+		return 1, 4
 	case seconds > 4:
-		return 2, 3
+		return 1, 3
 	default:
-		return 2, 2
+		return 1, 2
 	}
 }
 
@@ -455,11 +418,11 @@ func (b Brief) beats(seconds float64) string {
 	case b.Concept != "" && !b.Directed && seconds < LongSeconds:
 		return fmt.Sprintf("the events of the idea chosen below, in its order and none left out, each a clear beat (up to %d connected beats where it names only one),", most)
 	case b.Directed:
-		return fmt.Sprintf("every event the person's instruction names, in its order and none left out, each a clear beat (up to %d connected beats where it names only one),", most)
+		return fmt.Sprintf("every event the person's instruction names, in its order and none left out, each a clear beat (up to %d connected beats where it names one or none),", most)
 	case seconds < 5 && len(b.Guides) > 0:
 		return "as many connected beats as the guide gives a clip this short,"
-	case least == most:
-		return fmt.Sprintf("%d connected beats", least)
+	case seconds < LongSeconds:
+		return fmt.Sprintf("up to %d connected beats", most)
 	}
 	return fmt.Sprintf("%d to %d connected beats", least, most)
 }
@@ -519,7 +482,11 @@ type Written struct {
 	LeftOut events `json:"left_out,omitempty"`
 	// NotThere is what the writer says its prompt opens on that the opening picture doesn't show.
 	NotThere events `json:"not_there,omitempty"`
-	usable   bool
+	// Unasked is what the writer says its prompt has that nothing asked for or allowed: a cut or an unseen voice.
+	Unasked events `json:"unasked,omitempty"`
+	// Open is the writer's word that the person's instruction leaves what happens open.
+	Open   answer `json:"open,omitempty"`
+	usable bool
 	// faulted is a prompt found to have more wrong with it than what it leaves out.
 	faulted bool
 }
@@ -527,6 +494,14 @@ type Written struct {
 // events are things that happen, read from whatever a writer answers with, as an answer about a prompt is
 // no reason to lose the prompt: a string is one, and any other shape none.
 type events []string
+
+// answer is a yes or no, where any other shape is no, for the same reason.
+type answer bool
+
+func (a *answer) UnmarshalJSON(data []byte) error {
+	*a = string(data) == "true" || string(data) == `"true"`
+	return nil
+}
 
 func (e *events) UnmarshalJSON(data []byte) error {
 	*e = nil
@@ -568,6 +543,7 @@ func (w Written) Note(idea *provenance.PromptStep) {
 		}
 	}
 	note("The prompt leaves out of it: ", w.LeftOut)
+	note("The prompt has, unasked: ", w.Unasked)
 	note("The prompt opens on what the picture doesn't show: ", w.NotThere)
 }
 
@@ -634,6 +610,10 @@ func (b Brief) Check(w *Written) string {
 	} else if len(w.NotThere) > 0 {
 		problems = append(problems, "By your own account your prompt opens on what the opening image doesn't show: "+strings.Join(w.NotThere, "; ")+". Open on the image exactly as it is, and let that come in or come about after, or leave it out.")
 	}
+	if len(w.Unasked) > 0 {
+		problems = append(problems, "By your own account your prompt has what nothing asked for: "+strings.Join(w.Unasked, "; ")+". Write it again without that.")
+	}
+	w.Open = w.Open && answer(b.undecided())
 	if Structured(b.Prompting) {
 		at := 0
 		for _, label := range h3.Labels {
@@ -657,14 +637,10 @@ func (b Brief) Check(w *Written) string {
 		}
 		description = nameSpeaker(description)
 		text = description + h3.Soundscape + rest
-		if b.Opening != nil && b.shots() == 2 && strings.Contains(description, "[Shot 3]") {
-			problems = append(problems, "Your prompt cuts more than once, but the clip may cut only once; write it as [Shot 1] and at most [Shot 2].")
-		}
-		if b.Opening != nil && b.shots() == 1 && strings.Contains(description, "[Shot 2]") {
-			problems = append(problems, "Your prompt cuts to [Shot 2], but the clip is one continuous take; write it all as [Shot 1], without cuts.")
-		}
-		if b.Seconds >= LongSeconds && b.shots() > 1 && !strings.Contains(description, "[Shot 2]") {
-			problems = append(problems, "This is a long clip and must progress across multiple sequential shots; add later [Shot 2], [Shot 3], ... cuts that advance the scene rather than one continuous take.")
+		if usual, most := b.shots(); strings.Contains(description, fmt.Sprintf("[Shot %d]", most+1)) {
+			problems = append(problems, fmt.Sprintf("Your prompt has more shots than the clip can hold, which is %d; write no later [Shot %d].", most, most+1))
+		} else if b.Seconds >= LongSeconds && usual > 1 && !strings.Contains(description, "[Shot 2]") {
+			problems = append(problems, "This is a long clip: unless the request asks for one take, add later [Shot 2], [Shot 3], ... cuts that advance the scene.")
 		}
 		if h3DoubleSays.MatchString(description) {
 			problems = append(problems, `Your prompt repeats "says" around a speaker ID; write the speaker, voice, "(S1)", then a single "says: <d>[{language}] ...</d>".`)
@@ -678,12 +654,6 @@ func (b Brief) Check(w *Written) string {
 	}
 	if unwanted := taste.Unwanted(text, b.Never); unwanted != "" {
 		return unwanted
-	}
-	if b.Opening != nil && b.shots() == 1 && proseCut.MatchString(text) {
-		problems = append(problems, "Your prompt introduces a camera cut, but this clip is one continuous take; rewrite it as one unbroken shot with no cuts.")
-	}
-	if !offscreenRef.MatchString(b.Theme+"\n"+b.Concept) && offscreenRef.MatchString(text) {
-		problems = append(problems, "Your prompt invents an off-screen voice; keep speech only between people visibly in frame, or use natural sound with no dialogue.")
 	}
 	w.Prompt, w.usable, w.faulted = text, true, len(problems) > min(len(w.LeftOut), 1)
 	return strings.Join(problems, " ")
@@ -704,58 +674,6 @@ func nameSpeaker(description string) string {
 		id = marked
 	}
 	return description[:at[0]] + id + " " + description[at[0]:]
-}
-
-// cue is a phrase found in a text at a place, with its clause up to it; a phrase listed after another shares
-// that one's.
-type cue struct {
-	phrase, lead string
-	at           int
-}
-
-func cues(re *regexp.Regexp, text string) []cue {
-	var out []cue
-	end := 0
-	for _, at := range re.FindAllStringIndex(text, -1) {
-		lead := text[end:at[0]]
-		if len(out) > 0 && listed.MatchString(lead) {
-			lead = out[len(out)-1].lead
-		} else if breaks := clauseBreak.FindAllStringIndex(lead, -1); len(breaks) > 0 {
-			lead = lead[breaks[len(breaks)-1][1]:]
-		}
-		out, end = append(out, cue{strings.ToLower(text[at[0]:at[1]]), lead, at[0]}), at[1]
-	}
-	return out
-}
-
-// refusedInList reports whether what leads up to a phrase is the end of a list its sentence rules
-// out from the start, as in "no cuts, music or".
-func refusedInList(before string) bool {
-	if breaks := sentenceBreak.FindAllStringIndex(before, -1); len(breaks) > 0 {
-		before = before[breaks[len(breaks)-1][1]:]
-	}
-	at := strings.LastIndex(before, ",")
-	return at >= 0 && orListed.MatchString(before[at+1:]) && ruledOut.MatchString(before[:at])
-}
-
-// requested are re's phrases the clip's theme, with the person's instruction, or its modifiers ask
-// for, leaving out those they rule out ("no slow motion"). Context is only background: a chat or
-// brief that mentions slowness doesn't ask for it.
-func (b Brief) requested(re *regexp.Regexp) []string {
-	var out []string
-	for _, text := range append([]string{b.Theme}, b.Modifiers...) {
-		for _, c := range cues(re, text) {
-			if !ruledOut.MatchString(c.lead) && !ruledOutAfter.MatchString(text[c.at+len(c.phrase):]) && !refusedInList(text[:c.at]) {
-				out = append(out, c.phrase)
-			}
-		}
-	}
-	return out
-}
-
-// asksViewer reports whether the clip asks for someone to face or speak to the viewer.
-func (b Brief) asksViewer(re *regexp.Regexp) bool {
-	return slices.ContainsFunc(b.requested(re), func(phrase string) bool { return !backTurned.MatchString(phrase) })
 }
 
 // Finish readies the writer's reply for the video model: it drops enclosing quotes and leads an
