@@ -31,7 +31,7 @@ const (
 
 // Turns is where the line of LoRAs stands, by a kind's latest cards.
 type Turns struct {
-	// Plain is how many of the latest cards in a row took no LoRA.
+	// Plain is how many of the latest cards in a row took no LoRA, leaving out a project's that loaded its own.
 	Plain int
 	// Offered and Loaded are how many cards were written since the latest that was offered, or that loaded, each.
 	Offered, Loaded map[string]int
@@ -40,15 +40,16 @@ type Turns struct {
 // readTurns reads the line from what each card's writer was offered and what its results and sides load.
 func readTurns(ctx context.Context, tx *sql.Tx, account int64, kind string) (Turns, error) {
 	t := Turns{Offered: map[string]int{}, Loaded: map[string]int{}}
-	rows, err := tx.QueryContext(ctx, `SELECT c.inputs,(SELECT json_group_array(json(coalesce(j.request->'$.loras','[]'))) FROM dream_jobs d JOIN jobs j ON j.id=d.job_id WHERE d.card_id=c.id)
+	rows, err := tx.QueryContext(ctx, `SELECT c.inputs,c.project_id IS NOT NULL,(SELECT json_group_array(json(coalesce(j.request->'$.loras','[]'))) FROM dream_jobs d JOIN jobs j ON j.id=d.job_id WHERE d.card_id=c.id)
 		FROM dream_cards c WHERE c.account_id=? AND c.kind=? AND c.source!='character' AND c.status NOT IN ('withdrawn','failed') ORDER BY c.id DESC LIMIT ?`, account, kind, turnCards)
 	if err != nil {
 		return t, err
 	}
-	card := 0
+	card, taken := 0, false
 	_, err = database.Collect(rows, func(rows *sql.Rows) (none struct{}, err error) {
 		var inputs, made []byte
-		if err := rows.Scan(&inputs, &made); err != nil {
+		var project bool
+		if err := rows.Scan(&inputs, &project, &made); err != nil {
 			return none, err
 		}
 		var in wire.Inputs
@@ -63,12 +64,14 @@ func readTurns(ctx context.Context, tx *sql.Tx, account int64, kind string) (Tur
 			loaded = append(loaded, Names(StackOf(stack))...)
 		}
 		if len(loaded)+len(in.Offered) == 0 {
-			if len(t.Offered) == 0 {
+			if !taken {
 				t.Plain++
 			}
 			card++
 			return none, nil
 		}
+		// A project loads its own whosever turn it is, so nobody else's is used up.
+		taken = taken || !project || len(in.Offered) > 0
 		since := func(at map[string]int, names []string) {
 			for _, name := range names {
 				if _, later := at[name]; !later {
@@ -114,6 +117,9 @@ func (m Mix) waited(name string) int {
 // inTurn orders LoRAs by how long they have waited, longest first, keeping the order of those that waited as
 // long.
 func (m Mix) inTurn(a, b string) int { return cmp.Compare(m.waited(b), m.waited(a)) }
+
+// LongestWaiting is the one of LoRAs that has waited longest, the first of those that waited as long.
+func (m Mix) LongestWaiting(names []string) string { return slices.MinFunc(names, m.inTurn) }
 
 // NextLoRAs are up to n of a catalogue's LoRAs in line that Dream may choose (Offers) and that don't rest.
 func (m Mix) NextLoRAs(catalogue []string, n int, rng *rand.Rand) []string {

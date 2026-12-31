@@ -27,7 +27,7 @@ func TestEnhancersAreComparedOnlyOnOrOff(t *testing.T) {
 	catalogue := map[string][]string{"a": {"add_detail", "ink"}}
 	rng := dreamtest.Seeded()
 	for range 50 {
-		for _, x := range ComparisonAxes(source, []string{"a"}, catalogue, nil, Learnt{}, rng) {
+		for _, x := range ComparisonAxes(source, []string{"a"}, catalogue, Learnt{}, rng) {
 			switch x.Name {
 			case "lora":
 				if x.Subject != "lora:add_detail" || x.third != nil || x.sides[0].Label != "With Add Detail" || x.sides[1].Label != "Without Add Detail" {
@@ -40,7 +40,7 @@ func TestEnhancersAreComparedOnlyOnOrOff(t *testing.T) {
 			}
 		}
 	}
-	for _, x := range ComparisonAxes(source, []string{"a"}, catalogue, nil, Learnt{LoRAs: loras.LoRAs{"add_detail": {}, "ink": {OnOff: true}}}, dreamtest.Seeded()) {
+	for _, x := range ComparisonAxes(source, []string{"a"}, catalogue, Learnt{LoRAs: loras.LoRAs{"add_detail": {}, "ink": {OnOff: true}}}, dreamtest.Seeded()) {
 		if x.Name == "strength" && x.Subject != "strength:add_detail" {
 			t.Fatalf("Compare as On/Off in the Library should decide: %+v", x)
 		}
@@ -56,7 +56,7 @@ func TestComparisonSidesDifferInOneWay(t *testing.T) {
 	rng := dreamtest.Seeded()
 	for _, catalogue := range [][]string{{"ink", "glow"}, {"ink_style", "glow_style"}} {
 		for range 50 {
-			for _, x := range ComparisonAxes(source, []string{"a"}, map[string][]string{"a": catalogue}, nil, Learnt{}, rng) {
+			for _, x := range ComparisonAxes(source, []string{"a"}, map[string][]string{"a": catalogue}, Learnt{}, rng) {
 				sides := x.sides
 				if x.third != nil {
 					sides = append(sides, *x.third)
@@ -105,7 +105,7 @@ func TestComparisonsWithoutAPreferenceSettleTheirSubject(t *testing.T) {
 		t.Fatalf("three comparisons in a row without a preference should settle ink: %v", k.Subjects)
 	}
 	source := Base{Model: "a", Params: map[string]any{}}
-	for _, x := range ComparisonAxes(source, []string{"a"}, map[string][]string{"a": {"ink", "glow"}}, nil, k, dreamtest.Seeded()) {
+	for _, x := range ComparisonAxes(source, []string{"a"}, map[string][]string{"a": {"ink", "glow"}}, k, dreamtest.Seeded()) {
 		if x.Name == "lora" && x.Subject != "lora:glow" {
 			t.Fatalf("a settled LoRA should not be compared on or off: %+v", x)
 		}
@@ -151,7 +151,7 @@ func TestDistilledModelsKeepTheirGuidance(t *testing.T) {
 	t.Parallel()
 	source := Base{Model: "a", Params: map[string]any{"num_inference_steps": 30.0}}
 	sides := func(k Learnt, name string) []string {
-		for _, x := range ComparisonAxes(source, []string{"a"}, nil, nil, k, dreamtest.Seeded()) {
+		for _, x := range ComparisonAxes(source, []string{"a"}, nil, k, dreamtest.Seeded()) {
 			if x.Name == name {
 				var out []string
 				for _, side := range append(x.sides, derefSide(x.third)...) {
@@ -287,7 +287,7 @@ func TestComparisonsLoadOnlyConfirmedLoRAStacks(t *testing.T) {
 		k := Learnt{Fits: func(_ string, stack []string) bool { return pairs || len(stack) == 1 }}
 		rng := dreamtest.Seeded()
 		for range 50 {
-			for _, x := range ComparisonAxes(source, []string{"a"}, catalogue, nil, k, rng) {
+			for _, x := range ComparisonAxes(source, []string{"a"}, catalogue, k, rng) {
 				for _, s := range x.sides {
 					if !k.Fits(s.Model, Names(StackOf(s.Params["loras"]))) && len(StackOf(s.Params["loras"])) > 0 {
 						t.Fatalf("a side loads an unconfirmed stack: %+v", s)

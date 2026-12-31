@@ -52,7 +52,7 @@ func (b builder) steered() (wire.Card, error) {
 	}
 	c := wire.Card{Source: "steer", SourceID: &mediaID, Reason: "More like a result you kept", Prompt: core.TrimPrompt(prompt)}
 	*b.draft = writer.Writing{Template: c.Prompt, Kind: b.kind, Model: model, Basis: prompt, Origin: mediaID,
-		Liked: b.liked(false, prompt), Known: b.learnt.LoRAs, Shape: b.shapes[model], Card: b.cards[model], Lean: b.steering}
+		Liked: b.liked(prompt), Known: b.learnt.LoRAs, Shape: b.shapes[model], Card: b.cards[model], Lean: b.steering}
 	return wire.WithInputs(c, wire.Inputs{Steered: cardID, SourceID: mediaID, Model: model, Likes: []string{prompt}}), nil
 }
 
@@ -62,8 +62,8 @@ const clipProjectShare = .25
 
 // idea is a new idea: a project's brief, a prompt learnt from the account's likes, or exploration,
 // on a model drawn from the mix. Exploring takes turns over trying another model and a new concept alone.
-// A new clip animates a gallery image not yet animated, liked ones first, but for its exploring turns, of which half write their own opening scene, and its project and cloud
-// turns, which all do; without such an image every clip's opening scene is written.
+// A new clip animates a gallery image not yet animated, liked ones first, but for its exploring turns, of
+// which half write their own opening scene, and its project and cloud turns, which all do; without such an image every clip's opening scene is written.
 func (b builder) idea() (wire.Card, error) {
 	clips := b.kind == "video"
 	// Asking for variety makes Balanced exploratory; Familiar stays as chosen.
@@ -108,6 +108,12 @@ func (b builder) idea() (wire.Card, error) {
 			return c, err
 		}
 	}
+	return b.written(exploring, onCloud, exploration)
+}
+
+// written is an idea a text model writes: one learnt from a like or, exploring or with nothing liked, one of
+// another model or a new concept.
+func (b builder) written(exploring, onCloud bool, exploration string) (wire.Card, error) {
 	in := wire.Inputs{Model: b.mix.Model(b.models, b.learnt.Scores, b.rng)}
 	if onCloud {
 		in.Model = b.mix.Model(b.cloud, b.learnt.Scores, b.rng)
@@ -121,9 +127,11 @@ func (b builder) idea() (wire.Card, error) {
 	var origin int64
 	var offered []wire.LoRA
 	if len(b.prompts) > 0 && !exploring {
-		if basis, err = b.basis(); err != nil {
+		follows, err := b.basis()
+		if err != nil {
 			return wire.Card{}, err
 		}
+		basis = follows.Prompt
 		c = wire.Card{Source: "taste", Reason: "Learnt from your taste", Prompt: core.TrimPrompt(basis)}
 		in.Likes = []string{basis}
 		source, err := b.source(basis)
@@ -163,9 +171,7 @@ func (b builder) idea() (wire.Card, error) {
 		learn.Prefer(params, in.Model, b.learnt)
 	}
 	if !onCloud {
-		offered = b.offer(slices.DeleteFunc(slices.Clone(b.catalogue[in.Model]), func(name string) bool {
-			return b.learnt.LoRAs.Conflict(nil, name, "") != ""
-		}))
+		offered = b.offer(b.fitting(nil, b.catalogue[in.Model], ""))
 		in.Offered = learn.Names(offered)
 	}
 	if !onCloud && !made {
@@ -177,8 +183,16 @@ func (b builder) idea() (wire.Card, error) {
 	if onCloud {
 		c.Provider = provenance.ProviderCloud
 	}
+	// Exploring starts from what they like that Dream has followed least, rather than from their favourites.
+	likes := b.liked(basis)
+	if c.Source == "explore" {
+		var err error
+		if likes, err = b.leastFollowed(b.prompts, exploredLikes); err != nil {
+			return wire.Card{}, err
+		}
+	}
 	*b.draft = writer.Writing{Template: c.Prompt, Kind: b.kind, Model: in.Model,
-		Aim: aim, Approach: approach, Basis: basis, Origin: origin, Liked: b.liked(c.Source == "explore", basis), Offered: offered, Known: b.learnt.LoRAs,
+		Aim: aim, Approach: approach, Basis: basis, Origin: origin, Liked: likes, Offered: offered, Known: b.learnt.LoRAs,
 		Shape: b.shapes[in.Model], Card: b.cards[in.Model], Lean: b.steering, OnCloud: onCloud, Sized: made}
 	return wire.WithInputs(c, in), nil
 }
@@ -201,13 +215,26 @@ func (b builder) projectIdea(p wire.Project) (wire.Card, error) {
 	} else if len(models) > 0 {
 		in.Model = b.mix.Model(models, b.learnt.Scores, b.rng)
 	}
+	// A recipe's LoRAs are its own.
+	if in.Params["loras"] == nil {
+		if own := b.preferred(&p, in.Model, ""); own != nil {
+			if in.Params == nil {
+				in.Params = map[string]any{}
+			}
+			in.Params["loras"] = own
+		}
+	}
 	// What they liked in the project's chats leads the liked prompts its writer sees.
 	liked, err := projects.ChatLikes(b.ctx, b.tx, b.account.ID, p.ID)
 	if err != nil {
 		return wire.Card{}, err
 	}
-	draft := writer.Writing{Kind: b.kind, Model: in.Model, LoRAs: learn.Names(learn.StackOf(in.Params["loras"])), Known: b.learnt.LoRAs, Liked: append(liked, b.liked(false, "")...), Project: &p,
+	draft := writer.Writing{Kind: b.kind, Model: in.Model, LoRAs: learn.Names(learn.StackOf(in.Params["loras"])), Known: b.learnt.LoRAs, Liked: append(liked, b.liked("")...), Project: &p,
 		Shape: b.shapes[in.Model], Card: b.cards[in.Model], Lean: b.steering, Sized: in.Params["size"] != nil}
+	if len(draft.LoRAs) == 0 {
+		draft.Offered = b.offer(b.fitting(&p, b.catalogue[in.Model], ""))
+		in.Offered = learn.Names(draft.Offered)
+	}
 	c := wire.Card{Source: "project", ProjectID: &p.ID, Reason: "Following the project brief for " + p.Name, Prompt: core.TrimPrompt(prompt)}
 	draft.Template = c.Prompt
 	*b.draft = draft
@@ -243,12 +270,11 @@ func recipeParams(r settings.Recipe, provider provenance.Provider) map[string]an
 	return params
 }
 
-// How many liked prompts a new idea's writer sees, fewest and most; a new concept sees fewer, so
-// familiar motifs don't lead it.
-var (
-	likedPrompts        = [2]int{3, 4}
-	exploreLikedPrompts = [2]int{1, 3}
-)
+// likedPrompts is how many liked prompts a new idea's writer sees, fewest and most, and exploredLikes how many a
+// new concept's does, so familiar motifs don't lead it.
+var likedPrompts = [2]int{3, 4}
+
+const exploredLikes = 2
 
 // chatShare is how often a clip that would animate a gallery image takes one from a recent chat first.
 const chatShare = 1. / 3

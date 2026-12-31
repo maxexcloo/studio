@@ -6,37 +6,19 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
-	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 )
 
-func TestComparisonAxesKeepToProjectLimits(t *testing.T) {
+func TestAnIdeaOffersEveryAxis(t *testing.T) {
 	t.Parallel()
-	f := func(v float64) *float64 { return &v }
-	source := Base{Model: "a", Params: map[string]any{"num_inference_steps": 30.0, "guidance_scale": 5.0,
-		"loras": []any{map[string]any{"name": "ink", "weight": 1.0}}}}
-	names := func(axes []Axis) []string {
-		var out []string
-		for _, x := range axes {
-			out = append(out, x.Name)
-		}
-		return out
+	source := Base{Model: "a", Params: map[string]any{"num_inference_steps": 30.0, "guidance_scale": 5.0}}
+	var names []string
+	for _, x := range ComparisonAxes(source, []string{"a", "b"}, map[string][]string{"a": {"ink", "glow"}, "b": {"ink"}}, Learnt{}, dreamtest.Seeded()) {
+		names = append(names, x.Name)
 	}
-	all := ComparisonAxes(source, []string{"a", "b"}, map[string][]string{"a": {"ink", "glow"}, "b": {"ink"}}, nil, Learnt{}, dreamtest.Seeded())
-	if got := strings.Join(names(all), ","); got != "model,lora,strength,cfg" {
-		t.Fatalf("every axis should be offered without limits: %s", got)
+	if got := strings.Join(names, ","); got != "model,lora,strength,cfg" {
+		t.Fatalf("every axis should be offered: %s", got)
 	}
-	limited := ComparisonAxes(source, []string{"a", "b"}, map[string][]string{"a": {"ink", "glow"}}, &wire.Project{Constraints: wire.Constraints{
-		Models: []string{"a"}, NoLoRAs: true, Ranges: map[string]wire.Span{"steps": {Min: f(30), Max: f(30)}, "cfg": {Max: f(4)}},
-	}}, Learnt{}, dreamtest.Seeded())
-	if got := strings.Join(names(limited), ","); got != "cfg" {
-		t.Fatalf("limits should drop the model and LoRA axes: %s", got)
-	}
-	for _, s := range limited[0].sides {
-		if s.Params["guidance_scale"].(float64) > 4 {
-			t.Fatalf("a side broke the guidance limit: %+v", s)
-		}
-	}
-	if ComparisonAxes(source, []string{"b"}, nil, nil, Learnt{}, dreamtest.Seeded()) != nil {
+	if ComparisonAxes(source, []string{"b"}, nil, Learnt{}, dreamtest.Seeded()) != nil {
 		t.Fatal("a base whose model is not allowed cannot be compared")
 	}
 }

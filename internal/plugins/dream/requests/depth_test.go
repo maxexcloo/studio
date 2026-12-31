@@ -36,7 +36,7 @@ func TestProjectLimits(t *testing.T) {
 		{"allowed loras", wire.Constraints{LoRAs: []string{"b"}}, "image", map[string]any{"loras": []any{map[string]any{"name": "a"}, map[string]any{"name": "b"}}}, "loras",
 			[]any{map[string]any{"name": "b"}}},
 	} {
-		ApplyLimits(test.params, wire.Project{Constraints: test.c}, test.kind, true, 0, capability.Set{})
+		ApplyLimits(test.params, wire.Project{Constraints: test.c}, test.kind, 0, capability.Set{})
 		got, _ := json.Marshal(test.params[test.key])
 		want, _ := json.Marshal(test.want)
 		if string(got) != string(want) {
@@ -44,9 +44,8 @@ func TestProjectLimits(t *testing.T) {
 		}
 	}
 	params := map[string]any{}
-	ApplyLimits(params, wire.Project{Brief: wire.Brief{LoRAs: []string{"fav"}}}, "image", true, 0, capability.Set{})
-	if got, _ := json.Marshal(params["loras"]); string(got) != `[{"name":"fav","weight":1}]` {
-		t.Errorf("a favourite LoRA should join a request without one: %s", got)
+	if ApplyLimits(params, wire.Project{Brief: wire.Brief{LoRAs: []string{"fav"}}}, "image", 0, capability.Set{}); params["loras"] != nil {
+		t.Errorf("a preferred LoRA waits its turn, rather than join every request: %v", params["loras"])
 	}
 	if n := CountWithin(1, wire.Constraints{Ranges: map[string]wire.Span{"count": {Min: f(2), Max: f(3)}}}); n != 2 {
 		t.Errorf("variations should keep to the count range: %d", n)
