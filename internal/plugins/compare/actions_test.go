@@ -66,13 +66,18 @@ func newCompared(t *testing.T, verdicts ...string) *compared {
 	return c
 }
 
-// stored reads the winner, 0 for none, whether it has a time, and every item's verdict in order.
+// stored reads the winner, 0 for none, whether it was picked now or before, and every item's verdict in
+// order; whatever was picked then counts as before.
 func (c *compared) stored(t *testing.T) string {
 	t.Helper()
 	var out string
-	if err := c.Store.Read(t.Context(), func(tx *sql.Tx) error {
-		return tx.QueryRowContext(t.Context(), `SELECT coalesce(winner_id,0)||iif(picked_at IS NULL,'',' timed')||': '||
-			(SELECT group_concat(verdict,' ' ORDER BY id) FROM media) FROM comparisons WHERE id=1`).Scan(&out)
+	if err := c.Store.Write(t.Context(), func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(t.Context(), `SELECT coalesce(winner_id,0)||iif(picked_at IS NULL,'',iif(picked_at=1,' before',' now'))||': '||
+			(SELECT group_concat(verdict,' ' ORDER BY id) FROM media) FROM comparisons WHERE id=1`).Scan(&out); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(t.Context(), "UPDATE comparisons SET picked_at=1 WHERE picked_at IS NOT NULL")
+		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -96,13 +101,15 @@ func TestPickingAWinnerLikesItAlone(t *testing.T) {
 		pick          int64
 		stored        string
 		verdictEvents []string
+		// nothing is a step that changes nothing, which publishes nothing.
+		nothing bool
 	}{
 		// A hidden item isn't a result, and one outside the comparison isn't its to change.
-		{"the first", 1, "1 timed: star neutral star hide star", []string{" 1 star", " 2 neutral"}},
-		{"the same again", 1, "1 timed: star neutral star hide star", nil},
-		{"one disliked", 4, "4 timed: neutral neutral star star star", []string{" 1 neutral", " 4 star"}},
-		{"none", 0, "0: neutral neutral star neutral star", []string{" 4 neutral"}},
-		{"none again", 0, "0: neutral neutral star neutral star", nil},
+		{"the first", 1, "1 now: star neutral star hide star", []string{" 1 star", " 2 neutral"}, false},
+		{"the same again", 1, "1 before: star neutral star hide star", nil, true},
+		{"one disliked", 4, "4 now: neutral neutral star star star", []string{" 1 neutral", " 4 star"}, false},
+		{"none", 0, "0: neutral neutral star neutral star", []string{" 4 neutral"}, false},
+		{"none again", 0, "0: neutral neutral star neutral star", nil, true},
 	} {
 		if err := pick(step.pick); err != nil {
 			t.Fatalf("%s: %v", step.name, err)
@@ -114,9 +121,34 @@ func TestPickingAWinnerLikesItAlone(t *testing.T) {
 		for _, e := range step.verdictEvents {
 			want = append(want, items.MediaVerdict.Name()+e)
 		}
-		if want = append(want, comparisonChanged.Name()+" 1 picked"); !reflect.DeepEqual(c.published, want) {
+		if !step.nothing {
+			want = append(want, comparisonChanged.Name()+" 1 picked")
+		}
+		if !reflect.DeepEqual(c.published, want) {
 			t.Errorf("%s: published %q, want %q", step.name, c.published, want)
 		}
+	}
+}
+
+// A winner disliked since is liked again by picking it again.
+func TestPickingADislikedWinnerAgainLikesIt(t *testing.T) {
+	t.Parallel()
+	c := newCompared(t, "neutral", "neutral")
+	ctx, id, disliked := t.Context(), int64(1), "hide"
+	if _, err := c.pick(ctx, c.account, pickForm{named{1}, &id}); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Store.Write(ctx, func(tx *sql.Tx) error {
+		_, err := items.SetVerdict(ctx, tx, c.account.ID, id, &disliked)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.pick(ctx, c.account, pickForm{named{1}, &id}); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.stored(t); got != "1 now: star neutral" {
+		t.Errorf("%s", got)
 	}
 }
 
@@ -178,15 +210,15 @@ func TestAnArchivedComparisonTakesNoChangeUntilItIsRestored(t *testing.T) {
 		_, err := c.edit(ctx, c.account, titleForm{it, title})
 		return err
 	}
-	for _, title := range []string{"", "  ", strings.Repeat("a", 201)} {
+	for _, title := range []string{"", "  ", strings.Repeat("é", 201)} {
 		if err := rename(title); err != errInput {
 			t.Errorf("a title of %d letters: %v", len(title), err)
 		}
 	}
-	if err := rename(" Wattles "); err != nil {
+	if err := rename(" " + strings.Repeat("é", 200) + " "); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := c.one(ctx, c.account.ID, 1); err != nil || got.Title != "Wattles" {
+	if got, err := c.one(ctx, c.account.ID, 1); err != nil || got.Title != strings.Repeat("é", 200) {
 		t.Errorf("renamed to %q, %v", got.Title, err)
 	}
 	if _, err := c.restore(ctx, c.account, it); !isMissing(err) {
