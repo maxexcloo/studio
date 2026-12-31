@@ -11,7 +11,7 @@ import type { ToolInfo, ToolResolvers } from "./words";
 /** A record a call's answer opens, by its name. */
 export type ToolLink = { label: string; href: string };
 /** A call: the tool's name, what it was asked, and what it answered. */
-export type ToolCall = {
+type ToolCall = {
   name: string;
   args: Record<string, unknown>;
   value: unknown;

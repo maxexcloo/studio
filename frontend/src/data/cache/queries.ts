@@ -8,8 +8,8 @@ import { liveJob, liveJobs } from "./job-progress.ts";
 import { infiniteQueryOptions, queryOptions } from "./options.ts";
 
 export type MediaFilter = Omit<StudioRoutes["GET /api/media"]["query"], "cursor" | "limit">;
-export type FacetFilter = StudioRoutes["GET /api/gallery/filters"]["query"];
-export type TimelineFilter = StudioRoutes["GET /api/gallery/timeline"]["query"];
+type FacetFilter = StudioRoutes["GET /api/gallery/filters"]["query"];
+type TimelineFilter = StudioRoutes["GET /api/gallery/timeline"]["query"];
 export type SetFilter = Omit<StudioRoutes["GET /api/sets"]["query"], "cursor" | "limit">;
 export type Page<T> = {
   items: T[] | null;

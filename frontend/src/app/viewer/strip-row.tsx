@@ -15,7 +15,7 @@ export const THUMB = "3.25rem";
 export const STRIP_HEIGHT = `calc(${THUMB} + var(--spacing) * 5)`;
 
 /** Clamped thumbnail aspect ratio so narrow or panoramic items stay readable in the strip. */
-export const thumbRatio = (width?: number, height?: number) =>
+const thumbRatio = (width?: number, height?: number) =>
   `${Math.min(1.8, Math.max(0.55, width && height ? width / height : 1))}`;
 
 /**

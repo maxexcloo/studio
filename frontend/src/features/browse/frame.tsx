@@ -307,7 +307,7 @@ export const SelectingBar = (props: {
  * A browser's own pages in the top bar's pill, as Studio's are there: each its icon, named by its
  * tooltip, the one shown circled.
  */
-export function BarTabs<T extends string>(props: {
+function BarTabs<T extends string>(props: {
   label: string;
   value: T;
   options: { value: T; label: string; icon: typeof LayoutGrid }[];
