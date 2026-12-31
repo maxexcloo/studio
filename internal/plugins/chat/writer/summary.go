@@ -37,7 +37,8 @@ func (s *Service) Summary(ctx context.Context, account int64, c wire.Conversatio
 		}
 		switch m.Role {
 		case "user":
-			text.WriteString("User: " + assistant.MenuText(m.Content, 1000) + "\n")
+			// Their words matter most, and those too long to be kept whole are told only here.
+			text.WriteString("User: " + assistant.MenuText(m.Content, 4000) + "\n")
 		case "assistant":
 			if m.Content != "" {
 				text.WriteString("Assistant: " + assistant.MenuText(m.Content, 1000) + "\n")

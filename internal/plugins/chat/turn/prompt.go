@@ -40,7 +40,11 @@ func (t *turnState) assemble(ctx context.Context) (context.Context, error) {
 	if ctx, t.Brief, err = s.briefing.Compose(ctx, t.account, t.c, t.model, t.records, characters); err != nil {
 		return ctx, err
 	}
+	t.said = briefing.Said{}
 	for i, m := range t.records {
+		if m.Role == "user" && m.Content != refusedMessage {
+			t.said[m.ID] = m.Content
+		}
 		if t.model.Capabilities.ImageInput {
 			if t.records[i].ChatMessage.Images, err = s.ImageURLs(ctx, t.account, m.Images); err != nil {
 				return ctx, err
@@ -86,6 +90,7 @@ func (t *turnState) join(ctx context.Context) error {
 		if t.asked = m.Content; safety.Refused(t.asked) {
 			return safety.ErrRefused
 		}
+		t.said[m.ID] = m.Content
 		if t.model.Capabilities.ImageInput {
 			if m.ChatMessage.Images, err = s.ImageURLs(ctx, t.account, m.Images); err != nil {
 				return err
@@ -99,50 +104,57 @@ func (t *turnState) join(ctx context.Context) error {
 	return nil
 }
 
-// turnStep is what one round offers the account's model, and the thread cut to what it still needs.
+// turnStep is what one round offers the account's model, and the thread as each level sends it.
 type turnStep struct {
 	a accounts.Account
 	calls.Offer
-	trimmed []radiance.ChatMessage
+	trimmed [briefing.Levels][]radiance.ChatMessage
 }
 
 // offer picks the tools a round offers the account's model, none without tools.
 func (t *turnState) offer(a accounts.Account, withTools bool) turnStep {
 	s := t.s
 	step := turnStep{a: a, Offer: s.calls.Offer(a, t.model.Capabilities, withTools, t.Outside, t.found, t.TasteOn)}
-	step.trimmed = briefing.Trim(t.records, func(name string) bool { return calls.Rerunnable[name] }, func(name string) bool { return s.Tools[name].Mutates || t.Outside[name].Mutates })
+	for level := range briefing.Levels {
+		step.trimmed[level] = briefing.Trim(t.records, level, func(name string) bool { return calls.Rerunnable[name] }, func(name string) bool { return s.Tools[name].Mutates || t.Outside[name].Mutates })
+	}
 	return step
 }
 
-// prompt is what a round sends the model of the thread from the message at start.
-func (t *turnState) prompt(step turnStep, start int) []radiance.ChatMessage {
-	return t.Messages(briefing.Thread{Records: t.records, Trimmed: step.trimmed, Summary: t.summary, Deferred: step.DeferredBuiltins,
-		Last: t.model.Capabilities.Tools && len(step.Offered) == 0}, start)
+// prompt is what a round sends the model of the thread, cut as cut says.
+func (t *turnState) prompt(step turnStep, cut briefing.Cut) []radiance.ChatMessage {
+	// About four characters make a token, so the person's earlier words take at most a quarter of the room.
+	return t.Messages(briefing.Thread{Records: t.records, Trimmed: step.trimmed[cut.Level], Level: cut.Level, Summary: t.summary, Said: t.said, Room: briefing.ContextRoom(t.limit),
+		Deferred: step.DeferredBuiltins, Last: t.model.Capabilities.Tools && len(step.Offered) == 0}, cut.Start)
 }
 
 // fitted is what a round sends: what fits the model's context, from the newest messages back.
 func (t *turnState) fitted(ctx context.Context, step turnStep, round int, held time.Time) ([]radiance.ChatMessage, error) {
 	s := t.s
-	start := 0
-	if round > 0 && t.countedStart == 0 && !modelnames.IsCloud(t.c.Model) && t.limit > 0 {
-		if est, err := briefing.EstimateTokens(t.prompt(step, 0), step.Offered); err != nil || est*3/2 > briefing.ContextRoom(t.limit) {
-			t.countedStart = -1
-		}
+	whole, cloud := briefing.Cut{}, modelnames.IsCloud(t.c.Model)
+	cut := whole
+	// A thread that went whole last round goes whole again unless what the turn has added may be too
+	// much, which a local model's own count would take a request to say.
+	again := round > 0 && t.counted && t.cut == whole && !cloud && t.limit > 0
+	if again {
+		est, err := briefing.EstimateTokens(t.prompt(step, whole), step.Offered)
+		again = err == nil && est*3/2 <= briefing.ContextRoom(t.limit)
 	}
-	if round == 0 || t.countedStart != 0 || modelnames.IsCloud(t.c.Model) || t.limit <= 0 {
+	if !again {
 		var err error
-		start, err = briefing.Fit(t.records, t.limit, func(start int) (int, error) {
-			if modelnames.IsCloud(t.c.Model) {
-				return briefing.EstimateTokens(t.prompt(step, start), step.Offered)
+		cut, err = briefing.Fit(briefing.Cuts(t.records), t.limit, func(cut briefing.Cut) (int, error) {
+			if cloud {
+				return briefing.EstimateTokens(t.prompt(step, cut), step.Offered)
 			}
-			return s.answering.InputTokens(ctx, t.account, t.c, t.opening, held, t.prompt(step, start), step.Offered)
+			return s.answering.InputTokens(ctx, t.account, t.c, t.opening, held, t.prompt(step, cut), step.Offered)
 		})
 		if err != nil {
 			s.conversations.Wait(t.account, t.c.ID, "")
 			return nil, err
 		}
-		t.countedStart = start
+		t.cut, t.counted = cut, true
 	}
+	start := cut.Start
 	// Messages left out for the first time are summarised, once a turn, so the model keeps their gist.
 	if start > 0 && t.records[start].ID > t.summaryTo && !t.summarised {
 		t.summarised = true
@@ -157,8 +169,11 @@ func (t *turnState) fitted(ctx context.Context, step turnStep, round int, held t
 		t.contextFrom = from
 		s.conversations.MarkContext(ctx, t.account, t.c.ID, from)
 	}
-	return t.prompt(step, start), nil
+	return t.prompt(step, cut), nil
 }
+
+// refusedMessage stands for a message of the person's that Studio refused.
+const refusedMessage = "(Studio refused this message.)"
 
 // withhold is the person's latest message, or safety.ErrRefused when Studio refuses it; earlier
 // ones it refused are kept from the model.
@@ -169,7 +184,7 @@ func withhold(records []wire.Message) (asked string, err error) {
 			continue
 		}
 		if asked, refused = m.Content, safety.Refused(m.Content); refused {
-			records[i].Content = "(Studio refused this message.)"
+			records[i].Content = refusedMessage
 		}
 	}
 	if refused {
