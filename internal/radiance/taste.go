@@ -92,11 +92,13 @@ func (c *Client) Caption(ctx context.Context, model, imageURL string) (string, e
 func (c *Client) VisionReply(ctx context.Context, model, instruction string, images []string) (string, error) {
 	ctx, done := c.asking(ctx, model)
 	defer done()
-	reply, err := c.visionReply(ctx, model, instruction, images)
-	if resends(ctx, model, err) {
-		return c.visionReply(ctx, model, instruction, images)
-	}
-	return reply, err
+	return Whole(ctx, model, func(ctx context.Context) (string, error) {
+		reply, err := c.visionReply(ctx, model, instruction, images)
+		if resends(ctx, model, err) {
+			return c.visionReply(ctx, model, instruction, images)
+		}
+		return reply, err
+	})
 }
 
 func (c *Client) visionReply(ctx context.Context, model, instruction string, images []string) (string, error) {
@@ -118,7 +120,7 @@ func (c *Client) visionReply(ctx context.Context, model, instruction string, ima
 	content = append(content, map[string]any{"type": "text", "text": instruction})
 	req := map[string]any{
 		// reasoning_effort "none" turns thinking off on Radiance and the cloud gateway alike.
-		"model": asked, "max_completion_tokens": cmp.Or(MaxTokens(ctx), 400), "stream": true, "stream_options": map[string]bool{"include_usage": true},
+		"model": asked, "max_completion_tokens": Room(ctx, cmp.Or(MaxTokens(ctx), 400)), "stream": true, "stream_options": map[string]bool{"include_usage": true},
 		"reasoning_effort": effort, "priority": priority(ctx),
 		"messages": []map[string]any{{"role": "user", "content": content}},
 	}
@@ -145,5 +147,5 @@ func (c *Client) visionReply(ctx context.Context, model, instruction string, ima
 		return "", err
 	}
 	reply, err := c.stream(ctx, model, payload, nil)
-	return reply.Content, err
+	return reply.Content, cutShort(reply, err)
 }
