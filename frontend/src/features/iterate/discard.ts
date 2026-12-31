@@ -2,7 +2,7 @@ import { useNavigate } from "@solidjs/router";
 
 import { api, StudioError } from "../../api/client";
 import type { StoreJob } from "../../api/types.gen";
-import { listing, newTrailPath, trail } from "../../app/openers/trails";
+import { inSession, listing, newTrailPath, trail } from "../../app/openers/trails";
 import { keys, queries } from "../../data/cache/queries";
 import { count } from "../../lib/values/format";
 import { noop, queryClient, reportError } from "../../queries/client/client";
@@ -74,7 +74,8 @@ export function useDiscard(steps: () => Step[] = () => []) {
   };
   const removeTrails = async (refs: string[]) => {
     // An open trail's address gives way to a fresh one's.
-    if (refs.includes(trail()) && !listing()) navigate(newTrailPath(), { replace: true });
+    if (refs.includes(trail()) && inSession() && !listing())
+      navigate(newTrailPath(), { replace: true });
     for (const ref of refs) leaveTrail(ref);
     const jobs = await queryClient.fetchQuery(queries.queueJobs());
     // The listing below finds the results of jobs that were saving them.
@@ -129,6 +130,12 @@ export function useDiscard(steps: () => Step[] = () => []) {
         danger: true,
         run: () => run([t.ref]),
       }),
+    /** Deletes trails already confirmed; onDone hears which of them failed. */
+    now: (list: Trail[], onDone?: (refs: string[], failed: string[]) => void) =>
+      run(
+        list.map((t) => t.ref),
+        onDone,
+      ),
     /** The trails chosen in the list, all at once; onDone hears which of them failed. */
     trails: (list: Trail[], onDone?: (refs: string[], failed: string[]) => void) =>
       confirmAction({

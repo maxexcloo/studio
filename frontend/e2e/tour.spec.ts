@@ -21,6 +21,7 @@ import {
   withLoras,
 } from "./helpers";
 import { browser, civitaiPictures, civitaiViewer, openSource, showTab } from "./helpers-browse";
+import { toNewChat } from "./helpers-chat";
 import { morningDeck, morningPicks, routeCards } from "./helpers-dream";
 import { freshTrail, pictures, send, trailList } from "./helpers-iterate";
 import {
@@ -200,7 +201,7 @@ const SCREENS: Screen[] = [
     "chat-new",
     async (c) => {
       await open(c.page, "/chat");
-      await button(c.page, "New Chat").click();
+      await toNewChat(c.page);
       await expect(c.page.getByRole("heading", { name: "New Chat", exact: true })).toBeVisible();
     },
   ],

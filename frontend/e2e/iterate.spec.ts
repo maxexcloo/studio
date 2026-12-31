@@ -12,6 +12,7 @@ import {
   pictures,
   prompt,
   row,
+  rowMenu,
   send,
   TRAIL_STEP,
   trailList,
@@ -372,7 +373,7 @@ test("An earlier trail opens again from the list, which a phone shows in the tra
   const composer = page.getByRole("form", { name: "Composer" });
   if (isPhone(page)) {
     await expect(trailList(page)).toBeHidden();
-    await tab(page, "Iterate").tap();
+    await tab(page, "Chat").tap();
     await expect(composer).toBeHidden();
     // Back returns to the trail the list took the place of.
     await page.goBack();
@@ -397,13 +398,12 @@ test("The list searches, renames and shows a trail in the gallery", async ({ pag
   const step = page.getByRole("region", { name: first, exact: true });
   await expect(step.locator(`[data-id]${shown}`).first()).toBeVisible();
   if (isPhone(page)) await backToTrails(page);
-  const search = page.getByRole("textbox", { name: "Search Iterate", exact: true });
+  const search = page.getByRole("textbox", { name: "Search Chats", exact: true });
   await search.fill("no such trail");
   await expect(trailList(page).getByText("No Matches", { exact: true })).toBeVisible();
   await search.fill(first.toUpperCase());
   await expect(trailList(page).locator("[data-trail]")).toHaveCount(1);
-  const menu = trailList(page).getByRole("button", { name: "More for Glass Heron" });
-  await menu.click();
+  await rowMenu(page, first);
   await pick(page, "Rename…");
   const name = unique("Heron Study");
   const dialog = page.getByRole("dialog", { name: "Rename Session" });
@@ -412,7 +412,7 @@ test("The list searches, renames and shows a trail in the gallery", async ({ pag
   await search.fill(name);
   await expect(row(page, name)).toBeVisible();
   // A right-click, or a hold on a phone, opens the same menu.
-  await row(page, name).dispatchEvent("contextmenu", { clientX: 60, clientY: 200 });
+  await rowMenu(page, name);
   await pick(page, "Show in Gallery");
   await expect(page).toHaveURL(/\/images$/);
   await expect(page.getByText(`Session: ${name}`, { exact: true })).toBeVisible();
@@ -476,7 +476,7 @@ test("A picture's Animate menu says why Animate couldn't run @shared", async ({ 
 test("Iterate's composer makes pictures whatever another page made last", async ({ page }) => {
   await open(page, "/videos");
   await expect(prompt(page)).toHaveAttribute("placeholder", "Describe a video…");
-  await tab(page, "Iterate").click();
+  await tab(page, "Chat").click();
   await newTrail(page);
   await expect(prompt(page)).toHaveAttribute("placeholder", "Describe an image…");
   await tab(page, "Videos").click();
@@ -534,7 +534,7 @@ test("A long trail opens at its newest step clear of the composer, and loads old
   test.slow();
   // Chat's own composer shares the dock's look; Iterate must make room for its own.
   await open(page, "/chat");
-  await tab(page, "Iterate").click();
+  await tab(page, "Chat").click();
   await newTrail(page);
   const first = unique("Tin Robot");
   const region = (name: string) => page.getByRole("region", { name, exact: true });
@@ -551,9 +551,7 @@ test("A long trail opens at its newest step clear of the composer, and loads old
     }).toPass();
   const scrollTo = (y: number) =>
     page.evaluate((top) => {
-      const pane = document.querySelector(
-        '.page-view[aria-label="Iterate"] .pane.flex-1:not(nav)',
-      )!;
+      const pane = document.querySelector('section[aria-label="Iterate"] .pane.flex-1:not(nav)')!;
       const own = getComputedStyle(pane).overflowY === "auto";
       (own ? pane : document.scrollingElement!).scrollTo(0, top);
     }, y);

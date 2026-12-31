@@ -13,6 +13,7 @@ import {
   say,
   send,
   withActions,
+  toNewChat,
 } from "./helpers-chat";
 import { showCard } from "./helpers-dream";
 
@@ -198,7 +199,7 @@ test("A second New Chat starts without the first one's settings @shared", async 
   await settings.click();
   await expect(variety.getByRole("button", { name: /^High/, pressed: true })).toBeVisible();
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "New Chat", exact: true }).last().click();
+  await toNewChat(page);
   await expect(page).toHaveURL(/\/chat\/new$/);
   await settings.click();
   await expect(variety.getByRole("button", { name: /^Medium/, pressed: true })).toBeVisible();
@@ -208,8 +209,8 @@ const saveElsewhere = (api: APIRequestContext, chat: { id: string }, unsent: str
   api.put(`/api/plugins/chat/conversations/${chat.id}/draft`, { data: { unsent } });
 const saved = (api: APIRequestContext, chat: { id: string }) => async () =>
   (await (await api.get(`/api/plugins/chat/conversations/${chat.id}`)).json()).conversation.unsent;
-const toNewChat = async (page: Page) => {
-  await page.getByRole("button", { name: "New Chat", exact: true }).first().click();
+const opensNewChat = async (page: Page) => {
+  await toNewChat(page);
   await expect(page.getByRole("heading", { name: "New Chat", exact: true })).toBeVisible();
 };
 
@@ -227,7 +228,7 @@ test("Text typed as a chat is left is kept and saved while its read is @shared",
   await expect(log(page).getByText("One", { exact: true })).toBeVisible();
   // Left before typing rests, so the text and the read are saved together.
   await messageBox(page).fill("Typed in the chat");
-  await toNewChat(page);
+  await opensNewChat(page);
   await reading;
   const kept = page.waitForResponse(
     (r) => r.request().method() === "PATCH" && r.url().endsWith("/api/preferences"),
@@ -239,7 +240,7 @@ test("Text typed as a chat is left is kept and saved while its read is @shared",
   await expect(page.getByRole("heading", { name: chat.title, exact: true })).toBeVisible();
   await expect(messageBox(page)).toHaveValue("Typed in the chat");
   await expect.poll(saved(request, chat)).toBe("Typed in the chat");
-  await toNewChat(page);
+  await opensNewChat(page);
   await expect(messageBox(page)).toHaveValue("Typed in New Chat");
 });
 
@@ -475,7 +476,7 @@ test("A new chat that fails after moving to another waits in New Chat @shared", 
   await expect(page.getByRole("heading", { name: other.title, exact: true })).toBeVisible();
   await expect(messageBox(page)).toHaveValue("Meant for the other");
   await expect(log(page).getByText(/Refused for now/)).toBeHidden();
-  await toNewChat(page);
+  await opensNewChat(page);
   await expect(messageBox(page)).toHaveValue("Never made");
   await expect(page.getByRole("button", { name: "Remove shots.md", exact: true })).toBeVisible();
 });
@@ -572,7 +573,7 @@ test("What is attached stays with its chat, as an upload finishes after it is le
   const done = page.waitForResponse((r) => r.url().endsWith("/api/media/import") && r.ok());
   stored.resolve();
   await done;
-  await toNewChat(page);
+  await opensNewChat(page);
   await expect(file).toBeHidden();
   await goTo(page, first);
   await expect(file).toBeVisible();
@@ -752,7 +753,7 @@ test("A handed draft typed over keeps its picture with its words in New Chat @sh
   await messageBox(page).fill("Why so grey?");
   await goTo(page, other);
   await expect(attached).toHaveCount(0);
-  await toNewChat(page);
+  await opensNewChat(page);
   await expect(messageBox(page)).toHaveValue("Why so grey?");
   await expect(attached).toHaveCount(2);
 });
@@ -766,7 +767,7 @@ for (const by of ["New Chat", "its own chat"])
     const first = making.sent();
     await say(page, "Never made");
     await expect(page).toHaveURL(new RegExp(`/chat/${(await first).postDataJSON().id}$`));
-    if (by === "New Chat") await toNewChat(page);
+    if (by === "New Chat") await opensNewChat(page);
     await tab(page, "Images").click();
     await expect(page).toHaveURL(/\/images$/);
     making.refuse();

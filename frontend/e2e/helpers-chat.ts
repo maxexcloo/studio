@@ -52,10 +52,20 @@ export const toTop = (page: Page) =>
     scroller.scrollTop = 0;
   });
 
+/** Starts a chat from what shows: an open chat's own button, or New beside the list. */
+export async function toNewChat(page: Page) {
+  const own = page.getByRole("button", { name: "New Chat", exact: true });
+  const list = page.getByRole("button", { name: "New", exact: true });
+  await expect(own.or(list).first()).toBeVisible();
+  if (await own.first().isVisible()) return own.first().click();
+  await list.click();
+  await page.getByRole("menuitem", { name: "New Chat", exact: true }).click();
+}
+
 /** Opens an empty chat. */
 export async function newChat(page: Page) {
   await open(page, "/chat");
-  await page.getByRole("button", { name: "New Chat", exact: true }).first().click();
+  await toNewChat(page);
   await expect(page.getByRole("heading", { name: "New Chat", exact: true })).toBeVisible();
 }
 

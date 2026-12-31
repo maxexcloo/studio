@@ -23,7 +23,7 @@ export function useAskChat() {
   const navigate = useNavigate();
   return (draft: Handover) => {
     setHandover(draft);
-    navigate("/chat");
+    navigate("/chat/new");
   };
 }
 /** The most pictures handed to Chat with items; the rest go by their records alone. */

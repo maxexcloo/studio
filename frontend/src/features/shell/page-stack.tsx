@@ -13,7 +13,7 @@ import {
 } from "solid-js";
 
 import { Guard } from "../../app/pages/guard";
-import { front, page, TABS, usePages, type Page } from "../../app/pages/pages";
+import { front, page, usePages, useTabs, type Page } from "../../app/pages/pages";
 import { refetchVisible, setQueryVisibility } from "../../data/cache/lists";
 import { returning } from "../../lib/history/back";
 import { InPage } from "../../lib/keys/shortcuts";
@@ -28,7 +28,6 @@ import { warmPages } from "./warm";
 
 const VIEWS: Record<Page, Component> = {
   chat: screens.chat,
-  iterate: screens.iterate,
   images: () => <screens.gallery kind="image" onShown={warmPages} />,
   videos: () => <screens.gallery kind="video" onShown={warmPages} />,
   dream: screens.dream,
@@ -47,7 +46,8 @@ function Warm() {
  * it was.
  */
 export function PageStack() {
-  const pages = usePages();
+  const pages = usePages(),
+    tabOf = useTabs();
   const location = useLocation();
   const navigate = useNavigate();
   const [visited, setVisited] = createSignal<Page[]>([]);
@@ -119,7 +119,7 @@ export function PageStack() {
             // What styles and finds the shown page, as Kobalte's dialogs set aria-hidden too.
             data-hidden={s !== page() ? "" : undefined}
             data-front={s === front() ? "" : undefined}
-            aria-label={TABS[s].label}
+            aria-label={tabOf(s).label}
             class={[
               "page-view absolute inset-0 flex flex-col",
               // Hidden pages skip style, layout and paint and can't be focused or found, but for those
@@ -129,8 +129,8 @@ export function PageStack() {
             ]}
           >
             <Show when={visited().includes(s)}>
-              <Loading fallback={<LoadingState label={`Loading ${TABS[s].label}`} />}>
-                <Guard what={TABS[s].label} class="h-full justify-center">
+              <Loading fallback={<LoadingState label={`Loading ${tabOf(s).label}`} />}>
+                <Guard what={tabOf(s).label} class="h-full justify-center">
                   <InPage value={true}>
                     <Dynamic component={VIEWS[s]} />
                   </InPage>
