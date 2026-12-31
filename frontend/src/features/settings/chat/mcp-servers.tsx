@@ -95,12 +95,12 @@ export function Servers() {
         )}
       </Show>
       <Confirm
-        open={!!removing()}
+        open={removing()}
         onOpenChange={(on) => !on && setRemoving(undefined)}
         title="Remove Server"
         action="Remove"
         danger
-        onConfirm={() => remove.mutate(removing()!.id)}
+        onConfirm={(server) => remove.mutate(server.id)}
       >
         Chats can no longer use {removing()?.name}.
       </Confirm>

@@ -22,7 +22,7 @@ export function SelectedActions(props: {
   onImport?: () => unknown;
   importing: boolean;
   liked: boolean;
-  /** Likes them all, or takes their likes back once every one is liked. */
+  /** Likes them all, or takes their likes back once every one is liked, and finishes the selection first. */
   onLike: () => void;
   /** Add to Collection's rows for all of them together. */
   collections: () => MenuItem[];
@@ -67,13 +67,7 @@ export function SelectedActions(props: {
           </>
         )}
       </Show>
-      <LikeButton
-        on={props.liked}
-        onClick={() => {
-          props.onLike();
-          props.onDone();
-        }}
-      />
+      <LikeButton on={props.liked} onClick={() => props.onLike()} />
       <DislikeButton
         on={disliked()}
         onClick={() => {

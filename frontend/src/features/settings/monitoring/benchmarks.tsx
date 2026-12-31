@@ -168,12 +168,12 @@ export function BenchmarkResults(props: {
         )}
       </Show>
       <Confirm
-        open={!!deleting()}
+        open={deleting()}
         onOpenChange={(open) => !open && setDeleting(undefined)}
         title="Delete Benchmark Result"
         action="Delete"
         danger
-        onConfirm={() => remove.mutate(deleting()!.id)}
+        onConfirm={(run) => remove.mutate(run.id)}
       >
         <p>The result and its details are removed.</p>
       </Confirm>

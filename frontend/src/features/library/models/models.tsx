@@ -501,12 +501,12 @@ export function Models(props: { roles: JSX.Element }) {
         {(e) => <FleetDialog open={!!edit()} edit={e} onClose={() => setEdit(undefined)} />}
       </Show>
       <Confirm
-        open={!!removing()}
+        open={removing()}
         onOpenChange={(open) => !open && setRemoving(undefined)}
         title="Remove From Radiance"
         action="Remove"
         danger
-        onConfirm={() => removeEntry.mutate({ name: removing()!, version: fleet()!.version })}
+        onConfirm={(name) => removeEntry.mutate({ name, version: fleet()!.version })}
       >
         <p>Radiance stops serving {removing()}. Its file stays in Administration › Files.</p>
       </Confirm>

@@ -1,5 +1,6 @@
 import { createSignal } from "solid-js";
 
+import { closeThen } from "../../queries/client/client";
 import { toast } from "../../ui/notices/toast";
 import { importEach } from "../browse/bulk-import";
 import { SelectingBar } from "../browse/frame";
@@ -56,7 +57,11 @@ export function SelectedBar(props: {
         onImport={fresh().length ? run : undefined}
         importing={busy()}
         liked={props.saved.liked(refs())}
-        onLike={() => props.saved.toggle(refs())}
+        onLike={() => {
+          const { onDone, saved } = props,
+            chosen = refs();
+          closeThen(onDone, () => saved.toggle(chosen));
+        }}
         collections={() => props.saved.rows(refs())}
         hides={() => props.entries.map((e) => hideOf(props.hides, e))}
         project={media().length ? toProject(mediaToAdd(media().map((m) => m.item))) : []}

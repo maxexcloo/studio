@@ -1,5 +1,6 @@
 import { Show } from "solid-js";
 
+import { closeThen } from "../../queries/client/client";
 import { useModelName, type MediaModel } from "../../queries/models/models";
 import { SPEEDS } from "../../ui/menus/menu-items";
 import { PickerChip } from "../../ui/pickers/picker-chip";
@@ -49,8 +50,8 @@ export function ModelSelect(props: {
             classes={props.classes}
             current={props.value}
             onPick={(m) => {
-              props.onChange(m.id);
-              close();
+              const { onChange } = props;
+              closeThen(close, () => onChange(m.id));
             }}
           />
         )}

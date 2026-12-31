@@ -1,6 +1,6 @@
 // The views of `dialogs.tsx`: mounted once by the shell, so they outlive the menu that opened them,
 // and kept mounted with what they last showed, so they play their exit.
-import { createSignal, createUniqueId, For, Show } from "solid-js";
+import { createSignal, createUniqueId, flush, For, Show } from "solid-js";
 
 import { touchOnly } from "../../lib/screen/viewport";
 import { Button } from "../buttons/button";
@@ -87,10 +87,14 @@ function ChooseDialog(props: { choose: Choose; open: boolean }) {
           <Button
             disabled={!ticked().length}
             onClick={() => {
+              if (!props.open) return;
               const { options, together } = props.choose;
-              if (together) together([...ticked()].sort((a, b) => a - b));
-              else options.forEach((o, i) => ticked().includes(i) && o.run());
+              const picked = [...ticked()].sort((a, b) => a - b);
+              // Shut first, as Confirm is.
               close();
+              flush();
+              if (together) together(picked);
+              else for (const i of picked) options[i]!.run();
             }}
           >
             {props.choose.action}
@@ -146,9 +150,14 @@ function AskDialog(props: { ask: Ask; open: boolean }) {
   const close = () => setAsking(false);
   const submit = (e: Event) => {
     e.preventDefault();
-    if (!ready()) return;
-    props.ask.run(text().trim());
+    // Enter still reaches a dialog playing its exit.
+    if (!props.open || !ready()) return;
+    const { run } = props.ask,
+      written = text().trim();
+    // Shut first, as Confirm is.
     close();
+    flush();
+    run(written);
   };
   return (
     <Modal

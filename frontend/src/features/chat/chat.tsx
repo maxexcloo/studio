@@ -6,7 +6,7 @@ import { handover } from "../../app/openers/handover";
 import { page, pagePlace, scrollers } from "../../app/pages/pages";
 import { desktop, wide } from "../../lib/screen/viewport";
 import { documentScroller, scrollWithWindow } from "../../lib/scroll/document-scroll";
-import { closeThen, refetchFailed } from "../../queries/client/client";
+import { refetchFailed } from "../../queries/client/client";
 import { Button } from "../../ui/buttons/button";
 import { Confirm } from "../../ui/dialogs/confirm";
 import { Empty, LoadingState } from "../../ui/marks/empty";
@@ -126,7 +126,7 @@ function Dialogs() {
   const navigate = useNavigate();
   return (
     <Confirm
-      open={!!deleting()}
+      open={deleting()}
       onOpenChange={(open) => !open && setDeleting(undefined)}
       title={
         deleting()?.length === 1
@@ -135,23 +135,17 @@ function Dialogs() {
       }
       action="Delete"
       danger
-      onConfirm={() => {
-        const list = deleting()!;
+      onConfirm={(list) => {
         if (list.some((c) => c.id === current())) {
           setCurrent(undefined);
           navigate("/chat", { replace: true, scroll: false });
         }
         const ids = list.map((c) => c.id);
-        // Shut first, or it would stay open until Studio answers.
-        closeThen(
-          () => setDeleting(undefined),
-          () =>
-            void remove.mutate(list).then((results) =>
-              finished(
-                ids,
-                ids.filter((_, i) => results[i].status === "rejected"),
-              ),
-            ),
+        void remove.mutate(list).then((results) =>
+          finished(
+            ids,
+            ids.filter((_, i) => results[i].status === "rejected"),
+          ),
         );
       }}
     >

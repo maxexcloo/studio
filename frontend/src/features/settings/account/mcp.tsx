@@ -105,24 +105,24 @@ export default function Mcp() {
         {(_run) => <NewToken open={creating()} onDone={() => setCreating(false)} />}
       </Show>
       <Confirm
-        open={!!revoking()}
+        open={revoking()}
         onOpenChange={(open) => !open && setRevoking(undefined)}
         title="Revoke Token"
         action="Revoke"
         danger
-        onConfirm={() => revoke.mutate(revoking()!.id)}
+        onConfirm={(token) => revoke.mutate(token.id)}
       >
         MCP clients using {revoking()?.label} lose access immediately.
       </Confirm>
       <Confirm
-        open={!!rotating()}
+        open={rotating()}
         onOpenChange={(open) => !open && setRotating(undefined)}
         title="Rotate Token"
         action="Rotate"
         danger
-        onConfirm={() => {
-          setViewing(rotating()!.label);
-          rotate.mutate(rotating()!.id);
+        onConfirm={(token) => {
+          setViewing(token.label);
+          rotate.mutate(token.id);
         }}
       >
         MCP clients using {rotating()?.label} lose access until they have its new token.

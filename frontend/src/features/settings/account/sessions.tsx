@@ -57,12 +57,12 @@ export function Sessions() {
         </Preview>
       </Group>
       <Confirm
-        open={!!ending()}
+        open={ending()}
         onOpenChange={(open) => !open && setEnding(undefined)}
         title={ending() === "others" ? "Sign Out Others" : "Sign Out Session"}
         action={ending() === "others" ? "Sign Out Others" : "Sign Out"}
         danger
-        onConfirm={() => signOut.mutate(ending() === "others" ? undefined : ending())}
+        onConfirm={(session) => signOut.mutate(session === "others" ? undefined : session)}
       >
         <p>
           {ending() === "others"

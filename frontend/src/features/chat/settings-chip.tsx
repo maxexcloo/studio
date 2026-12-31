@@ -2,6 +2,7 @@ import { SlidersHorizontal } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import type { StoreChatPreset } from "../../api/types.gen";
+import { closeThen } from "../../queries/client/client";
 import { askText } from "../../ui/dialogs/dialogs";
 import { Icon } from "../../ui/marks/icon";
 import { PickerHeading } from "../../ui/pickers/grouped-picker";
@@ -57,8 +58,9 @@ export function ChatSettingsChip(props: {
                       on={props.preset?.name === p().name}
                       hint={p().everyone && "Everyone"}
                       onClick={() => {
-                        props.onPreset(p());
-                        close();
+                        const { onPreset } = props,
+                          preset = p();
+                        closeThen(close, () => onPreset(preset));
                       }}
                     >
                       {p().name}
@@ -93,8 +95,8 @@ export function ChatSettingsChip(props: {
                     on={props.variety === v.value}
                     description={v.description}
                     onClick={() => {
-                      props.onVariety(v.value);
-                      close();
+                      const { onVariety } = props;
+                      closeThen(close, () => onVariety(v.value));
                     }}
                   >
                     {v.label}
