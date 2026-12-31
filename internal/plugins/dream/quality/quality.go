@@ -10,11 +10,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
-	"github.com/maxexcloo/studio/internal/gallery"
 	"github.com/maxexcloo/studio/internal/llm/asking"
-	"github.com/maxexcloo/studio/internal/llm/prompts"
+	"github.com/maxexcloo/studio/internal/llm/seeing"
 	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
@@ -26,7 +24,6 @@ import (
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/items"
-	"github.com/maxexcloo/studio/internal/store/statistics"
 	"github.com/maxexcloo/studio/internal/upkeep"
 	"github.com/maxexcloo/studio/internal/wording"
 )
@@ -55,58 +52,6 @@ const (
 	reviewBackfill = 20
 	reviewFresh    = 3 * 24 * time.Hour
 )
-
-const qualityReply = `"whole": true or false, "fault": "<what is wrong with a body, or none>", "artifacts": 1-10, "anatomy": 1-10, "placement": 1-10, "placement_fault": "<what is wrong with how someone is placed, or none>", "lettering": 1-10, "sharpness": 1-10, "composition": 1-10, "adherence": 1-10`
-
-// qualityCheck asks for an image's marks against the prompt that made it, and—in the same vision
-// call when requested—also scores project-brief adherence and writes the gallery title, caption
-// and tags so each Dream image needs one vision pass instead of up to three.
-func qualityCheck(prompt string, projectBrief *wire.Brief, wantCaption bool) string {
-	lines := []string{
-		"Check this AI-generated image for faults. Mark each of these from 1 (ruined) to 10 (faultless), judging only what is visible:",
-		"- whole: false only where a body is plainly malformed, or someone the prompt has once is there twice. What the prompt or style means, and what is hidden, cropped, touching or reflected, is no fault. In doubt, true.",
-		"- artifacts: noise, smears, banding, grid or dot patterns, melted detail, waxy or plastic-looking surfaces.",
-		"- anatomy: faces, hands, limbs and proportions are right; 10 when it shows no people or animals.",
-		"- placement: each person sits, lies, leans and stands on, in and beside things as a real body could, with their weight on something that can carry it, nothing passing through furniture, walls or another body, and a posture one could hold; 10 when it shows no people or animals.",
-		"- lettering: any text in the image is legible and spelled right; 10 when it has none.",
-		"- sharpness: the subject is in focus, without unwanted blur or haze.",
-		"- composition: the framing and cropping suit the subject.",
-		"- adherence: it shows what the prompt describes, with nothing important missing or changed.",
-	}
-	shape := qualityReply
-	if projectBrief != nil {
-		lines = append(lines, "- brief_score: how well this image meets the project brief below from 1 (misses it) to 10 (meets it).",
-			"- brief_note: one short line on what misses or works against the brief.")
-		shape += `, "brief_score": 1-10, "brief_note": "<one short line on what misses or works>"`
-	}
-	if wantCaption {
-		lines = append(lines, gallery.DescriptionFields)
-		shape += `, "title": "...", "caption": "...", "tags": ["..."]`
-	}
-	lines = append(lines, prompts.JSON("{"+shape+"}"), prompts.Data("the prompt and brief below"))
-	out := prompts.Lines(lines...) + "\nPrompt: " + prompt
-	if projectBrief != nil {
-		out += "\n" + strings.Join(projectBrief.Lines(), "\n")
-	}
-	return out
-}
-
-func cleanDescription(title, caption string, tags []string) (items.Description, bool) {
-	d := items.Description{
-		Title:   wording.Truncate(strings.TrimSpace(title), 80),
-		Caption: wording.Truncate(strings.TrimSpace(caption), 600),
-		Tags:    []string{},
-	}
-	seen := map[string]bool{}
-	for _, tag := range tags {
-		tag = strings.Join(strings.Fields(strings.ToLower(tag)), " ")
-		if tag != "" && utf8.RuneCountInString(tag) <= 40 && !seen[tag] && len(d.Tags) < 15 {
-			seen[tag] = true
-			d.Tags = append(d.Tags, tag)
-		}
-	}
-	return d, d.Caption != ""
-}
 
 // briefless is whether a project's image x, on card c, still has no brief score.
 const briefless = `(c.project_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM dream_members m WHERE m.card_id=c.id AND m.media_id=x.id AND m.ai_score IS NOT NULL))`
@@ -154,7 +99,7 @@ func (s *Service) Step(ctx context.Context, account int64) error {
 	if vision == "" {
 		return nil
 	}
-	ctx = asking.Because(asking.WithJob(ctx, "quality"), vision, statistics.ReasonVision)
+	ctx = asking.WithJob(ctx, "quality")
 	now := time.Now()
 	day, tomorrow := core.LocalDay(now)
 	var mediaID, cardID int64
@@ -212,15 +157,15 @@ func (s *Service) Step(ctx context.Context, account int64) error {
 	if err != nil {
 		return err
 	}
-	var projectBrief *wire.Brief
+	var brief []string
 	if projectImage {
-		projectBrief = &b
+		brief = b.Lines()
 	}
 	var wantCaption bool
 	release := func() {}
 	defer func() { release() }()
 	image, err := s.Media.ThumbnailURL(item, 1<<20)
-	var text string
+	var reply seeing.Checked
 	if err == nil {
 		err = s.Background.Do(ctx, upkeep.Vision, vision, func(ctx context.Context) (err error) {
 			// The gallery may have captioned it while this waited its turn.
@@ -230,7 +175,7 @@ func (s *Service) Step(ctx context.Context, account int64) error {
 					release = done
 				}
 			}
-			text, err = asking.See(asking.WithJSONObject(ctx), s.Radiance, vision, qualityCheck(core.TrimPrompt(prompt), projectBrief, wantCaption), []string{image})
+			reply, err = seeing.Eye{Server: s.Radiance, Model: vision}.Check(ctx, core.TrimPrompt(prompt), brief, wantCaption, image)
 			return err
 		})
 	}
@@ -238,24 +183,9 @@ func (s *Service) Step(ctx context.Context, account int64) error {
 	if radiance.Busy(err) && ctx.Err() == nil {
 		return core.ErrRetry
 	}
-	var reply struct {
-		wire.Marks
-		Artifacts      float64
-		Whole          *bool
-		Fault          string
-		PlacementFault string   `json:"placement_fault"`
-		BriefScore     int      `json:"brief_score"`
-		BriefNote      string   `json:"brief_note"`
-		Title          string   `json:"title"`
-		Caption        string   `json:"caption"`
-		Tags           []string `json:"tags"`
-	}
-	if err == nil {
-		err = asking.ReplyJSON(text, &reply)
-	}
-	reply.Artefacts = cmp.Or(reply.Artefacts, reply.Artifacts)
+	marks := wire.Marks(reply.Marks)
 	// A reply with marks but no brief score keeps its marks and is asked again for the score.
-	marked := err == nil && reply.Valid()
+	marked := err == nil && marks.Valid()
 	// A no counts only with what is wrong.
 	malformed := ""
 	if marked && reply.Whole != nil && !*reply.Whole {
@@ -282,7 +212,7 @@ func (s *Service) Step(ctx context.Context, account int64) error {
 				return err
 			}
 			if !stands {
-				if err := saveMarks(ctx, tx, mediaID, reply.Marks, reply.PlacementFault, now); err != nil {
+				if err := saveMarks(ctx, tx, mediaID, marks, reply.PlacementFault, now); err != nil {
 					return err
 				}
 				if _, err := tx.ExecContext(ctx, "UPDATE dream_quality SET whole=iif(?1!='',0,iif(?2,1,NULL)),fault=?1 WHERE media_id=?3",
@@ -308,7 +238,7 @@ func (s *Service) Step(ctx context.Context, account int64) error {
 			}
 		}
 		if err == nil && wantCaption {
-			if desc, ok := cleanDescription(reply.Title, reply.Caption, reply.Tags); ok {
+			if desc, ok := reply.Description(); ok {
 				if saved, derr := s.Store.Items.Describe(ctx, mediaID, s.Gallery.Version(), desc); derr == nil && !saved.Hidden {
 					items.MediaUpdated.Publish(s.Publish, saved.AccountID, saved)
 				}
