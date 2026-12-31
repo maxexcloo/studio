@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/plugins/chat/chattest"
 	"github.com/maxexcloo/studio/internal/plugins/chat/promptlist"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
@@ -160,7 +161,7 @@ func TestRewriteRepeatsHasRoomForEveryPrompt(t *testing.T) {
 	}
 	allowed := 0
 	shared, a := chattest.New(t, func(ctx context.Context, _ string, _ []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
-		allowed = radiance.MaxTokens(ctx)
+		allowed = asking.MaxTokens(ctx)
 		reply, _ := json.Marshal(map[string][]string{"prompts": fresh})
 		return radiance.ChatMessage{Role: "assistant", Content: string(reply)}, nil
 	}, func(string, any) {})
@@ -173,9 +174,9 @@ func TestRewriteRepeatsHasRoomForEveryPrompt(t *testing.T) {
 		t.Errorf("a rewrite of %d prompts may write %d tokens, want 7500", count, allowed)
 	}
 	room := func(n int) context.Context {
-		return radiance.WithPrompts(radiance.WithJob(t.Context(), "chat-prompts"), n)
+		return asking.WithPrompts(asking.WithJob(t.Context(), "chat-prompts"), n)
 	}
-	if few, many := radiance.MaxTokens(room(1)), radiance.MaxTokens(room(100)); few != 2000 || many != 16000 {
+	if few, many := asking.MaxTokens(room(1)), asking.MaxTokens(room(100)); few != 2000 || many != 16000 {
 		t.Errorf("rewrites may write %d to %d tokens, want 2000 to 16000", few, many)
 	}
 }

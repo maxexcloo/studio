@@ -73,7 +73,7 @@ func (w *wire) typeScript(t reflect.Type, request bool) string {
 }
 
 // divided are the packages whose parts all go by the whole's name, as each plugin's do.
-var divided = []string{"httpapi", "library", "store"}
+var divided = []string{"httpapi", "library", "llm", "store"}
 
 // typeName is a type's package's name and its own. The parts of a plugin, or of a package in divided, all go
 // by its name: how it is divided is no concern of the browser's, so a type keeps its name in whichever part it

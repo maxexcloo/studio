@@ -11,9 +11,9 @@ import (
 	"github.com/maxexcloo/studio/internal/ideas"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/prompts"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/jobs"
+	"github.com/maxexcloo/studio/internal/upkeep"
 	"github.com/maxexcloo/studio/internal/wording"
 )
 
@@ -42,7 +42,7 @@ func (s Services) Compiler(ask ideas.Ask, background bool) ideas.Compiler {
 			return err
 		}
 		if background && s.Background != nil {
-			if err = s.Background.Do(ctx, radiance.Embedding, c.Embedder, embed); err != nil && (ctx.Err() != nil || errors.Is(err, radiance.ErrNoGap)) {
+			if err = s.Background.Do(ctx, upkeep.Embedding, c.Embedder, embed); err != nil && (ctx.Err() != nil || errors.Is(err, upkeep.ErrNoGap)) {
 				err = fmt.Errorf("%w: %w", ideas.ErrDeferred, err)
 			}
 			return vectors, err

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
 	"github.com/maxexcloo/studio/internal/plugins/dream/generate"
@@ -25,7 +26,7 @@ func TestRefusedIdeaIsFinal(t *testing.T) {
 	services, a, sent := dreamtest.FakeChat(t, "resident", `{"prompt":"A glassblower shapes a vase at a furnace."}`)
 	s := New(&core.Service{Services: services})
 	asked := 0
-	s.Assistant = &radiance.Assistant{Away: "cloud/writer", CloudChat: func(context.Context, string, []radiance.ChatMessage) (string, error) {
+	s.Assistant = &choosing.Assistant{Away: "cloud/writer", CloudChat: func(context.Context, string, []radiance.ChatMessage) (string, error) {
 		asked++
 		return "I'm sorry, but I can't help with that.", nil
 	}}

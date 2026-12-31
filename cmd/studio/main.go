@@ -38,6 +38,8 @@ import (
 	"github.com/maxexcloo/studio/internal/ideas"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/library/modelrecords"
+	"github.com/maxexcloo/studio/internal/llm/asking"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -52,6 +54,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/settings"
 	"github.com/maxexcloo/studio/internal/store/statistics"
 	"github.com/maxexcloo/studio/internal/updater"
+	"github.com/maxexcloo/studio/internal/upkeep"
 )
 
 // version is set at build time, as "YYYY.M.D.RUN (short SHA)", with -ldflags "-X main.version=...".
@@ -211,7 +214,7 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 		return err
 	}
 	client := radiance.New(cfg.Radiance.URL, cfg.Radiance.APIKey).WithTextServer(cfg.Radiance.TextURL, cfg.Radiance.TextAPIKey)
-	client.Fits, client.Samples = db.Models, radiance.Recording(db.Statistics)
+	client.Fits, client.Samples = db.Models, asking.Recording(db.Statistics)
 	client.SetMaskModel(cfg.Models.Mask)
 	poll := time.Second
 	if raw := os.Getenv("STUDIO_POLL_INTERVAL"); raw != "" {
@@ -258,8 +261,8 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 		err = errors.Join(err, jobs.Requeue(context.Background()))
 	}()
 	pace := cfg.Background
-	background := radiance.NewBackground(client.FleetLoad, radiance.Window{From: pace.From, To: pace.To, Location: pace.Location}, pace.MaxPerMinute)
-	for task, hours := range map[radiance.Task]string{radiance.Captions: pace.CaptionsWindow, radiance.DreamReviews: pace.DreamReviewsWindow, radiance.Embeddings: pace.EmbeddingsWindow} {
+	background := upkeep.New(client.FleetLoad, upkeep.Window{From: pace.From, To: pace.To, Location: pace.Location}, pace.MaxPerMinute)
+	for task, hours := range map[upkeep.Task]string{upkeep.Captions: pace.CaptionsWindow, upkeep.DreamReviews: pace.DreamReviewsWindow, upkeep.Embeddings: pace.EmbeddingsWindow} {
 		if hours == "" {
 			continue
 		}
@@ -267,7 +270,7 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 		if err != nil {
 			return err
 		}
-		background.SetHours(task, radiance.Window{From: from, To: to, Location: pace.Location})
+		background.SetHours(task, upkeep.Window{From: from, To: to, Location: pace.Location})
 	}
 	background.Between, background.Gap, background.Refresh = jobs.BetweenDream, jobs.DreamGap, client.InvalidateFleet
 	background.SetIdle(time.Duration(pace.IdleMinutes) * time.Minute)
@@ -277,8 +280,8 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 	}
 	services := plugin.Services{Ideas: ideas.NewMemory(), Store: db, Radiance: client, Background: background, Queue: jobs, Media: files, PublicURL: cfg.Server.PublicURL, DataDir: cfg.DataDir, Version: version,
 		SingleUser: signIn.SingleUser(),
-		Models:     cfg.Models, Switches: pace, Assistant: &radiance.Assistant{Model: cfg.Models.Text, Away: cfg.Models.BackgroundText, Vision: cfg.Models.Vision,
-			Presets: db.Settings.Preset, LocalChat: radiance.LocalChat(client, db.Models), Unattended: jobs.Unattended,
+		Models:     cfg.Models, Switches: pace, Assistant: &choosing.Assistant{Model: cfg.Models.Text, Away: cfg.Models.BackgroundText, Vision: cfg.Models.Vision,
+			Presets: db.Settings.Preset, LocalChat: choosing.LocalChat(client, db.Models), Unattended: jobs.Unattended,
 			Restricted: func(ctx context.Context, model string) bool {
 				restricted, err := db.Models.RestrictedModel(ctx, model)
 				return err != nil || restricted

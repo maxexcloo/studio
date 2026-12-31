@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/domains"
+	"github.com/maxexcloo/studio/internal/llm/asking"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/projects"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
@@ -201,7 +203,7 @@ func (s *Service) writeDrafts(ctx context.Context, a accounts.Account) ([]wire.P
 			}
 			return ""
 		})
-		if errors.Is(err, radiance.ErrUnusable) {
+		if errors.Is(err, asking.ErrUnusable) {
 			continue
 		}
 		if err != nil {
@@ -242,7 +244,7 @@ func (s *Service) writeDrafts(ctx context.Context, a accounts.Account) ([]wire.P
 			}
 			return checkNewProject(reply.Name, reply.Description, reply.Styles, reply.Examples, names)
 		})
-		if err != nil && !errors.Is(err, radiance.ErrUnusable) {
+		if err != nil && !errors.Is(err, asking.ErrUnusable) {
 			return out, err
 		}
 		draft := wire.ProjectInput{Name: reply.Name, Brief: wire.Brief{Description: reply.Description, Styles: reply.Styles}, Enabled: true}
@@ -294,7 +296,7 @@ func (s *Service) writeDrafts(ctx context.Context, a accounts.Account) ([]wire.P
 		}
 		return ""
 	})
-	if errors.Is(err, radiance.ErrUnusable) {
+	if errors.Is(err, asking.ErrUnusable) {
 		return out, nil
 	}
 	if err != nil {
@@ -340,10 +342,10 @@ func unlikeClause(taken []string) string {
 const whySpelling = "Write the brief's fields in American English and \"why\" in Australian English."
 
 // askDraft has the assistant model answer a proposal's instruction in a JSON object, read into T and
-// checked by check (radiance.Write). What the account never wants is ruled out of every draft.
+// checked by check (asking.Write). What the account never wants is ruled out of every draft.
 func askDraft[T any](ctx context.Context, s *Service, a accounts.Account, instruction string, check func(*T) string) (T, error) {
 	if s.Assistant == nil || s.Radiance == nil {
-		return *new(T), radiance.ErrNoModel
+		return *new(T), choosing.ErrNoModel
 	}
 	steering, err := s.Taste().Steering(ctx, a.ID, "dream")
 	if err != nil {
@@ -352,12 +354,12 @@ func askDraft[T any](ctx context.Context, s *Service, a accounts.Account, instru
 	if never := prompts.Never(steering.Phrases()); never != "" {
 		instruction = never + "\n" + instruction
 	}
-	ctx = radiance.WithJob(ctx, "dream-proposal")
+	ctx = asking.WithJob(ctx, "dream-proposal")
 	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
 	if err != nil {
 		return *new(T), err
 	}
-	return radiance.Write(ctx, []radiance.ChatMessage{{Role: "user", Content: instruction}}, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
+	return asking.Write(ctx, []radiance.ChatMessage{{Role: "user", Content: instruction}}, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
 		return s.writer.WriterReply(ctx, a, models, messages)
 	}, check)
 }

@@ -32,7 +32,7 @@ func (c *Client) EmbedImages(ctx context.Context, model string, images []string)
 func (c *Client) embed(ctx context.Context, model string, input any, count int) ([][]float64, error) {
 	if modelnames.IsCloud(model) && c.upstream == "" {
 		if c.Gateway == nil {
-			return nil, errNoGateway
+			return nil, ErrNoGateway
 		}
 		target := modelnames.GatewayID(model)
 		if c.Gateway.ResolveModel != nil {

@@ -11,6 +11,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/library/guides"
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/queue/prompthistory"
@@ -49,7 +50,7 @@ func (s *Service) expand(ctx context.Context, a accounts.Account, job *jobs.Job,
 	if len(parts) == 0 || parts[0].Prompt != "" {
 		return nil
 	}
-	ctx, writers := radiance.WithWriters(guides.Following(ctx, job.FollowsGuides()))
+	ctx, writers := asking.WithWriters(guides.Following(ctx, job.FollowsGuides()))
 	if err := s.writeParts(ctx, a, *job, params, parts); err != nil {
 		if ctx.Err() != nil {
 			return err
@@ -187,7 +188,7 @@ func (s *Service) adapted(ctx context.Context, a accounts.Account, models []radi
 	key := enhanceKey{account: a.ID, run: job.RewriteRun(), model: strings.Join(b.Guides, "\x00"), prompt: prompt,
 		clip: clipKey{prompting, b.Audio, b.Seconds, mediaID(b.Opening), mediaID(b.Closing)}}
 	return s.enhanced.once(ctx, key, func() (enhancement, error) {
-		ctx, writers := radiance.WithWriters(radiance.WithUncensored(radiance.WithJob(ctx, "motion"), a.Access.Features["uncensoredModels"]))
+		ctx, writers := asking.WithWriters(asking.WithUncensored(asking.WithJob(ctx, "motion"), a.Access.Features["uncensoredModels"]))
 		written, err := WriteAs(ctx, s, a, writer, b.Adapt(prompt), b.CheckAdapted)
 		return enhancement{prompt: written.Prompt, model: writers.Last()}, err
 	})
@@ -231,7 +232,7 @@ func (s *Service) writeParts(ctx context.Context, a accounts.Account, job jobs.J
 	if err != nil {
 		return err
 	}
-	ctx = radiance.WithUncensored(radiance.WithJob(ctx, "motion"), a.Access.Features["uncensoredModels"])
+	ctx = asking.WithUncensored(asking.WithJob(ctx, "motion"), a.Access.Features["uncensoredModels"])
 	for i := range parts {
 		b := brief
 		b.Seconds, b.Opening, b.Scene = parts[i].Seconds, opening, whole

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
@@ -37,16 +38,16 @@ func TestPresetSetsUpACloudRequest(t *testing.T) {
 	preset := settings.ChatPreset{Model: "cloud/writer", Instructions: "Be brief.", Thinking: "high", Temperature: &temperature, TopP: &topP}
 	backed := preset
 	backed.FallbackModel = "cloud/spare"
-	allowed := radiance.WithUncensored(t.Context(), true)
-	ask := func(p *radiance.Preset) []map[string]any {
+	allowed := asking.WithUncensored(t.Context(), true)
+	ask := func(p *asking.Preset) []map[string]any {
 		t.Helper()
 		sent = nil
-		if _, err := cloud.Chat(radiance.WithPreset(allowed, p), "cloud/writer", []radiance.ChatMessage{{Role: "user", Content: "Write it"}}); err != nil {
+		if _, err := cloud.Chat(asking.WithPreset(allowed, p), "cloud/writer", []radiance.ChatMessage{{Role: "user", Content: "Write it"}}); err != nil {
 			t.Fatal(err)
 		}
 		return sent
 	}
-	for _, body := range ask(&radiance.Preset{ChatPreset: preset}) {
+	for _, body := range ask(&asking.Preset{ChatPreset: preset}) {
 		text, _ := json.Marshal(body["messages"])
 		if body["temperature"] != 0.0 || body["top_p"] != 0.9 || body["reasoning_effort"] != "high" || !strings.Contains(string(text), "Be brief.") {
 			t.Errorf("%v was asked without the preset's setup: %v", body["model"], body)
@@ -55,7 +56,7 @@ func TestPresetSetsUpACloudRequest(t *testing.T) {
 	if len(sent) != 2 {
 		t.Errorf("a refusal should retry uncensored without a fallback, asked %d times", len(sent))
 	}
-	if ask(&radiance.Preset{ChatPreset: backed}); len(sent) != 1 {
+	if ask(&asking.Preset{ChatPreset: backed}); len(sent) != 1 {
 		t.Errorf("a refusal should be left to the preset's fallback, asked %d times", len(sent))
 	}
 	for _, body := range ask(nil) {
@@ -90,17 +91,17 @@ func TestAPresetThinksAsItWritesOnlyWhereItSays(t *testing.T) {
 	}
 	messages := []radiance.ChatMessage{{Role: "user", Content: "Write it"}}
 	fit := func(ctx context.Context) context.Context {
-		return radiance.Fit(ctx, radiance.Model{ID: "cloud/writer"})
+		return asking.Fit(ctx, radiance.Model{ID: "cloud/writer"})
 	}
 	ways := map[string]func(ctx context.Context) error{
 		"structured": func(ctx context.Context) error {
-			_, err := radiance.Write(ctx, messages, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
+			_, err := asking.Write(ctx, messages, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
 				return cloud.Chat(ctx, "cloud/writer", messages)
 			}, func(*struct{ Text string }) string { return "" })
 			return err
 		},
 		"structured, streamed": func(ctx context.Context) error {
-			_, err := radiance.Write(ctx, messages, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
+			_, err := asking.Write(ctx, messages, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
 				reply, err := cloud.Converse(fit(ctx), "cloud/writer", messages, nil, nil)
 				return reply.Content, err
 			}, func(*struct{ Text string }) string { return "" })
@@ -111,13 +112,13 @@ func TestAPresetThinksAsItWritesOnlyWhereItSays(t *testing.T) {
 			return err
 		},
 		"vision": func(ctx context.Context) error {
-			_, err := radiance.See(ctx, cloud.Gateway, "cloud/writer", "Look.", nil)
+			_, err := asking.See(ctx, cloud.Gateway, "cloud/writer", "Look.", nil)
 			return err
 		},
 	}
 	for way, ask := range ways {
 		for thinking, want := range map[string]string{"": "none", "off": "none", "low": "low", "high": "high"} {
-			ctx := radiance.WithPreset(radiance.WithJob(t.Context(), "title-test"), &radiance.Preset{ChatPreset: settings.ChatPreset{Model: "cloud/writer", Thinking: thinking}})
+			ctx := asking.WithPreset(asking.WithJob(t.Context(), "title-test"), &asking.Preset{ChatPreset: settings.ChatPreset{Model: "cloud/writer", Thinking: thinking}})
 			if err := ask(ctx); err != nil {
 				t.Fatal(err)
 			}

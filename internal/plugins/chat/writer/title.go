@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/assistant"
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/modelnames"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/prompts"
@@ -19,8 +20,8 @@ var titleInstruction = prompts.Lines("Title this conversation in at most six wor
 
 // Title is a title for a conversation, from what the person first asked and the reply to it.
 func (s *Service) Title(ctx context.Context, a accounts.Account, c wire.Conversation, first, reply string, h Hold) (line string, err error) {
-	ctx = radiance.WithJob(radiance.WithBackground(ctx), "title")
-	ctx = radiance.WithUncensored(s.WriteFor(ctx, a), a.Access.Features["uncensoredModels"])
+	ctx = asking.WithJob(radiance.WithBackground(ctx), "title")
+	ctx = asking.WithUncensored(s.WriteFor(ctx, a), a.Access.Features["uncensoredModels"])
 	check := func(reply *struct{ Title string }) string {
 		if line = strings.Trim(assistant.MenuText(reply.Title, 160), `"'*#.`); line == "" {
 			return `Your reply had no "title".`
@@ -45,19 +46,19 @@ type Hold struct {
 // falling back to the cloud assistant model if local fails; otherwise, or when the account prefers
 // an uncensored cloud model, use the cloud first, falling back to a local model when cloud is out.
 func afterTurn[T any](ctx context.Context, s *Service, a accounts.Account, c wire.Conversation, messages []radiance.ChatMessage, check func(*T) string, h Hold) error {
-	ctx, done := radiance.WithCall(radiance.WithBackground(ctx))
+	ctx, done := asking.WithCall(radiance.WithBackground(ctx))
 	defer done()
 	if !modelnames.IsCloud(c.Model) && s.Radiance != nil && !modelnames.IsCloud(s.Assistant.Preferred(ctx).ID) {
 		err := afterTurnLocal(ctx, s, a, c, messages, check, h)
 		if err == nil || ctx.Err() != nil || errors.Is(err, radiance.ErrRefused) {
 			return err
 		}
-		if _, cloudErr := radiance.Write(ctx, messages, s.AskCloud, check); cloudErr == nil {
+		if _, cloudErr := asking.Write(ctx, messages, s.AskCloud, check); cloudErr == nil {
 			return nil
 		}
 		return err
 	}
-	_, err := radiance.Write(ctx, messages, s.AskCloud, check)
+	_, err := asking.Write(ctx, messages, s.AskCloud, check)
 	if errors.Is(err, assistant.ErrCloudOut) {
 		return afterTurnLocal(ctx, s, a, c, messages, check, h)
 	}

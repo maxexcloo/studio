@@ -16,11 +16,11 @@ import (
 
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/ideas"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/taste/phrases"
 	"github.com/maxexcloo/studio/internal/plugins/taste/preferences"
 	"github.com/maxexcloo/studio/internal/plugins/taste/writer"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/wording"
 )
 
@@ -377,7 +377,7 @@ func shared(a, b []string) float64 {
 // themeNames asks the text model for a short name for each of the unnamed groups.
 func (s *Service) themeNames(ctx context.Context, account int64, unnamed []int, groups [][]int, texts []string, taken map[string]bool) ([]string, error) {
 	if !s.writer.Ready() {
-		return nil, radiance.ErrNoModel
+		return nil, choosing.ErrNoModel
 	}
 	a, err := s.Store.Accounts.EnabledAccount(ctx, account)
 	if err != nil {

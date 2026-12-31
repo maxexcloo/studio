@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
@@ -46,8 +47,8 @@ func TestChatFallsBackWithItsSetup(t *testing.T) {
 					asked = append(asked, model)
 				}
 				system := messages[0].Content
-				if !strings.Contains(system, "Answer kindly.") || !strings.Contains(system, strings.TrimSpace(radiance.Variety["high"])) || radiance.ReasoningEffort(ctx) != "high" ||
-					radiance.Temperature(ctx) == nil || *radiance.Temperature(ctx) != 0.4 || radiance.TopP(ctx) == nil || *radiance.TopP(ctx) != 0.7 {
+				if !strings.Contains(system, "Answer kindly.") || !strings.Contains(system, strings.TrimSpace(asking.Variety["high"])) || asking.ReasoningEffort(ctx) != "high" ||
+					asking.Temperature(ctx) == nil || *asking.Temperature(ctx) != 0.4 || asking.TopP(ctx) == nil || *asking.TopP(ctx) != 0.7 {
 					t.Errorf("%s was asked without the chat's setup", model)
 				}
 				switch {

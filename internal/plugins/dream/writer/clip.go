@@ -12,6 +12,8 @@ import (
 	"github.com/maxexcloo/studio/internal/ideas"
 	"github.com/maxexcloo/studio/internal/library/guides"
 	"github.com/maxexcloo/studio/internal/library/templates"
+	"github.com/maxexcloo/studio/internal/llm/asking"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
@@ -48,7 +50,7 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 	requests.ClipSettings(in.Params, cards[in.Model], seconds)
 	c.Inputs, _ = json.Marshal(in)
 	if !canWrite {
-		return radiance.ErrNoModel
+		return choosing.ErrNoModel
 	}
 	resetLong := func() {
 		if had, ok := core.Number(in.Params["seconds"]); ok && had >= motion.LongSeconds {
@@ -162,17 +164,17 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 			looking, cancel := context.WithTimeout(ctx, WriterWait/2)
 			reply, err := s.seeingReply(s.Writing(looking, a), models, looked)
 			cancel()
-			if err == nil || radiance.Declined("", err) {
+			if err == nil || asking.Declined("", err) {
 				return reply, err
 			}
-			if !errors.Is(err, radiance.ErrNoModel) {
+			if !errors.Is(err, choosing.ErrNoModel) {
 				slog.Warn("Dream's vision writer failed; falling back to text writer", "error", err)
 			}
 			pictures = nil
 		}
 		return s.WriterReply(ctx, a, models, messages)
 	}
-	written, err := radiance.Write(radiance.WithJob(ctx, "motion"), brief.Messages(), ask, func(written *motion.Written) string {
+	written, err := asking.Write(asking.WithJob(ctx, "motion"), brief.Messages(), ask, func(written *motion.Written) string {
 		problem := brief.Check(written)
 		if written.Usable() && c.Source == "extend" {
 			const repeats = "Your prompt repeats the previous clip's prompt; continue from where it ended with a new beat and fresh camera move instead of replaying it."
@@ -199,7 +201,7 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 		return problem
 	})
 	if err != nil {
-		if !errors.Is(err, radiance.ErrNoModel) {
+		if !errors.Is(err, choosing.ErrNoModel) {
 			slog.Warn("Dream's motion writer failed; skipping static animate fallback", "source", c.Source, "error", err)
 		}
 		resetLong()
@@ -261,7 +263,7 @@ func (s *Service) WriteRemasterPrompt(ctx context.Context, a accounts.Account, c
 	}
 	written, err := write(ctx, s, a, models, brief.Adapt(c.Prompt), brief.CheckAdapted)
 	if err != nil {
-		if !errors.Is(err, radiance.ErrNoModel) {
+		if !errors.Is(err, choosing.ErrNoModel) {
 			slog.Warn("Dream's remaster adapter failed", "model", in.Model, "error", err)
 		}
 		return err
@@ -290,10 +292,10 @@ func (s *Service) clipIdea(ctx context.Context, a accounts.Account, models []rad
 		if err == nil {
 			return steps, pictures, nil
 		}
-		if radiance.Declined("", err) || ctx.Err() != nil {
+		if asking.Declined("", err) || ctx.Err() != nil {
 			return nil, nil, err
 		}
-		if !errors.Is(err, radiance.ErrNoModel) {
+		if !errors.Is(err, choosing.ErrNoModel) {
 			slog.Warn("Dream's vision writer could not come up with what the clip shows; falling back to text writer", "error", err)
 		}
 		brief.Seeing = false
@@ -313,7 +315,7 @@ func (s *Service) pickTheme(ctx context.Context, a accounts.Account, models []ra
 			looking, cancel := context.WithTimeout(ctx, WriterWait/3)
 			reply, err := s.seeingReply(s.Writing(looking, a), models, messages)
 			cancel()
-			if err == nil || radiance.Declined("", err) || ctx.Err() != nil {
+			if err == nil || asking.Declined("", err) || ctx.Err() != nil {
 				return reply, err
 			}
 			messages = slices.Clone(messages)
@@ -347,7 +349,7 @@ func (s *Service) framePicture(ctx context.Context, frame *items.Media) string {
 }
 
 // seeingReply answers messages that hold a picture with a model that reads images: the cloud vision
-// model, else a resident Radiance one. It is radiance.ErrNoModel without either, or where the latter fails,
+// model, else a resident Radiance one. It is choosing.ErrNoModel without either, or where the latter fails,
 // as the text writer then takes over.
 func (s *Service) seeingReply(ctx context.Context, models []radiance.Model, messages []radiance.ChatMessage) (string, error) {
 	if reply, ok, err := s.Assistant.AskVision(ctx, messages); err != nil || ok {
@@ -355,15 +357,15 @@ func (s *Service) seeingReply(ctx context.Context, models []radiance.Model, mess
 	}
 	model, ok := s.Assistant.LocalVision(ctx, models, false)
 	if !ok {
-		return "", radiance.ErrNoModel
+		return "", choosing.ErrNoModel
 	}
 	reply, err := s.Assistant.AsPreset(ctx, model, messages, func(ctx context.Context) (string, error) {
-		reply, err := radiance.Ask(radiance.FitTo(ctx, models, model), s.Radiance, model, messages, nil, nil)
+		reply, err := asking.Ask(asking.FitTo(ctx, models, model), s.Radiance, model, messages, nil, nil)
 		return radiance.WithoutThinking(reply.Content), err
 	})
 	if err != nil {
 		slog.Warn("Dream's vision writer failed; falling back to text writer", "model", model, "error", err)
-		return "", radiance.ErrNoModel
+		return "", choosing.ErrNoModel
 	}
 	return reply, nil
 }

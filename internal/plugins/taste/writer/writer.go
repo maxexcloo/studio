@@ -7,13 +7,15 @@ import (
 	"context"
 	"errors"
 
+	"github.com/maxexcloo/studio/internal/llm/asking"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // Service asks Studio's text models.
 type Service struct {
-	Assistant *radiance.Assistant
+	Assistant *choosing.Assistant
 	Radiance  *radiance.Client
 	// Catalogue lists the models an account may use, WriteFor readies a context to write for it, and
 	// OwnWriterOut reports whether an error is an outage of the account's own writer.
@@ -30,9 +32,9 @@ func (s *Service) Ready() bool {
 }
 
 // ask has the assistant model answer an instruction in a JSON object, read into T and
-// checked by check (radiance.Write).
+// checked by check (asking.Write).
 func ask[T any](ctx context.Context, s *Service, a accounts.Account, job, instruction string, check func(*T) string) (T, error) {
-	ctx = radiance.WithJob(radiance.WithBackground(ctx), job)
+	ctx = asking.WithJob(radiance.WithBackground(ctx), job)
 	ask := s.Write
 	if ask == nil {
 		models, err := s.Catalogue(ctx, a)
@@ -44,14 +46,14 @@ func ask[T any](ctx context.Context, s *Service, a accounts.Account, job, instru
 			return s.assistantReply(ctx, models, messages)
 		}
 	}
-	return radiance.Write(ctx, []radiance.ChatMessage{{Role: "user", Content: instruction}}, ask, check)
+	return asking.Write(ctx, []radiance.ChatMessage{{Role: "user", Content: instruction}}, ask, check)
 }
 
 // assistantReply answers with the cloud assistant model, else a chat model open on Radiance.
 func (s *Service) assistantReply(ctx context.Context, models []radiance.Model, messages []radiance.ChatMessage) (string, error) {
-	reply, err := s.Assistant.Answer(ctx, s.Radiance, radiance.Listed(models), messages, false)
-	if errors.Is(err, radiance.ErrNoModel) {
-		err = radiance.ErrUnusable
+	reply, err := s.Assistant.Answer(ctx, s.Radiance, choosing.Listed(models), messages, false)
+	if errors.Is(err, choosing.ErrNoModel) {
+		err = asking.ErrUnusable
 	}
 	return reply, err
 }

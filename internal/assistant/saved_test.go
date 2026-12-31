@@ -14,6 +14,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/domains/domainstest"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
@@ -26,7 +27,7 @@ func suggesting(t *testing.T, write func(context.Context) (string, error)) (*Ser
 	s, a, _ := replying(t)
 	a.Access.Features["promptAssistant"] = true
 	item := fromChat(t, s, a, func() []string { return chatLines })
-	s.Assistant = &radiance.Assistant{Model: "cloud/talker", CloudChat: func(ctx context.Context, _ string, _ []radiance.ChatMessage) (string, error) {
+	s.Assistant = &choosing.Assistant{Model: "cloud/talker", CloudChat: func(ctx context.Context, _ string, _ []radiance.ChatMessage) (string, error) {
 		return write(ctx)
 	}}
 	events := make(chan nextStepsWritten, 8)

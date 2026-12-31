@@ -15,6 +15,8 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/library/modelrecords"
+	"github.com/maxexcloo/studio/internal/llm/asking"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
@@ -31,6 +33,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/statistics"
+	"github.com/maxexcloo/studio/internal/upkeep"
 	"github.com/maxexcloo/studio/internal/wording"
 )
 
@@ -88,7 +91,7 @@ func (s *Service) WriteSaved(ctx context.Context, a accounts.Account, c *wire.Ca
 		return nil
 	}
 	if s.Assistant == nil || s.Radiance == nil {
-		return radiance.ErrNoModel
+		return choosing.ErrNoModel
 	}
 	item, imported, err := s.savedItem(ctx, a, c, *in.Saved)
 	if err != nil {
@@ -123,7 +126,7 @@ func (s *Service) WriteSaved(ctx context.Context, a accounts.Account, c *wire.Ca
 		return err
 	}
 	in.Offered, in.Params = learn.Names(offered), savedShape(c, *in.Saved, item.Shape, m.Cards[in.Model])
-	ctx, writers := radiance.WithWriters(ctx)
+	ctx, writers := asking.WithWriters(ctx)
 	w := writer.Writing{Kind: c.Kind, Model: in.Model, Source: savedSource(item, in.Saved.Seen), Offered: offered, Known: known, Excluded: steering.Phrases()}
 	site := "Saved from " + projects.SiteName[in.Saved.Site]
 	if shows == "" {
@@ -246,7 +249,7 @@ func (s *Service) look(a accounts.Account, card int64, item plugin.Saved, import
 		return "", err
 	}
 	vision := s.Vision()
-	ctx, cancel := context.WithDeadline(radiance.Because(radiance.WithJob(radiance.WithAccount(s.Context, a), "saved"), vision, statistics.ReasonVision), created.Add(lookWithin))
+	ctx, cancel := context.WithDeadline(asking.Because(asking.WithJob(choosing.WithAccount(s.Context, a), "saved"), vision, statistics.ReasonVision), created.Add(lookWithin))
 	defer cancel()
 	var image string
 	if imported != nil {
@@ -261,19 +264,19 @@ func (s *Service) look(a accounts.Account, card int64, item plugin.Saved, import
 		image = "data:" + images[0].MIME + ";base64," + base64.StdEncoding.EncodeToString(images[0].Data)
 	}
 	var seen string
-	if err := s.Background.Do(ctx, radiance.Vision, vision, func(ctx context.Context) error {
+	if err := s.Background.Do(ctx, upkeep.Vision, vision, func(ctx context.Context) error {
 		if _, waiting, err := s.savedWaits(ctx, card); err != nil || !waiting {
 			return err
 		}
 		ctx, cancel := context.WithTimeout(ctx, writer.WriterWait)
 		defer cancel()
-		reply, err := radiance.See(ctx, s.Radiance, vision, prompts.DescribeImage, []string{image})
+		reply, err := asking.See(ctx, s.Radiance, vision, prompts.DescribeImage, []string{image})
 		seen = strings.TrimSpace(radiance.WithoutThinking(reply))
 		return err
 	}); err != nil {
 		return "", err
 	}
-	if radiance.Declined(seen, nil) {
+	if asking.Declined(seen, nil) {
 		return "", radiance.ErrRefused
 	}
 	return wording.Truncate(seen, seenCharacters), nil

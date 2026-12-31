@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/assistant"
+	"github.com/maxexcloo/studio/internal/llm/asking"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/plugins/chat/files"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -102,7 +104,7 @@ func (s *Service) UseAllowance(ctx context.Context, account int64, id, allowance
 }
 
 // Create saves a new conversation, set up as a preset does and then as the settings given say.
-func (s *Service) Create(ctx context.Context, account int64, c wire.Conversation, in wire.ConversationSettings, preset *radiance.Preset) (wire.Conversation, error) {
+func (s *Service) Create(ctx context.Context, account int64, c wire.Conversation, in wire.ConversationSettings, preset *asking.Preset) (wire.Conversation, error) {
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		added, err := tx.ExecContext(ctx, `INSERT INTO chat_conversations(id,account_id,title,model,status,error,turn,updated_at,title_auto,instructions)
 			VALUES (?,?,?,?,?,?,?,?,1,?) ON CONFLICT(id) DO NOTHING`, c.ID, account, c.Title, c.Model, c.Status, "", "", c.UpdatedAt, c.Instructions)
@@ -145,7 +147,7 @@ func (s *Service) Discard(ctx context.Context, account int64, id string) {
 // StartTurn makes the conversation run a turn on the chosen model, which becomes the conversation's; a
 // preset sets the conversation up as it does. It returns the messages change added and, where the thread
 // continues from an earlier message, which.
-func (s *Service) StartTurn(ctx context.Context, a accounts.Account, c wire.Conversation, chosen radiance.Choice, change Change) (_ wire.Conversation, after *int64, records []wire.Message, err error) {
+func (s *Service) StartTurn(ctx context.Context, a accounts.Account, c wire.Conversation, chosen choosing.Choice, change Change) (_ wire.Conversation, after *int64, records []wire.Message, err error) {
 	last := c.Turn
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 		var err error
@@ -365,23 +367,23 @@ func (s *Service) Steered(ctx context.Context, account int64, c wire.Conversatio
 
 // AskedIn is what the person asked in a turn, once the chat makes pictures or video, each by the message it
 // follows: a message and its edits share that, so they count as one request.
-func (s *Service) AskedIn(ctx context.Context, account int64, c wire.Conversation) (asked []asking, err error) {
+func (s *Service) AskedIn(ctx context.Context, account int64, c wire.Conversation) (asked []request, err error) {
 	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT parent,content FROM chat_messages WHERE conversation_id=?1 AND turn=?2 AND role='user' AND queue=''
 			AND EXISTS (SELECT 1 FROM jobs WHERE account_id=?3 AND origin='chat' AND origin_ref=?1) ORDER BY id`, c.ID, c.Turn, account)
 		if err != nil {
 			return err
 		}
-		asked, err = database.Collect(rows, func(rows *sql.Rows) (asking, error) {
+		asked, err = database.Collect(rows, func(rows *sql.Rows) (request, error) {
 			var parent int64
 			var text string
 			err := rows.Scan(&parent, &text)
-			return asking{fmt.Sprintf("chat:%s:%d", c.ID, parent), text}, err
+			return request{fmt.Sprintf("chat:%s:%d", c.ID, parent), text}, err
 		})
 		return err
 	})
 	return asked, err
 }
 
-// asking is what the person asked in a turn, and the source Taste knows it by.
-type asking struct{ Source, Text string }
+// request is what the person asked in a turn, and the source Taste knows it by.
+type request struct{ Source, Text string }

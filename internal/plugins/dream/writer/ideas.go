@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/ideas"
 	libraryguides "github.com/maxexcloo/studio/internal/library/guides"
 	"github.com/maxexcloo/studio/internal/library/modelrecords"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
@@ -38,7 +39,7 @@ func noting(detail, lost string) string {
 // rewritten once; it fails without a chat model, or with a second one.
 func (s *Service) WriteIdea(ctx context.Context, a accounts.Account, c *wire.Card, w Writing) error {
 	if s.Assistant == nil || s.Radiance == nil {
-		return radiance.ErrNoModel
+		return choosing.ErrNoModel
 	}
 	ctx, cancel := context.WithTimeout(ctx, WriterWait)
 	defer cancel()
@@ -68,7 +69,7 @@ func (s *Service) WriteIdea(ctx context.Context, a accounts.Account, c *wire.Car
 	}
 	steps, err := s.choose(ctx, a, models, b, 1)
 	if err != nil {
-		if !errors.Is(err, radiance.ErrNoModel) {
+		if !errors.Is(err, choosing.ErrNoModel) {
 			slog.Warn("Dream's idea writer failed", "error", err)
 		}
 		return err
@@ -99,7 +100,7 @@ func (s *Service) WriteIdea(ctx context.Context, a accounts.Account, c *wire.Car
 		return ""
 	})
 	if err != nil {
-		if !errors.Is(err, radiance.ErrNoModel) {
+		if !errors.Is(err, choosing.ErrNoModel) {
 			slog.Warn("Dream's idea writer failed", "error", err)
 		}
 		return err

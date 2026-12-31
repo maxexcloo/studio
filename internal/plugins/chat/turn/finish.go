@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/assistant"
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat/answering"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
@@ -83,7 +84,7 @@ func failed(err error) string {
 		return err.Error()
 	case errors.Is(err, errToolRounds):
 		return "Reached the tool-round limit — send a follow-up to continue"
-	case errors.Is(err, radiance.ErrUnusable):
+	case errors.Is(err, asking.ErrUnusable):
 		return "The model returned an unreadable reply — try again or switch models"
 	case refused != nil && refused.Upstream == "" && radiance.LoadFailure(refused.Code) != "":
 		return refused.Error()

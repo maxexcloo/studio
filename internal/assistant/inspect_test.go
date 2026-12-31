@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -18,7 +19,7 @@ func TestInspectUsesTheAssistantsVisionModel(t *testing.T) {
 	listed := []radiance.Model{{ID: "cloud/blind"}, {ID: "cloud/sighted"}}
 	listed[1].Capabilities.ImageInput = true
 	asked, reply, failure := "", `{"issue":"An extra finger on the left hand"}`, error(nil)
-	s := New(plugin.Services{Assistant: &radiance.Assistant{
+	s := New(plugin.Services{Assistant: &choosing.Assistant{
 		Model:       "cloud/blind",
 		CloudModels: func(context.Context) ([]radiance.Model, error) { return listed, nil },
 		CloudChat: func(_ context.Context, model string, messages []radiance.ChatMessage) (string, error) {
@@ -52,7 +53,7 @@ func TestInspectUsesTheAssistantsVisionModel(t *testing.T) {
 	if got.Status != "unavailable" || got.Reason != "Studio could not inspect this image right now" {
 		t.Fatalf("a failed read showed %+v", got)
 	}
-	if (&radiance.Assistant{}).ReadsImages(t.Context(), nil) {
+	if (&choosing.Assistant{}).ReadsImages(t.Context(), nil) {
 		t.Fatal("Inspect Image is offered though no model reads images")
 	}
 }

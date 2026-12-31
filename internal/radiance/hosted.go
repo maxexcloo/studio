@@ -6,7 +6,8 @@ import (
 	"regexp"
 )
 
-var errNoGateway = &HTTPError{Status: http.StatusNotFound, Upstream: "Cloud gateway", Withheld: true,
+// ErrNoGateway is an embedding asked of a cloud model while the Cloud plugin serves none.
+var ErrNoGateway = &HTTPError{Status: http.StatusNotFound, Upstream: "Cloud gateway", Withheld: true,
 	Message: "The Cloud plugin's text gateway is off"}
 
 // unserved matches the messages of a gateway that can't serve a model or modality at all, which
@@ -28,30 +29,4 @@ func withhold(err error) error {
 		response.Withheld = unserved.MatchString(response.Message) || response.Message == BillingErrorMessage
 	}
 	return err
-}
-
-// refusalReason says why the cloud gateway refused a request, without its raw error; "" for a success
-// or a server that is only busy.
-func refusalReason(err error) string {
-	response, ok := errors.AsType[*HTTPError](err)
-	switch {
-	case !ok:
-		return ""
-	case response == errNoGateway, response.Message == BillingErrorMessage:
-		return response.Message
-	case !response.Withheld:
-		if Busy(err) {
-			return ""
-		}
-		return "The cloud provider refused an item"
-	}
-	switch response.Status {
-	case http.StatusUnauthorized:
-		return "The cloud gateway doesn't accept Studio's key"
-	case http.StatusForbidden:
-		return "The cloud gateway doesn't allow Studio's key this embedding model"
-	case http.StatusBadGateway, http.StatusGatewayTimeout:
-		return GatewayErrorMessage
-	}
-	return "The cloud gateway can't make embeddings of text and images with this model"
 }

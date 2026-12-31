@@ -11,6 +11,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/ideas"
+	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/models"
@@ -496,7 +497,7 @@ func TestAWriterFailsOnlyOverAnUnusablePrompt(t *testing.T) {
 		{"no picture", h3.Check, strings.ReplaceAll(sections("turns."), "<Picture 1>", "view"), "", "", 2},
 	} {
 		asks := 0
-		got, err := radiance.Write(t.Context(), nil, func(context.Context, []radiance.ChatMessage) (string, error) {
+		got, err := asking.Write(t.Context(), nil, func(context.Context, []radiance.ChatMessage) (string, error) {
 			reply := c.first
 			if asks++; asks == 2 && c.second != "" {
 				reply = c.second
@@ -507,7 +508,7 @@ func TestAWriterFailsOnlyOverAnUnusablePrompt(t *testing.T) {
 			data, _ := json.Marshal(Written{Prompt: reply})
 			return string(data), nil
 		}, c.check)
-		if asks != c.asks || errors.Is(err, radiance.ErrUnusable) != (c.want == "") || err == nil && got.Prompt != c.want {
+		if asks != c.asks || errors.Is(err, asking.ErrUnusable) != (c.want == "") || err == nil && got.Prompt != c.want {
 			t.Errorf("%s: got %q, %v after %d asks, want %q after %d", c.name, got.Prompt, err, asks, c.want, c.asks)
 		}
 	}
@@ -639,7 +640,7 @@ func TestAPromptThatLeavesOutItsIdeaIsAskedForAgainOnce(t *testing.T) {
 			"Kept 1 · The prompt leaves out of it: the gull lands"},
 	} {
 		asks, told := 0, ""
-		got, err := radiance.Write(t.Context(), nil, func(_ context.Context, messages []radiance.ChatMessage) (string, error) {
+		got, err := asking.Write(t.Context(), nil, func(_ context.Context, messages []radiance.ChatMessage) (string, error) {
 			if asks++; len(messages) > 0 {
 				told = messages[len(messages)-1].Content
 			}
@@ -751,7 +752,7 @@ func TestAClipOpensOnWhatItsPictureShows(t *testing.T) {
 		"no picture": {nil, []string{dog}, "A keeper stands with a dog.", 1, ""},
 	} {
 		asks := 0
-		got, err := radiance.Write(t.Context(), nil, func(context.Context, []radiance.ChatMessage) (string, error) {
+		got, err := asking.Write(t.Context(), nil, func(context.Context, []radiance.ChatMessage) (string, error) {
 			asks++
 			return c.replies[min(asks, len(c.replies))-1], nil
 		}, Brief{Seconds: 8, Opening: c.opening}.Check)

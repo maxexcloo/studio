@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/maxexcloo/studio/internal/generation"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -147,7 +148,7 @@ func (s *Service) animateTool(ctx context.Context, a accounts.Account, raw json.
 		Prompt          string   `json:"prompt"`
 		Count           int      `json:"count"`
 
-		LoRAs []tools.LoRAArgument `json:"loras"`
+		LoRAs []generation.AskedLoRA `json:"loras"`
 	}
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
@@ -163,8 +164,8 @@ func (s *Service) animateTool(ctx context.Context, a accounts.Account, raw json.
 		args.GenerationModel = s.clipModel(ctx, a, args.IDs)
 	}
 	if args.GenerationModel == "" {
-		var video tools.Resolution
-		video, err = tools.ResolveModel(ctx, s.Services, a, tools.RoleVideo, "")
+		var video generation.Resolution
+		video, err = tools.ResolveModel(ctx, s.Services, a, generation.RoleVideo, "")
 		args.GenerationModel, switched = video.Model, video.Switched
 	} else {
 		args.GenerationModel, err = tools.Model(ctx, s.Services, a, "video", args.GenerationModel)
@@ -223,7 +224,7 @@ func (s *Service) editTool(ctx context.Context, a accounts.Account, raw json.Raw
 		Count           int    `json:"count"`
 		Area            *Area  `json:"area"`
 
-		LoRAs []tools.LoRAArgument `json:"loras"`
+		LoRAs []generation.AskedLoRA `json:"loras"`
 	}
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err

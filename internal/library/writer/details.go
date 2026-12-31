@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/llm/asking"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/wording"
 )
@@ -27,7 +29,7 @@ var roleMeanings = map[string]string{
 
 // Service asks Studio's text model.
 type Service struct {
-	Assistant *radiance.Assistant
+	Assistant *choosing.Assistant
 	Radiance  *radiance.Client
 	// Catalogue lists the models Radiance may write with.
 	Catalogue func(context.Context) ([]radiance.Model, error)
@@ -113,15 +115,15 @@ func (s *Service) Suggest(ctx context.Context, l LoRA, waiting bool) (Details, e
 		instruction += "Write the name and description as these finished records do:\n" + strings.Join(l.Reviewed, "\n") + "\n"
 	}
 	instruction += "\n" + strings.Join(facts, "\n")
-	ctx = radiance.WithJob(ctx, "library-fill")
+	ctx = asking.WithJob(ctx, "library-fill")
 	ask := func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
 		reply, err := s.Assistant.Answer(ctx, s.Radiance, s.Catalogue, messages, waiting)
-		if errors.Is(err, radiance.ErrNoModel) {
-			err = radiance.ErrUnusable
+		if errors.Is(err, choosing.ErrNoModel) {
+			err = asking.ErrUnusable
 		}
 		return reply, err
 	}
-	return radiance.Write(ctx, []radiance.ChatMessage{{Role: "user", Content: instruction}}, ask, func(r *Details) string {
+	return asking.Write(ctx, []radiance.ChatMessage{{Role: "user", Content: instruction}}, ask, func(r *Details) string {
 		r.Name, r.Description = strings.TrimSpace(r.Name), strings.TrimSuffix(strings.TrimSpace(r.Description), ".")
 		if r.Role != "" && !slices.Contains(l.Roles, r.Role) {
 			return "role must be one of " + strings.Join(l.Roles, ", ") + "."

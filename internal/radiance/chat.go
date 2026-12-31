@@ -171,16 +171,6 @@ func (u Usage) Cached() int {
 	return max(u.Details.CachedTokens, u.CacheReadTokens)
 }
 
-type backgroundKey struct{}
-
-// WithBackground marks a call's work as background, below what people wait for.
-func WithBackground(ctx context.Context) context.Context {
-	return context.WithValue(ctx, backgroundKey{}, true)
-}
-
-// InBackground reports whether ctx is background work (WithBackground) that nobody waits on.
-func InBackground(ctx context.Context) bool { return ctx.Value(backgroundKey{}) != nil }
-
 // InputTokens counts the tokens a chat request's prompt takes on model, rendered as Radiance
 // renders it for a reply. Radiance answers only once the model is open, loading it first, so the
 // count waits as long as ctx allows.
@@ -204,55 +194,10 @@ func (c *Client) InputTokens(ctx context.Context, model string, messages []ChatM
 	return counted.InputTokens, err
 }
 
-// WithLoading has chat calls made with ctx call loading, once per call, with the model Radiance
-// reports it is loading for them.
-func WithLoading(ctx context.Context, loading func(model string)) context.Context {
-	return context.WithValue(ctx, loadingKey{}, loading)
-}
-
-// Loading returns the hook WithLoading set on ctx, or nil.
-func Loading(ctx context.Context) func(model string) {
-	loading, _ := ctx.Value(loadingKey{}).(func(string))
-	return loading
-}
-
-type loadingKey struct{}
-
-// WithThinking has chat calls made with ctx pass the reasoning a model streams before its reply to
-// thinking, piece by piece.
-func WithThinking(ctx context.Context, thinking func(text string)) context.Context {
-	return context.WithValue(ctx, thinkingKey{}, thinking)
-}
-
-type thinkingKey struct{}
-
-// WithCalling has chat calls made with ctx pass each tool call to calling as its arguments stream,
-// so far as they have come.
-func WithCalling(ctx context.Context, calling func(ChatCall)) context.Context {
-	return context.WithValue(ctx, callingKey{}, calling)
-}
-
-type callingKey struct{}
-
-// WithReasoningEffort sets the reasoning_effort of chat calls made with ctx, as OpenAI names it:
-// none, minimal, low, medium, high, xhigh or max.
-func WithReasoningEffort(ctx context.Context, effort string) context.Context {
-	return context.WithValue(ctx, effortKey{}, effort)
-}
-
-// ReasoningEffort returns the effort WithReasoningEffort set on ctx, or "".
-func ReasoningEffort(ctx context.Context) string {
-	effort, _ := ctx.Value(effortKey{}).(string)
-	return effort
-}
-
-type effortKey struct{}
-
 var (
 	thinkBlock = regexp.MustCompile(`(?is)<think>.*?</think>`)
 	// An orphan </think> closes a block the chat template opened; an unclosed <think> runs to the end.
 	thinkEdge = regexp.MustCompile(`(?is)^.*?</think>|<think>.*$`)
-	codeFence = regexp.MustCompile("(?is)```(?:json)?\\s*\\n?(.*?)```")
 )
 
 // WithoutThinking is a chat reply without the reasoning a model writes in <think> blocks.
@@ -260,54 +205,14 @@ func WithoutThinking(reply string) string {
 	return strings.TrimSpace(thinkEdge.ReplaceAllString(thinkBlock.ReplaceAllString(reply, ""), ""))
 }
 
-// ReplyJSON reads the JSON object in a chat reply, stripping <think> blocks, Markdown fences and
-// surrounding prose cleanly.
-func ReplyJSON(reply string, target any) error {
-	text := WithoutThinking(reply)
-	var lastErr error
-	for _, match := range codeFence.FindAllStringSubmatch(text, -1) {
-		if err := extractJSONObject(match[1], target); err == nil {
-			return nil
-		} else if !errors.Is(err, errNoJSONObject) {
-			lastErr = err
-		}
-	}
-	if err := extractJSONObject(text, target); err == nil {
-		return nil
-	} else if !errors.Is(err, errNoJSONObject) || lastErr == nil {
-		lastErr = err
-	}
-	return lastErr
-}
+// unfinished are the reasons a reply ends for before its model was done, but for a stream that only broke off.
+var unfinished = []string{"length", "model_context_window_exceeded", "network_error", "insufficient_system_resource", "aborted"}
 
-var errNoJSONObject = errors.New("the reply holds no JSON object")
-
-// extractJSONObject decodes the first balanced JSON object in text into target, skipping stray
-// braces in surrounding prose.
-func extractJSONObject(text string, target any) error {
-	var lastErr error
-	for offset := 0; offset < len(text); {
-		rel := strings.IndexByte(text[offset:], '{')
-		if rel < 0 {
-			break
-		}
-		pos := offset + rel
-		var raw json.RawMessage
-		if err := json.NewDecoder(strings.NewReader(text[pos:])).Decode(&raw); err == nil && len(raw) > 0 && raw[0] == '{' {
-			if err := json.Unmarshal(raw, target); err == nil {
-				return nil
-			} else {
-				lastErr = err
-			}
-		} else if err != nil {
-			lastErr = err
-		}
-		offset = pos + 1
-	}
-	if lastErr != nil {
-		return lastErr
-	}
-	return errNoJSONObject
+// Unfinished reports whether a reply that ended for reason is only part of one. A whole JSON object is all that was
+// asked for, whatever its model would have gone on to say.
+func Unfinished(reason, reply string) bool {
+	reply = WithoutThinking(reply)
+	return slices.Contains(unfinished, reason) && !(strings.HasPrefix(reply, "{") && json.Valid([]byte(reply)))
 }
 
 // ErrEnded is a streamed reply that ended before it finished: the connection broke, Radiance went
@@ -461,7 +366,7 @@ func (c *Client) read(ctx context.Context, payload []byte, delta func(string), t
 		reasoning := cmp.Or(choice.Delta.ReasoningContent, choice.Delta.Reasoning)
 		if !started && (reasoning != "" || choice.Delta.Content != "" || len(choice.Delta.Calls) > 0) {
 			started = true
-			begun(ctx)
+			Begun(ctx)
 		}
 		if reasoning != "" {
 			t.reasoning()

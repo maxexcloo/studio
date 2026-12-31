@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/assistant"
+	"github.com/maxexcloo/studio/internal/generation"
 	libraryguides "github.com/maxexcloo/studio/internal/library/guides"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -14,7 +15,6 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/settings"
-	"github.com/maxexcloo/studio/internal/tools"
 )
 
 // Brief is what every round of a turn tells its model besides the thread.
@@ -70,7 +70,7 @@ func (s *Service) Compose(ctx context.Context, account int64, c wire.Conversatio
 	if err != nil {
 		return ctx, b, err
 	}
-	ctx = tools.WithGuides(ctx, guides...)
+	ctx = generation.WithGuides(ctx, guides...)
 	// A chat about video writes its prompts by the motion writer's rules, whatever model makes them.
 	filming := ""
 	if video {

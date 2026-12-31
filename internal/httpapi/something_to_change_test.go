@@ -28,7 +28,6 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
@@ -36,6 +35,7 @@ import (
 	settingsstore "github.com/maxexcloo/studio/internal/store/settings"
 	"github.com/maxexcloo/studio/internal/store/statistics"
 	"github.com/maxexcloo/studio/internal/updater"
+	"github.com/maxexcloo/studio/internal/upkeep"
 )
 
 // asked is a request with work to do: its address, or the route's own where empty, and its body.
@@ -197,7 +197,7 @@ func newSomethingToChange(t *testing.T) *somethingToChange {
 	}
 	s.Fixture = f.Again(t, func(api *httpapi.API) {
 		api.Auth, api.Settings, api.Benchmarks, api.Updater = local, settings, s.benchmarks, s.updates
-		api.Gallery = gallery.New(f.DB, f.Files, api.Radiance, radiance.NewBackground(api.Radiance.FleetLoad, radiance.Window{}, 6000), events.New(), config.Models{Embedding: radiancefake.EmbedModel}, apitest.SwitchesOn, nil)
+		api.Gallery = gallery.New(f.DB, f.Files, api.Radiance, upkeep.New(api.Radiance.FleetLoad, upkeep.Window{}, 6000), events.New(), config.Models{Embedding: radiancefake.EmbedModel}, apitest.SwitchesOn, nil)
 	})
 	s.Client.Jar = nil
 	if s.ada, err = auth.CreateAdmin(ctx, f.DB, "ada", "correct horse"); err != nil {
