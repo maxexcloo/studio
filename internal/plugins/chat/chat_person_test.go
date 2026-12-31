@@ -2,6 +2,7 @@ package chat_test
 
 import (
 	"database/sql"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -114,5 +115,36 @@ func TestAFurtherCallFollowsTheSamePerson(t *testing.T) {
 		if references := apitest.ReferencesOf(t, f, job.ID); len(references) != 1 || references[0].ID != made[0].ResultIDs[0] {
 			t.Errorf("picture %d followed %+v, want %d", i+2, references, made[0].ResultIDs[0])
 		}
+	}
+}
+
+// Cancelling the first picture queues none of those that were to follow it, and the chat's model hears why.
+func TestCancellingTheFirstPictureStopsTheRest(t *testing.T) {
+	t.Parallel()
+	heard := make(chan string, 1)
+	s := &script{reply: func(round int, messages []said, st *stream) {
+		if round > 0 {
+			tell(st, heard, lastResult(messages))
+			st.text("Stopped.")
+			return
+		}
+		st.call("one", generateArgs(map[string]any{"prompts": pictures[:3], "models": []string{radiancefake.ImageModel}, "same_person": true}))
+		st.end()
+	}}
+	f := batchStudio(t, t.TempDir(), s.serve(t))
+	// Held in the queue, so it is still to be made when it is cancelled.
+	apitest.Request(t, f, "PUT", "/api/admin/queue", `{"paused":true}`, nil, 200).Body.Close()
+	path := ask(t, f)
+	until(t, "the first picture to queue", func() bool { return len(jobsOf(t, f)) == 1 })
+	until(t, "the chat to say it is made first", func() bool {
+		return strings.HasPrefix(read(t, f, path).Conversation.Waiting, "Making the first picture")
+	})
+	apitest.Request(t, f, "POST", fmt.Sprintf("/api/queue/groups/%d/cancel", jobsOf(t, f)[0].Group), "", nil, 200).Body.Close()
+	settled(t, f, path)
+	if got := hears(t, heard); !strings.Contains(got, "cancelled the first picture") || strings.Contains(got, "samePerson") {
+		t.Errorf("the chat's model heard %s", got)
+	}
+	if made := jobsOf(t, f); len(made) != 1 || made[0].Status != "cancelled" {
+		t.Errorf("queued %+v", made)
 	}
 }
