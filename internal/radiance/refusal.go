@@ -16,7 +16,8 @@ var ErrRefused = errors.New("The text model's provider refused the request")
 const (
 	cannot = `i(?: can(?:no|')t| can not| won'?t| will not|(?:'?m| am) (?:unable|not able) to)`
 	doing  = `(?:assist|create|write|generate|comply|provide|fulfill?|do that)\b`
-	flatly = `(?:cannot|can't|unable to) (?:assist|comply|fulfill?)\b`
+	// Without the first person, what isn't done is named too, as a prompt may begin "Unable to write, …".
+	flatly = `(?:cannot|can't|unable to) (?:(?:assist|comply|fulfill?)\b|help (?:with|you)\b|(?:create|write|generate|provide) (?:it|this|that|your|any|such|the request\w*|content|images?|prompts?)\b)`
 )
 
 var (
@@ -34,7 +35,8 @@ var (
 const longestRefusal = 600
 
 // Declined reports whether a chat call was refused for its content: its provider's filter stopped
-// it, an error says why, or a short reply only declines, be it inside the JSON object it was asked for.
+// it, an error says why, or a short reply only declines once it has thought, be it inside the JSON object it was
+// asked for.
 func Declined(reply string, err error) bool {
 	if errors.Is(err, ErrRefused) {
 		return true
@@ -45,7 +47,7 @@ func Declined(reply string, err error) bool {
 	if err != nil {
 		return false
 	}
-	reply = strings.TrimSpace(reply)
+	reply = WithoutThinking(reply)
 	pattern := refusalText
 	if inside, ok := mainText(reply); ok {
 		reply, pattern = inside, refusalInside
