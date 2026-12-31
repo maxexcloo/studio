@@ -135,3 +135,69 @@ func TestAKeptSessionFollowsEveryChange(t *testing.T) {
 		t.Error("a session was kept past its time")
 	}
 }
+
+// A session's use is noted on the way to every answer, so a long write mustn't hold the page up for it.
+func TestALongWriteHoldsUpNoRequest(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(t.TempDir(), "studio.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	s, err := New(ctx, db, config.Auth{Mode: "local"}, "http://localhost")
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin, err := db.Accounts.SetUp(ctx, PasswordIdentity("admin"), "Admin", "hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest("GET", "/", nil)
+	token, key, err := s.session(r, admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.AddCookie(&http.Cookie{Name: sessionCookie, Value: token})
+	old := time.Now().Add(-2 * sessionTouch)
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec("UPDATE sessions SET used_at=?", old.Unix())
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	holding, release, wrote := make(chan struct{}), make(chan struct{}), make(chan error, 1)
+	go func() {
+		wrote <- db.Write(ctx, func(tx *sql.Tx) error {
+			_, err := tx.Exec("UPDATE accounts SET name=name")
+			close(holding)
+			<-release
+			return err
+		})
+	}()
+	<-holding
+	answered := make(chan error, 1)
+	go func() {
+		_, err := s.Authenticate(httptest.NewRecorder(), r)
+		answered <- err
+	}()
+	select {
+	case err := <-answered:
+		if err != nil {
+			t.Errorf("a request during a long write: %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Error("a request waited for a long write")
+	}
+	close(release)
+	if err := <-wrote; err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	if _, err := s.Authenticate(w, r); err != nil {
+		t.Fatal(err)
+	}
+	if _, used, err := db.Accounts.Session(ctx, key); err != nil || time.Since(used) > sessionTouch || len(w.Result().Cookies()) != 1 {
+		t.Errorf("the next request should note the use: %v, %v", used, err)
+	}
+}
