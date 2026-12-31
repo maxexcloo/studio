@@ -96,8 +96,9 @@ func TestSelectKeepsWhatIsFurthestFromRecentWorkAndTheRest(t *testing.T) {
 		{"one made lately goes", Brief{Recent: []string{"a gull on the dock"}}, []string{"boats at the harbor", "a fox in the woods"}, 1, false, []int{1}},
 		{"one like another goes", Brief{}, []string{"boats at the harbor", "fog over a pier", "a fox in the woods"}, 2, false, []int{0, 2}},
 		{"one like those beside it goes", Brief{Beside: []string{"deer in a forest"}}, []string{"a fox in the woods", "boats at the harbor"}, 1, false, []int{1}},
-		{"taste settles a tie", Brief{Likes: []string{"a dune at noon"}}, []string{"boats at the harbor", "a camel in the desert"}, 1, false, []int{1}},
-		{"distance outweighs taste", Brief{Likes: []string{"a dune at noon"}, Recent: []string{"tracks across a dune"}}, []string{"a camel in the desert", "boats at the harbor"}, 1, false, []int{1}},
+		{"taste settles a tie", Brief{Towards: []string{"a dune at noon"}}, []string{"boats at the harbor", "a camel in the desert"}, 1, false, []int{1}},
+		{"likeness to a shown like earns nothing", Brief{Likes: []string{"a dune at noon"}}, []string{"boats at the harbor", "a camel in the desert"}, 1, false, []int{0}},
+		{"distance outweighs taste", Brief{Towards: []string{"a dune at noon"}, Recent: []string{"tracks across a dune"}}, []string{"a camel in the desert", "boats at the harbor"}, 1, false, []int{1}},
 		{"the earlier of a tie stays", Brief{}, []string{"boats at the harbor", "a fox in the woods"}, 1, false, []int{0}},
 		{"all stay where no more are wanted", Brief{}, []string{"a pier", "a dock"}, 2, false, []int{0, 1}},
 		{"by words, one made lately goes", Brief{Recent: []string{"rowing boats moored in fog"}}, []string{"rowing boats moored at dusk", "a fox asleep among ferns"}, 1, true, []int{1}},
@@ -189,7 +190,7 @@ func TestChooseCountsWhatTheRequestSettles(t *testing.T) {
 		{"a request's own count is met", Brief{Most: 10}, func(int) string { return `{"count":2,"ideas":["a cat","a dog","an owl"]}` }, 1, 2, 1, "Kept 2 of 3 ideas"},
 		{"a second try adds to the first", Brief{}, func(try int) string { return ideastest.Ideas(fmt.Sprintf("a cat number %d", try)) }, 2, 2, 2, ""},
 		{"too few are used and said so", Brief{}, func(int) string { return ideastest.Ideas("a cat", "A Cat") }, 2, 1, 2, "Only 1 of 2 ideas could be used"},
-		{"what taste never includes goes", Brief{Unwanted: never}, func(int) string { return ideastest.Ideas("a clown", "a cat") }, 1, 1, 1, ""},
+		{"what taste never includes goes", Brief{Unwanted: never}, func(int) string { return ideastest.Ideas("a clown", "a cat") }, 1, 1, 1, "No more ideas than needed could be used, so nothing was chosen"},
 	} {
 		w := &writer{list: c.list}
 		plan, err := Compiler{Ask: w.ask}.Choose(t.Context(), c.brief, c.n)

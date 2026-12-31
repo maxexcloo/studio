@@ -105,10 +105,13 @@ type Steering struct {
 	Likes    Side   `json:"likes"`
 	Dislikes Side   `json:"dislikes"`
 	Learnt   string `json:"learnt"`
+	// Asks are what they keep asking for, most asked first, which writers see a draw of.
+	Asks []string `json:"asks,omitempty"`
 	// LearntWords are the words Studio learnt they like, most liked first, which writers see a draw of.
 	LearntWords []string `json:"learntWords,omitempty"`
 	// Themes are what the work they like has in common and Away what they turn down has, each strongest
 	// first, in place of learnt words where Studio could group it by meaning.
+	// Without a grouping, Away holds single words.
 	Themes []Theme `json:"themes,omitempty"`
 	Away   []Theme `json:"away,omitempty"`
 	Always Side    `json:"always"`
@@ -128,7 +131,7 @@ type Theme struct {
 }
 
 // MostThemes is how many themes a side has at most, and drawnThemes how many of a side's a writer
-// sees at a time: half as many as words, as each says what several words do.
+// sees at a time at most: half as many as words, as each says what several words do.
 const (
 	MostThemes  = 12
 	drawnThemes = 6
@@ -242,24 +245,29 @@ func (s Steering) TraitLean(id string) float64 {
 // shownLearnt is how many learnt words an undrawn steering shows.
 const shownLearnt = 12
 
-// Sampled is the steering with at most n of its liked words and tags, and of its learnt words or themes, drawn at random, so writers
-// rotate through everything they like rather than always leaning on the same few. Of what their own words name it has half.
+// Sampled is the steering with at most n of its liked words and tags, and of its learnt words, drawn at random, so writers
+// rotate through everything they like rather than always leaning on the same few. Of what their own words name, and of the
+// themes and requests Studio learnt, it has half, so none is in most calls. What they said they dislike is all there.
 func (s Steering) Sampled(rng *rand.Rand, n int) Steering {
 	rest, words := s.Apart()
 	rest.Likes.Refs = append(rest.Likes.Refs, prompts.Sample(rng, words, n)...)
 	if parts := rest.Likes.Parts(); len(parts) > 1 {
-		rest.Likes.Text = strings.Join(prompts.Sample(rng, parts, min(n, (len(parts)+1)/2)), "; ")
+		rest.Likes.Text = strings.Join(prompts.Sample(rng, parts, min(n, half(parts))), "; ")
 	}
 	rest.LearntWords = prompts.Sample(rng, rest.LearntWords, n)
-	rest.Themes = prompts.Sample(rng, rest.Themes, min(n, drawnThemes))
+	rest.Asks = prompts.Sample(rng, rest.Asks, min(n, half(rest.Asks)))
+	rest.Themes = prompts.Sample(rng, rest.Themes, min(n, drawnThemes, half(rest.Themes)))
+	rest.Away = prompts.Sample(rng, rest.Away, min(n, drawnThemes, half(rest.Away)))
 	return rest
 }
+
+func half[T any](list []T) int { return (len(list) + 1) / 2 }
 
 // Limits is the steering without what they like and what Studio learnt, for a direct edit, fix or
 // recreation alone: the change and the prompt say what to show, and a writer copies what it is shown,
 // even over the prompt's own subject. A writer with something left to choose sees what they like.
 func (s Steering) Limits() Steering {
-	s.Likes, s.Learnt, s.LearntWords, s.Themes, s.Away = Side{}, "", nil, nil, nil
+	s.Likes, s.Learnt, s.Asks, s.LearntWords, s.Themes, s.Away = Side{}, "", nil, nil, nil, nil
 	return s
 }
 
@@ -325,6 +333,9 @@ func (s Steering) Lines() []string {
 	add("Prefer results: ", traits(s.Likes)...)
 	add("Prefer fewer results: ", traits(s.Dislikes)...)
 	learnt := s.Learnt
+	if len(s.Asks) > 0 {
+		learnt = strings.TrimSpace("Often asks for " + strings.Join(s.Asks, ", ") + ". " + learnt)
+	}
 	if away := themeNames(s.Away); away != "" {
 		learnt = strings.TrimSpace("Leans away from " + away + ". " + learnt)
 	}

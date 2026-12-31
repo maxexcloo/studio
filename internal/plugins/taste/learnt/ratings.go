@@ -30,7 +30,8 @@ func scanSample(rows *sql.Rows) (sample, error) {
 
 // Taste reads an account's ratings in two parts: those of the last ratedWithin, sampled evenly
 // once there are more than recent so one busy day can't outweigh the rest, and a steady sample of
-// older likes, so long-held favourites keep counting beside new ones. Older likes are dealt evenly
+// older likes, so long-held favourites keep counting beside new ones, with as many older dislikes at most, so what
+// was mostly turned down isn't remembered by its few likes alone. Both are dealt evenly
 // from each olderPeriod that has any, so one busy month can't crowd out the others. Each rating weighs the same
 // either way; the order deals one older like after every olderAfter recent ratings, which
 // Inspiration keeps among prompts liked as much. A result both liked in Dream and starred counts once, as
@@ -41,7 +42,7 @@ const (
 	olderAfter  = 3
 )
 
-// A reading is how many recent ratings and older likes Taste reads at most.
+// A reading is how many recent ratings, and how many older likes and as many older dislikes, Taste reads at most.
 type reading struct{ recent, older int }
 
 var (
@@ -74,13 +75,12 @@ func (s *Service) rated(ctx context.Context, account int64, read reading) ([]sam
 			  SELECT c.media_id,r.created_at,c.weight FROM taste_choices c JOIN taste_ratings r ON r.id=c.rating_id
 			    JOIN media m ON m.id=c.media_id AND m.account_id=?1 WHERE r.account_id=?1 AND c.media_id NOT IN (SELECT id FROM judged)),
 			recent AS (SELECT * FROM rated WHERE at>=?3 ORDER BY (id*2654435761)%4294967296 LIMIT ?2),
-			older AS (SELECT id,at,weight FROM (
-			  SELECT *,row_number() OVER (PARTITION BY at/?6 ORDER BY (id*2654435761)%4294967296) AS nth FROM rated WHERE at<?3 AND weight>0)
-			  ORDER BY nth,(id*2654435761)%4294967296 LIMIT ?4),
+			older AS (SELECT id,at,weight FROM (SELECT *,row_number() OVER (PARTITION BY weight>0 ORDER BY nth,(id*2654435761)%4294967296) AS place FROM (
+			  SELECT *,row_number() OVER (PARTITION BY weight>0,at/?6 ORDER BY (id*2654435761)%4294967296) AS nth FROM rated WHERE at<?3)) WHERE place<=?4),
 			picked(id,at,weight,turn) AS (
 			  SELECT id,at,weight,row_number() OVER (ORDER BY at DESC,id DESC) FROM recent
 			  UNION ALL
-			  SELECT id,at,weight,?5*row_number() OVER (ORDER BY at DESC,id DESC)+0.5 FROM older)
+			  SELECT id,at,weight,?5*row_number() OVER (PARTITION BY weight>0 ORDER BY at DESC,id DESC)+0.5 FROM older)
 			SELECT m.id,m.prompt,m.title,m.model,p.at,p.weight,m.kind,m.path,m.width,m.height,
 			       (SELECT json_group_array(name) FROM media_loras WHERE media_id=m.id),m.caption,m.tags,m.origin
 			  FROM picked p JOIN media m ON m.id=p.id ORDER BY p.turn`,

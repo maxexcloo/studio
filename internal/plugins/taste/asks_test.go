@@ -139,8 +139,8 @@ func TestAskingForSomethingEndsItsAvoidance(t *testing.T) {
 	hear(t, s, a.ID, "chat:d:2", "more lanterns")
 	for area, on := range map[string]bool{"dream": true, "chats": false} {
 		steering, err := s.learnt.Steering(t.Context(), a.ID, area)
-		if err != nil || strings.Contains(steering.Learnt, "Often asks for lanterns") != on {
-			t.Errorf("%s: %q %v", area, steering.Learnt, err)
+		if err != nil || strings.Contains(strings.Join(steering.Lines(), "\n"), "Often asks for lanterns") != on {
+			t.Errorf("%s: %q %v", area, steering.Lines(), err)
 		}
 	}
 	// Their own dislike of it decides, marked never or not.
@@ -339,5 +339,34 @@ func TestBrowsedItemsTeachWantsAndOnlySuggestAvoiding(t *testing.T) {
 	got = learntAsks(t, s, a.ID)
 	if slices.Contains(got, "want:cyberpunk") || !slices.Contains(got, "avoid:cyberpunk") {
 		t.Fatalf("flipping browsed items to hidden did not replace want with avoid: %q", got)
+	}
+}
+
+// What they stopped asking for is no longer what they keep asking for, either way.
+func TestAnOldPatternIsForgotten(t *testing.T) {
+	t.Parallel()
+	s, a := tasteStore(t)
+	for i := range 3 {
+		hear(t, s, a.ID, fmt.Sprintf("chat:c:%d", i), "I love lanterns")
+		hear(t, s, a.ID, fmt.Sprintf("chat:d:%d", i), "no hats")
+	}
+	age := func(days int) {
+		t.Helper()
+		tastetest.Write(t, s.Store, func(tx *sql.Tx) error {
+			_, err := tx.Exec("UPDATE taste_asks SET created_at=?", time.Now().AddDate(0, 0, -days).UnixMilli())
+			return err
+		})
+	}
+	age(80)
+	if got := learntAsks(t, s, a.ID); len(got) != 2 {
+		t.Fatalf("learnt %q", got)
+	}
+	age(100)
+	if got := learntAsks(t, s, a.ID); len(got) != 0 {
+		t.Errorf("still learnt after a hundred days without a request: %q", got)
+	}
+	hear(t, s, a.ID, "chat:e:1", "I love lanterns")
+	if got := learntAsks(t, s, a.ID); !slices.Equal(got, []string{"want:lanterns"}) {
+		t.Errorf("asked for again, it is %q", got)
 	}
 }

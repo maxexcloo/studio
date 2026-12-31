@@ -94,8 +94,8 @@ func (c Compiler) Select(ctx context.Context, b Brief, candidates []string, n in
 	}
 	made, _ := add(b.Recent, shownRecent, told)
 	_, known := add(b.Beside, shownRecent, 2*gist)
-	liked, _ := add(b.Likes, shownLikes, 2*gist)
-	_, unlike := add(b.Towards, shownThemes, 2*gist)
+	// Likeness to a shown like earns nothing: a like is a direction, and their themes already say which.
+	liked, unlike := add(b.Towards, shownThemes, 2*gist)
 	_, end := add(b.Away, shownThemes, 2*gist)
 	// What the ideas all start from tells none of them from other work either.
 	near, compared, lost := c.comparing(ctx, texts, len(candidates), b.Request+"\n"+b.Opens)
