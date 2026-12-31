@@ -1,6 +1,6 @@
 // The Voice chip: who speaks, whether a saved voice the model clones or one of its own by name.
 import { useQuery } from "@tanstack/solid-query";
-import { AudioLines, Pencil, Trash2 } from "lucide";
+import { Eye, Pencil, Trash2 } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import type { StoreVoice } from "../../../api/types.gen";
@@ -91,7 +91,7 @@ export function VoiceChip() {
                       items={() => [
                         {
                           label: "Preview",
-                          icon: <Icon of={AudioLines} />,
+                          icon: <Icon of={Eye} />,
                           onSelect: () => setPreview(v().media),
                         },
                         {
