@@ -143,13 +143,15 @@ func TestASuggestedBriefKeepsToNever(t *testing.T) {
 	t.Parallel()
 	const hatted, plain = "sailors in wide hats", "sailors at dusk"
 	for from, want := range map[string]string{"sailors": plain, "sailors and their hats": hatted} {
-		services, a, sent := dreamtest.FakeChat(t, "resident", `{"text":"`+hatted+`"}`, `{"text":"`+plain+`"}`)
+		services, a, sent := dreamtest.FakeChat(t, "resident", `{"field":"description","text":"`+hatted+`"}`, `{"field":"description","text":"`+plain+`"}`)
 		dreamtest.NeverHats(t, services.Store, a.ID)
 		base := &core.Service{Services: services}
 		s := New(base)
-		reply, err := askDraft(t.Context(), s, a, "Edit the brief.", []wire.Project{{Brief: wire.Brief{Description: from}}}, func(reply *struct{ Text string }, unwanted func(...string) string) string {
-			return unwanted(reply.Text)
-		})
+		by, err := s.briefs(t.Context(), a, wire.Project{Brief: wire.Brief{Description: from}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		reply, err := by.Edit(t.Context(), []string{"Brief: " + from}, []string{"No sailors."}, false, nil)
 		if err != nil || reply.Text != want {
 			t.Errorf("a brief of %q became %q: %v", from, reply.Text, err)
 		}

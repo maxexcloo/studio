@@ -35,7 +35,7 @@ func noting(detail, lost string) string {
 }
 
 // WriteIdea replaces a new idea's template with one a chat model writes, off the GPU path
-// (WriterReply), of the idea Studio chooses first (brief). An unusable reply is
+// (WriterReply), of the idea Studio chooses first. An unusable reply is
 // rewritten once; it fails without a chat model, or with a second one.
 func (s *Service) WriteIdea(ctx context.Context, a accounts.Account, c *wire.Card, w Writing) error {
 	if s.Assistant == nil || s.Radiance == nil {
@@ -63,42 +63,20 @@ func (s *Service) WriteIdea(ctx context.Context, a accounts.Account, c *wire.Car
 	if err != nil {
 		return err
 	}
-	b = w.brief(b, guide)
+	fresh := w.Fresh(a, guide)
+	b = fresh.Brief(b)
 	if err := s.sounds(ctx, models, &b); err != nil {
 		return err
 	}
-	steps, err := s.choose(ctx, a, models, b, 1)
+	compiler := s.compiler(a, models)
+	steps, err := compiler.Steps(ctx, b, 1)
 	if err != nil {
 		if !errors.Is(err, choosing.ErrNoModel) {
 			slog.Warn("Dream's idea writer failed", "error", err)
 		}
 		return err
 	}
-	messages := w.Messages(a, guide)
-	messages[1].Content += "\n" + w.writes(steps[0].Prompt)
-	lost := ""
-	retry := "Keep the idea and play it out differently, in its action, setting details and composition; do not paraphrase the rejected prompt."
-	written, err := write(ctx, s, a, models, messages, func(written *struct {
-		Prompt string
-		Title  string
-		Aspect string
-		LoRAs  []string
-		// Characters are the names of the saved characters it shows.
-		Characters []string
-	}) string {
-		written.Prompt = strings.TrimSpace(written.Prompt)
-		if wrong := w.Problem(written.Prompt); wrong != "" {
-			return wrong + " " + retry
-		}
-		if written.Prompt == "" {
-			return ""
-		}
-		var copies []int
-		if copies, lost = s.compiler(a, models).Copies(ctx, b, []string{written.Prompt}); len(copies) > 0 {
-			return "You repeated a recent idea. " + retry
-		}
-		return ""
-	})
+	written, lost, err := compiler.Fresh(ctx, fresh, b, steps[0].Prompt)
 	if err != nil {
 		if !errors.Is(err, choosing.ErrNoModel) {
 			slog.Warn("Dream's idea writer failed", "error", err)
