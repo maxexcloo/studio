@@ -212,7 +212,7 @@ func TestChatsWritersKeepToNever(t *testing.T) {
 		s.Assistant = &choosing.Assistant{Model: "cloud/writer", CloudChat: func(context.Context, string, []radiance.ChatMessage) (string, error) {
 			return `{"next":["Give them a hat","Make it stormy","Animate it"]}`, nil
 		}}
-		next, err := s.Next(t.Context(), a, wire.Conversation{ID: "c", Model: "cloud/talker"}, request, "Queued it.", nil, nil, nil, Hold{})
+		next, err := s.Next(t.Context(), a, wire.Conversation{ID: "c", Model: "cloud/talker"}, request, "Queued it.", nil, nil, nil, choosing.Hold{})
 		if err != nil || !slices.Equal(next, want) {
 			t.Errorf("after %q offered %q: %v", request, next, err)
 		}

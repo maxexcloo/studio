@@ -10,7 +10,6 @@ import (
 	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/plugins/taste/phrases"
 	"github.com/maxexcloo/studio/internal/plugins/taste/preferences"
-	"github.com/maxexcloo/studio/internal/plugins/taste/writer"
 )
 
 // steeredLimits are how many of each a writer's steering draws from: more words than show, so it
@@ -100,6 +99,6 @@ func (s *Service) Steering(ctx context.Context, account int64, area string) (tas
 		}
 	}
 	out.Asks, out.LearntWords = preferences.PhrasesOf(asks, preferences.Want), learnt["words"]
-	out.Learnt = writer.Learnt(learnt["models"], learnt["loras"])
+	out.Learnt = taste.Learnt(learnt["models"], learnt["loras"])
 	return out, nil
 }

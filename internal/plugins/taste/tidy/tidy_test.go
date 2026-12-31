@@ -9,12 +9,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/llm/naming"
 	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/taste/learnt"
 	"github.com/maxexcloo/studio/internal/plugins/taste/preferences"
 	"github.com/maxexcloo/studio/internal/plugins/taste/tastetest"
-	"github.com/maxexcloo/studio/internal/plugins/taste/writer"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/models"
@@ -31,7 +31,7 @@ func setPreferences(t *testing.T, s *Service, account int64, e preferences.Prefe
 // service is made from learnt's, which shares its writer and embedder.
 func service(t *testing.T) (*Service, accounts.Account) {
 	deps, a := tastetest.New(t)
-	write := &writer.Service{}
+	write := &naming.Grouper{}
 	return New(deps, learnt.New(deps, nil, write, func() {}), write), a
 }
 

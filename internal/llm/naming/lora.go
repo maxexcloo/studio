@@ -1,4 +1,4 @@
-package writer
+package naming
 
 import (
 	"cmp"
@@ -27,8 +27,8 @@ var roleMeanings = map[string]string{
 	"style":     "a medium or look",
 }
 
-// Service asks Studio's text model.
-type Service struct {
+// Records suggests what a Library record still lacks.
+type Records struct {
 	Assistant *choosing.Assistant
 	Radiance  *radiance.Client
 	// Catalogue lists the models Radiance may write with.
@@ -80,11 +80,11 @@ func topTags(header map[string]string, limit int) []string {
 	return tags[:min(limit, len(tags))]
 }
 
-// Suggest asks the Library's text model for what Fill Details couldn't find: a tidy name,
+// LoRA asks the Library's text model for what Fill Details couldn't find: a tidy name,
 // a description, a role, trigger words and tags, from what the file and its source say. It answers
 // nothing, without error, where no text model is set. Its name and description follow the reviewed
 // records given. waiting says a person waits on it, which may load a Radiance chat model.
-func (s *Service) Suggest(ctx context.Context, l LoRA, waiting bool) (Details, error) {
+func (s *Records) LoRA(ctx context.Context, l LoRA, waiting bool) (Details, error) {
 	if s.Assistant == nil {
 		return Details{}, nil
 	}

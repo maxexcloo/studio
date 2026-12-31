@@ -1,4 +1,4 @@
-package writer
+package naming
 
 import (
 	"context"
@@ -11,14 +11,14 @@ import (
 )
 
 const (
-	// themeShown is how many captions a theme is named from, and MaxThemeName how long its name may be.
-	themeShown   = 6
-	MaxThemeName = 60
+	// themeShown is how many captions a theme is named from, and MaxTheme how long its name may be.
+	themeShown = 6
+	MaxTheme   = 60
 )
 
-// ThemeNames asks the text model for a short name for each group of texts, the most telling first in each,
+// Themes asks the text model for a short name for each group of texts, the most telling first in each,
 // that none of taken, in lower case, is already.
-func (s *Service) ThemeNames(ctx context.Context, a accounts.Account, groups [][]string, taken map[string]bool) ([]string, error) {
+func (s *Grouper) Themes(ctx context.Context, a accounts.Account, groups [][]string, taken map[string]bool) ([]string, error) {
 	var list strings.Builder
 	for n, texts := range groups {
 		fmt.Fprintf(&list, "Group %d:\n", n+1)
@@ -38,7 +38,7 @@ func (s *Service) ThemeNames(ctx context.Context, a accounts.Account, groups [][
 		for i, name := range r.Names {
 			name = strings.Trim(strings.Join(strings.Fields(name), " "), " .\"")
 			key := strings.ToLower(name)
-			if name == "" || len([]rune(name)) > MaxThemeName || strings.ContainsAny(name, ",;") {
+			if name == "" || len([]rune(name)) > MaxTheme || strings.ContainsAny(name, ",;") {
 				return fmt.Sprintf("Name %d is empty, too long or has a comma; give a phrase of two to six words.", i+1)
 			}
 			if taken[key] || seen[key] {

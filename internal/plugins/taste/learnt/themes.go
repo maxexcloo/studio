@@ -17,10 +17,10 @@ import (
 	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/h3"
 	"github.com/maxexcloo/studio/internal/llm/ideas"
+	"github.com/maxexcloo/studio/internal/llm/naming"
 	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/plugins/taste/phrases"
 	"github.com/maxexcloo/studio/internal/plugins/taste/preferences"
-	"github.com/maxexcloo/studio/internal/plugins/taste/writer"
 	"github.com/maxexcloo/studio/internal/wording"
 )
 
@@ -389,7 +389,7 @@ func (s *Service) themeNames(ctx context.Context, account int64, unnamed []int, 
 			shown[n] = append(shown[n], texts[m])
 		}
 	}
-	return s.writer.ThemeNames(ctx, a, shown, taken)
+	return s.writer.Themes(ctx, a, shown, taken)
 }
 
 // telling names a group by the two words most of it has and the rest of the texts don't.
@@ -410,7 +410,7 @@ func telling(members []int, texts []string) string {
 		words = append(words, word)
 	}
 	slices.SortFunc(words, func(a, b string) int { return cmp.Or(cmp.Compare(score(b), score(a)), cmp.Compare(a, b)) })
-	return wording.Line(cmp.Or(strings.Join(words[:min(2, len(words))], " & "), "alike"), writer.MaxThemeName)
+	return wording.Line(cmp.Or(strings.Join(words[:min(2, len(words))], " & "), "alike"), naming.MaxTheme)
 }
 
 // learned is what an account's samples teach: its themes in place of words and tags where it has any,

@@ -21,7 +21,7 @@ import (
 	"github.com/maxexcloo/studio/internal/library/core"
 	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/library/records"
-	"github.com/maxexcloo/studio/internal/library/writer"
+	"github.com/maxexcloo/studio/internal/llm/naming"
 	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -49,8 +49,8 @@ type Filled struct {
 var everyModel = accounts.Account{Access: accounts.Access{AllModels: true, Features: map[string]bool{"uncensoredModels": true}}}
 
 // asker is the text model details are asked of.
-func (s *Service) asker() *writer.Service {
-	return &writer.Service{Assistant: s.Assistant, Radiance: s.Radiance, Catalogue: func(ctx context.Context) ([]radiance.Model, error) {
+func (s *Service) asker() *naming.Records {
+	return &naming.Records{Assistant: s.Assistant, Radiance: s.Radiance, Catalogue: func(ctx context.Context) ([]radiance.Model, error) {
 		return s.Radiance.Catalogue(ctx, s.Store.Models, everyModel)
 	}}
 }
@@ -200,12 +200,12 @@ func (s *Service) FillRecord(ctx context.Context, e records.Entry, waiting bool)
 		if err != nil {
 			return Filled{}, err
 		}
-		suggested, err := s.asker().Suggest(ctx, writer.LoRA{ID: e.ID, Name: e.Name, Description: e.Description, Base: data["base"], Triggers: data["triggers"],
+		suggested, err := s.asker().LoRA(ctx, naming.LoRA{ID: e.ID, Name: e.Name, Description: e.Description, Base: data["base"], Triggers: data["triggers"],
 			Source: source.URL, Header: header, Roles: roles(), Reviewed: examples}, waiting)
 		if err != nil {
 			slog.Warn("The text model could not suggest a LoRA's details", "lora", e.ID, "error", err)
 			// What it answered with an error is what was refused.
-			suggested = writer.Details{}
+			suggested = naming.Details{}
 		} else {
 			suggested.Triggers, suggested.Tags = tidyWords(suggested.Triggers, 10), tidyWords(suggested.Tags, 6)
 		}

@@ -16,8 +16,8 @@ import (
 	"github.com/maxexcloo/studio/internal/library/librarytest"
 	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/library/records"
-	"github.com/maxexcloo/studio/internal/library/writer"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
+	"github.com/maxexcloo/studio/internal/llm/naming"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
@@ -166,7 +166,7 @@ func TestTheTextModelIsToldWhatEachRoleIs(t *testing.T) {
 			asked = messages[0].Content
 			return `{}`, nil
 		}}}))
-	if _, err := s.asker().Suggest(t.Context(), writer.LoRA{ID: "ink", Roles: roles()}, false); err != nil {
+	if _, err := s.asker().LoRA(t.Context(), naming.LoRA{ID: "ink", Roles: roles()}, false); err != nil {
 		t.Fatal(err)
 	}
 	for _, role := range loras.Roles {
