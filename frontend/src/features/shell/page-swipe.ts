@@ -229,6 +229,8 @@ export function pageSwipe(
         slider.grab();
         return "caught";
       }
+      // On a phone Chat's own swipes go to its list and back (`features/chat/pane-swipe.ts`).
+      if (page() === "chat" && !desktop()) return false;
       return pages().includes(page()) && freeQuick(e.target as Element);
     },
     take: (dx, target) => {

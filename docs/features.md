@@ -117,7 +117,7 @@ Chat connects a text model to Studio's tools so it can write prompts, generate, 
 - **Projects:** attach a chat to a Dream project so its replies follow that project's brief.
 - **Outside MCP Tools:** with the `mcp` plugin enabled, add external Streamable HTTP MCP servers in **Settings › Chat**, choose which tools each server exposes, tick defaults for new chats, and (as an administrator) offer shared servers to everyone. Chat asks for your approval before calling any outside tool that may modify data unless you always allow that tool.
 
-Chats can be searched, pinned, renamed and exported as Markdown. **Share** in a chat's menu creates a read-only public snapshot — title, messages so far, and attached or generated media — leaving out your account name, file names, reasoning, tool calls and alternate versions. New messages are added only when you choose **Update Link**, and **Revoke Link** takes the page down. Chat never exposes tools that delete work for good.
+Chats can be searched, pinned, renamed and exported as Markdown. On a phone, swipe left in Chat for the list and right for the open chat or a new one. **Share** in a chat's menu creates a read-only public snapshot — title, messages so far, and attached or generated media — leaving out your account name, file names, reasoning, tool calls and alternate versions. New messages are added only when you choose **Update Link**, and **Revoke Link** takes the page down. Chat never exposes tools that delete work for good.
 
 ## Let Studio Work While You're Away
 
