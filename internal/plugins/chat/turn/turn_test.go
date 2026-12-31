@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/assistant"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat/answering"
 	"github.com/maxexcloo/studio/internal/plugins/chat/briefing"
@@ -153,7 +153,7 @@ func TestChatLeavesAModelNoLongerOffered(t *testing.T) {
 	ask := func(context.Context, *sql.Tx, wire.Conversation) (*int64, []wire.Message, error) {
 		return nil, []wire.Message{{ChatMessage: radiance.ChatMessage{Role: "user", Content: "Hi"}}}, nil
 	}
-	if _, err := s.begin(t.Context(), a, "c", "", nil, ask); !errors.Is(err, assistant.ErrModel) {
+	if _, err := s.begin(t.Context(), a, "c", "", nil, ask); !errors.Is(err, choosing.ErrModel) {
 		t.Fatalf("a model no longer offered: %v", err)
 	}
 	c, err := s.begin(t.Context(), a, "c", "cloud/talker", nil, ask)

@@ -31,14 +31,12 @@ var outside = map[string]string{
 	"assistant/change.go":                "a change to a generation, for rewriting",
 	"assistant/character.go":             "a character, for ideas",
 	"assistant/guide.go":                 "a prompting guide drafted from a model's page, for rewriting",
-	"assistant/inspect.go":               "what is asked of a picture, for seeing",
 	"assistant/loras.go":                 "which LoRAs suit a prompt, for suggesting",
-	"assistant/models.go":                "whether Radiance or the cloud is asked, for choosing",
 	"assistant/moodboard.go":             "what a board's pictures share, for seeing",
 	"assistant/next_steps.go":            "what to make next from an item, for suggesting",
 	"assistant/parts.go":                 "a long clip's parts, for motion",
 	"assistant/recreate.go":              "a prompt read from a picture, for seeing",
-	"assistant/reply.go":                 "a rewrite, and the order models are tried in, for rewriting and choosing",
+	"assistant/reply.go":                 "what every writer in the assistant is told, for rewriting",
 	"assistant/shots.go":                 "a storyboard, for motion",
 	"assistant/together.go":              "a run's prompts rewritten together, for rewriting",
 	"benchmark/mediabench.go":            "a score of a picture, for seeing",
@@ -63,7 +61,6 @@ var outside = map[string]string{
 	"plugins/dream/writer/reply.go":      "how Dream asks for a prompt, for ideas",
 	"plugins/dream/writer/saved.go":      "a prompt from saved work, for ideas",
 	"plugins/dream/writer/writing.go":    "a Dream image's prompt, for ideas",
-	"plugins/taste/writer/ideas.go":      "a menu's ideas, for ideas",
 	"plugins/taste/writer/writer.go":     "what someone's work says of their taste, for suggesting",
 }
 

@@ -5,7 +5,6 @@ package writer
 
 import (
 	"context"
-	"errors"
 
 	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
@@ -17,11 +16,9 @@ import (
 type Service struct {
 	Assistant *choosing.Assistant
 	Radiance  *radiance.Client
-	// Catalogue lists the models an account may use, WriteFor readies a context to write for it, and
-	// OwnWriterOut reports whether an error is an outage of the account's own writer.
-	Catalogue    func(context.Context, accounts.Account) ([]radiance.Model, error)
-	WriteFor     func(context.Context, accounts.Account) context.Context
-	OwnWriterOut func(ctx context.Context, a accounts.Account, model string, err error) bool
+	// Catalogue lists the models an account may use, and WriteFor readies a context to write for it.
+	Catalogue func(context.Context, accounts.Account) ([]radiance.Model, error)
+	WriteFor  func(context.Context, accounts.Account) context.Context
 	// Write answers a text model's messages; nil uses the assistant model.
 	Write func(context.Context, []radiance.ChatMessage) (string, error)
 }
@@ -43,17 +40,8 @@ func ask[T any](ctx context.Context, s *Service, a accounts.Account, job, instru
 		}
 		ctx = s.WriteFor(ctx, a)
 		ask = func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
-			return s.assistantReply(ctx, models, messages)
+			return s.Assistant.AnswerFrom(ctx, s.Radiance, models, messages)
 		}
 	}
 	return asking.Write(ctx, []radiance.ChatMessage{{Role: "user", Content: instruction}}, ask, check)
-}
-
-// assistantReply answers with the cloud assistant model, else a chat model open on Radiance.
-func (s *Service) assistantReply(ctx context.Context, models []radiance.Model, messages []radiance.ChatMessage) (string, error) {
-	reply, err := s.Assistant.Answer(ctx, s.Radiance, choosing.Listed(models), messages, false)
-	if errors.Is(err, choosing.ErrNoModel) {
-		err = asking.ErrUnusable
-	}
-	return reply, err
 }

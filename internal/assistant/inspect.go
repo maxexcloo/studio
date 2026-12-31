@@ -13,7 +13,6 @@ import (
 	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
 	"github.com/maxexcloo/studio/internal/queue/failures"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 )
@@ -90,7 +89,7 @@ const maxAppearance = 2000
 // inspectCharacter checks that a character's picture shows them as its card asks.
 func (s *Service) inspectCharacter(ctx context.Context, a accounts.Account, card prompts.Card, appearance, image string) Inspection {
 	reply, err := s.look(asking.WithJSONObject(ctx), a, "character-check", prompts.CheckCharacter(card, appearance), image)
-	if errors.Is(err, ErrNoVision) {
+	if errors.Is(err, choosing.ErrNoVision) {
 		return Inspection{Status: "unavailable", Reason: "No model can read images right now"}
 	}
 	var seen gallery.Seen
@@ -107,42 +106,11 @@ func (s *Service) inspectCharacter(ctx context.Context, a accounts.Account, card
 	return Inspection{Status: "issue", Issue: seen.Fault}
 }
 
-// look asks about an image, as the job named, in the way chat's image reads do: a cloud model that reads images (AskVision),
-// else a Radiance one (LocalVision); ErrNoVision without either.
+// look asks about an image, as the job named, in the way chat's image reads do (choosing.Writers.Look).
 func (s *Service) look(ctx context.Context, a accounts.Account, job, instruction, image string) (string, error) {
 	ctx, done := asking.WithCall(asking.WithJob(choosing.WithAccount(ctx, a), job))
 	defer done()
-	reply, ok, err := s.lookCloud(ctx, instruction, image)
-	if err != nil || ok {
-		return reply, err
-	}
-	return s.lookLocal(ctx, a, instruction, image)
-}
-
-// lookCloud is look's cloud half; ok is false where no cloud model can answer now.
-func (s *Service) lookCloud(ctx context.Context, instruction, image string) (reply string, ok bool, err error) {
-	return s.Assistant.AskVision(ctx, []radiance.ChatMessage{{Role: "user", Content: instruction, Images: []string{image}}})
-}
-
-// lookLocal is look's Radiance half.
-func (s *Service) lookLocal(ctx context.Context, a accounts.Account, instruction, image string) (string, error) {
-	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
-	if err != nil {
-		return "", err
-	}
-	return s.readLocal(ctx, models, instruction, []string{image})
-}
-
-// readLocal asks about images as the assistant's Radiance vision model, and as the preset that chose it
-// sets it up where one did; ErrNoVision without one.
-func (s *Service) readLocal(ctx context.Context, models []radiance.Model, instruction string, images []string) (string, error) {
-	model, found := s.Assistant.LocalVision(ctx, models, true)
-	if !found {
-		return "", ErrNoVision
-	}
-	return s.Assistant.AsPreset(ctx, model, []radiance.ChatMessage{{Role: "user", Content: instruction, Images: images}}, func(ctx context.Context) (string, error) {
-		return asking.See(ctx, s.Radiance, model, instruction, images)
-	})
+	return s.Texts().Look(ctx, a, instruction, []string{image})
 }
 
 // inspectImage looks for a clear defect, or a miss of the prompt, in an image.
@@ -151,7 +119,7 @@ func (s *Service) inspectImage(ctx context.Context, a accounts.Account, prompt, 
 	summary, _ := json.Marshal(string(input[:min(4096, len(input))]))
 	reply, err := s.look(ctx, a, "inspect", prompts.Lines("Look for a significant visual defect or mismatch with the generation prompt, and name it in one short line in Australian English; an empty string when there is no clear problem.",
 		prompts.Data("the quoted prompt"), prompts.JSON(`{"issue": "<the problem, or empty>"}`), "Original generation prompt: "+string(summary)), image)
-	if errors.Is(err, ErrNoVision) {
+	if errors.Is(err, choosing.ErrNoVision) {
 		return Inspection{Status: "unavailable", Reason: "No model can read images right now"}
 	}
 	var outcome struct {

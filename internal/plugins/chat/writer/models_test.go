@@ -21,7 +21,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
-// choreModel routes mechanical chores off a cloud conversation model onto an idle resident local
+// Chore routes mechanical chores off a cloud conversation model onto an idle resident local
 // model when free, else the configured assistant model, while keeping a local conversation model.
 func TestChoreModelRouting(t *testing.T) {
 	t.Parallel()
@@ -54,15 +54,15 @@ func TestChoreModelRouting(t *testing.T) {
 		return []radiance.Model{talker, writer}, nil
 	}
 
-	if _, got := s.choreModel(t.Context(), a, "qwen-local"); got != "qwen-local" {
+	if _, got := s.Texts().Chore(t.Context(), a, "qwen-local"); got != "qwen-local" {
 		t.Fatalf("local conversation model: got %q, want qwen-local", got)
 	}
-	if _, got := s.choreModel(t.Context(), a, "cloud/talker"); got != "qwen-local" {
+	if _, got := s.Texts().Chore(t.Context(), a, "cloud/talker"); got != "qwen-local" {
 		t.Fatalf("idle resident local model: got %q, want qwen-local", got)
 	}
 	fleetBusy = true
 	s.Radiance = radiance.New(srv.URL, "")
-	if _, got := s.choreModel(t.Context(), a, "cloud/talker"); got != "cloud/writer" {
+	if _, got := s.Texts().Chore(t.Context(), a, "cloud/talker"); got != "cloud/writer" {
 		t.Fatalf("busy fleet fallback to assistant model: got %q, want cloud/writer", got)
 	}
 }
@@ -74,7 +74,7 @@ func TestChoresKeepToTheAccountsVersions(t *testing.T) {
 		"on with access": {true, true}, "off with access": {true, false}, "on without access": {false, true},
 	} {
 		shared, a, _ := chattest.Uncensored(t, c.access, c.on, nil)
-		if _, chore := testWriter(shared).choreModel(t.Context(), a, "cloud/talker"); (chore == "cloud/writer-uncensored") != (c.access && c.on) {
+		if _, chore := testWriter(shared).Texts().Chore(t.Context(), a, "cloud/talker"); (chore == "cloud/writer-uncensored") != (c.access && c.on) {
 			t.Errorf("%s: chores use %q", name, chore)
 		}
 	}
@@ -132,8 +132,8 @@ func TestAWriterThatHasToLoad(t *testing.T) {
 				t.Fatal(err)
 			}
 			if c.by == chats {
-				ctx, model := s.choreModel(t.Context(), a, radiancefake.ChatModel)
-				if reply, err := s.Write(ctx, a, model, "Sum it up.", "a harbour"); err != nil || reply == "" {
+				ctx, model := s.Texts().Chore(t.Context(), a, radiancefake.ChatModel)
+				if reply, err := s.Texts().Write(ctx, a, model, "Sum it up.", "a harbour"); err != nil || reply == "" {
 					t.Fatalf("reply %q: %v", reply, err)
 				}
 			} else {

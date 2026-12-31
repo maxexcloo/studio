@@ -19,8 +19,10 @@ import (
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/library/templates"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/tools"
 	"github.com/maxexcloo/studio/internal/wording"
 )
 
@@ -31,10 +33,8 @@ var (
 )
 
 var (
-	ErrInput       = errors.New("Invalid assistant input")
-	ErrModel       = errors.New("Choose an available text model")
-	ErrStopping    = errors.New("Studio is stopping")
-	ErrUnavailable = errors.New("No text model is free right now")
+	ErrInput    = errors.New("Invalid assistant input")
+	ErrStopping = errors.New("Studio is stopping")
 )
 
 // Service writes and reads images with the account's text models.
@@ -58,6 +58,9 @@ func New(deps plugin.Services) *Service {
 		recreating: map[string]bool{}, preloadSem: make(chan struct{}, 2)}
 }
 
+// Texts chooses and asks the text models an account writes with.
+func (s *Service) Texts() choosing.Writers { return tools.Texts(s.Services) }
+
 // Shutdown waits for ctx to end, then takes no more background writing and waits for what is under way.
 func (s *Service) Shutdown(ctx context.Context) {
 	<-ctx.Done()
@@ -70,7 +73,7 @@ func (s *Service) Shutdown(ctx context.Context) {
 // Answer is an error as a route answers it: the assistant's own with their statuses, others as Studio's.
 func Answer(err error) error {
 	switch {
-	case errors.Is(err, ErrModel), errors.Is(err, ErrGeneration), errors.Is(err, ErrInput), errors.Is(err, templates.ErrUnknown):
+	case errors.Is(err, choosing.ErrModel), errors.Is(err, ErrGeneration), errors.Is(err, ErrInput), errors.Is(err, templates.ErrUnknown):
 		return plugin.InputError(err.Error())
 	case errors.Is(err, radiance.ErrRefused):
 		return plugin.Refuse(http.StatusBadGateway, radiance.ErrRefused.Error())
@@ -78,7 +81,7 @@ func Answer(err error) error {
 		return plugin.Refuse(http.StatusBadGateway, err.Error())
 	case errors.Is(err, context.DeadlineExceeded):
 		return plugin.Refuse(http.StatusGatewayTimeout, "The text model took too long to answer")
-	case errors.Is(err, ErrUnavailable), errors.Is(err, ErrNoVision), errors.Is(err, ErrStopping):
+	case errors.Is(err, choosing.ErrUnavailable), errors.Is(err, choosing.ErrNoVision), errors.Is(err, ErrStopping):
 		return plugin.Refuse(http.StatusServiceUnavailable, err.Error())
 	}
 	return plugin.Missing(err, "Item not found")
@@ -96,7 +99,7 @@ func Because(what, reason string) string {
 
 // Refused turns the assistant's own refusals into messages a tool caller can act on.
 func Refused(value any, err error) (any, error) {
-	for _, known := range []error{ErrInput, ErrModel, ErrGeneration, ErrReply, templates.ErrUnknown} {
+	for _, known := range []error{ErrInput, choosing.ErrModel, ErrGeneration, ErrReply, templates.ErrUnknown} {
 		if errors.Is(err, known) {
 			return nil, plugin.ToolError{Message: err.Error()}
 		}

@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/library/modelrecords"
 	"github.com/maxexcloo/studio/internal/library/templates"
 	"github.com/maxexcloo/studio/internal/llm/asking"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/ideas"
 	"github.com/maxexcloo/studio/internal/llm/motion"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
@@ -142,7 +143,7 @@ type assisted struct {
 func (r assisted) Usable() bool { return r.usable }
 
 func (s *Service) Assist(ctx context.Context, a accounts.Account, input Input) (Draft, error) {
-	ctx = asking.WithUncensored(s.named(ctx, a, input.Model), a.Access.Features["uncensoredModels"])
+	ctx = asking.WithUncensored(s.Texts().Naming(ctx, a, input.Model), a.Access.Features["uncensoredModels"])
 	if !a.Access.Features["promptAssistant"] {
 		return Draft{}, accounts.FeatureError("promptAssistant")
 	}
@@ -258,7 +259,7 @@ func (s *Service) Assist(ctx context.Context, a accounts.Account, input Input) (
 	if err != nil {
 		return Draft{}, err
 	}
-	writer, err := s.assistantModel(ctx, a, input.Model)
+	writer, err := s.Texts().Ready(ctx, a, input.Model)
 	if err != nil {
 		return Draft{}, err
 	}
@@ -441,7 +442,7 @@ func (s *Service) Assist(ctx context.Context, a accounts.Account, input Input) (
 		}
 	}
 	draft.Guide = strings.TrimPrefix(strings.TrimSuffix(draft.Guide+" · "+lost, " · "), " · ")
-	reply, err := WriteAs(ctx, s, a, input.Model, messages, func(reply *assisted) string {
+	reply, err := choosing.WriteAs(ctx, s.Texts(), a, input.Model, messages, func(reply *assisted) string {
 		switch input.Action {
 		case "suggest":
 			if draft.Steps = steps(reply.Steps, unwanted); len(draft.Steps) == 0 {
@@ -504,12 +505,6 @@ func draftContext(input Input) string {
 	}
 	return context
 }
-
-const (
-	leave patience = iota
-	patient
-	wait
-)
 
 func (s *Service) ServeAssist(ctx context.Context, a accounts.Account, in Input) (Draft, error) {
 	ctx, writers := asking.WithWriters(ctx)

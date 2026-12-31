@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
 	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -22,7 +23,7 @@ func (s *Service) writeCharacter(ctx context.Context, a accounts.Account, input 
 	if len(words) > 4000 {
 		return Draft{}, plugin.ErrToolArguments
 	}
-	writer, err := s.assistantModel(ctx, a, input.Model)
+	writer, err := s.Texts().Ready(ctx, a, input.Model)
 	if err != nil {
 		return Draft{}, err
 	}
@@ -71,7 +72,7 @@ func (s *Service) writeCharacter(ctx context.Context, a accounts.Account, input 
 	messages := Written(a, instruction, strings.Join(text, "\n"))
 	messages[1].Images = images
 	var draft Draft
-	_, err = WriteAs(ctx, s, a, input.Model, messages, func(reply *struct{ Name, Appearance string }) string {
+	_, err = choosing.WriteAs(ctx, s.Texts(), a, input.Model, messages, func(reply *struct{ Name, Appearance string }) string {
 		draft.Name, draft.Text = wording.Line(reply.Name, 80), wording.Line(reply.Appearance, 1000)
 		if draft.Text == "" {
 			return `Your reply had no "appearance".`

@@ -74,7 +74,7 @@ type service struct {
 // newService makes the parts; embedder is nil without an embedding model.
 func newService(deps plugin.Services, embedder learnt.Embedder) *service {
 	s := &service{deps: deps, wake: make(chan struct{}, 1)}
-	write := &writer.Service{Assistant: deps.Assistant, Radiance: deps.Radiance, WriteFor: deps.WriteFor, OwnWriterOut: deps.OwnWriterOut,
+	write := &writer.Service{Assistant: deps.Assistant, Radiance: deps.Radiance, WriteFor: deps.WriteFor,
 		Catalogue: func(ctx context.Context, a accounts.Account) ([]radiance.Model, error) {
 			return deps.Radiance.Catalogue(ctx, deps.Store.Models, a)
 		}}

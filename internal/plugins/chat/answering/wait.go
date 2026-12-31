@@ -19,7 +19,7 @@ func (s *Service) displayModelName(ctx context.Context, id string) string {
 	if modelnames.IsCloud(id) {
 		return modelnames.FromCloudID(id)
 	}
-	return s.ModelName(ctx, id)
+	return s.Texts().Name(ctx, id)
 }
 
 // HoldPoll and HoldLimit are the queue's: how often a reply that hasn't started asks Radiance why,
@@ -90,7 +90,7 @@ func (s *Service) countWhileHeld(ctx context.Context, account int64, c wire.Conv
 	defer follow.Wait()
 	defer stop()
 	follow.Go(func() {
-		name := s.ModelName(following, c.Model)
+		name := s.Texts().Name(following, c.Model)
 		fleet.FollowLoad(following, fleet.HoldReason(s.Radiance, s.Store.Models, c.Model), func(why string) {
 			if why != "" {
 				s.shows.Wait(account, c.ID, named(why, name))

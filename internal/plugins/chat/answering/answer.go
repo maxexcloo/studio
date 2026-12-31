@@ -76,7 +76,7 @@ func (s *Service) Answer(ctx context.Context, account int64, c wire.Conversation
 			begins.before(func() { s.shows.Wait(account, c.ID, "Waiting for "+modelnames.FromCloudID(c.Model)) })
 		}
 	})
-	reply, err := s.Chat(ctx, c.Model, messages, tools, delta)
+	reply, err := s.Texts().Chat(ctx, c.Model, messages, tools, delta)
 	close(done)
 	slow.Wait()
 	s.shows.Wait(account, c.ID, "")
@@ -90,7 +90,7 @@ func (s *Service) Answer(ctx context.Context, account int64, c wire.Conversation
 func (s *Service) localReply(ctx context.Context, account int64, c wire.Conversation, opening string, start time.Time,
 	messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string), begins *Beginning) (radiance.ChatMessage, error) {
 	defer s.shows.Wait(account, c.ID, "")
-	name := s.ModelName(ctx, c.Model)
+	name := s.Texts().Name(ctx, c.Model)
 	// Radiance names the model it loads for the reply, as the queue shows a loading job.
 	shown := radiance.Loading(ctx)
 	look := make(chan struct{}, 1)

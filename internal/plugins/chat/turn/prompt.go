@@ -55,7 +55,7 @@ func (t *turnState) assemble(ctx context.Context) (context.Context, error) {
 		return ctx, err
 	}
 	if t.model.State != "resident" && !modelnames.IsCloud(t.c.Model) {
-		t.opening = answering.LoadingLine(s.ModelName(ctx, t.c.Model))
+		t.opening = answering.LoadingLine(s.Texts().Name(ctx, t.c.Model))
 	}
 	// A resumed turn may already have run tools since the last user message; don't nudge it to run them again.
 	for i := len(t.records) - 1; i >= 0 && t.records[i].Role != "user"; i-- {
