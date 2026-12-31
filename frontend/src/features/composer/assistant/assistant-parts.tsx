@@ -218,13 +218,17 @@ export function Ideas(props: { model: string; pick: (idea: PromptChoice) => void
   const [offered, setOffered] = createSignal<string[]>([]);
   const on = () => hasPlugin(me, "taste") && !!props.model;
   const ideas = useChoices(
-    () => ["ideas", current()?.caps.kind, draftContext(current()?.caps).referenceIds, round()],
+    () => {
+      const { loras, referenceIds } = draftContext(current()?.caps);
+      return ["ideas", current()?.caps.kind, loras, referenceIds, round()];
+    },
     async () =>
       (
         (
           await askIdeas({
             model: props.model,
             generationModel: current()?.id,
+            loras: draftContext(current()?.caps).loras,
             referenceIds: draftContext(current()?.caps).referenceIds,
             offered: offered(),
           })

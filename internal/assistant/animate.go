@@ -13,6 +13,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/generation"
 	"github.com/maxexcloo/studio/internal/library/guides"
+	libraryloras "github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/library/templates"
 	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
@@ -211,7 +212,7 @@ func (s *Service) animateBrief(ctx context.Context, a accounts.Account, models [
 			for i, l := range input.LoRAs {
 				names[i] = l.Name
 			}
-			if brief.LoRAs, err = s.aboutLoRAs(ctx, a, names); err != nil {
+			if brief.LoRAs, err = libraryloras.About(ctx, s.Store, a, names); err != nil {
 				return brief, err
 			}
 		} else {
