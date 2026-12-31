@@ -353,14 +353,7 @@ func (s *Service) writePrompt(ctx context.Context, a accounts.Account, models []
 		}
 		return unwanted(parsed.Prompt)
 	}
-	parsed, err := asking.Write(ctx, Written(a, instruction, text), s.Texts().AskCloud, check)
-	if errors.Is(err, choosing.ErrCloudOut) {
-		var local string
-		if local, err = s.Texts().LocalModel(ctx, a, ""); err != nil {
-			return recreation{}, err
-		}
-		parsed, err = choosing.WriteAs(ctx, s.Texts(), a, local, Written(a, instruction, text), check)
-	}
+	parsed, err := choosing.InOrder(ctx, s.Texts(), a, choosing.Request{Blind: Written(a, instruction, text)}, check)
 	if err != nil {
 		return recreation{}, err
 	}

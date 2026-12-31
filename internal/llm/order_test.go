@@ -149,7 +149,8 @@ func called(call *ast.CallExpr) string {
 }
 
 // writes reports whether a file words messages for a text model, or asks one, be it through the assistant's
-// WriteAs or its Write, which alone of that name takes five values.
+// Written, WriteAs or its Write, which alone of that name takes five values, as Written does three, or down
+// choosing's order of models (InOrder).
 func writes(f *ast.File) bool {
 	found := false
 	is := func(n ast.Node, pkg string, names ...string) bool {
@@ -166,7 +167,7 @@ func writes(f *ast.File) bool {
 			found = found || ok && is(list.Elt, "radiance", "ChatMessage") || is(c.Type, "radiance", "ChatMessage") && instructs(c)
 		}
 		if call, ok := n.(*ast.CallExpr); ok {
-			found = found || slices.Contains([]string{"AskCloud", "AskVision", "AsPreset", "WriteAs"}, called(call)) || called(call) == "Write" && len(call.Args) == 5
+			found = found || slices.Contains([]string{"AskCloud", "AskVision", "AsPreset", "WriteAs", "InOrder"}, called(call)) || called(call) == "Write" && len(call.Args) == 5 || called(call) == "Written" && len(call.Args) == 3
 		}
 		found = found || is(n, "asking", "Ask", "See", "Write") || is(n, "radiance", "ChatSettings")
 		return !found
