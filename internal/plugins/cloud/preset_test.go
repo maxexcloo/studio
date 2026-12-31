@@ -1,6 +1,7 @@
 package cloud
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -60,6 +61,70 @@ func TestPresetSetsUpACloudRequest(t *testing.T) {
 	for _, body := range ask(nil) {
 		if _, ok := body["temperature"]; ok || body["top_p"] != nil || body["reasoning_effort"] != "none" {
 			t.Errorf("without a preset nothing should be added: %v", body)
+		}
+	}
+}
+
+// A cloud preset that leaves Thinking at Default writes without it, as its model does with no preset, and one
+// that chooses a level writes at that, with room for it.
+func TestAPresetThinksAsItWritesOnlyWhereItSays(t *testing.T) {
+	var sent map[string]any
+	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			fmt.Fprint(w, `{"data":[{"id":"cloud/writer"}]}`)
+			return
+		}
+		sent = map[string]any{}
+		_ = json.NewDecoder(r.Body).Decode(&sent)
+		if sent["stream"] == true {
+			fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"{\\\"text\\\":\\\"a\\\"}\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+			return
+		}
+		fmt.Fprint(w, `{"choices":[{"message":{"content":"{\"text\":\"a\"}"}}]}`)
+	}))
+	defer gateway.Close()
+	t.Setenv("STUDIO_TEST_CHAT_KEY", "key")
+	cloud, _, err := chatGateway{URL: gateway.URL, KeyEnv: "STUDIO_TEST_CHAT_KEY"}.cloud(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	messages := []radiance.ChatMessage{{Role: "user", Content: "Write it"}}
+	fit := func(ctx context.Context) context.Context {
+		return radiance.Fit(ctx, radiance.Model{ID: "cloud/writer"})
+	}
+	ways := map[string]func(ctx context.Context) error{
+		"structured": func(ctx context.Context) error {
+			_, err := radiance.Write(ctx, messages, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
+				return cloud.Chat(ctx, "cloud/writer", messages)
+			}, func(*struct{ Text string }) string { return "" })
+			return err
+		},
+		"structured, streamed": func(ctx context.Context) error {
+			_, err := radiance.Write(ctx, messages, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
+				reply, err := cloud.Converse(fit(ctx), "cloud/writer", messages, nil, nil)
+				return reply.Content, err
+			}, func(*struct{ Text string }) string { return "" })
+			return err
+		},
+		"plain": func(ctx context.Context) error {
+			_, err := cloud.Converse(fit(ctx), "cloud/writer", messages, nil, nil)
+			return err
+		},
+		"vision": func(ctx context.Context) error {
+			_, err := cloud.Gateway.VisionReply(ctx, "cloud/writer", "Look.", nil)
+			return err
+		},
+	}
+	for way, ask := range ways {
+		for thinking, want := range map[string]string{"": "none", "off": "none", "low": "low", "high": "high"} {
+			ctx := radiance.WithPreset(radiance.WithJob(t.Context(), "title-test"), &radiance.Preset{ChatPreset: settings.ChatPreset{Model: "cloud/writer", Thinking: thinking}})
+			if err := ask(ctx); err != nil {
+				t.Fatal(err)
+			}
+			t.Logf("%s, thinking %q: effort %v, cap %v", way, thinking, sent["reasoning_effort"], sent["max_completion_tokens"])
+			if sent["reasoning_effort"] != want {
+				t.Errorf("%s: a preset set to %q thinks at %v, want %s", way, thinking, sent["reasoning_effort"], want)
+			}
 		}
 	}
 }

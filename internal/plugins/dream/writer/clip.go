@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/h3"
+	"github.com/maxexcloo/studio/internal/ideas"
 	"github.com/maxexcloo/studio/internal/library/guides"
 	"github.com/maxexcloo/studio/internal/library/modelrecords"
 	"github.com/maxexcloo/studio/internal/motion"
@@ -21,6 +22,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/wording"
 )
 
@@ -131,11 +133,14 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 		return err
 	}
 	brief.Fresh = true
+	// A slow vision model leaves the text writer part of the wait, and once it fails the text writer
+	// takes the rest of the calls, so the clip still gets its motion.
+	picture := s.openingPicture(ctx, brief)
 	if len(in.Ideas) == 0 {
 		// A new idea's clip opens on the idea it was chosen for already.
 		base, err := s.ideasBrief(ctx, a, "video", w.Excluded)
 		if err == nil {
-			in.Ideas, err = s.choose(ctx, a, models, brief.Ideas(base), 1)
+			in.Ideas, picture, err = s.clipIdea(ctx, a, models, brief, base, picture)
 		}
 		if err != nil {
 			slog.Warn("Dream could not come up with what the clip shows", "source", c.Source, "error", err)
@@ -144,25 +149,31 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 		}
 	}
 	brief.Concept, in.Guides = in.Ideas[0].Prompt, []string{guide}
-	// A slow vision model leaves the text writer half the wait, and once it fails the text writer
-	// takes the rest of the tries, so the clip still gets its motion.
-	seeing := true
 	ask := func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
-		if seeing {
+		if picture != "" {
+			seen := brief
+			seen.Seeing = true
+			looked := seen.Messages()
+			looked[1].Images = []string{picture}
+			if len(messages) > 2 {
+				looked = append(looked, messages[2:]...)
+			}
 			looking, cancel := context.WithTimeout(ctx, WriterWait/2)
-			reply, ok, err := s.seeingReply(s.Writing(looking, a), models, brief, messages)
+			reply, err := s.seeingReply(s.Writing(looking, a), models, looked)
 			cancel()
-			if err == nil && ok || radiance.Declined("", err) {
+			if err == nil || radiance.Declined("", err) {
 				return reply, err
 			}
-			if err != nil {
+			if !errors.Is(err, radiance.ErrNoModel) {
 				slog.Warn("Dream's vision writer failed; falling back to text writer", "error", err)
 			}
-			seeing = false
+			picture = ""
 		}
 		return s.WriterReply(ctx, a, models, messages)
 	}
+	var tries []motion.Written
 	written, err := radiance.Write(radiance.WithJob(ctx, "motion"), brief.Messages(), ask, func(written *motion.Written) string {
+		defer func() { tries = append(tries, *written) }()
 		problem := brief.Check(written)
 		if written.Usable() && c.Source == "extend" {
 			const repeats = "Your prompt repeats the previous clip's prompt; continue from where it ended with a new beat and fresh camera move instead of replaying it."
@@ -170,8 +181,8 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 			if core.Normalised(got) == core.Normalised(prev) {
 				return written.Refuse(repeats)
 			}
-			if problem == "" && wording.Overlap(got, prev, "") >= 0.45 {
-				problem = repeats
+			if wording.Overlap(got, prev, "") >= 0.45 {
+				problem = strings.TrimSpace(problem + " " + repeats)
 			}
 		}
 		if !written.Usable() {
@@ -195,7 +206,9 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 		resetLong()
 		return err
 	}
+	written = written.Fuller(tries[0])
 	c.Prompt = core.TrimPrompt(written.Prompt)
+	written.Note(&in.Ideas[0])
 	if stack := chosen(w.Offered, known, written.LoRAs, written.Prompt); len(stack) > 0 {
 		in.Params["loras"] = stack
 		if c.Source == "animate" {
@@ -259,12 +272,43 @@ func (s *Service) WriteRemasterPrompt(ctx context.Context, a accounts.Account, c
 	return nil
 }
 
-// seeingReply has a model that reads images write the clip while looking at the picture it opens on:
-// an image's thumbnail, or a clip's last frame when continuing a clip; uses the cloud vision model,
-// else a resident Radiance one; ok is false without either.
-func (s *Service) seeingReply(ctx context.Context, models []radiance.Model, brief motion.Brief, messages []radiance.ChatMessage) (string, bool, error) {
+// clipIdea chooses what a clip shows, with a model that reads images looking at the picture it opens on
+// where there is one, and otherwise from what is written of it. It returns the picture for the motion
+// writer, or "" once no model could look at it.
+func (s *Service) clipIdea(ctx context.Context, a accounts.Account, models []radiance.Model, brief motion.Brief, base ideas.Brief, picture string) ([]provenance.PromptStep, string, error) {
+	if picture != "" {
+		brief.Seeing = true
+		seen := brief.Ideas(base)
+		seen.Images = []string{picture}
+		looking, cancel := context.WithTimeout(ctx, WriterWait/3)
+		defer cancel()
+		steps, err := s.chooseBy(looking, s.Compiler(func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
+			// Summing up recent work needs no eyes.
+			if !slices.ContainsFunc(messages, func(m radiance.ChatMessage) bool { return len(m.Images) > 0 }) {
+				return s.WriterReply(ctx, a, models, messages)
+			}
+			return s.seeingReply(s.Writing(ctx, a), models, messages)
+		}, true), seen, 1)
+		if err == nil {
+			return steps, picture, nil
+		}
+		if !errors.Is(err, radiance.ErrNoModel) {
+			slog.Warn("Dream's vision writer could not come up with what the clip shows; falling back to text writer", "error", err)
+		}
+		brief.Seeing = false
+	}
+	steps, err := s.choose(ctx, a, models, brief.Ideas(base), 1)
+	if err == nil && brief.Opening != nil {
+		steps[0].Detail = strings.TrimPrefix(steps[0].Detail+" · Written from what is said of the picture, which no model could look at", " · ")
+	}
+	return steps, "", err
+}
+
+// openingPicture is the picture a clip opens on, for a model that reads images: an image's thumbnail or
+// the last frame of the clip it continues. It is "" without one.
+func (s *Service) openingPicture(ctx context.Context, brief motion.Brief) string {
 	if brief.Opening == nil || s.Media == nil {
-		return "", false, nil
+		return ""
 	}
 	var (
 		image string
@@ -275,34 +319,32 @@ func (s *Service) seeingReply(ctx context.Context, models []radiance.Model, brie
 		image, err = s.Media.ThumbnailURL(*brief.Opening, 1<<20)
 	case "video":
 		image, err = s.Media.LastFrameURL(ctx, *brief.Opening, 2<<20)
-	default:
-		return "", false, nil
 	}
-	if err != nil || image == "" {
+	if err != nil {
 		slog.Warn("Dream's motion writer could not read the opening picture; it writes from its caption", "media", brief.Opening.ID, "error", err)
-		return "", false, nil
+		return ""
 	}
-	seenBrief := brief
-	seenBrief.Seeing = true
-	seen := seenBrief.Messages()
-	seen[1].Images = []string{image}
-	if len(messages) > 2 {
-		seen = append(seen, messages[2:]...)
-	}
-	if reply, ok, err := s.Assistant.AskVision(ctx, seen); err != nil || ok {
-		return reply, ok, err
+	return image
+}
+
+// seeingReply answers messages that hold a picture with a model that reads images: the cloud vision
+// model, else a resident Radiance one. It is radiance.ErrNoModel without either, or where the latter fails,
+// as the text writer then takes over.
+func (s *Service) seeingReply(ctx context.Context, models []radiance.Model, messages []radiance.ChatMessage) (string, error) {
+	if reply, ok, err := s.Assistant.AskVision(ctx, messages); err != nil || ok {
+		return reply, err
 	}
 	model, ok := s.Assistant.LocalVision(ctx, models, false)
 	if !ok {
-		return "", false, nil
+		return "", radiance.ErrNoModel
 	}
-	reply, err := s.Assistant.AsPreset(ctx, model, seen, func(ctx context.Context) (string, error) {
-		reply, err := s.Radiance.Chat(radiance.FitTo(ctx, models, model), model, seen, nil, nil)
+	reply, err := s.Assistant.AsPreset(ctx, model, messages, func(ctx context.Context) (string, error) {
+		reply, err := s.Radiance.Chat(radiance.FitTo(ctx, models, model), model, messages, nil, nil)
 		return radiance.WithoutThinking(reply.Content), err
 	})
 	if err != nil {
 		slog.Warn("Dream's vision writer failed; falling back to text writer", "model", model, "error", err)
-		return "", false, nil
+		return "", radiance.ErrNoModel
 	}
-	return reply, true, nil
+	return reply, nil
 }

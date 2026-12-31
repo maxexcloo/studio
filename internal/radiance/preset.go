@@ -64,11 +64,12 @@ func FallsBack(ctx context.Context, model string) bool {
 	return p != nil && p.FallbackModel != ""
 }
 
-// effort is the reasoning effort the preset asks of its model: its own, else low on a cloud model, as
-// in a chat, or "" for a local model's own.
+// effort is the reasoning effort the preset asks of its model as it writes for Studio: its own, else none on a
+// cloud model, which would think for longer than the short reply takes, or "" for a local model's own. A chat
+// set up by the same preset thinks as chats do.
 func (p *Preset) effort() string {
 	if p.Thinking == "" && modelnames.IsCloud(p.Model) {
-		return "low"
+		return "none"
 	}
 	return strings.Replace(p.Thinking, "off", "none", 1)
 }

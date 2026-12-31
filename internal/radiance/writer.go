@@ -112,7 +112,7 @@ func NoteRefused(ctx context.Context, id string) {
 // passes it. ask sends messages to a chat model of its choice with the ctx it is given, which it
 // fits to that model (Fit). check may tidy the answer, and returns why it is unusable or "". An
 // unusable reply is asked again once, told why; a second one is ErrUnusable, unless either is still
-// Usable. A refusal is ErrRefused at once.
+// Usable, which one whose second try ran out of time is too. A refusal is ErrRefused at once.
 func Write[T any](ctx context.Context, messages []ChatMessage, ask func(context.Context, []ChatMessage) (string, error), check func(*T) string) (T, error) {
 	ctx, done := WithCall(WithTrace(ctx))
 	defer done()
@@ -127,7 +127,7 @@ func Write[T any](ctx context.Context, messages []ChatMessage, ask func(context.
 	for attempt := range 2 {
 		reply, err := ask(ctx, messages)
 		declined := Declined(WithoutThinking(reply), err)
-		if usable != nil && (declined || err != nil) && ctx.Err() == nil {
+		if usable != nil && (declined || err != nil) && !errors.Is(ctx.Err(), context.Canceled) {
 			slog.Info("A text model's first reply is used, as its second try failed", "job", Job(ctx), "trace", Trace(ctx), "model", trace.model, "error", err)
 			writers.wrote(usableFrom)
 			return *usable, nil

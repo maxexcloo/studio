@@ -73,20 +73,14 @@ func (c *Client) listed(ctx context.Context) (*listing, error) {
 		return c.fetchModels(ctx)
 	}
 	c.mu.Lock()
-	kept, writes := c.models, c.modelsWrites
-	fresh := kept != nil && time.Since(c.modelsAt) < ttl
+	writes := c.modelsWrites
 	c.mu.Unlock()
-	if fresh {
-		return kept, nil
-	}
-	return shared(ctx, c, fmt.Sprintf("models %d", writes), func(ctx context.Context) (*listing, error) {
-		// Another request may have ended between the look above and this one starting.
+	kept := func() (*listing, bool) {
 		c.mu.Lock()
-		if c.modelsWrites == writes && c.models != nil && time.Since(c.modelsAt) < ttl {
-			defer c.mu.Unlock()
-			return c.models, nil
-		}
-		c.mu.Unlock()
+		defer c.mu.Unlock()
+		return c.models, c.modelsWrites == writes && c.models != nil && time.Since(c.modelsAt) < ttl
+	}
+	return shared(ctx, c, fmt.Sprintf("models %d", writes), kept, func(ctx context.Context) (*listing, error) {
 		found, err := c.fetchModels(ctx)
 		if err != nil {
 			return nil, err
@@ -101,11 +95,20 @@ func (c *Client) listed(ctx context.Context) (*listing, error) {
 	})
 }
 
-// shared runs one read for every caller asking for the same key at once. It outlives a caller that
-// leaves, as others may be waiting on it; read bounds its own time.
-func shared[T any](ctx context.Context, c *Client, key string, read func(context.Context) (T, error)) (T, error) {
+// shared is what is kept while that is fresh, else one read for every caller asking for the same key at once.
+// It outlives a caller that leaves, as others may be waiting on it; read bounds its own time.
+func shared[T any](ctx context.Context, c *Client, key string, kept func() (T, bool), read func(context.Context) (T, error)) (T, error) {
 	var none T
-	answered := c.reads.DoChan(key, func() (any, error) { return read(context.WithoutCancel(ctx)) })
+	if found, fresh := kept(); fresh {
+		return found, nil
+	}
+	answered := c.reads.DoChan(key, func() (any, error) {
+		// Another read may have ended between the look above and this one starting.
+		if found, fresh := kept(); fresh {
+			return found, nil
+		}
+		return read(context.WithoutCancel(ctx))
+	})
 	select {
 	case <-ctx.Done():
 		return none, ctx.Err()

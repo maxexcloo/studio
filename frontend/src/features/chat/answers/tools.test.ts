@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { runContext, toolInfo } from "./tool-info";
-import { toolLinks, toolOutcome } from "./tools";
+import { runContext, toolInfo, toolLinks } from "./tool-info";
+import { toolOutcome } from "./tools";
 
 const resolve = {
   model: (id: string) => ({ "flux-2": "Flux 2", "ltx-2": "LTX 2" })[id] ?? id,
@@ -9,22 +9,6 @@ const resolve = {
 };
 
 describe("toolLinks", () => {
-  it("opens a comparison a call ran and each project it listed", () => {
-    expect(toolLinks("variants", '{"id":7,"jobIds":[1,2]}')).toEqual([
-      { label: "Open Comparison", href: "/compare/7" },
-    ]);
-    expect(toolLinks("project", '{"projects":[{"id":3,"name":"Harbour"}]}')).toEqual([
-      { label: "Harbour", href: "/dream-settings/projects?project=3" },
-    ]);
-  });
-  it("opens a storyboard a call made and each it listed", () => {
-    expect(toolLinks("storyboard", '{"id":4,"title":"","shots":[]}')).toEqual([
-      { label: "Open Storyboard", href: "/storyboard/4" },
-    ]);
-    expect(toolLinks("storyboard", '{"storyboards":[{"id":5,"title":"Pier"}]}')).toEqual([
-      { label: "Pier", href: "/storyboard/5" },
-    ]);
-  });
   it("opens a character or collection a call saved", () => {
     expect(toolLinks("characters", '{"id":2,"name":"Ada","appearance":"tall"}')).toEqual([
       { label: "Ada", href: "/settings/characters?q=Ada" },
@@ -37,34 +21,9 @@ describe("toolLinks", () => {
     ).toEqual([{ label: "Gums", href: "/videos?view=collection:QX7" }]);
     expect(toolLinks("characters", '[{"id":2,"name":"Ada"}]')).toEqual([]);
   });
-  it("opens Taste and Dream from their tool calls", () => {
-    expect(toolLinks("taste", '{"likes":{"text":"","refs":[]}}')).toEqual([
-      { label: "Taste", href: "/dream-settings/taste" },
-    ]);
-    expect(toolLinks("dream", '{"cards":[]}')).toEqual([{ label: "Open Dream", href: "/dream" }]);
-    expect(toolLinks("dream", '{"proposals":[]}')).toEqual([
-      { label: "Suggestions", href: "/dream-settings/suggestions" },
-    ]);
-  });
-  it("opens Civitai models and inspected Reddit posts", () => {
-    expect(
-      toolLinks("civitai", '{"id":42,"name":"Harbour Style","type":"LORA","versions":[]}'),
-    ).toEqual([{ label: "Harbour Style", href: "/browse/civitai/models/42" }]);
-    expect(toolLinks("civitai", '{"items":[{"id":1,"name":"A","type":"LORA"}]}')).toEqual([
-      { label: "A", href: "/browse/civitai/models/1" },
-    ]);
-    expect(
-      toolLinks(
-        "reddit_look",
-        '{"posts":[{"id":"abc123","title":"Coastal Light","subreddit":"pics"}]}',
-      ),
-    ).toEqual([{ label: "Coastal Light", href: "/browse/reddit/r/pics/comments/abc123" }]);
-    expect(toolLinks("reddit", '{"post":{"id":"xyz","title":"Dawn","subreddit":"art"}}')).toEqual([
-      { label: "Dawn", href: "/browse/reddit/r/art/comments/xyz" },
-    ]);
-  });
-  it("opens nothing for a failure or another tool", () => {
-    expect(toolLinks("variants", '{"error":"No"}')).toEqual([]);
+  it("opens nothing for a failure, another tool or a plugin whose reader isn't loaded", () => {
+    expect(toolLinks("chat_presets", '{"error":"No"}')).toEqual([]);
+    expect(toolLinks("variants", '{"id":7}')).toEqual([]);
     expect(toolLinks("search", '{"id":7}')).toEqual([]);
   });
 });
@@ -147,71 +106,6 @@ describe("toolInfo", () => {
     expect(detail.lines).toContainEqual(["Role", "Style"]);
   });
 
-  it("formats taste preferences without printing raw field keys", () => {
-    const info = toolInfo(
-      "taste",
-      "{}",
-      JSON.stringify({
-        preferences: {
-          likes: {
-            text: "warm harbour light",
-            refs: [
-              { kind: "models", id: "flux-2" },
-              { kind: "words", id: "film grain", always: true },
-            ],
-          },
-          dislikes: {
-            text: "",
-            refs: [{ kind: "loras", id: "glow", never: true }],
-          },
-          areas: ["dream", "chats"],
-        },
-      }),
-      resolve,
-    );
-    expect(info.badge).toBe("3 Likes · 1 Avoid");
-    expect(info.lines).toContainEqual(["Likes", "Flux 2, film grain (Always), warm harbour light"]);
-    expect(info.lines).toContainEqual(["Avoids", "Soft Glow (Never)"]);
-    expect(info.lines).toContainEqual(["Applies To", "Dream, Chats"]);
-  });
-
-  it("formats Dream status and Activity queue cleanly", () => {
-    const dream = toolInfo(
-      "dream",
-      '{"action":"status"}',
-      JSON.stringify({
-        paused: false,
-        status: "running",
-        ready: 9,
-        pending: 3,
-        counts: { image: { ready: 7, pending: 2 }, video: { ready: 2, pending: 1 } },
-        image: { used: 12, limit: 30 },
-        video: { used: 3, limit: 10 },
-        today: {
-          image: { new: 12, comparison: 0, existing: 0 },
-          video: { new: 3, comparison: 0, existing: 0 },
-        },
-      }),
-      resolve,
-    );
-    expect(dream.badge).toBe("9 Ready");
-    expect(dream.lines).toContainEqual(["Images", "7 Ready · 12 of 30 Today"]);
-    expect(dream.lines).toContainEqual(["Videos", "2 Ready · 3 of 10 Today"]);
-
-    const activity = toolInfo(
-      "queue",
-      "{}",
-      JSON.stringify({
-        queue: { paused: false },
-        jobs: [{ id: 1, kind: "video", model: "ltx-2", status: "running", prompt: "Harbour fog" }],
-        waiting: [],
-      }),
-      resolve,
-    );
-    expect(activity.badge).toBe("1 Running");
-    expect(activity.rows?.[0]?.badges).toContain("LTX 2");
-  });
-
   // The server's own shapes, so a card can't read a field no tool sends.
   const info = (name: string, args: object, value: unknown) =>
     toolInfo(name, JSON.stringify(args), JSON.stringify(value), resolve);
@@ -261,6 +155,21 @@ describe("toolInfo", () => {
     expect(info("inspect_image", { id: 1 }, { status: "not-found" }).badge).toBe("Not Found");
   });
 
+  it("formats Activity's queue cleanly", () => {
+    const activity = toolInfo(
+      "queue",
+      "{}",
+      JSON.stringify({
+        queue: { paused: false },
+        jobs: [{ id: 1, kind: "video", model: "ltx-2", status: "running", prompt: "Harbour fog" }],
+        waiting: [],
+      }),
+      resolve,
+    );
+    expect(activity.badge).toBe("1 Running");
+    expect(activity.rows?.[0]?.badges).toContain("LTX 2");
+  });
+
   it("lists the jobs Control Activity stopped in Studio's words", () => {
     const job = { id: 1, kind: "image", model: "flux-2", prompt: "Fog", status: "cancelled" };
     expect(info("control_queue", { action: "cancel" }, [job]).rows).toEqual([
@@ -300,43 +209,6 @@ describe("toolInfo", () => {
         { motion: [{ label: "Gull Steals Cap", request: "A gull lands." }] },
       ).rows,
     ).toEqual([{ title: "Gull Steals Cap", detail: "A gull lands." }]);
-  });
-
-  it("lists comparisons, Dream's cards and its discards", () => {
-    expect(
-      info(
-        "comparisons",
-        { action: "list" },
-        { comparisons: [{ id: 4, title: "Fog", prompt: "p", status: "done", variants: [{}, {}] }] },
-      ).rows,
-    ).toEqual([{ title: "Fog", badges: ["Done", "2 Variants"], detail: "p" }]);
-    expect(
-      info(
-        "dream",
-        { action: "cards" },
-        {
-          cards: [
-            {
-              id: 5,
-              kind: "image",
-              prompt: "Fog",
-              source: "explore",
-              jobs: [{ id: 6, model: "flux-2", modelName: "Flux 2", status: "done" }],
-            },
-          ],
-        },
-      ).rows,
-    ).toEqual([{ title: "Fog", badges: ["Image", "Flux 2", "Explore"] }]);
-    const discards = info(
-      "dream",
-      { action: "discards" },
-      {
-        results: [{ key: "k", mediaId: 7, kind: "image", prompt: "Fog", reason: "similar" }],
-        nextCursor: "",
-      },
-    );
-    expect(discards.badge).toBe("1 Discard");
-    expect(discards.rows).toEqual([{ title: "Fog", badges: ["Image", "Similar"] }]);
   });
 
   it("counts what the account made and lists chat presets", () => {

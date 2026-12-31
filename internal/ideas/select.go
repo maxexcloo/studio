@@ -93,7 +93,8 @@ func (c Compiler) Select(ctx context.Context, b Brief, candidates []string, n in
 	liked, _ := add(b.Likes, shownLikes)
 	_, unlike := add(b.Towards, shownThemes)
 	_, end := add(b.Away, shownThemes)
-	near, compared, lost := c.comparing(ctx, texts, len(candidates), b.Request)
+	// What the ideas all start from tells none of them from other work either.
+	near, compared, lost := c.comparing(ctx, texts, len(candidates), b.Request+"\n"+b.Opens)
 	closest := func(i, from, to int) (most float64) {
 		for j := from; j < to; j++ {
 			most = max(most, near(i, j))
