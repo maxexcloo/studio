@@ -4,6 +4,8 @@ import { afterAll, beforeEach, expect, test, vi } from "vitest";
 import { media } from "../../../data/items/fixtures";
 
 vi.mock("../../../queries/account/events", () => ({ onEvent: () => {} }));
+// It watches the page as it loads, which these have none of.
+vi.mock("../../../lib/playback/seen", () => ({ watchSeen: () => () => {} }));
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {} }));
 vi.stubGlobal("document", {
   documentElement: { clientWidth: 390, toggleAttribute() {} },
