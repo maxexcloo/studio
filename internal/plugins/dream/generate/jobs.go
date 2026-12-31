@@ -300,7 +300,7 @@ func (s *Service) constrain(ctx context.Context, a accounts.Account, job jobs.Jo
 	if err := json.Unmarshal(prepared.Request, &params); err != nil {
 		return job, err
 	}
-	requests.ApplyLimits(params, p, job.Kind, a.Access.Features["loras"], index, card)
+	requests.ApplyLimits(params, p, job.Kind, index, card)
 	job.Request, err = json.Marshal(params)
 	return job, err
 }

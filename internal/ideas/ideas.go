@@ -129,6 +129,9 @@ type Plan struct {
 	Lost []string
 }
 
+// ByMeaning is how Detail says that an embedding model compared the ideas.
+const ByMeaning = "compared by meaning"
+
 // Detail says how the ideas were chosen and what was lost, for Prompt History.
 func (p Plan) Detail() string {
 	var parts []string
@@ -136,7 +139,7 @@ func (p Plan) Detail() string {
 	case p.Listed:
 		parts = append(parts, "As the request listed them")
 	case p.Given > len(p.Ideas) && p.Compared != "":
-		parts = append(parts, fmt.Sprintf("Kept %d of %d ideas, compared by meaning with %s", len(p.Ideas), p.Given, modelnames.FromID(p.Compared)))
+		parts = append(parts, fmt.Sprintf("Kept %d of %d ideas, "+ByMeaning+" with %s", len(p.Ideas), p.Given, modelnames.FromID(p.Compared)))
 	case p.Given > len(p.Ideas):
 		parts = append(parts, fmt.Sprintf("Kept %d of %d ideas, compared by words", len(p.Ideas), p.Given))
 	}

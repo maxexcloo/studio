@@ -30,7 +30,7 @@ func TestNeverRulesOutWhatAnImageShows(t *testing.T) {
 	g.Image("a tent", map[string]any{"tags": `["clown"]`})
 	g.Image("", map[string]any{"verdict": "star", "origin": "reddit", "caption": "A clown waves."})
 	g.Read(func(ctx context.Context, tx *sql.Tx) error {
-		bases, err := learn.LikedBases(ctx, tx, g.A.ID, "image", "animate", 20, true)
+		bases, err := learn.LikedBases(ctx, tx, g.A.ID, 20)
 		got := builder{steering: taste.Steering{On: true, Never: taste.Side{Refs: []taste.Ref{{Kind: "words", ID: "clown", Never: true}}}}}.usable(bases)
 		if len(bases) != 5 || len(got) != 1 || got[0].ID != allowed {
 			t.Errorf("of %d bases, usable %+v", len(bases), got)
@@ -121,8 +121,9 @@ func TestTheBasisGoesRoundEverythingLiked(t *testing.T) {
 		prompts[i].Prompt = fmt.Sprint("prompt ", i)
 	}
 	basis := func(prompts []taste.Liked) (got string) {
-		g.Read(func(ctx context.Context, tx *sql.Tx) (err error) {
-			got, err = builder{tx: tx, ctx: ctx, account: g.A, prompts: prompts, rng: dreamtest.Seeded()}.basis()
+		g.Read(func(ctx context.Context, tx *sql.Tx) error {
+			follows, err := builder{tx: tx, ctx: ctx, account: g.A, prompts: prompts, rng: dreamtest.Seeded()}.basis()
+			got = follows.Prompt
 			return err
 		})
 		return got
@@ -135,7 +136,7 @@ func TestTheBasisGoesRoundEverythingLiked(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			deep = deep || slices.ContainsFunc(prompts[likedPool:], func(l taste.Liked) bool { return l.Prompt == got })
+			deep = deep || slices.ContainsFunc(prompts[likedPool:], func(l taste.Liked) bool { return l.Prompt == got.Prompt })
 		}
 		return nil
 	})

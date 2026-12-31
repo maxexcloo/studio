@@ -235,9 +235,7 @@ func (s *Service) Propose(ctx context.Context, a accounts.Account, state wire.Ac
 				nothing = ErrTight
 			} else if c.Prompt != "" {
 				switch {
-				case c.Source == "comparison" && c.Axis == "model":
-					draft.Excluded = b.steering.Phrases()
-				case c.Source != "explore" && c.Source != "taste" && c.Source != "project":
+				case c.Source != "explore" && c.Source != "taste" && c.Source != "project" && c.Source != "comparison":
 					draft = writer.Writing{}
 				default:
 					if err := b.history(&draft); err != nil {
@@ -323,12 +321,16 @@ func (s *Service) Propose(ctx context.Context, a accounts.Account, state wire.Ac
 func (s *Service) writeCard(ctx context.Context, a accounts.Account, c *wire.Card, draft writer.Writing) error {
 	draft.Context = s.writer.ContextOf(ctx, a.ID, draft.Origin)
 	switch {
-	case c.Source == "comparison" && c.Axis == "model" && c.Kind == "image":
-		return s.writer.WriteComparisonPrompts(ctx, a, c, draft.Source, draft.Excluded)
-	case draft.Template != "":
+	case draft.Template == "":
+		return nil
+	case c.Source != "comparison" || c.Axis != "model":
 		return s.writer.WriteIdea(ctx, a, c, draft)
 	}
-	return nil
+	if err := s.writer.WriteIdea(ctx, a, c, draft); err != nil {
+		return err
+	}
+	// The idea is written for the model it was drawn for, and each other's side to its own guide.
+	return s.writer.WriteComparisonPrompts(ctx, a, c, draft.Model, draft.Excluded)
 }
 
 // cloudShare is how often a Radiance kind's new idea runs on a cloud model while the Cloud limit

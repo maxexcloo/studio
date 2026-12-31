@@ -138,27 +138,34 @@ func TestTheLineIsReadFromCards(t *testing.T) {
 	card("failed", `{"offeredLoras":["gone"]}`, "")
 	card("decided", `{}`, `{"prompt":"p"}`)
 	card("pending", `{}`, "")
+	// A project's own LoRA rests as any does, but takes nobody's turn.
+	project := g.Add("dream_projects", map[string]any{"name": "pier", "description": "", "styles": "", "avoid": "", "enabled": 1})
+	g.Card("image", "project", "pending", map[string]any{"project_id": project, "inputs": `{"params":{"loras":[{"name":"moss","weight":1}]}}`})
 	g.Read(func(ctx context.Context, tx *sql.Tx) error {
 		got, err := readTurns(ctx, tx, g.A.ID, "image")
-		if want := (Turns{Plain: 2, Offered: map[string]int{"glow": 2, "ink": 2, "grain": 3}, Loaded: map[string]int{"grain": 3, "ink": 5}}); fmt.Sprint(got) != fmt.Sprint(want) {
+		if want := (Turns{Plain: 2, Offered: map[string]int{"moss": 0, "glow": 3, "ink": 3, "grain": 4}, Loaded: map[string]int{"moss": 0, "grain": 4, "ink": 6}}); fmt.Sprint(got) != fmt.Sprint(want) {
 			t.Errorf("read %v, want %v", got, want)
 		}
 		return err
 	})
 }
 
-// Every side of a comparison carries the picture's own LoRAs, so a picture with one that rests isn't compared,
-// on another model or with another LoRA either.
-func TestAPictureWithARestingLoRAIsNotCompared(t *testing.T) {
+// A LoRA that rests is in no comparison, and its rest over it is again.
+func TestARestingLoRAIsNotCompared(t *testing.T) {
 	t.Parallel()
-	source := Base{Model: "a", Params: map[string]any{"loras": []any{map[string]any{"name": "ink", "weight": .8}}}}
-	compared := func(loaded map[string]int) int {
-		return len(ComparisonAxes(source, []string{"a", "b"}, map[string][]string{"a": {"ink", "glow"}, "b": {"ink"}}, nil, Learnt{Mix: &Mix{Turns: Turns{Loaded: loaded}}}, dreamtest.Seeded()))
+	compared := func(since int) (loads bool) {
+		k := Learnt{Mix: &Mix{Turns: Turns{Loaded: map[string]int{"ink": since}}}}
+		for _, x := range ComparisonAxes(Base{Model: "a"}, []string{"a"}, map[string][]string{"a": {"ink", "glow"}}, k, dreamtest.Seeded()) {
+			for _, side := range append(x.sides, derefSide(x.third)...) {
+				loads = loads || slices.Contains(Names(StackOf(side.Params["loras"])), "ink")
+			}
+		}
+		return loads
 	}
-	if n := compared(map[string]int{"ink": loraRest - 1}); n != 0 {
-		t.Errorf("%d comparisons bring back a LoRA that rests", n)
+	if compared(loraRest - 1) {
+		t.Error("a comparison brings back a LoRA that rests")
 	}
-	if compared(map[string]int{"ink": loraRest, "glow": 1}) == 0 {
-		t.Error("nothing is compared once its LoRA has rested")
+	if !compared(loraRest) {
+		t.Error("a LoRA isn't compared once it has rested")
 	}
 }

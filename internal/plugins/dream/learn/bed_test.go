@@ -16,7 +16,7 @@ func TestComparisonsSayWhatTheyVary(t *testing.T) {
 	source := Base{Prompt: "a pier", Model: "a", Params: map[string]any{"guidance_scale": 3.0}}
 	want := map[string]string{"model": "Comparing models on a clip you liked", "lora": "Seeing what Soft Glow adds to a clip you liked",
 		"strength": "Finding the best strength of Soft Glow on a clip you liked", "cfg": "Comparing guidance on a clip you liked"}
-	for _, x := range ComparisonAxes(source, []string{"a", "b"}, map[string][]string{"a": {"soft_glow"}}, nil, Learnt{LoRAs: k}, dreamtest.Seeded()) {
+	for _, x := range ComparisonAxes(source, []string{"a", "b"}, map[string][]string{"a": {"soft_glow"}}, Learnt{LoRAs: k}, dreamtest.Seeded()) {
 		if got := x.Why("a clip you liked", k); got != want[x.Name] || x.Question == "" {
 			t.Errorf("%s: %q, want %q", x.Name, got, want[x.Name])
 		}
@@ -36,7 +36,7 @@ func TestComparisonsSayWhatTheyVary(t *testing.T) {
 func TestPoorModelsAreStillCompared(t *testing.T) {
 	t.Parallel()
 	picks := dreamtest.Draws(1000, func(rng *rand.Rand) string {
-		for _, x := range ComparisonAxes(Base{Model: "a", Params: map[string]any{}}, []string{"a", "poor", "fine"}, nil, nil,
+		for _, x := range ComparisonAxes(Base{Model: "a", Params: map[string]any{}}, []string{"a", "poor", "fine"}, nil,
 			Learnt{Poor: func(model string) bool { return model == "poor" }}, rng) {
 			if x.Name == "model" {
 				return x.sides[1].Model

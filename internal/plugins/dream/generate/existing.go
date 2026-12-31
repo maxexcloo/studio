@@ -1,7 +1,6 @@
 package generate
 
 import (
-	"cmp"
 	"database/sql"
 	"encoding/json"
 	"slices"
@@ -14,41 +13,6 @@ import (
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
-
-// comparison is a gallery image made two or three ways with one seed, varying one thing; its project's
-// limits bound every side. A clip is never compared, as that makes one the person has again.
-func (b builder) comparison() (wire.Card, error) {
-	bases, err := learn.LikedBases(b.ctx, b.tx, b.account.ID, b.kind, "comparison", learn.BasePool, false)
-	if bases = b.usable(bases); err != nil {
-		return wire.Card{}, err
-	}
-	for _, source := range bases {
-		p, err := b.project(source.ProjectID)
-		if err != nil {
-			return wire.Card{}, err
-		}
-		axes := learn.ComparisonAxes(source, b.models, b.catalogue, p, b.learnt, b.rng)
-		if len(axes) == 0 {
-			continue
-		}
-		x, sides := learn.DrawAxis(axes, b.available)
-		for i, s := range sides {
-			sides[i].Label = cmp.Or(s.Label, b.names[s.Model])
-		}
-		c := wire.Card{Format: "pair", Members: len(sides), Source: "comparison", Question: x.Question, Axis: x.Name, Subject: x.Subject, SourceID: &source.ID,
-			Reason: x.Why("an image you "+source.Standing, b.learnt.LoRAs), Prompt: core.TrimPrompt(source.Prompt)}
-		if p != nil {
-			c.ProjectID = &p.ID
-		}
-		in := wire.Inputs{Sides: sides, SourceID: source.ID, Likes: source.Likes()}
-		if x.Name == "model" {
-			// Remember the source model so the writer adapts each other model's side to its own guide.
-			b.draft.Source = source.Model
-		}
-		return wire.WithInputs(c, in), nil
-	}
-	return wire.Card{}, nil
-}
 
 // remaster remakes, with Draft First, the latest clip liked in Dream this past week that a quick model
 // drafted: from its own start frame on a model of a stronger tier, or one framing it at least

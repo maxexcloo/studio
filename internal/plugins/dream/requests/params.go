@@ -185,9 +185,9 @@ func Refit(request json.RawMessage, loras loras.LoRAs, prompt, family string, fi
 	return json.Marshal(params)
 }
 
-// ApplyLimits sets a request's LoRAs (adding a favourite when none is set), ranges, size and
-// transparency from a project's limits, whether or not the model's defaults name them.
-func ApplyLimits(params map[string]any, p wire.Project, kind string, loraAccess bool, index int, card capability.Set) {
+// ApplyLimits keeps a request to the LoRAs a project allows, and sets its ranges, size and transparency from the
+// project's limits, whether or not the model's defaults name them.
+func ApplyLimits(params map[string]any, p wire.Project, kind string, index int, card capability.Set) {
 	c := p.Constraints
 	loras, _ := params["loras"].([]any)
 	if c.NoLoRAs {
@@ -198,14 +198,6 @@ func ApplyLimits(params map[string]any, p wire.Project, kind string, loraAccess 
 			name, _ := entry["name"].(string)
 			return !slices.Contains(c.LoRAs, name)
 		})
-	}
-	if len(loras) == 0 && !c.NoLoRAs && loraAccess {
-		for _, favourite := range p.Brief.LoRAs {
-			if len(c.LoRAs) == 0 || slices.Contains(c.LoRAs, favourite) {
-				loras = []any{map[string]any{"name": favourite, "weight": 1}}
-				break
-			}
-		}
 	}
 	if len(loras) > 0 {
 		params["loras"] = loras
