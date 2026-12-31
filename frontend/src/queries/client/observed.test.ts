@@ -42,3 +42,25 @@ test("an observed query gives the cached data itself, and an unrelated write lea
   expect(rows.data![1]).toBe(second);
   dispose();
 });
+
+test("follows a key that changed before its reader was first shown", async () => {
+  const { createRoot, createSignal, flush } = await import("solid-js");
+  const { queryClient } = await import("./client");
+  const { useObserved } = await import("./observed");
+  const [key, setKey] = createSignal("before");
+  const { dispose, read } = createRoot((dispose) => ({
+    dispose,
+    read: useObserved(() => ({
+      initialData: [] as string[],
+      queryFn: (): string[] => [],
+      queryKey: ["observed-key", key()],
+    })),
+  }));
+  setKey("after");
+  flush();
+  queryClient.setQueryData<string[]>(["observed-key", "after"], ["a"]);
+  await Promise.resolve();
+  flush();
+  expect(read.data).toEqual(["a"]);
+  dispose();
+});

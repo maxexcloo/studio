@@ -29,14 +29,17 @@ function observe<O extends { queryKey: QueryKey }, R extends object>(
   create: (options: O) => Observer<O, R>,
 ): R {
   const opts = createMemo(() => plainDefaults(options() as never) as unknown as O);
-  const observer = create(untrack(opts));
+  let asked = untrack(opts);
+  const observer = create(asked);
   const [version, setVersion] = createSignal(0, { ownedWrite: true });
   const result = createMemo(() => {
     version();
     return observer.getOptimisticResult(opts() as never);
   });
-  createEffect(opts, (next, prev) => {
-    if (prev === undefined) return;
+  // Effects wait while the reader is held back loading, so its first run may already ask for another key.
+  createEffect(opts, (next) => {
+    if (next === asked) return;
+    asked = next;
     observer.setOptions(next);
   });
   onCleanup(observer.subscribe(() => void setVersion((v) => v + 1)));
