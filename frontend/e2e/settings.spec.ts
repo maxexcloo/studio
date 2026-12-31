@@ -581,6 +581,24 @@ test("Account's Sessions shows the three latest, this device first, until Show M
   await expect(rows).toHaveCount(5);
   await page.getByRole("button", { name: "Show Less", exact: true }).click();
   await expect(rows).toHaveCount(3);
+
+  // Each asks first, then ends the one session named, or every other.
+  const ended: string[] = [];
+  await page.route(/\/api\/sessions(\/|$)/, (route) => {
+    if (route.request().method() !== "DELETE") return route.fallback();
+    ended.push(new URL(route.request().url()).pathname);
+    return route.fulfill({ status: 204 });
+  });
+  // The phone was used last, so it comes after this device.
+  await rows.nth(1).click();
+  const one = page.getByRole("dialog", { name: "Sign Out Session", exact: true });
+  await one.getByRole("button", { name: "Sign Out", exact: true }).click();
+  await expect(one).toBeHidden();
+  await page.getByRole("button", { name: "Sign Out Others", exact: true }).click();
+  const others = page.getByRole("dialog", { name: "Sign Out Others", exact: true });
+  await others.getByRole("button", { name: "Sign Out Others", exact: true }).click();
+  await expect(others).toBeHidden();
+  expect(ended).toEqual(["/api/sessions/b", "/api/sessions"]);
 });
 
 test("Settings connects a Civitai account by its key, and lets it go @shared", async ({ page }) => {

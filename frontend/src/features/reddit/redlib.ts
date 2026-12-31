@@ -68,7 +68,7 @@ export type Period = keyof typeof PERIODS;
 export const timed = (sort: Sort) => sort === "top" || sort === "controversial";
 
 /** The kinds of place, each of which keeps a sort of its own, as a search does. */
-export type PlaceKind = "front" | "subreddit" | "user";
+type PlaceKind = "front" | "subreddit" | "user";
 export const placeKind = (place: string): PlaceKind =>
   builtIn(place) ? "front" : memberOf(place)?.kind === "user" ? "user" : "subreddit";
 

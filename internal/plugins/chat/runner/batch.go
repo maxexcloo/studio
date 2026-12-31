@@ -89,7 +89,7 @@ type Batch struct {
 	pending []wire.Message
 	closed  bool
 	// late is a streamed call once it is whole.
-	late StreamedCall
+	late streamedCall
 }
 
 // batchCall is the generate call a batch queues.

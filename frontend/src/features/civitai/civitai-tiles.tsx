@@ -269,7 +269,7 @@ export const feedHeight = (e: { model: CivitaiModel } | { item: CivitaiItem }, w
 const wider = (url: string) => url.replace("/original=true/", "/width=1200,optimized=true/");
 
 /** An image or video's thumbnail, whole, and a still's larger picture over it once loaded. */
-export const Sample = (props: { thumbnail?: string; url?: string; still: boolean }) => (
+const Sample = (props: { thumbnail?: string; url?: string; still: boolean }) => (
   <>
     <Poster src={props.thumbnail} class="object-contain!" />
     <Show when={props.still && props.url}>

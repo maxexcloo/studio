@@ -33,7 +33,7 @@ import { useFirstFrame } from "../../../lib/screen/reveal";
 import { count } from "../../../lib/values/format";
 import { hasPlugin, useMe } from "../../../queries/account/settings";
 import { awaiting } from "../../../queries/client/client";
-import { useLibraryItems } from "../../../queries/library/library";
+import { useLibraryItems, useRadianceAction } from "../../../queries/library/library";
 import { useCloudModels } from "../../../queries/models/models";
 import { ShowMenu, Toolbar } from "../../../ui/bars/toolbar";
 import { Button } from "../../../ui/buttons/button";
@@ -76,7 +76,7 @@ import {
   type Filters,
   type ModelSort,
 } from "./model-view";
-import { useDuplicates, useRadianceAction } from "./queries";
+import { useDuplicates } from "./queries";
 
 const [sorting, setSorting] = persisted("library-models-sort", {
   by: "Name" as ModelSort,
