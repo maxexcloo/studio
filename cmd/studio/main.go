@@ -1,3 +1,6 @@
+// Command studio is the server: it reads studio.yaml, opens the database, starts the plugins and background work,
+// and serves the web app. Its other uses check the settings or a running server, create an administrator and
+// update the binary.
 package main
 
 import (

@@ -1,3 +1,5 @@
+// Package reddit browses Reddit through a Redlib server: its feeds, posts, comments and media, what a person saves
+// there, and imports into the gallery.
 package reddit
 
 import (

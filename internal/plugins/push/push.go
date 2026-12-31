@@ -1,3 +1,5 @@
+// Package push sends notifications to a person's browsers and phones: the devices they turned it on for, what each
+// account is told of, and delivery.
 package push
 
 import (
