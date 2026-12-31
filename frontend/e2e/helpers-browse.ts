@@ -138,7 +138,10 @@ export const places = (page: Page) => browser(page).getByRole("button", { name: 
 
 /** A browser's search field, opened on a phone's search row from its icon. */
 export async function searchBox(page: Page, name: string) {
-  const box = browser(page).getByRole("textbox", { name, exact: true });
+  // Reddit's is a combobox, as it lists suggestions.
+  const box = browser(page)
+    .getByRole("textbox", { name, exact: true })
+    .or(browser(page).getByRole("combobox", { name, exact: true }));
   if (isPhone(page) && !(await box.isVisible())) {
     const toggle = browser(page)
       .getByRole("button", { name: /^Search / })
