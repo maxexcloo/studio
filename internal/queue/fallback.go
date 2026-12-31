@@ -6,12 +6,14 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"slices"
 
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/jobs"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
@@ -63,7 +65,7 @@ func (q *Queue) fallback(ctx context.Context, a accounts.Account, job jobs.Job, 
 			trial.Request, _ = json.Marshal(params)
 		}
 		// The provider gave the reason; the job says where it went with it.
-		if moved, ok := q.fits(ctx, a, trial); ok {
+		if moved, ok := q.fits(ctx, a, trial, job.Model); ok {
 			return q.Switched(moved, job.Model, moved.Fallback), true
 		}
 	}
@@ -114,10 +116,33 @@ func (q *Queue) ownModels(ctx context.Context, a accounts.Account, job jobs.Job)
 // naming none takes the account's.
 const unenhanced = "off"
 
-// fits prepares a job moved to another model as admission prepares any job, so the model's Library
+// adapts reports whether a job without an Enhance level, moved from another model, has its prompt adapted
+// to its new one's guide: a picture's that Chat, MCP or Dream wrote to the guide of another family. A person's
+// own runs as they typed it, and a clip's is put in its model's form as it runs.
+func (q *Queue) adapts(a accounts.Account, job jobs.Job, from string) bool {
+	if job.Kind != "image" || job.Origin == "" || job.Origin == provenance.OriginComposer || !a.Access.Features["promptAssistant"] ||
+		job.EnhanceAddOns != nil && !slices.Contains(job.EnhanceAddOns, settings.AddOnGuides) {
+		return false
+	}
+	q.mu.Lock()
+	view := q.view
+	q.mu.Unlock()
+	var listed []radiance.Model
+	if view != nil {
+		listed = slices.Collect(maps.Values(view.cards))
+	}
+	return radiance.Kin(listed, job.Model)[0] != radiance.Kin(listed, from)[0]
+}
+
+// fits prepares a job moved from another model as admission prepares any job, so the model's Library
 // defaults apply, and reports whether the model can take it.
-func (q *Queue) fits(ctx context.Context, a accounts.Account, job jobs.Job) (jobs.Job, bool) {
-	job.Enhance = cmp.Or(job.Enhance, unenhanced)
+func (q *Queue) fits(ctx context.Context, a accounts.Account, job jobs.Job, from string) (jobs.Job, bool) {
+	if job.Enhance == "" {
+		job.Enhance = unenhanced
+		if q.adapts(a, job, from) {
+			job.Enhance = settings.EnhanceGuides
+		}
+	}
 	moved, err := q.prepare(jobrequest.WithMoving(ctx), a, job, 0)
 	if err != nil {
 		return job, false

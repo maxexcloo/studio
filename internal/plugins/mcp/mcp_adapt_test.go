@@ -99,6 +99,7 @@ func TestGenerateAdaptsAPromptToEachModelsGuide(t *testing.T) {
 	events := apitest.Stream(t, f, "")
 	// made queues a call in a conversation and returns what each model was sent, the writer's
 	// instructions and each job's steps.
+	tool, last := "generate", int64(0)
 	made := func(conversation, arguments string, count int) (map[string][2]string, []string, map[string][]string) {
 		t.Helper()
 		seen.mu.Lock()
@@ -107,9 +108,9 @@ func TestGenerateAdaptsAPromptToEachModelsGuide(t *testing.T) {
 		headers := map[string]string{"Authorization": "Bearer " + token.Token, "Content-Type": "application/json",
 			"Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-11-25", "X-Studio-Conversation-Id": conversation}
 		reply := apitest.ReadJSON[struct{ Result apitest.ToolReply }](t, apitest.Request(t, f, "POST", "/mcp",
-			fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"generate","arguments":%s}}`, arguments), headers, 200)).Result
+			fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":%q,"arguments":%s}}`, tool, arguments), headers, 200)).Result
 		if reply.IsError {
-			t.Fatalf("generate failed: %+v", reply)
+			t.Fatalf("%s failed: %+v", tool, reply)
 		}
 		steps := map[string][]string{}
 		for range count {
@@ -118,6 +119,7 @@ func TestGenerateAdaptsAPromptToEachModelsGuide(t *testing.T) {
 				t.Fatalf("job failed: %s", ev.Data)
 			}
 			done := apitest.ReadJSONBytes[jobs.Job](t, ev.Data)
+			last = done.Results[0].ID
 			item := apitest.ReadJSON[items.Media](t, apitest.Request(t, f, "GET", fmt.Sprint("/api/media/", done.Results[0].ID), "", nil, 200))
 			for _, step := range item.History {
 				steps[done.Model] = append(steps[done.Model], strings.TrimSuffix(string(step.Step)+" "+step.Detail, " "))
@@ -173,6 +175,23 @@ func TestGenerateAdaptsAPromptToEachModelsGuide(t *testing.T) {
 	if sent, _, _ = made("all", `{"prompt":"a weir","enhance":"guides",`+one+`}`, 1); sent[radiancefake.InpaintModel][0] != "prose: a weir" {
 		t.Errorf("enhance guides sent %q", sent)
 	}
+	// A picture run again on a model with another guide is adapted to it, unless the call says how it runs.
+	tool = "reuse"
+	weir := last
+	for arguments, want := range map[string][]string{
+		`"model":"` + radiancefake.PoolModel + `"`:                                    {radiancefake.PoolModel, "tags: a weir"},
+		`"model":"` + radiancefake.PoolModel + `","enhance":"off"`:                    {radiancefake.PoolModel, "a weir"},
+		`"model":"` + radiancefake.PoolModel + `","prompt":"a lock"`:                  {radiancefake.PoolModel, "a lock"},
+		`"model":"` + radiancefake.InpaintModel + `"`:                                 {radiancefake.InpaintModel, "a weir"},
+		`"settings":{"seed":3}`:                                                       {radiancefake.InpaintModel, "a weir"},
+		`"model":"` + radiancefake.PoolModel + `","enhance_add_ons":[]`:               {radiancefake.PoolModel, "a weir"},
+		`"model":"` + radiancefake.PoolModel + `","swap":{"from":"weir","to":"mill"}`: {radiancefake.PoolModel, "tags: a mill"},
+	} {
+		if sent, _, _ = made("again", fmt.Sprintf(`{"ids":[%d],"count":1,%s}`, weir, arguments), 1); sent[want[0]][0] != want[1] {
+			t.Errorf("reuse with %s sent %q, want %q", arguments, sent, want)
+		}
+	}
+	tool = "generate"
 	apitest.Exec(t, f, `DELETE FROM library_items WHERE kind='guides' AND id=?`, radiancefake.PoolModel)
 	pool := fmt.Sprintf(`{"prompt":"a pier","enhance":"guides","models":[%q],"count":1}`, radiancefake.PoolModel)
 	if sent, systems, _ = made("none", pool, 1); sent[radiancefake.PoolModel][0] != "a pier" || len(systems) != 0 {

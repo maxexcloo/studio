@@ -169,7 +169,7 @@ func (q *Queue) Closest(ctx context.Context, a accounts.Account, job jobs.Job, a
 		}
 		jobrequest.Resize(card, params)
 		moved.Request, _ = json.Marshal(params)
-		if moved, ok := q.fits(ctx, a, moved); ok {
+		if moved, ok := q.fits(ctx, a, moved, job.Model); ok {
 			return q.Switched(moved, job.Model, AfterFailure), true
 		}
 	}

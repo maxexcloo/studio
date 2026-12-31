@@ -11,6 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/ideas"
 	libraryguides "github.com/maxexcloo/studio/internal/library/guides"
 	"github.com/maxexcloo/studio/internal/library/templates"
+	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue/capability"
@@ -110,6 +111,19 @@ type Draft struct {
 	Writer string `json:"writer,omitempty"`
 	Guide  string `json:"guide,omitempty"`
 }
+
+// assisted is a writer's reply to Assist.
+type assisted struct {
+	Text     string
+	Negative string
+	Steps    []NextStep
+
+	usable bool
+}
+
+// Usable reports whether only the form of a clip's prompt is wrong, so it still serves where the writer
+// can't mend it: a prompt in sections for a model that takes prose is put right as it runs (adaptMotion).
+func (r assisted) Usable() bool { return r.usable }
 
 func (s *Service) Assist(ctx context.Context, a accounts.Account, input Input) (Draft, error) {
 	ctx = radiance.WithUncensored(s.named(ctx, a, input.Model), a.Access.Features["uncensoredModels"])
@@ -215,6 +229,8 @@ func (s *Service) Assist(ctx context.Context, a accounts.Account, input Input) (
 	if err != nil {
 		return Draft{}, err
 	}
+	// form asks for a clip's rewrite again where it isn't in the form its model's guide asks for.
+	form := func(string) string { return "" }
 	switch input.Action {
 	case "loras", "ask-change", "vary":
 		capabilities, err := s.Generation(ctx, models, input.GenerationModel)
@@ -248,6 +264,13 @@ func (s *Service) Assist(ctx context.Context, a accounts.Account, input Input) (
 				}
 				if len(texts) > 0 {
 					followed = true
+					if c.Kind == "video" {
+						prompting, err := s.Store.Models.Prompting(ctx, radiance.Kin(models, input.GenerationModel))
+						if err != nil {
+							return Draft{}, err
+						}
+						form = func(prompt string) string { return motion.FormProblem(prompt, prompting) }
+					}
 					extra = "\n" + input.guideOf(c.Kind, texts) + extra
 				} else if adapting {
 					return Draft{Text: input.Prompt}, nil
@@ -349,11 +372,7 @@ func (s *Service) Assist(ctx context.Context, a accounts.Account, input Input) (
 		}
 	}
 	draft.Guide = strings.TrimPrefix(strings.TrimSuffix(draft.Guide+" · "+lost, " · "), " · ")
-	_, err = WriteAs(ctx, s, a, input.Model, messages, func(reply *struct {
-		Text     string
-		Negative string
-		Steps    []NextStep
-	}) string {
+	reply, err := WriteAs(ctx, s, a, input.Model, messages, func(reply *assisted) string {
 		switch input.Action {
 		case "suggest":
 			if draft.Steps = steps(reply.Steps, unwanted); len(draft.Steps) == 0 {
@@ -371,11 +390,20 @@ func (s *Service) Assist(ctx context.Context, a accounts.Account, input Input) (
 			if draft.Negative = strings.TrimSpace(reply.Negative); (input.Negative != "" || writeNegative) && draft.Negative == "" {
 				return `Your reply had no "negative".`
 			}
+			if why := form(draft.Text); why != "" {
+				reply.usable = true
+				return why
+			}
 		}
 		return ""
 	})
-	if err != nil || input.Action != "suggest" {
+	if err != nil {
 		return draft, err
+	}
+	if input.Action != "suggest" {
+		// The reply used may be the first of two.
+		draft.Text, draft.Negative = strings.TrimSpace(reply.Text), strings.TrimSpace(reply.Negative)
+		return draft, nil
 	}
 	offered := make([]NextStep, len(input.Offered))
 	for i, label := range input.Offered {

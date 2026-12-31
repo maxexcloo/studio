@@ -18,6 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/settings"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -268,5 +269,35 @@ func TestSwitchingAHeldRunKeepsTheJobsNoOtherModelCanMake(t *testing.T) {
 	// Nothing more can move, and asking again changes nothing.
 	if _, err := f.q.RetryHeld(ctx, f.account, group, true); !failures.Refusal(err) {
 		t.Errorf("switched what no other model can make: %v", err)
+	}
+}
+
+// A picture's finished prompt was written to its model's guide, so a move to another family adapts it.
+// A person's own words, and a move within the family, keep the prompt as it is.
+func TestAFinishedPromptIsAdaptedToTheModelItMovesTo(t *testing.T) {
+	t.Parallel()
+	f := newSwitchFixture(t, 0)
+	f.account.Access.Features = map[string]bool{"promptAssistant": true}
+	for _, c := range []struct {
+		origin, enhance, to, want string
+		addOns                    []string
+	}{
+		{"chat", "", "another", settings.EnhanceGuides, nil},
+		{"dream", "", "another", settings.EnhanceGuides, nil},
+		{"chat", "", "sibling", "off", nil},
+		{"chat", "", "another", "off", []string{settings.AddOnNegative}},
+		{"chat", "improve:tidy", "another", "improve:tidy", nil},
+		{"", "", "another", "off", nil},
+		{provenance.OriginComposer, "", "another", "off", nil},
+	} {
+		moved, ok := f.q.Closest(t.Context(), f.account, jobs.Job{Kind: "image", Model: "first", Origin: c.origin, Enhance: c.enhance, EnhanceAddOns: c.addOns,
+			Request: []byte(`{"prompt":"a gum tree"}`)}, []string{c.to})
+		if !ok || moved.Model != c.to || moved.Enhance != c.want {
+			t.Errorf("a %q job at %q moved to %q at %q, want %q at %q", c.origin, c.enhance, moved.Model, moved.Enhance, c.to, c.want)
+		}
+	}
+	f.account.Access.Features = nil
+	if moved, ok := f.q.Closest(t.Context(), f.account, jobs.Job{Kind: "image", Model: "first", Origin: "chat", Request: []byte(`{"prompt":"a gum tree"}`)}, []string{"another"}); !ok || moved.Enhance != "off" {
+		t.Errorf("an account without the prompt assistant moved at %q: %v", moved.Enhance, ok)
 	}
 }

@@ -1,6 +1,7 @@
 package assistant
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -33,15 +34,15 @@ func (s *Service) prepare(ctx context.Context, a accounts.Account, job *jobs.Job
 // expand enhances a job's prompt, then writes the prompts of a long clip's parts from it. A part
 // left unwritten fails the job, as its clip would play the same events again.
 func (s *Service) expand(ctx context.Context, a accounts.Account, job *jobs.Job, params map[string]json.RawMessage) error {
+	if err := s.drawn(ctx, a, job, params); err != nil {
+		return err
+	}
 	adapted, err := s.Enhance(ctx, a, job, params)
 	if err != nil {
 		return err
 	}
-	// A prompt just adapted to its model's guide already has its form.
-	if !adapted {
-		if err := s.adaptMotion(ctx, a, job, params); err != nil {
-			return err
-		}
+	if err := s.adaptMotion(ctx, a, job, params, adapted); err != nil {
+		return err
 	}
 	parts := jobrequest.ClipParts(params)
 	if len(parts) == 0 || parts[0].Prompt != "" {
@@ -60,16 +61,44 @@ func (s *Service) expand(ctx context.Context, a accounts.Account, job *jobs.Job,
 	return nil
 }
 
-// adaptMotion writes a clip's motion prompt again for the model a retry or fallback moved it to,
-// when that is of another family than the one it was written for: each family reads its own form. The
-// job keeps the prompt it was written with, so a later move adapts that one. A failed rewrite sends
-// the prompt without the other family's labels.
-func (s *Service) adaptMotion(ctx context.Context, a accounts.Account, job *jobs.Job, params map[string]json.RawMessage) error {
+// drawn gives a picture made from a clip's prompt what the clip shows, without its sections, which a
+// picture's model would draw as words.
+func (s *Service) drawn(ctx context.Context, a accounts.Account, job *jobs.Job, params map[string]json.RawMessage) error {
 	var prompt string
-	if job.Kind != "video" || job.Fallback == "" || job.Action != "animate" && job.Action != "extend" && job.Origin != "dream" || json.Unmarshal(params["prompt"], &prompt) != nil || strings.TrimSpace(prompt) == "" {
+	if job.Kind != "image" || json.Unmarshal(params["prompt"], &prompt) != nil || !sectioned(prompt) {
+		return nil
+	}
+	prompting, err := s.Store.Models.Prompting(ctx, radiance.Kin(s.known(ctx, a), job.Model))
+	if err != nil || motion.Structured(prompting) {
+		return err
+	}
+	params["prompt"], _ = json.Marshal(cmp.Or(h3.Shown(prompt), prompt))
+	prompthistory.Note(job, params, provenance.StepAdapted, "", "")
+	return nil
+}
+
+// sectioned reports whether a prompt is written in sections, which only some video models read.
+func sectioned(prompt string) bool { return !motion.Adapted(prompt, models.Prompting{}) }
+
+// adaptMotion writes a clip's motion prompt again for its model: one in sections for a model that takes
+// prose, however it came there, and one a retry or fallback moved to another family than it was written
+// for, unless Enhance has just adapted it. The job keeps the prompt it was written with, so a later move
+// adapts that one. A failed rewrite sends the prompt without its sections' labels.
+func (s *Service) adaptMotion(ctx context.Context, a accounts.Account, job *jobs.Job, params map[string]json.RawMessage, adapted bool) error {
+	var prompt string
+	if job.Kind != "video" || json.Unmarshal(params["prompt"], &prompt) != nil || strings.TrimSpace(prompt) == "" {
+		return nil
+	}
+	moved := !adapted && job.Fallback != "" && (job.Action == "animate" || job.Action == "extend" || job.Origin == "dream")
+	if !moved && !sectioned(prompt) {
 		return nil
 	}
 	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
+	if err != nil && !moved && ctx.Err() == nil {
+		// Only Radiance's list says which the model reads, and most clips in sections go to one that reads them.
+		slog.Warn("look up a clip's model", "job", job.ID, "model", job.Model, "error", err)
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -85,7 +114,7 @@ func (s *Service) adaptMotion(ctx context.Context, a accounts.Account, job *jobs
 	if err != nil {
 		return err
 	}
-	if motion.Adapted(prompt, prompting) && !slices.ContainsFunc(from, func(f string) bool { return f != target }) {
+	if motion.Adapted(prompt, prompting) && (!moved || !slices.ContainsFunc(from, func(f string) bool { return f != target })) {
 		return nil
 	}
 	send := func(text, model string) {
@@ -100,9 +129,9 @@ func (s *Service) adaptMotion(ctx context.Context, a accounts.Account, job *jobs
 	case ctx.Err() != nil:
 		return err
 	default:
-		slog.Warn("write a moved clip's prompt for its new model", "job", job.ID, "model", job.Model, "error", err)
+		slog.Warn("write a clip's prompt for its model", "job", job.ID, "model", job.Model, "error", err)
 		if !motion.Structured(prompting) && !motion.Adapted(prompt, prompting) {
-			send(strings.Join(strings.Fields(h3.Descriptive(prompt)), " "), "")
+			send(motion.Plain(prompt), "")
 		}
 	}
 	return nil
