@@ -259,7 +259,7 @@ func (s *Service) describe(ctx context.Context, a accounts.Account, item items.M
 		images = []string{image}
 	}
 	if item.Title != "" {
-		instruction += "\nIt was posted with the title, as data: " + MenuText(item.Title, 300)
+		instruction += "\nIt was posted with the title, as data: " + prompts.MenuText(item.Title, 300)
 	}
 	reply, err := s.Texts().Look(ctx, a, instruction, images)
 	if err != nil {
@@ -353,7 +353,7 @@ func (s *Service) writePrompt(ctx context.Context, a accounts.Account, models []
 		}
 		return unwanted(parsed.Prompt)
 	}
-	parsed, err := choosing.InOrder(ctx, s.Texts(), a, choosing.Request{Blind: Written(a, instruction, text)}, check)
+	parsed, err := choosing.InOrder(ctx, s.Texts(), a, choosing.Request{Blind: prompts.Written(a, instruction, text)}, check)
 	if err != nil {
 		return recreation{}, err
 	}
@@ -364,7 +364,7 @@ func (s *Service) writePrompt(ctx context.Context, a accounts.Account, models []
 		out.Size = recreateSize(item.Width, item.Height, c)
 	}
 	if c.Negative {
-		out.Negative = MenuText(parsed.Negative, 600)
+		out.Negative = prompts.MenuText(parsed.Negative, 600)
 	}
 	var chosen []string
 	out.LoRAs = loraPicks(candidates, parsed.LoRAs, k.Of)

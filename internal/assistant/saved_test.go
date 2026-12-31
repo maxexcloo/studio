@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/domains/domainstest"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
+	"github.com/maxexcloo/studio/internal/llm/rewriting"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
@@ -41,7 +42,7 @@ func suggesting(t *testing.T, write func(context.Context) (string, error)) (*Ser
 }
 
 // opened is what the viewer's menu for an item is answered with.
-func opened(t *testing.T, s *Service, a accounts.Account, item items.Media, mode ChangeAction, want int) Draft {
+func opened(t *testing.T, s *Service, a accounts.Account, item items.Media, mode rewriting.Action, want int) Draft {
 	t.Helper()
 	r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/?mode="+string(mode), nil)
 	r.SetPathValue("id", fmt.Sprint(item.ID))
@@ -77,11 +78,11 @@ func TestSuggestionsOutliveARestartAndGoWithTheirItem(t *testing.T) {
 		asked.Add(1)
 		return reply, nil
 	})
-	opened(t, s, a, item, ActionEdit, 202)
+	opened(t, s, a, item, rewriting.ActionEdit, 202)
 	first := <-events
 	s.wg.Wait()
 	reply = motionReply
-	opened(t, s, a, item, ActionAnimate, 202)
+	opened(t, s, a, item, rewriting.ActionAnimate, 202)
 	moving := <-events
 	s.wg.Wait()
 	if len(first.Steps) != 1 || len(moving.Motion) != 1 {
@@ -90,16 +91,16 @@ func TestSuggestionsOutliveARestartAndGoWithTheirItem(t *testing.T) {
 
 	calls := asked.Load()
 	again := New(s.Services)
-	if got := opened(t, again, a, item, ActionEdit, 200); got.Steps[0].Label != "Add Fog" || got.Steps[0].Request != first.Steps[0].Request {
+	if got := opened(t, again, a, item, rewriting.ActionEdit, 200); got.Steps[0].Label != "Add Fog" || got.Steps[0].Request != first.Steps[0].Request {
 		t.Errorf("after a restart the menu holds %+v, want %+v", got, first)
 	}
-	if got := opened(t, again, a, item, ActionAnimate, 200); got.Motion[0].Request != moving.Motion[0].Request {
+	if got := opened(t, again, a, item, rewriting.ActionAnimate, 200); got.Motion[0].Request != moving.Motion[0].Request {
 		t.Errorf("after a restart Animate holds %+v, want %+v", got, moving)
 	}
 	if asked.Load() != calls {
 		t.Error("saved suggestions were written again")
 	}
-	key := savedKey{account: a.ID, media: item.ID, mode: ActionAnimate}
+	key := savedKey{account: a.ID, media: item.ID, mode: rewriting.ActionAnimate}
 	was, _ := s.saved.get(key)
 	if is, _ := again.saved.get(key); !reflect.DeepEqual(is, was) {
 		t.Errorf("the saved set changed over a restart: %+v, want %+v", is, was)
@@ -111,7 +112,7 @@ func TestSuggestionsOutliveARestartAndGoWithTheirItem(t *testing.T) {
 		return []string{"Chat direction: Summer now."}
 	}}})
 	reply = fogReply
-	opened(t, changed, a, item, ActionEdit, 202)
+	opened(t, changed, a, item, rewriting.ActionEdit, 202)
 	<-events
 	changed.wg.Wait()
 
@@ -146,7 +147,7 @@ func TestARefreshFinishesAfterItsCallerLeaves(t *testing.T) {
 	ctx, leave := context.WithCancel(t.Context())
 	left := make(chan error, 1)
 	go func() {
-		_, err := s.nextSteps(ctx, a, Input{MediaID: item.ID, Mode: ActionEdit})
+		_, err := s.nextSteps(ctx, a, Input{MediaID: item.ID, Mode: rewriting.ActionEdit})
 		left <- err
 	}()
 	<-started
@@ -155,14 +156,14 @@ func TestARefreshFinishesAfterItsCallerLeaves(t *testing.T) {
 		t.Fatalf("the caller that left got %v", err)
 	}
 	// Coming back before it is done waits for it rather than writing another.
-	opened(t, s, a, item, ActionEdit, 202)
+	opened(t, s, a, item, rewriting.ActionEdit, 202)
 	close(release)
 	written := <-events
 	s.wg.Wait()
 	if written.MediaID != item.ID || written.Mode != "edit" || len(written.Steps) != 1 || written.Error != "" {
 		t.Errorf("the event brought %+v", written)
 	}
-	if got := opened(t, New(s.Services), a, item, ActionEdit, 200); got.Steps[0].Label != "Add Fog" || asked.Load() != 1 {
+	if got := opened(t, New(s.Services), a, item, rewriting.ActionEdit, 200); got.Steps[0].Label != "Add Fog" || asked.Load() != 1 {
 		t.Errorf("saved %+v after %d asks, want the refresh's alone", got, asked.Load())
 	}
 }
@@ -177,7 +178,7 @@ func TestAFailedRefreshKeepsWhatWasSaved(t *testing.T) {
 		}
 		return fogReply, nil
 	})
-	refresh := Input{MediaID: item.ID, Mode: ActionEdit}
+	refresh := Input{MediaID: item.ID, Mode: rewriting.ActionEdit}
 	if draft, err := s.nextSteps(t.Context(), a, refresh); err != nil || len(draft.Steps) != 1 {
 		t.Fatalf("a caller that waits got %+v, %v", draft, err)
 	}
@@ -190,14 +191,14 @@ func TestAFailedRefreshKeepsWhatWasSaved(t *testing.T) {
 	if len(events) != 0 {
 		t.Errorf("the failure replaced the menu's suggestions: %+v", <-events)
 	}
-	opened(t, s, a, item, ActionEdit, 200)
+	opened(t, s, a, item, rewriting.ActionEdit, 200)
 }
 
 // An older write that ends late neither saves over a refresh nor takes its waiting menus.
 func TestARefreshOvertakesAnOlderWrite(t *testing.T) {
 	t.Parallel()
 	s, a, item, _ := suggesting(t, func(context.Context) (string, error) { return fogReply, nil })
-	key := savedKey{account: a.ID, media: item.ID, mode: ActionEdit}
+	key := savedKey{account: a.ID, media: item.ID, mode: rewriting.ActionEdit}
 	older, _ := s.saved.start(key)
 	newer := s.saved.restart(key)
 	s.keep(t.Context(), key, Draft{Steps: []NextStep{{Label: "New"}}}, newer, 1)

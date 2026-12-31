@@ -73,7 +73,7 @@ func (s *Service) suggestLoRAs(ctx context.Context, a accounts.Account, input In
 		// An edit LoRA suits only a draft that edits its reference.
 		if lora.Role != loras.RoleEdit || len(input.ReferenceIDs) > 0 {
 			triggers := lora.Triggers()
-			listed = append(listed, candidate{Name: name, Role: string(lora.Role), Description: MenuText(lora.Description, 200),
+			listed = append(listed, candidate{Name: name, Role: string(lora.Role), Description: prompts.MenuText(lora.Description, 200),
 				Triggers: triggers[:min(5, len(triggers))]})
 		}
 	}
@@ -104,7 +104,7 @@ From the candidates only, pick at most three that clearly help the prompt, best 
 		prompts.JSON(`{"loras": [{"name": "<name>", "strength": 0.8, "reason": "<short reason>"}]}`), prompts.Data("the candidates"),
 		"Candidates: "+string(candidates))
 	if input.Context != "" {
-		loraInstruction += itemContextLead + input.Context
+		loraInstruction += prompts.ContextLead + input.Context
 	}
 	picked, err := choosing.WriteAs(ctx, s.Texts(), a, input.Model, []radiance.ChatMessage{{Role: "system", Content: loraInstruction}, {Role: "user", Content: input.Prompt}}, func(*struct{ LoRAs []LoraPick }) string { return "" })
 	if err != nil {

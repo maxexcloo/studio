@@ -285,6 +285,10 @@ func (s Steering) Apart() (rest Steering, words []Ref) {
 	return s, words
 }
 
+// LikesLead has a writer with something left to choose lean on what the person likes, never at the
+// cost of the picture's own subject.
+const LikesLead = "Let the person's taste steer how what changes looks, never who or what the picture shows."
+
 // Lines labels the steering for a text model, Always and Never last.
 func (s Steering) Lines() []string {
 	var lines []string

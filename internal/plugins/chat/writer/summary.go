@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
@@ -97,13 +96,13 @@ func told(records []wire.Message, from int64) string {
 		switch m.Role {
 		case "user":
 			// Their words matter most, and those too long to be kept whole are told only here.
-			text.WriteString("User: " + assistant.MenuText(m.Content, 4000) + "\n")
+			text.WriteString("User: " + prompts.MenuText(m.Content, 4000) + "\n")
 		case "assistant":
 			if m.Content != "" {
-				text.WriteString("Assistant: " + assistant.MenuText(m.Content, 1000) + "\n")
+				text.WriteString("Assistant: " + prompts.MenuText(m.Content, 1000) + "\n")
 			}
 			for _, call := range m.Calls {
-				text.WriteString("Assistant called " + call.Function.Name + ": " + assistant.MenuText(call.Function.Arguments, 600) + "\n")
+				text.WriteString("Assistant called " + call.Function.Name + ": " + prompts.MenuText(call.Function.Arguments, 600) + "\n")
 			}
 		}
 	}

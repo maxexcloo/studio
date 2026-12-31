@@ -9,6 +9,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library/templates"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
+	"github.com/maxexcloo/studio/internal/llm/rewriting"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -125,7 +126,7 @@ func TestOpenAnimateTemplatesFollowThePictureNotADraw(t *testing.T) {
 func TestOpenChangeTemplatesRewriteFromThePicture(t *testing.T) {
 	t.Parallel()
 	for template, fresh := range map[string]bool{"change:best-fit": false, "change:surprise-me": true} {
-		for _, mode := range []ChangeAction{ActionEdit, ActionRecreate} {
+		for _, mode := range []rewriting.Action{rewriting.ActionEdit, rewriting.ActionRecreate} {
 			name := template + " " + string(mode)
 			s, a, item, asked := openStudio(t, `{"prompt":"An old sailor in tarred canvas mends a net by lamplight"}`)
 			draft, err := s.Assist(t.Context(), a, Input{Action: "ask-change", Model: "cloud/talker", GenerationModel: radiancefake.ImageModel,
@@ -137,7 +138,7 @@ func TestOpenChangeTemplatesRewriteFromThePicture(t *testing.T) {
 			ask := (*asked)[0]
 			want := []string{calmCaption, "House guide: name the lens first.", "Shipyards at night", "never who or what the picture shows", "Knotted rope textures", "kn0t"}
 			no := []string{"Choices drawn", "chosen approach's name"}
-			if mode == ActionRecreate {
+			if mode == rewriting.ActionRecreate {
 				want, no = append(want, "the whole prompt, written again"), append(no, prompts.InPlace)
 			} else {
 				want = append(want, prompts.Edit)

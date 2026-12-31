@@ -145,7 +145,7 @@ const KeepRest = "Keep everything else exactly as it is."
 // repairWords is a repair's prompt as the edit model takes it: the vision model's instruction, then
 // KeepRest; empty without one.
 func repairWords(repair string) string {
-	repair = strings.TrimSpace(strings.TrimSuffix(MenuText(repair, maxRepair-len(KeepRest)-2), KeepRest))
+	repair = strings.TrimSpace(strings.TrimSuffix(prompts.MenuText(repair, maxRepair-len(KeepRest)-2), KeepRest))
 	if repair == "" {
 		return ""
 	}
@@ -284,8 +284,8 @@ func (s *Service) sight(ctx context.Context, a accounts.Account, instruction, pi
 // an edit model put it right.
 func (s *Service) locateImage(ctx context.Context, a accounts.Account, prompt, fault, picture string) Inspection {
 	ctx = asking.WithUncensored(s.WriteFor(ctx, a), a.Access.Features["uncensoredModels"])
-	named, _ := json.Marshal(MenuText(fault, MaxFault))
-	summary, _ := json.Marshal(MenuText(prompt, 2000))
+	named, _ := json.Marshal(prompts.MenuText(fault, MaxFault))
+	summary, _ := json.Marshal(prompts.MenuText(prompt, 2000))
 	seen, err := s.sight(ctx, a, prompts.Lines(
 		"A person says what is wrong with one part of this image. Find that part, and write the edit that puts it right.",
 		`"box" is the whole of the faulty thing, not only the part that is wrong, drawn tightly: its edges from 0 to 1000 across from the left and down from the top. A thin or small thing goes in with all of what holds it; part of something large stops at a natural joint. Left and right are as seen in the image unless the words say whose. Where the image shows nothing the words could mean, "box" is null; never guess a place.`,

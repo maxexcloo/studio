@@ -166,7 +166,7 @@ func TestRewriteRepeatsHasRoomForEveryPrompt(t *testing.T) {
 		return radiance.ChatMessage{Role: "assistant", Content: string(reply)}, nil
 	}, func(string, any) {})
 	s := testWriter(shared)
-	args, err := s.rewritePrompts(t.Context(), a, "cloud/talker", rewriting{instruction: rewriteInstruction}, json.RawMessage(generate(prompts...).Function.Arguments), positions, anyPrompts)
+	args, err := s.rewritePrompts(t.Context(), a, "cloud/talker", rewording{instruction: rewriteInstruction}, json.RawMessage(generate(prompts...).Function.Arguments), positions, anyPrompts)
 	if err != nil || !slices.Equal(promptlist.Of(string(args)), fresh) {
 		t.Fatalf("the prompts were not rewritten: %s %v", args, err)
 	}

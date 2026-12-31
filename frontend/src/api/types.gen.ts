@@ -3576,15 +3576,13 @@ export type AssistantArea = { "bottom": number; "left": number; "right": number;
 
 export type AssistantAreaInput = { "bottom": number; "left": number; "right": number; "top": number; };
 
-export type AssistantChangeAction = "animate" | "edit" | "recreate";
-
-export type AssistantDraft = { "action"?: AssistantChangeAction; "aspect"?: string; "guide"?: string; "ignored"?: Array<string>; "loras"?: Array<AssistantLoraPick>; "motion"?: Array<AssistantNextStep>; "name"?: string; "negative"?: string; "patch"?: Record<string, JSONValue>; "size"?: string; "steps"?: Array<AssistantNextStep>; "summary"?: string; "text"?: string; "variations"?: Array<string>; "writer"?: string; };
+export type AssistantDraft = { "action"?: RewritingAction; "aspect"?: string; "guide"?: string; "ignored"?: Array<string>; "loras"?: Array<AssistantLoraPick>; "motion"?: Array<AssistantNextStep>; "name"?: string; "negative"?: string; "patch"?: Record<string, JSONValue>; "size"?: string; "steps"?: Array<AssistantNextStep>; "summary"?: string; "text"?: string; "variations"?: Array<string>; "writer"?: string; };
 
 export type AssistantEditInputInput = { "area"?: AssistantAreaInput | null; "change"?: string; "context"?: string; "count"?: number; "generationModel"?: string; "id": number; "loras"?: Array<StoreLoRAInput> | null; "mode"?: string; "model"?: string; "template"?: string; };
 
 export type AssistantEditResult = { "jobs": Array<StoreJob> | null; "prompt": string; "prompts"?: Array<string>; "summary"?: string; };
 
-export type AssistantInputInput = { "action": string; "addOns"?: Array<string> | null; "change"?: string; "context"?: string; "generationModel"?: string; "issue"?: string; "loras"?: Array<string> | null; "mediaId"?: number; "mode"?: AssistantChangeAction; "model": string; "offered"?: Array<string> | null; "prompt"?: string; "referenceIds"?: Array<number> | null; "settings"?: Record<string, JSONValue> | null; "sourceId"?: number; "templateId"?: string; "variants"?: number; };
+export type AssistantInputInput = { "action": string; "addOns"?: Array<string> | null; "change"?: string; "context"?: string; "generationModel"?: string; "issue"?: string; "loras"?: Array<string> | null; "mediaId"?: number; "mode"?: RewritingAction; "model": string; "offered"?: Array<string> | null; "prompt"?: string; "referenceIds"?: Array<number> | null; "settings"?: Record<string, JSONValue> | null; "sourceId"?: number; "templateId"?: string; "variants"?: number; };
 
 export type AssistantInspectRequestInput = { "appearance"?: string; "fault"?: string; "mediaId": number; "role"?: string; };
 
@@ -4389,6 +4387,8 @@ export type RedditSubredditInfo = { "description": string; "icon"?: string; "kar
 export type RedditSubredditList = { "items": Array<RedditSubredditInfo> | null; };
 
 export type RedditSubredditStanding = { "status": string; };
+
+export type RewritingAction = "animate" | "edit" | "recreate";
 
 export type SharesChatChange = { "chatId": string; };
 

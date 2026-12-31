@@ -27,10 +27,6 @@ func (s *Service) Writing(ctx context.Context, account int64, area string, own .
 	return s.writingWith(ctx, account, area, true, func(all taste.Steering) taste.Steering { return all.Sampled(Seeded(), SampledTaste) }, own)
 }
 
-// likesLead has a writer with something left to choose lean on what the person likes, never at the
-// cost of the picture's own subject.
-const likesLead = "Let the person's taste steer how what changes looks, never who or what the picture shows."
-
 // changing is writing for a writer that carries out a direct edit, fix or recreation, which sees only
 // taste's limits.
 func (s *Service) changing(ctx context.Context, account int64, own ...string) (steering string, unwanted func(prompt string) string, err error) {

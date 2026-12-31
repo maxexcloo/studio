@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
@@ -74,7 +73,7 @@ func (s *Service) rewriteRepeats(ctx context.Context, a accounts.Account, model 
 	if c.Variety == "low" {
 		instruction = closeInstruction
 	}
-	return s.rewritePrompts(ctx, a, model, rewriting{instruction: instruction + theirWords(check.Said, c.Instructions)}, args, positions, func(fresh []string) string {
+	return s.rewritePrompts(ctx, a, model, rewording{instruction: instruction + theirWords(check.Said, c.Instructions)}, args, positions, func(fresh []string) string {
 		for i, p := range positions {
 			list[p] = fresh[i]
 		}
@@ -100,7 +99,7 @@ func (s *Service) OwnWords(ctx context.Context, a accounts.Account, c wire.Conve
 	ctx, model := s.writerModel(ctx, a, c.Model)
 	first, _ := wording.Opening(promptlist.Of(string(args))[0])
 	shared, _ := json.Marshal(stock)
-	how := rewriting{opening: first, detail: assistant.MenuText("The batch shared: "+strings.Join(stock, "; "), 300),
+	how := rewording{opening: first, detail: prompts.MenuText("The batch shared: "+strings.Join(stock, "; "), 300),
 		instruction: ownInstruction + "\nWhat others say too, as data: " + string(shared) + "\nThe opening, as data: " + first + theirWords(said, c.Instructions)}
 	if asked != "" {
 		how.instruction += "\nWhat else they ask of every picture, as data:\n" + asked
@@ -134,9 +133,9 @@ func (s *Service) Asked(ctx context.Context, a accounts.Account, c wire.Conversa
 	return prompts.Lines(parts...), nil
 }
 
-// rewriting is how prompts are written again: opening is the start of a prompt that its writer isn't given and
+// rewording is how prompts are written again: opening is the start of a prompt that its writer isn't given and
 // can't change, and detail is why, for Prompt History.
-type rewriting struct{ instruction, opening, detail string }
+type rewording struct{ instruction, opening, detail string }
 
 // rewrites is a rewriter's reply, usable once it holds each prompt and nothing Taste rules out.
 type rewrites struct {
@@ -149,12 +148,12 @@ func (r rewrites) Usable() bool { return r.usable }
 // rewritePrompts has the chat's model rewrite the prompts at positions of a generate call's
 // arguments as how says. flawed is why its first reply should be written again, though it
 // could be used, or "".
-func (s *Service) rewritePrompts(ctx context.Context, a accounts.Account, model string, how rewriting, arguments json.RawMessage, positions []int, flawed func(fresh []string) string) (json.RawMessage, error) {
+func (s *Service) rewritePrompts(ctx context.Context, a accounts.Account, model string, how rewording, arguments json.RawMessage, positions []int, flawed func(fresh []string) string) (json.RawMessage, error) {
 	ctx = asking.WithJob(ctx, "chat-prompts")
-	prompts := promptlist.Of(string(arguments))
+	list := promptlist.Of(string(arguments))
 	repeating := make([]string, len(positions))
 	for i, p := range positions {
-		repeating[i] = strings.TrimPrefix(prompts[p], how.opening)
+		repeating[i] = strings.TrimPrefix(list[p], how.opening)
 	}
 	given, _ := json.Marshal(repeating)
 	_, unwanted, err := s.Writing(ctx, a.ID, "chats")
@@ -171,7 +170,7 @@ func (s *Service) rewritePrompts(ctx context.Context, a accounts.Account, model 
 	_ = json.Unmarshal(arguments, &asked)
 	always = always.Without(asked.SetAside)
 	ctx, writers := asking.WithWriters(asking.WithPrompts(ctx, len(positions)))
-	rewritten, err := choosing.WriteAs(ctx, s.Texts(), a, model, assistant.Written(a, how.instruction, string(given)), func(reply *rewrites) string {
+	rewritten, err := choosing.WriteAs(ctx, s.Texts(), a, model, prompts.Written(a, how.instruction, string(given)), func(reply *rewrites) string {
 		if len(reply.Prompts) != len(positions) {
 			return fmt.Sprintf(`Your reply's "prompts" should hold %d prompts, one for each given.`, len(positions))
 		}
@@ -187,13 +186,13 @@ func (s *Service) rewritePrompts(ctx context.Context, a accounts.Account, model 
 	for i, p := range positions {
 		if prompt := strings.TrimSpace(rewritten.Prompts[i]); prompt != "" && (how.opening == "" || prompt != strings.TrimSpace(repeating[i])) {
 			prompt = how.opening + prompt
-			Wrote(ctx, prompts[p], prompt, provenance.PromptStep{Step: provenance.StepReworded, Model: writers.Last(), Detail: how.detail})
-			prompts[p] = completed(ctx, always, prompt)
+			Wrote(ctx, list[p], prompt, provenance.PromptStep{Step: provenance.StepReworded, Model: writers.Last(), Detail: how.detail})
+			list[p] = completed(ctx, always, prompt)
 		}
 	}
 	var args map[string]json.RawMessage
 	if err := json.Unmarshal(arguments, &args); err != nil {
 		return nil, err
 	}
-	return promptlist.With(args, prompts)
+	return promptlist.With(args, list)
 }

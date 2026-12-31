@@ -7,7 +7,7 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/assistant"
+	"github.com/maxexcloo/studio/internal/llm/prompts"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat/promptlist"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
@@ -26,7 +26,7 @@ func (s *Service) runTool(ctx context.Context, a accounts.Account, c wire.Conver
 	was := ""
 	titled, noted := namedIn(args)
 	if !titled {
-		was = cmp.Or(assistant.MenuText(asked, 60), c.Title)
+		was = cmp.Or(prompts.MenuText(asked, 60), c.Title)
 		ctx = jobrequest.WithRunTitle(ctx, was)
 	}
 	result, err := s.callTool(ctx, a, c, asked, name, tool, args)

@@ -16,7 +16,7 @@ const module = "github.com/maxexcloo/studio/internal/"
 
 // parts are the packages all language-model work belongs in, in the order they may import one another, each only
 // those before it.
-var parts = []string{"asking", "choosing", "h3", "prompts", "target", "taste", "ideas", "motion"}
+var parts = []string{"asking", "choosing", "h3", "prompts", "target", "taste", "ideas", "motion", "rewriting"}
 
 // below is all else of Studio a part may import. So none knows a plugin, a queue, a route or a tool, and what
 // one needs of those it is handed.
@@ -27,18 +27,14 @@ var below = []string{"modelnames", "radiance", "remote", "store/accounts", "stor
 // taken off, as a file listed for nothing fails the test.
 var outside = map[string]string{
 	"assistant/animate.go":               "a clip's prompt from its picture, for motion",
-	"assistant/assistant.go":             "a rewrite of a prompt, for rewriting",
-	"assistant/change.go":                "a change to a generation, for rewriting",
+	"assistant/assistant.go":             "a project's words and changes to a draft, for suggesting and naming",
 	"assistant/character.go":             "a character, for ideas",
-	"assistant/guide.go":                 "a prompting guide drafted from a model's page, for rewriting",
 	"assistant/loras.go":                 "which LoRAs suit a prompt, for suggesting",
 	"assistant/moodboard.go":             "what a board's pictures share, for seeing",
 	"assistant/next_steps.go":            "what to make next from an item, for suggesting",
 	"assistant/parts.go":                 "a long clip's parts, for motion",
 	"assistant/recreate.go":              "a prompt read from a picture, for seeing",
-	"assistant/reply.go":                 "what every writer in the assistant is told, for rewriting",
 	"assistant/shots.go":                 "a storyboard, for motion",
-	"assistant/together.go":              "a run's prompts rewritten together, for rewriting",
 	"benchmark/mediabench.go":            "a score of a picture, for seeing",
 	"gallery/character.go":               "whether a picture shows a character as its card asks, for seeing",
 	"gallery/gallery.go":                 "a caption and an outline, for seeing and naming",
@@ -147,8 +143,8 @@ func called(call *ast.CallExpr) string {
 	return ""
 }
 
-// writes reports whether a file words messages for a text model, or asks one, be it through the assistant's
-// Written, WriteAs or its Write, which alone of that name takes five values, as Written does three, or down
+// writes reports whether a file words messages for a text model, or asks one, be it through the
+// prompts' Written, WriteAs or the assistant's Write, which alone of that name take three and five values, or down
 // choosing's order of models (InOrder).
 func writes(f *ast.File) bool {
 	found := false

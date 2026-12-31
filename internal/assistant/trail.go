@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/llm/asking"
+	"github.com/maxexcloo/studio/internal/llm/rewriting"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/fleet"
@@ -236,7 +237,7 @@ func (s *Service) writeTrailStep(ctx context.Context, a accounts.Account, input 
 		}
 	}
 	if !input.Vary {
-		ask.Action, ask.Mode = "ask-change", ActionRecreate
+		ask.Action, ask.Mode = "ask-change", rewriting.ActionRecreate
 		settings := map[string]json.RawMessage{}
 		if input.Job.Request.Negative != "" {
 			settings["negative_prompt"] = asText(input.Job.Request.Negative)

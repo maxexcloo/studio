@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
@@ -24,12 +23,12 @@ func (s *Service) Title(ctx context.Context, a accounts.Account, c wire.Conversa
 	ctx = asking.WithJob(radiance.WithBackground(ctx), "title")
 	ctx = asking.WithUncensored(s.WriteFor(ctx, a), a.Access.Features["uncensoredModels"])
 	check := func(reply *struct{ Title string }) string {
-		if line = strings.Trim(assistant.MenuText(reply.Title, 160), `"'*#.`); line == "" {
+		if line = strings.Trim(prompts.MenuText(reply.Title, 160), `"'*#.`); line == "" {
 			return `Your reply had no "title".`
 		}
 		return ""
 	}
-	messages := []radiance.ChatMessage{{Role: "system", Content: titleInstruction}, {Role: "user", Content: "User: " + assistant.MenuText(first, 2000) + "\nAssistant: " + assistant.MenuText(reply, 2000)}}
+	messages := []radiance.ChatMessage{{Role: "system", Content: titleInstruction}, {Role: "user", Content: "User: " + prompts.MenuText(first, 2000) + "\nAssistant: " + prompts.MenuText(reply, 2000)}}
 	err = afterTurn(ctx, s, a, c, messages, check, h)
 	return line, err
 }

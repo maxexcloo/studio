@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/h3"
 	"github.com/maxexcloo/studio/internal/llm/motion"
+	"github.com/maxexcloo/studio/internal/llm/rewriting"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/wording"
@@ -321,7 +322,7 @@ func TestMotionIdeasAskOnceMoreWhenTooFewAreLeft(t *testing.T) {
 			}
 			return c.replies[asked-1], nil
 		}}
-		key := savedKey{account: a.ID, media: 7, mode: ActionAnimate}
+		key := savedKey{account: a.ID, media: 7, mode: rewriting.ActionAnimate}
 		draft, err := s.writeNextSteps(t.Context(), a, items.Media{ID: 7, Kind: "image", Prompt: "a keeper"}, key, 0, "", true)
 		if err != nil || len(draft.Motion) != c.want || asked != len(c.replies) {
 			t.Errorf("%s: %d ideas after %d asks, %v; want %d after %d", name, len(draft.Motion), asked, err, c.want, len(c.replies))
