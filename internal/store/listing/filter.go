@@ -46,6 +46,10 @@ func all[T any](values []T, valid func(T) bool) bool {
 	return !slices.ContainsFunc(values, func(v T) bool { return !valid(v) })
 }
 
+// Discard is why Dream set an item aside by itself: similar or glitch, and what a vision model found
+// wrong with it, if anything.
+type Discard struct{ Reason, Fault string }
+
 type GalleryFilter struct {
 	Review     string   `json:"review,omitempty"`
 	Viewed     *bool    `json:"viewed,omitempty"`
@@ -104,8 +108,8 @@ type GalleryFilter struct {
 	IDs []int64 `json:"-"`
 	// Chosen says the caller asked for IDs by name: they list even hidden, disliked, archived or uploaded, as Chat's and Dream's results are.
 	Chosen bool `json:"-"`
-	// Discards says why Dream set aside those of IDs it did itself, for each to carry as its Discard.
-	Discards map[int64]string `json:"-"`
+	// Discards says why Dream set aside those of IDs it did itself, for each to carry as its Discard and Fault.
+	Discards map[int64]Discard `json:"-"`
 	// Ranked lists a search's best matches first, each kind of match in Sort's order (search.go),
 	// paged by place; Ranks says which searches it is for.
 	Ranked bool `json:"-"`

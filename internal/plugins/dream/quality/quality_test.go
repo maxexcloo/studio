@@ -146,7 +146,7 @@ func TestABadlyPlacedImageIsSetAsideAndMadeOnceMore(t *testing.T) {
 		return id
 	}
 	first := card(nil)
-	if err := s.remake(ctx, a.ID, first, "soft", "her legs pass through the bench"); err != nil {
+	if err := s.remake(ctx, a.ID, first, "soft", wrong{misplaced: true, where: "her legs pass through the bench"}); err != nil {
 		t.Fatal(err)
 	}
 	var verdict, reason, by string
@@ -171,7 +171,7 @@ func TestABadlyPlacedImageIsSetAsideAndMadeOnceMore(t *testing.T) {
 	}
 	// A remake that marks as poorly goes to Discards without another.
 	remade := card(first)
-	if err := s.remake(ctx, a.ID, remade, "soft", "floating"); err != nil {
+	if err := s.remake(ctx, a.ID, remade, "soft", wrong{misplaced: true, where: "floating", malformed: "three arms"}); err != nil {
 		t.Fatal(err)
 	}
 	var status string
@@ -186,6 +186,88 @@ func TestABadlyPlacedImageIsSetAsideAndMadeOnceMore(t *testing.T) {
 	}
 	if status != "decided" || more != 0 || len(*sent) != 1 {
 		t.Fatalf("a failed remake should be set aside without another: %s, %d more", status, more)
+	}
+}
+
+// A malformed person is made again as asked, on another seed and once whatever the faults, and only the
+// picture made in its place counts towards the day and its model.
+func TestAMalformedPersonIsMadeAgainOnce(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := dreamtest.ScreenStore(t)
+	proposals := core.NewScheduler()
+	s := New(&core.Service{Store: db, Core: dreamtest.Tasted(db, nil), Scheduler: core.NewScheduler(), Proposals: &proposals, Publish: func(int64, string, any) error { return nil }})
+	card := func(format, source, inputs string, parent any) (id int64) {
+		if err := db.Write(ctx, func(tx *sql.Tx) error {
+			if err := tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,source,parent_card,inputs,created_at)
+				VALUES (?,?,'image','ready','A woman on a bench.','x',?,?,?,0) RETURNING id`, a.ID, format, source, parent, inputs).Scan(&id); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO jobs(id,account_id,kind,model,request,status,origin,created_at,updated_at)
+				VALUES (?,?,'image','soft','{}','done','dream',?,0)`, id, a.ID, time.Now().UnixMilli()); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO media(account_id,job_id,kind,path,width,height,duration,mime,prompt,model,hidden,created_at)
+				VALUES (?,?,'image',?,1024,1024,0,'image/png','a bench','soft',1,0)`, a.ID, id, id); err != nil {
+				return err
+			}
+			_, err := tx.ExecContext(ctx, "INSERT INTO dream_jobs(card_id,job_id) VALUES (?,?)", id, id)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	next := func(id int64) (status, prompt, inputs string) {
+		if err := db.Read(ctx, func(tx *sql.Tx) error {
+			return tx.QueryRowContext(ctx, `SELECT status,coalesce((SELECT prompt FROM dream_cards n WHERE n.parent_card=c.id),''),
+				coalesce((SELECT inputs FROM dream_cards n WHERE n.parent_card=c.id),'') FROM dream_cards c WHERE id=?`, id).Scan(&status, &prompt, &inputs)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return status, prompt, inputs
+	}
+	counts := func() (today, judged int) {
+		if err := db.Read(ctx, func(tx *sql.Tx) error {
+			q, err := s.OwnAllowance(ctx, tx, a.ID, "image", time.Now())
+			if err != nil {
+				return err
+			}
+			mix, err := learn.ReadMix(ctx, tx, a.ID, "image")
+			today, judged = q.Used, mix.Judged["model:soft"].Total
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return today, judged
+	}
+	first := card("single", "change", `{"model":"soft","mode":"recreate","params":{"seed":7,"size":"1024x1024"}}`, nil)
+	if err := s.remake(ctx, a.ID, first, "soft", wrong{malformed: "three arms"}); err != nil {
+		t.Fatal(err)
+	}
+	if status, prompt, inputs := next(first); status != "decided" || prompt != "A woman on a bench." || inputs != `{"model":"soft","mode":"recreate","params":{"size":"1024x1024"}}` {
+		t.Fatalf("the change should be made again as it was, without its seed: %s %q %s", status, prompt, inputs)
+	}
+	if today, judged := counts(); today != 0 || judged != 0 {
+		t.Errorf("a picture made again counts %d towards the day and %d against its model", today, judged)
+	}
+	again := card("single", "change", `{"model":"soft"}`, first)
+	if err := s.remake(ctx, a.ID, again, "soft", wrong{malformed: "three arms"}); err != nil {
+		t.Fatal(err)
+	}
+	if status, prompt, _ := next(again); status != "decided" || prompt != "" {
+		t.Fatalf("a second fault should be set aside without another: %s %q", status, prompt)
+	}
+	if today, judged := counts(); today != 1 || judged != 1 {
+		t.Errorf("both pictures count %d towards the day and %d against their model, want 1 and 1", today, judged)
+	}
+	// A pair is judged side by side, so neither is made alone.
+	pair := card("pair", "love", `{}`, nil)
+	if err := s.remake(ctx, a.ID, pair, "soft", wrong{malformed: "three arms"}); err != nil {
+		t.Fatal(err)
+	}
+	if status, _, _ := next(pair); status != "ready" {
+		t.Errorf("a pair with a fault is %s", status)
 	}
 }
 
@@ -231,7 +313,7 @@ func TestQualityStepCombinesQualityBriefReviewAndCaptionInOneVisionCall(t *testi
 	}
 	var visionCalls atomic.Int32
 	var asked, reply atomic.Value
-	reply.Store(`{"artifacts":9,"anatomy":10,"placement":9,"placement_fault":"none","lettering":10,"sharpness":8,"composition":9,"adherence":9,"brief_score":8,"brief_note":"Matches coastal mood","title":"Harbour Dawn","caption":"A calm harbour at sunrise.","tags":["harbour","dawn"]}`)
+	reply.Store(`{"artifacts":9,"anatomy":10,"placement":9,"placement_fault":"none","whole":false,"fault":"A third arm","lettering":10,"sharpness":8,"composition":9,"adherence":9,"brief_score":8,"brief_note":"Matches coastal mood","title":"Harbour Dawn","caption":"A calm harbour at sunrise.","tags":["harbour","dawn"]}`)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/admin/fleet":
@@ -258,8 +340,8 @@ func TestQualityStepCombinesQualityBriefReviewAndCaptionInOneVisionCall(t *testi
 			VALUES (?,'Coast','Coastal harbours at dawn','painterly','cars','{}',1) RETURNING id`, a.ID).Scan(&projectID); err != nil {
 			return err
 		}
-		if err := tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,project_id,created_at)
-			VALUES (?,'single','image','ready','a harbour at dawn','x',?,?) RETURNING id`, a.ID, projectID, time.Now().UnixMilli()).Scan(&cardID); err != nil {
+		if err := tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,source,prompt,reason,project_id,created_at)
+			VALUES (?,'single','image','ready','series','a harbour at dawn','x',?,?) RETURNING id`, a.ID, projectID, time.Now().UnixMilli()).Scan(&cardID); err != nil {
 			return err
 		}
 		if err := tx.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at)
@@ -300,14 +382,17 @@ func TestQualityStepCombinesQualityBriefReviewAndCaptionInOneVisionCall(t *testi
 		t.Fatalf("expected 1 combined vision call, got %d", got)
 	}
 	var aiScore int
-	var aiNote, caption, described string
+	var aiNote, caption, described, malformed string
 	if err := db.Read(ctx, func(tx *sql.Tx) error {
 		if err := tx.QueryRowContext(ctx, "SELECT ai_score,ai_note FROM dream_members WHERE card_id=? AND media_id=?", cardID, saved.ID).Scan(&aiScore, &aiNote); err != nil {
 			return err
 		}
-		return tx.QueryRowContext(ctx, "SELECT caption,described FROM media WHERE id=?", saved.ID).Scan(&caption, &described)
+		return tx.QueryRowContext(ctx, "SELECT caption,described,(SELECT whole||q.fault FROM dream_quality q WHERE q.media_id=media.id) FROM media WHERE id=?", saved.ID).Scan(&caption, &described, &malformed)
 	}); err != nil {
 		t.Fatal(err)
+	}
+	if malformed != "0A third arm" {
+		t.Errorf("the check kept %q of a malformed person", malformed)
 	}
 	if aiScore != 8 || aiNote != "Matches coastal mood" || caption != "A calm harbour at sunrise." || described != gal.Version() {
 		t.Fatalf("combined vision did not persist all fields: score=%d note=%q caption=%q described=%q want=%q", aiScore, aiNote, caption, described, gal.Version())

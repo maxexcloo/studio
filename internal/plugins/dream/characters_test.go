@@ -162,9 +162,9 @@ func TestDreamMakesAFaultyCharacterPictureAgain(t *testing.T) {
 	if faults != "two heads, no arms, a third leg" {
 		t.Errorf("the faults kept are %q", faults)
 	}
-	discards := apitest.ReadJSON[apitest.Pages[struct{ Discard string }]](t, apitest.Request(t, f, "GET", "/api/media?discards=true", "", nil, 200)).Items
-	if len(discards) != 3 || discards[0].Discard != "glitch" {
-		t.Errorf("Discards should hold the three faulty pictures: %+v", discards)
+	discards := apitest.ReadJSON[apitest.Pages[struct{ Discard, Fault string }]](t, apitest.Request(t, f, "GET", "/api/media?discards=true", "", nil, 200)).Items
+	if len(discards) != 3 || discards[0].Discard != "glitch" || discards[0].Fault != "a third leg" {
+		t.Errorf("Discards should hold the three faulty pictures and why: %+v", discards)
 	}
 	// Each stage waits for the one before it to pass.
 	var order string

@@ -23,6 +23,8 @@ export type Making = {
   pictures: Partial<Record<Role, number>>;
   /** What each picture replaced, for its Undo. */
   before: Partial<Record<Role, number>>;
+  /** What a check found plainly wrong with a picture made for it, by the picture's ID. */
+  faults: Record<number, string>;
   /** The job making each picture, 0 while it is being asked for. */
   jobs: Partial<Record<Role, number>>;
   /** The pictures waiting for those they are made from. */
@@ -54,6 +56,9 @@ export const place = (role: Role, id: number) =>
         queue: m.queue.filter((r) => r !== role),
       },
   );
+/** Notes what is wrong with a picture made for the character of `run`. It keeps its place, as the person decides. */
+export const fault = (run: string, id: number, found: string) =>
+  setMaking((m) => (m?.run === run ? { ...m, faults: { ...m.faults, [id]: found } } : m));
 /** Empties the places of a picture deleted for good, leaving no Undo to it. */
 export const forget = (id: number) =>
   setMaking((m) => {
@@ -152,6 +157,7 @@ export function begin(from: From) {
           ? Object.fromEntries(ROLES.map(({ role }) => [role, c[role]]))
           : { face: from.source },
         before: {},
+        faults: {},
         jobs: {},
         queue: [],
         run: `character:${Date.now()}`,

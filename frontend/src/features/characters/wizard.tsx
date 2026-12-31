@@ -81,7 +81,7 @@ function Steps(props: {
   const m = () => props.making;
   const me = useMe(),
     writer = useAssistantModel(),
-    cards = useCards(),
+    cards = useCards(() => !!me.data?.access.features?.promptAssistant),
     cancel = useCancel(),
     upload = useUploadReferences();
   const writes = () => !!me.data?.access.features?.promptAssistant && !!writer();
@@ -429,6 +429,7 @@ function Steps(props: {
                     waiting={m().queue.includes(r().role)}
                     sheet={r().role === "turnaround" || r().role === "expressions"}
                     job={cards.jobOf(r().role)}
+                    fault={m().faults[m().pictures[r().role] ?? 0]}
                     onOpen={() => setPreview(m().pictures[r().role]!)}
                     onChoose={() => setChoosing({ at: r().role })}
                     onUpload={(file) => send(r().role, file)}
