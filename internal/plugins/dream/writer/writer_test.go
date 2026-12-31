@@ -22,6 +22,7 @@ import (
 	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/motion"
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
@@ -421,8 +422,8 @@ func TestWriteClipWritesTheMotionPromptForTheModel(t *testing.T) {
 		t.Fatal("a rejected extend writeClip should return false")
 	}
 	if !strings.HasPrefix(c.Prompt, h3.FirstFrame+"\n\nintegrated_multimodal_description: [Shot 1] Continuing directly from <Picture 1>") ||
-		strings.Count(c.Prompt, h3.FirstFrame) != 1 || strings.Contains(c.Prompt, "cuts to") {
-		t.Fatalf("an unwritten H3 extend clip should continue from its picture in one take:\n%s", c.Prompt)
+		strings.Count(c.Prompt, h3.FirstFrame) != 1 || strings.Contains(c.Prompt, "cuts to") || strings.Contains(c.Prompt, "leggings") {
+		t.Fatalf("an unwritten H3 extend clip should continue from its picture in one take, without the scene its source prompt tells:\n%s", c.Prompt)
 	}
 
 	// Remastering a non-H3 clip onto H3 adapts its plain-prose prompt into H3's sections.
@@ -712,13 +713,13 @@ func TestExtendRejectsVerbatimRepeatAndReturnsFalseOnFailure(t *testing.T) {
 }
 
 // A clip never takes a reply with something the person dislikes, however else it reads, while slow
-// wording alone in a clip asked to be fast is tidied and used.
+// wording is used as it is at once, even in a clip asked to be fast.
 func TestAClipWithADislikeFailsWhileASlowOneIsUsed(t *testing.T) {
 	t.Parallel()
 	cards := map[string]capability.Set{"clip": {Kind: "video", Length: &capability.VideoLength{MinFrames: 1, MaxFrames: 241, FrameStep: 8, FPS: 24}}}
 	for reply, want := range map[string]string{
 		"A gull slowly lands beside a red umbrella.": "",
-		"A gull slowly lands beside a red bench.":    "A gull lands beside a red bench.",
+		"A gull slowly lands beside a red bench.":    "A gull slowly lands beside a red bench.",
 	} {
 		services, a, sent := dreamtest.FakeChat(t, "resident", dreamtest.Written(reply), dreamtest.Written(reply))
 		s := New(&core.Service{Services: services})
@@ -728,7 +729,11 @@ func TestAClipWithADislikeFailsWhileASlowOneIsUsed(t *testing.T) {
 		c := wire.Card{Kind: "video", Source: "extend", Prompt: "A woman walks across a wet boardwalk at dawn.", Inputs: json.RawMessage(`{"model":"clip"}`),
 			Clip: wire.ClipWriting{Theme: "A fast landing.", Avoided: []string{"umbrella"}}}
 		err := s.WriteClip(t.Context(), a, &c, cards, 8, "off")
-		if len(*sent) != 2 || errors.Is(err, radiance.ErrUnusable) != (want == "") || want != "" && (err != nil || c.Prompt != want) {
+		asks := 1
+		if want == "" {
+			asks = 2
+		}
+		if len(*sent) != asks || errors.Is(err, radiance.ErrUnusable) != (want == "") || want != "" && (err != nil || c.Prompt != want) {
 			t.Errorf("%q: got %q, %v after %d asks, want %q", reply, c.Prompt, err, len(*sent), want)
 		}
 	}
@@ -814,9 +819,9 @@ func TestAClipsIdeaComesFromItsPicture(t *testing.T) {
 			}}
 		a.Access.Features = map[string]bool{"cloudModels": true}
 		s := New(&core.Service{Services: services})
-		steps, picture, err := s.clipIdea(t.Context(), a, nil, motion.Brief{Opening: &items.Media{Kind: "image", Caption: "A keeper"}}, ideas.Brief{}, "data:image/webp;base64,AA==")
-		if err != nil || len(steps) != 1 || (picture == "") != blind {
-			t.Fatalf("blind %v: got %+v, picture %q, %v", blind, steps, picture, err)
+		steps, picture, err := s.clipIdea(t.Context(), a, nil, motion.Brief{Opening: &items.Media{Kind: "image", Caption: "A keeper"}}, ideas.Brief{}, []string{"data:image/webp;base64,AA=="})
+		if err != nil || len(steps) != 1 || (len(picture) == 0) != blind {
+			t.Fatalf("blind %v: got %+v, pictures %q, %v", blind, steps, picture, err)
 		}
 		if len(sighted) == 0 || !strings.Contains(sighted[0].Content, "is attached") {
 			t.Errorf("blind %v: the picture wasn't shown, or not said to be: %+v", blind, sighted)
@@ -915,5 +920,66 @@ func TestPicturesAreJoinedOnlyWhereSomethingHappens(t *testing.T) {
 	joined := motion.Brief{Opening: &items.Media{Kind: "image"}, Closing: &items.Media{Kind: "image"}, Between: "She lights the lamp."}
 	if goal := joined.Ideas(ideas.Brief{}).Goal; !strings.Contains(goal, "which every idea has happen: She lights the lamp.") {
 		t.Errorf("the ideas aren't told what happens between: %s", goal)
+	}
+}
+
+// A model that refuses a clip's pictures has refused the clip, and a caller who has gone wants none: the
+// idea isn't then asked of a writer that can't see.
+func TestARefusedPictureIsNotWrittenBlind(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		reply string
+		err   error
+		gone  bool
+	}{
+		"refused": {"", radiance.ErrRefused, false},
+		"gone":    {"", errors.New("out"), true},
+	} {
+		services, a, _ := dreamtest.FakeChat(t, "cold")
+		ctx, cancel := context.WithCancel(t.Context())
+		blind := 0
+		reads := radiance.Model{ID: "cloud/text"}
+		reads.Capabilities.ImageInput = true
+		services.Assistant = &radiance.Assistant{Model: "cloud/text",
+			CloudModels: func(context.Context) ([]radiance.Model, error) { return []radiance.Model{reads}, nil },
+			CloudChat: func(_ context.Context, _ string, messages []radiance.ChatMessage) (string, error) {
+				if len(messages[1].Images) == 0 {
+					blind++
+				}
+				if c.gone {
+					cancel()
+				}
+				return c.reply, c.err
+			}}
+		a.Access.Features = map[string]bool{"cloudModels": true}
+		s := New(&core.Service{Services: services})
+		steps, _, err := s.clipIdea(ctx, a, nil, motion.Brief{Opening: &items.Media{Kind: "image"}}, ideas.Brief{}, []string{"data:image/webp;base64,AA=="})
+		cancel()
+		if err == nil || steps != nil || blind != 0 {
+			t.Errorf("%s: got %+v, %v with %d asked blind", name, steps, err, blind)
+		}
+	}
+}
+
+// Ideas for a clip are told whether its model makes sound, a cloud one's by its own card, and the motion
+// writer then hears the same. Ideas for a picture hear nothing of it.
+func TestDreamsIdeasKnowWhetherAClipHasSound(t *testing.T) {
+	t.Parallel()
+	services, _, _ := dreamtest.FakeChat(t, "resident")
+	services.Cloud = &plugin.Cloud{Generation: func(id string) (capability.Set, bool) {
+		return capability.Set{Kind: "video", Audio: id == "cloud/loud"}, true
+	}}
+	s := New(&core.Service{Services: services})
+	loud := radiance.Model{ID: "loud"}
+	loud.Capabilities.Video, loud.Capabilities.VideoAudioShift = true, new(float64)
+	quiet := radiance.Model{ID: "quiet"}
+	quiet.Capabilities.Video = true
+	for _, c := range []struct{ kind, model, want string }{
+		{"video", "loud", motion.Speaking}, {"video", "quiet", "so nobody speaks"}, {"video", "cloud/loud", motion.Speaking}, {"video", "cloud/quiet", "so nobody speaks"}, {"image", "loud", ""},
+	} {
+		b := ideas.Brief{Kind: c.kind, Model: c.model, Goal: "Goal."}
+		if err := s.sounds(t.Context(), []radiance.Model{loud, quiet}, &b); err != nil || !strings.Contains(b.Goal, c.want) || c.want == "" && b.Goal != "Goal." {
+			t.Errorf("%s on %s: %q, %v", c.kind, c.model, b.Goal, err)
+		}
 	}
 }
