@@ -60,6 +60,7 @@ var before = []string{
 	"INSERT OR REPLACE INTO account_preferences VALUES (1,'{}')",
 	"INSERT OR REPLACE INTO taste_profiles VALUES (1,'{\"likes\":{\"refs\":[]},\"dislikes\":{\"refs\":[]}}')",
 	"INSERT INTO comparisons(id,account_id,title,prompt,created_at) VALUES (1,1,'','',1)",
+	"INSERT INTO studio_settings(key,value) VALUES ('chat-presets','[]')",
 }
 
 // named are the places Studio keeps the name of a model, LoRA, template or guide and changes it, each with a
@@ -76,12 +77,16 @@ var named = []struct{ at, kind, put string }{
 	{"restricted_models.model", "model", "INSERT INTO restricted_models VALUES (?1)"},
 	{"account_groups.models", "model", "INSERT INTO account_groups(id,name,models) VALUES ('fixture','',json_array(?1))"},
 	{"studio_settings.value", "model", "INSERT INTO studio_settings(key,value) VALUES ('models.text',json_quote(?1))"},
+	{"studio_settings.value", "model", "UPDATE studio_settings SET value=json_insert(value,'$[#]',json_object('name','a','model',?1)) WHERE key='chat-presets'"},
+	{"studio_settings.value", "model", "UPDATE studio_settings SET value=json_insert(value,'$[#]',json_object('name','b','model','','fallbackModel',?1)) WHERE key='chat-presets'"},
 	{"library_items.data", "model", "INSERT INTO library_items(owner_id,kind,id,name,description,data,uncensored,version) VALUES (0,'models','pair','','',json_object('uncensoredVersion',?1),0,1)"},
 	{"account_preferences.value", "model", "UPDATE account_preferences SET value=json_set(value,'$.imageModel',?1)"},
 	{"account_preferences.value", "model", "UPDATE account_preferences SET value=json_set(value,'$.videoModel',?1)"},
 	{"account_preferences.value", "model", "UPDATE account_preferences SET value=json_set(value,'$.editModel',?1)"},
 	{"account_preferences.value", "model", "UPDATE account_preferences SET value=json_set(value,'$.textModel',?1)"},
 	{"account_preferences.value", "model", "UPDATE account_preferences SET value=json_set(value,'$.upscaleEngine',?1)"},
+	{"account_preferences.value", "model", "UPDATE account_preferences SET value=json_set(value,'$.chatPresets',json_array(json_object('name','a','model',?1)))"},
+	{"account_preferences.value", "model", "UPDATE account_preferences SET value=json_insert(value,'$.chatPresets[#]',json_object('name','b','model','','fallbackModel',?1))"},
 	{"account_preferences.value", "template", "UPDATE account_preferences SET value=json_set(value,'$.enhance',?1)"},
 	{"recipes.model", "model", "INSERT INTO recipes VALUES (1,'a','image',?1,'{}')"},
 	{"recipes.settings", "lora", "INSERT INTO recipes VALUES (1,'b','image','',json_object('loras',json_array(json_object('name',?1))))"},
