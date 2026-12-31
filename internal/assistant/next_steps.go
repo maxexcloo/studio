@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/llm/asking"
@@ -111,7 +110,6 @@ func (s *Service) writeNextSteps(ctx context.Context, a accounts.Account, item i
 	if item.Kind == "image" && s.Media != nil {
 		image, _ = s.Media.ThumbnailURL(item, 1<<20)
 	}
-	local := sync.OnceValues(func() (string, error) { return s.Texts().LocalModel(ctx, a, model) })
 	// On refresh, move away from what the menus last offered.
 	s.recall(ctx, key)
 	before, _ := s.saved.get(key)
@@ -131,7 +129,7 @@ func (s *Service) writeNextSteps(ctx context.Context, a accounts.Account, item i
 	build := func(seeing bool) string {
 		return nextStepsInstruction(item, key.mode, motion, seeing, combinedContext) + prompts.Offered(labels(offered)) + steering
 	}
-	list, err := s.suggestNext(ctx, a, local, build, unwanted, text, image, motion, cloudOnly)
+	list, err := s.suggestNext(ctx, a, model, build, unwanted, text, image, motion, cloudOnly)
 	if err != nil {
 		return Draft{}, err
 	}
@@ -148,72 +146,44 @@ func (s *Service) writeNextSteps(ctx context.Context, a accounts.Account, item i
 	return draft, nil
 }
 
-// suggestNext asks the assistant model for the ideas one menu's next steps are chosen from (spread):
-// motion ideas, asked for once more when they are too few to fill it, or changes where motion is nil. When an image is available it prefers a
-// vision-capable model so suggestions follow what actually rendered. While the cloud model is out,
-// or when its replies are unusable, local's Radiance model writes them unless cloudOnly is true.
-func (s *Service) suggestNext(ctx context.Context, a accounts.Account, local func() (string, error), instruction func(seeing bool) string, unwanted func(string) string, text, image string, motion *motionAsk, cloudOnly bool) ([]NextStep, error) {
-	var list []NextStep
+// menuReply is a writer's ideas for a menu, with those of them and of its earlier replies that can be offered.
+type menuReply struct {
+	Steps  []NextStep
+	Motion []motionIdea
+	list   []NextStep
+}
+
+// Usable has the ideas a first reply held stand when asking for more fails.
+func (r menuReply) Usable() bool { return len(r.list) > 0 }
+
+// suggestNext asks a text model for the ideas one menu's next steps are chosen from (spread):
+// motion ideas, asked for once more when they are too few to fill it, or changes where motion is nil. One that
+// reads images sees the item, so its suggestions follow what actually rendered. A preload keeps to the cloud,
+// but where the away model writes, which may load.
+func (s *Service) suggestNext(ctx context.Context, a accounts.Account, model string, instruction func(seeing bool) string, unwanted func(string) string, text, image string, motion *motionAsk, cloudOnly bool) ([]NextStep, error) {
 	var ideas []motionIdea
 	asked := false
-	check := func(parsed *struct {
-		Steps  []NextStep
-		Motion []motionIdea
-	}) string {
+	request := choosing.Request{Blind: Written(a, instruction(false), text), Preferred: model, CloudFirst: true, CloudOnly: cloudOnly && !s.away(ctx)}
+	if image != "" {
+		request.Seeing = Written(a, instruction(true), text)
+		request.Seeing[1].Images = []string{image}
+	}
+	reply, err := choosing.InOrder(ctx, s.Texts(), a, request, func(parsed *menuReply) string {
 		if motion != nil {
 			ideas = append(ideas, slices.DeleteFunc(parsed.Motion, func(i motionIdea) bool { return unwanted(i.step().Request) != "" })...)
-			if list = motion.keep(ideas); len(list) < motionIdeasCount && !asked {
+			if parsed.list = motion.keep(ideas); len(parsed.list) < motionIdeasCount && !asked {
 				asked = true
-				return motion.more(len(list))
+				return motion.more(len(parsed.list))
 			}
 		} else {
-			list = steps(parsed.Steps, unwanted)
+			parsed.list = steps(parsed.Steps, unwanted)
 		}
-		if len(list) == 0 {
+		if len(parsed.list) == 0 {
 			return "Your reply held no usable ideas."
 		}
 		return ""
-	}
-	var err error
-	if image != "" {
-		messages := Written(a, instruction(true), text)
-		messages[1].Images = []string{image}
-		_, err = asking.Write(ctx, messages, s.Texts().AskCloudVision, check)
-	}
-	if image == "" || errors.Is(err, choosing.ErrCloudOut) && len(list) == 0 {
-		_, err = asking.Write(ctx, Written(a, instruction(false), text), s.Texts().AskCloud, check)
-	}
-	switch {
-	case err == nil || len(list) > 0:
-		// The ideas a first reply held stand when asking for more fails.
-		return list, nil
-	case cloudOnly && !s.away(ctx):
-		return nil, err
-	case errors.Is(err, radiance.ErrRefused):
-		return nil, err
-	case errors.Is(err, ErrReply):
-		slog.Warn("The cloud assistant model's next steps were unusable; a Radiance chat model writes them", "model", s.Assistant.Model)
-	case !errors.Is(err, choosing.ErrCloudOut):
-		return nil, err
-	}
-	model, err := local()
-	if err != nil {
-		return nil, err
-	}
-	seeing := false
-	if image != "" {
-		if m, mErr := s.Texts().Model(ctx, a, model); mErr == nil && m.Capabilities.ImageInput {
-			seeing = true
-		}
-	}
-	messages := Written(a, instruction(seeing), text)
-	if seeing {
-		messages[1].Images = []string{image}
-	}
-	if _, err = choosing.WriteAs(ctx, s.Texts(), a, model, messages, check); len(list) > 0 {
-		return list, nil
-	}
-	return nil, err
+	})
+	return reply.list, err
 }
 
 type NextStepsQuery struct {

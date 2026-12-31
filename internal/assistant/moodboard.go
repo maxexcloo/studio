@@ -220,25 +220,10 @@ func (s *Service) boardLook(ctx context.Context, a accounts.Account, models []ra
 	blind := Written(a, instruction, string(text))
 	seeing := slices.Clone(blind)
 	seeing[1].Images = images
-	ctx = choosing.WithAccount(ctx, a)
-	parsed, err := reply{}, choosing.ErrCloudOut
-	if len(images) > 0 {
-		parsed, err = asking.Write(ctx, seeing, s.Texts().AskCloudVision, check)
-		if errors.Is(err, choosing.ErrCloudOut) {
-			if model, ok := s.Assistant.LocalVision(ctx, models, true); ok {
-				parsed, err = choosing.WriteAs(ctx, s.Texts(), a, s.Assistant.Named(ctx, model), seeing, check)
-			}
-		}
+	if len(images) == 0 {
+		seeing = nil
 	}
-	if errors.Is(err, choosing.ErrCloudOut) {
-		parsed, err = asking.Write(ctx, blind, s.Texts().AskCloud, check)
-	}
-	if errors.Is(err, choosing.ErrCloudOut) {
-		var model string
-		if model, err = s.Texts().LocalModel(ctx, a, ""); err == nil {
-			parsed, err = choosing.WriteAs(ctx, s.Texts(), a, model, blind, check)
-		}
-	}
+	parsed, err := choosing.InOrder(ctx, s.Texts(), a, choosing.Request{Seeing: seeing, Blind: blind}, check)
 	out.Name, out.Brief, out.Look, out.Prompt = parsed.Name, parsed.Brief, parsed.Look, parsed.Prompt
 	return err
 }
