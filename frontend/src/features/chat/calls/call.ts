@@ -1,8 +1,8 @@
 // A generation call's inputs as its card shows them and Edit & Run changes them, read from and
 // written back to the arguments of the tool it called.
 
-import type { AssistantArea } from "../../api/types.gen";
-import { isRecord } from "../../lib/values/is-record";
+import type { AssistantArea } from "../../../api/types.gen";
+import { isRecord } from "../../../lib/values/is-record";
 
 type Args = Record<string, unknown>;
 

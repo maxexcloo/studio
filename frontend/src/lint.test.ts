@@ -31,11 +31,11 @@ const naming = (path: string) => [
 const cases = {
   "feature-layers": ["features/gallery/toolbar.tsx", "../../app/pages/pages", "../viewer/viewer"],
   "feature-parts": [
-    "features/chat/tool.tsx",
+    "features/chat/chat.tsx",
     "../composer/draft/draft",
     "../composer/draft/saved-draft",
   ],
-  "plugin-imports": ["features/chat/tool.tsx", "../../lib/history/link", "../dream/dream"],
+  "plugin-imports": ["features/chat/chat.tsx", "../../lib/history/link", "../dream/dream"],
 };
 
 for (const [rule, [from, may, not]] of Object.entries(cases)) {
@@ -75,17 +75,17 @@ const globs: Record<string, { valid: string[][]; invalid: string[][] }> = {
   },
   "feature-parts": {
     valid: [
-      ["features/chat/tool.tsx", 'import.meta.glob("../composer/draft/draft.*");'],
-      ["features/chat/tool.tsx", 'import.meta.glob("../../ui/fields/switch.*");'],
+      ["features/chat/chat.tsx", 'import.meta.glob("../composer/draft/draft.*");'],
+      ["features/chat/chat.tsx", 'import.meta.glob("../../ui/fields/switch.*");'],
     ],
     invalid: [
-      ["features/chat/tool.tsx", 'import.meta.glob("../composer/draft/*.ts");'],
-      ["features/chat/tool.tsx", 'import.meta.glob("../*/draft/*.ts");'],
+      ["features/chat/chat.tsx", 'import.meta.glob("../composer/draft/*.ts");'],
+      ["features/chat/chat.tsx", 'import.meta.glob("../*/draft/*.ts");'],
     ],
   },
   "plugin-imports": {
-    valid: [["features/chat/tool.tsx", 'import.meta.glob("./*.tsx");']],
-    invalid: [["features/chat/tool.tsx", 'import.meta.glob("../*/dream.tsx");']],
+    valid: [["features/chat/chat.tsx", 'import.meta.glob("./*.tsx");']],
+    invalid: [["features/chat/chat.tsx", 'import.meta.glob("../*/dream.tsx");']],
   },
 };
 for (const [rule, { valid, invalid }] of Object.entries(globs)) {

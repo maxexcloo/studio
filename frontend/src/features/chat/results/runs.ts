@@ -1,4 +1,4 @@
-import type { StoreJob } from "../../api/types.gen";
+import type { StoreJob } from "../../../api/types.gen";
 
 /** What of a card's jobs its controls act on: what waits, what runs, and what failed and Activity still lists. */
 export function cardWork(jobs: (StoreJob | undefined)[], queue: Pick<StoreJob, "id">[]) {

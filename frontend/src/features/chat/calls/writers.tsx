@@ -1,16 +1,16 @@
 import { ChevronDown } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
-import type { StoreJob } from "../../api/types.gen";
-import { finished } from "../../data/items/jobs";
-import { shared } from "../../queries/client/client";
-import { same } from "../../queries/jobs/job-batch";
-import { useChatModels } from "../../queries/models/assistant";
-import { useModelName } from "../../queries/models/models";
-import { Button } from "../../ui/buttons/button";
-import { Icon } from "../../ui/marks/icon";
-import type { PromptSteps } from "../composer/draft/prompt-steps";
-import { JobPromptHistory } from "../viewer/details/prompt-history";
+import type { StoreJob } from "../../../api/types.gen";
+import { finished } from "../../../data/items/jobs";
+import { shared } from "../../../queries/client/client";
+import { same } from "../../../queries/jobs/job-batch";
+import { useChatModels } from "../../../queries/models/assistant";
+import { useModelName } from "../../../queries/models/models";
+import { Button } from "../../../ui/buttons/button";
+import { Icon } from "../../../ui/marks/icon";
+import type { PromptSteps } from "../../composer/draft/prompt-steps";
+import { JobPromptHistory } from "../../viewer/details/prompt-history";
 
 /** The chat models' names by ID, read once for every reply and card. */
 const chatNames = shared(() => {

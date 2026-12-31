@@ -1,0 +1,343 @@
+import { ChevronDown, CircleAlert, Ellipsis, Pencil, Repeat2, Shuffle } from "lucide";
+import { createMemo, createSignal, flush, For, Show } from "solid-js";
+
+import type { StoreJob } from "../../../api/types.gen";
+import { queries } from "../../../data/cache/queries";
+import { useAppNavigate } from "../../../lib/history/navigate";
+import { desktop } from "../../../lib/screen/viewport";
+import { count } from "../../../lib/values/format";
+import { isAdmin, useMe } from "../../../queries/account/settings";
+import { queryClient } from "../../../queries/client/client";
+import { same, useJobs } from "../../../queries/jobs/job-batch";
+import { useLoraStrength } from "../../../queries/library/library";
+import { fetchItem } from "../../../queries/media/media";
+import { useModelName } from "../../../queries/models/models";
+import { Button } from "../../../ui/buttons/button";
+import { Spinner } from "../../../ui/marks/empty";
+import { ErrorMessage } from "../../../ui/marks/error-message";
+import { Icon } from "../../../ui/marks/icon";
+import { Menu, type MenuItem } from "../../../ui/menus/menu";
+import { Highlighted } from "../../../ui/text/markdown-code";
+import { pickCharacter } from "../../composer/characters/reference-characters";
+import { composeDraft, composeVoices, recreate, updateDraft } from "../../composer/draft/draft";
+import { ABOUT } from "../../items/menus/about";
+import type { useItemActions } from "../../items/menus/actions";
+import { askedSize } from "../../models/profile";
+import { toolOutcome } from "../answers/tools";
+import { Act } from "../results/card-actions";
+import { Results } from "../results/results";
+import { jobGroups } from "../results/runs";
+import { callCharacters, type CallInputs, callInputs, callVerbs } from "./call";
+import { CallEditor } from "./call-editor";
+import { Inputs } from "./call-inputs";
+import { useRunCall } from "./queries";
+import { Unfolded } from "./unfolded";
+import { Writers, writtenBy } from "./writers";
+
+/**
+ * Puts a generate call's characters in the draft opened from it, as the call's own words and
+ * pictures leave out what Studio added for them: those its result shows, else those it names.
+ */
+async function takeCharacters(json: string | undefined, result?: number) {
+  const item = result && (await fetchItem(result));
+  const named = callCharacters(json);
+  const saved = (await queryClient.fetchQuery(queries.characters())) ?? [];
+  flush();
+  for (const c of saved)
+    if (item ? item.characters?.includes(c.id) : named.includes(c.name.toLowerCase()))
+      pickCharacter(c, true);
+}
+
+export type SharedActions = ReturnType<typeof useItemActions>;
+
+/**
+ * A call that makes something as one card: what it is making or made, with its model and shape,
+ * and Open for the gallery narrowed to what it made; then its prompts, LoRAs and the items it
+ * starts from, why it failed, and its results, which open the viewer, by model where several make them. Its menu runs it again,
+ * changes it first or opens it in the Composer; admins can unfold its arguments.
+ */
+export function Generation(props: {
+  name: string;
+  title: string;
+  arguments?: string;
+  pending: boolean;
+  outcome: ReturnType<typeof toolOutcome>;
+  writers?: string[];
+  rerun: boolean;
+  conversation: string;
+  callId: string;
+  busy: boolean;
+  actions: boolean;
+  itemActions?: SharedActions;
+  followUps?: () => StoreJob[];
+}) {
+  const me = useMe();
+  const navigate = useAppNavigate();
+  const run = useRunCall();
+  const [editing, setEditing] = createSignal(false);
+  const [details, setDetails] = createSignal(false);
+  const raw = () => (isAdmin(me) ? props.arguments : undefined);
+  const detailsToggle = (alone?: boolean) => (
+    <Button
+      variant="ghost"
+      size="sm"
+      class={alone ? "-ml-3" : undefined}
+      tone="muted"
+      aria-expanded={details()}
+      onClick={() => setDetails((d) => !d)}
+    >
+      Details
+      <Icon of={ChevronDown} class={["transition-transform", { "rotate-180": details() }]} />
+    </Button>
+  );
+  const inputs = createMemo(() => callInputs(props.name, props.arguments));
+  const jobs = useJobs(() => props.outcome.jobs);
+  const known = createMemo(() => jobs.list().filter((j): j is StoreJob => !!j));
+  const running = () => props.pending || jobs.loading() || known().some((j) => busy.has(j.status));
+  const failed = () =>
+    !!props.outcome.error ||
+    (!running() && known().length > 0 && known().every((j) => j.status === "failed"));
+  const made = createMemo(
+    () => known().flatMap((j) => (j.status === "done" ? (j.results ?? []) : [])),
+    { equals: (a, b) => a.length === b.length && a.every((x, i) => x.id === b[i]!.id) },
+  );
+  const groups = createMemo(() => jobGroups(jobs.list()), {
+    equals: (a, b) => a.length === b.length && a.every((g, i) => same(g, b[i]!)),
+  });
+  const models = createMemo(() => [...new Set(known().map((j) => j.model))], { equals: same });
+  const sets = () => new Set(known().map((j) => j.setId)).size;
+  /** What sets a group apart from the card's others: its subject, its model, and what it makes. */
+  const heading = (group: StoreJob[]) =>
+    groups().length > 1 && group[0]
+      ? [
+          sets() > 1 && group[0].setTitle,
+          models().length > 1 && name(group[0].model),
+          madeLabel(group),
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : undefined;
+  const name = useModelName();
+  const label = () => {
+    const [doing, done] = callVerbs(
+      props.name,
+      known().length > 0 && known().every((j) => j.action === "extend"),
+    );
+    const what = madeLabel(known());
+    if (!known().length) return running() ? doing : props.title;
+    if (running()) return `${doing} ${what}`;
+    return failed() ? `${what} Failed` : `${done} ${what}`;
+  };
+  const shape = ({ kind, requestSummary: s }: StoreJob) =>
+    s?.aspectRatio ?? (s?.size && askedSize(kind, s.size));
+  const detail = () =>
+    [
+      props.outcome.person && "Run by You",
+      // Several models each head their own results instead.
+      known().length
+        ? models().length === 1 && name(models()[0]!)
+        : inputs()?.model && name(inputs()!.model),
+      known().map(shape)[0] ?? inputs()?.aspect,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  const open = () =>
+    navigate(
+      `/${made().every((r) => r.kind === "video") ? "videos" : made().every((r) => r.kind === "audio") ? "audio" : "images"}?ids=${made()
+        .map((r) => r.id)
+        .join(",")}`,
+    );
+  const strengthOf = useLoraStrength();
+  const toComposer = async (i: CallInputs) => {
+    const history = writtenBy(i.prompts[0], props.writers);
+    if ((props.name === "reuse" || props.name === "more_like_this") && i.items[0]) {
+      recreate(await fetchItem(i.items[0]!));
+      if (i.prompts[0]) updateDraft({ prompt: i.prompts[0], history });
+    } else if (i.kind === "audio")
+      await composeVoices(i.items, i.transcripts, {
+        prompt: i.prompts[0] ?? "",
+        history,
+        ...(i.model && { model: i.model }),
+        ...(i.count && { count: i.count }),
+        ...(i.seconds && { seconds: i.seconds }),
+        ...(i.instructions && { instructions: i.instructions }),
+        ...(i.voice && { voice: i.voice }),
+      });
+    else
+      composeDraft(i.kind, {
+        prompt: i.prompts[0] ?? "",
+        history,
+        ...(i.model && { model: i.model }),
+        ...(i.aspect && { aspect: i.aspect }),
+        ...(i.count && { count: i.count }),
+        loras: i.loras.map((l) => ({
+          name: l.name,
+          strength: l.strength ?? strengthOf(l.name),
+          enabled: true,
+        })),
+        references: props.name === "animate" ? i.items.slice(0, 1) : i.items,
+      });
+    if (props.name === "generate" && i.kind !== "audio")
+      await takeCharacters(props.arguments, made()[0]?.id);
+    navigate("/create");
+  };
+  const menu = (i: CallInputs): MenuItem[] => [
+    {
+      label: "Edit & Run…",
+      icon: <Icon of={Pencil} />,
+      disabled: props.busy,
+      onSelect: () => setEditing(true),
+    },
+    ...(!desktop()
+      ? [
+          {
+            label: "Run Again",
+            icon: <Icon of={Shuffle} />,
+            disabled: props.busy || run.isPending,
+            onSelect: () => run.mutate({ id: props.conversation, callId: props.callId }),
+          },
+        ]
+      : []),
+    {
+      label: "Recreate in Composer",
+      description: ABOUT.toComposer,
+      divider: true,
+      icon: <Icon of={Repeat2} />,
+      disabled: !i.items.length && !i.prompts.length,
+      onSelect: () => void toComposer(i),
+    },
+  ];
+  return (
+    // As wide as its results, and the full width while its editor is open.
+    <div
+      class={[
+        "max-w-full min-w-0 space-y-2 rounded-lg border border-border bg-surface p-3",
+        editing() ? "w-full" : "w-fit",
+      ]}
+    >
+      <div class="flex min-h-8 min-w-0 items-center gap-2 text-sm">
+        <Show when={running()}>
+          <Spinner />
+        </Show>
+        <Show when={failed()}>
+          <Icon of={CircleAlert} class="size-4 shrink-0 text-danger" />
+        </Show>
+        <span class="shrink-0 font-medium">{label()}</span>
+        <span class="min-w-0 flex-1 truncate text-muted">{detail()}</span>
+        <Show when={made().length}>
+          <Button
+            variant="ghost"
+            size="sm"
+            tone="muted"
+            title="Shows these results in the gallery."
+            class="-my-1 shrink-0"
+            onClick={open}
+          >
+            Open
+          </Button>
+        </Show>
+        <Show when={desktop() && props.rerun && inputs()}>
+          <Act
+            label="Run Again"
+            icon={<Icon of={Shuffle} />}
+            disabled={props.busy || run.isPending}
+            onClick={() => run.mutate({ id: props.conversation, callId: props.callId })}
+          />
+        </Show>
+        <Show when={props.rerun && inputs()}>
+          {(i) => (
+            <Menu
+              label="More"
+              placement="bottom-end"
+              items={() => menu(i())}
+              trigger={(t) => (
+                <Button
+                  {...t}
+                  variant="ghost"
+                  size="sm"
+                  label="More"
+                  class="-my-1 -mr-1 shrink-0"
+                  tone="muted"
+                >
+                  <Icon of={Ellipsis} />
+                </Button>
+              )}
+            />
+          )}
+        </Show>
+      </div>
+      <Show when={inputs()}>{(i) => <Inputs inputs={i()} />}</Show>
+      <Writers models={props.writers ?? []} jobs={known()} />
+      <Show when={props.outcome.error}>{(error) => <ErrorMessage>{error()}</ErrorMessage>}</Show>
+      <Show when={props.outcome.jobs.length}>
+        <For each={groups()} keyed={false}>
+          {(group, i) => {
+            const list = () => group().map((at) => jobs.list()[at]);
+            const shown = () => list().filter((j): j is StoreJob => !!j);
+            return (
+              <Results
+                heading={heading(shown())}
+                media={i ? [] : props.outcome.media}
+                jobs={group().map((at) => props.outcome.jobs[at]!)}
+                resolvedJobs={list}
+                reading={jobs.loading}
+                aspect={inputs()?.aspect}
+                actions={props.actions}
+                itemActions={props.itemActions}
+                followUps={props.followUps}
+                lead={i === groups().length - 1 && raw() && detailsToggle()}
+              />
+            );
+          }}
+        </For>
+      </Show>
+      <Show when={raw() && !props.outcome.jobs.length}>{detailsToggle(true)}</Show>
+      <Show when={raw() && details()}>
+        <Unfolded
+          text={pretty(raw()!)}
+          onClose={() => setDetails(false)}
+          class="expand font-mono text-xs"
+        >
+          <Highlighted text={pretty(raw()!)} lang="json" />
+        </Unfolded>
+      </Show>
+      <Show when={editing() && inputs()}>
+        {(i) => (
+          <CallEditor
+            chat={props.conversation}
+            call={{ id: props.callId, name: props.name, arguments: props.arguments }}
+            inputs={i()}
+            onClose={() => setEditing(false)}
+          />
+        )}
+      </Show>
+    </div>
+  );
+}
+
+/** A call's arguments laid out for reading. */
+const pretty = (json: string) => {
+  try {
+    return JSON.stringify(JSON.parse(json), null, 2);
+  } catch {
+    return json;
+  }
+};
+
+const busy = new Set(["queued", "running", "cancelling"]);
+
+/** What a generation's runs make: "4 Images", "1 Video", "1 Audio". */
+function madeLabel(jobs: StoreJob[]) {
+  const videos = jobs.filter((j) => j.kind === "video").length;
+  const audio = jobs.filter((j) => j.kind === "audio").length;
+  const images = jobs
+    .filter((j) => j.kind !== "video" && j.kind !== "audio")
+    .reduce((n, j) => n + (j.requestSummary?.count ?? 1), 0);
+  return [
+    images && count(images, "Image"),
+    videos && count(videos, "Video"),
+    audio && count(audio, "Audio", "Audio"),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}

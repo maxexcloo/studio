@@ -37,8 +37,8 @@ import { current } from "./conversation/current";
 import { useOpenChat } from "./conversation/open-chat";
 import { chatItems, updateChat, useChats } from "./conversation/queries";
 import { exportChat } from "./export";
-import { menuOpen } from "./menu-open";
 import { useProjectMenu } from "./project-menu";
+import { menuOpen } from "./results/menu-open";
 import { copyLinks, shareRows, useChatLinks } from "./share";
 import { useIsUnread } from "./unread/unread";
 

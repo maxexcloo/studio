@@ -1,18 +1,18 @@
 import type { JSX } from "@solidjs/web";
 import { GitFork, ImagePlus, Trash2 } from "lucide";
 
-import type { ChatMessage, ChatStats } from "../../api/types.gen";
-import { elapsed } from "../../lib/values/format";
-import { reportError } from "../../queries/client/client";
-import { Icon } from "../../ui/marks/icon";
-import { Menu, type MenuItem, MoreButton } from "../../ui/menus/menu";
-import { CopyButton } from "../../ui/notices/copy-button";
-import type { Stat } from "../../ui/rows/stat-table";
-import { setDeletingMessage } from "./conversation/asked";
-import { useOpenChat } from "./conversation/open-chat";
-import { useForkChat } from "./conversation/queries";
-import { sendMessage } from "./conversation/send";
-import { menuOpen } from "./menu-open";
+import type { ChatMessage, ChatStats } from "../../../api/types.gen";
+import { elapsed } from "../../../lib/values/format";
+import { reportError } from "../../../queries/client/client";
+import { Icon } from "../../../ui/marks/icon";
+import { Menu, type MenuItem, MoreButton } from "../../../ui/menus/menu";
+import { CopyButton } from "../../../ui/notices/copy-button";
+import type { Stat } from "../../../ui/rows/stat-table";
+import { setDeletingMessage } from "../conversation/asked";
+import { useOpenChat } from "../conversation/open-chat";
+import { useForkChat } from "../conversation/queries";
+import { sendMessage } from "../conversation/send";
+import { menuOpen } from "../results/menu-open";
 
 /** How a reply was written, as labelled figures; what wasn't measured has no value. */
 export function replyStats(stats: ChatStats): Stat[] {

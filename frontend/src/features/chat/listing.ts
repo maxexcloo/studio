@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/solid-query";
 import { createEffect, createMemo, createSignal } from "solid-js";
 
 import type { ChatMessage, StoreJob } from "../../api/types.gen";
-import { isViewer, listing, setListing } from "../../app/viewer/viewer-link";
+import { isViewer, setListing } from "../../app/viewer/viewer-link";
 import { queryClient, ready } from "../../queries/client/client";
 import { same, useJobs } from "../../queries/jobs/job-batch";
 import { toolOutcome } from "./answers/tools";
@@ -82,6 +82,3 @@ export function useChatListing(
     },
   );
 }
-
-/** The open chat's address, which a viewer over one of its items is opened from. */
-export const chatPage = () => listing()?.from;

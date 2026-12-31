@@ -458,6 +458,18 @@ export const PARTS: Record<string, Record<string, Part>> = {
       job: "What is written and not yet sent: each chat's text, kept until it is sent or the account has it, and a message's attachments.",
       open: [],
     },
+    results: {
+      job: "What a call made or found, as tiles: how they lie, what is still to come, their run's controls and the actions under them.",
+      open: [],
+    },
+    calls: {
+      job: "A reply's tool calls as cards: what each made or read, running one again or changed, a question, plan or call that waits for the person, and who wrote its prompts.",
+      open: [],
+    },
+    message: {
+      job: "One message or reply: its words, reasoning, sent files, actions, versions and the runs it made.",
+      open: [],
+    },
     ".": {
       job: "Chat's screens, still to be divided, with its keys; and what it loads ahead and does with its events.",
       open: ["events", "plugin", "preset-form", "preset-queries"],

@@ -2,8 +2,8 @@ import type { JSX } from "@solidjs/web";
 import { ChevronDown, CircleAlert, Sparkles } from "lucide";
 import { createSignal, Show } from "solid-js";
 
-import { Spinner } from "../../ui/marks/empty";
-import { Icon } from "../../ui/marks/icon";
+import { Spinner } from "../../../ui/marks/empty";
+import { Icon } from "../../../ui/marks/icon";
 import { fold, tapToClose } from "./unfolded";
 
 /**

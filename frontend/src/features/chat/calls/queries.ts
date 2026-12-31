@@ -1,9 +1,9 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
 
-import { api } from "../../api/client";
-import type { JSONValue } from "../../api/types.gen";
-import { queryClient, shared } from "../../queries/client/client";
-import { chatQueries } from "./conversation/cache";
+import { api } from "../../../api/client";
+import type { JSONValue } from "../../../api/types.gen";
+import { queryClient, shared } from "../../../queries/client/client";
+import { chatQueries } from "../conversation/cache";
 
 /** The tools chat offers, by name, with their titles. */
 export const useChatTools = shared(() =>
