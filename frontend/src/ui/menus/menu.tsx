@@ -7,7 +7,7 @@ import { useBack } from "../../lib/history/back";
 import { desktop, standalone } from "../../lib/screen/viewport";
 import { Button, type ButtonProps } from "../buttons/button";
 import { swallowClick } from "../layers/backdrop";
-import { closeFocus, focus, useOverlay } from "../layers/overlay";
+import { closeFocus, focus, openedFrom, useOverlay } from "../layers/overlay";
 import { Icon } from "../marks/icon";
 import { CheckBox } from "../marks/selection-marks";
 import { type Batch, normaliseMenu, useSubmenu } from "./menu-items";
@@ -507,8 +507,12 @@ export function Menu(props: {
   const close = () => setOpen(false);
   const tap = useOverlay(open, close);
   let content: HTMLElement | undefined;
+  /** What had focus as the menu opened: its button, after a key. */
+  let opener: HTMLElement | undefined;
   const show = (next: boolean) => {
     if (next) {
+      const at = document.activeElement;
+      opener = at instanceof HTMLElement && at !== document.body ? at : undefined;
       opening(close);
       setModal(!!document.querySelector("[role=dialog]:not([inert], [inert] *)"));
       props.onOpen?.();
@@ -564,8 +568,10 @@ export function Menu(props: {
                 onCloseAutoFocus={(e: Event) => {
                   closeFocus(e);
                   const at = document.activeElement;
-                  if (at instanceof HTMLElement && at !== document.body && !content?.contains(at))
+                  if (at instanceof HTMLElement && at !== document.body && !content?.contains(at)) {
+                    openedFrom(at, opener);
                     queueMicrotask(() => focus(at));
+                  }
                 }}
                 class={[
                   PANEL,

@@ -4,6 +4,7 @@ import { expect, isPhone, test, unique } from "./fixtures";
 import { closeViewer, shown, swipe, viewerReady } from "./helpers";
 import {
   answered,
+  chatWithReply,
   createChat,
   log,
   messageBox,
@@ -506,4 +507,47 @@ test("A reload partway up a chat comes back to the message being read, and at it
   await page.reload();
   await expect(read).toBeInViewport();
   await expect.poll(async () => Math.abs((await place()) - before)).toBeLessThan(3);
+});
+
+test("Going back to a chat left partway up comes back to the message being read, unless more has come", async ({
+  page,
+  request,
+}) => {
+  const other = await chatWithReply(request, "Elsewhere", "Over here.");
+  const chat = await createChat(request, "Left Partway");
+  await openChat(page, chat);
+  for (const turn of [1, 2, 3, 4]) {
+    const lines = Array.from({ length: 30 }, (_, line) => `Line ${turn}.${line + 1}`);
+    await say(page, `fixture:reply ${lines.join("\n\n")}\n\nReply ${turn} end.`);
+    await expect(log(page).getByText(`Reply ${turn} end.`, { exact: true })).toBeInViewport();
+  }
+  const read = log(page).getByText("Line 2.15", { exact: true });
+  await read.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await expect(page.getByRole("button", { name: "Newest", exact: true })).toBeVisible();
+  const place = () => read.evaluate((el) => el.getBoundingClientRect().top);
+  const before = await place();
+  const go = async ({ title }: { title: string }) => {
+    // A phone's list is a page of its own.
+    if (isPhone(page)) await page.getByRole("button", { name: "Chats", exact: true }).click();
+    await page.getByRole("link", { name: new RegExp(`^${title} `) }).click();
+    await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
+  };
+  await go(other);
+  await expect(log(page).getByText("Over here.", { exact: true })).toBeInViewport();
+  await go(chat);
+  await expect(read).toBeInViewport();
+  await expect.poll(async () => Math.abs((await place()) - before)).toBeLessThan(3);
+  await go(other);
+  await request.post(`/api/plugins/chat/conversations/${chat.id}/messages`, {
+    data: { content: "fixture:reply More since." },
+  });
+  await expect
+    .poll(async () => {
+      const thread = await request.get(`/api/plugins/chat/conversations/${chat.id}`);
+      return ((await thread.json()) as { messages: { content?: string }[] }).messages.at(-1)
+        ?.content;
+    })
+    .toBe("More since.");
+  await go(chat);
+  await expect(log(page).getByText("More since.", { exact: true })).toBeInViewport();
 });

@@ -1,9 +1,10 @@
 import { useNavigate } from "@solidjs/router";
-import { createEffect, createSignal, Loading, onSettled, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, Loading, onSettled, Show } from "solid-js";
 
 import { page, scrollers } from "../../../app/pages/pages";
 import { goingTop } from "../../../lib/gestures/taps";
 import { leftAt, onLeave } from "../../../lib/history/left";
+import { onAccountReset } from "../../../lib/saved/account-reset";
 import { fadeIn, motionScale, reducedMotion } from "../../../lib/screen/motion";
 import { desktop } from "../../../lib/screen/viewport";
 import { onScrollFrame } from "../../../lib/scroll/scroll-frame";
@@ -20,7 +21,7 @@ import { jump, setJump } from "../conversation/asked";
 import { loadBackTo } from "../conversation/cache";
 import { chatAtList } from "../conversation/current";
 import { useShowVersion } from "../conversation/messages";
-import { useChat, useChatResults } from "../conversation/queries";
+import { messagesOf, useChat, useChatResults } from "../conversation/queries";
 import { isSending } from "../conversation/sending";
 import { NewChat } from "../list/new-chat";
 import { ToChats } from "../list/to-chats";
@@ -30,6 +31,15 @@ import { useChatLinks } from "../menu/share";
 import { Failed } from "../message/bubbles";
 import { useUnread } from "../unread/unread";
 import { Messages, NEW_CHAT } from "./messages";
+
+/**
+ * Where each chat was left partway up: the message at the top of the view, how far below the top it
+ * sat, and the newest message then, as a chat with more since opens at its end or first unread.
+ */
+type Place = { message: number; top: number; newest?: number };
+const places = new Map<string, Place>();
+onAccountReset(() => places.clear());
+const newestOf = (id: string) => messagesOf(id).findLast((m) => !m.queue && !isSending(m))?.id;
 
 /** One conversation: header, messages and the message box. Follows new text only while the end is in view. */
 export function Thread(props: { id: string }) {
@@ -83,6 +93,8 @@ export function Thread(props: { id: string }) {
   // Away from the end, the first message in view stays put as what is above it changes size:
   // earlier messages mount, tiles arrive.
   let anchor: { el: HTMLElement; at: number } | undefined;
+  /** Where the open chat is read to, once its reader has scrolled up. */
+  let place: Place | undefined;
   const placeOf = (el: HTMLElement) =>
     el.getBoundingClientRect().top - content.getBoundingClientRect().top;
   const mark = () => {
@@ -101,6 +113,8 @@ export function Thread(props: { id: string }) {
     while (rows[first] && !rows[first]!.dataset.message) first++;
     const el = rows[first];
     anchor = el && { at: placeOf(el), el };
+    if (el)
+      place = { message: Number(el.dataset.message), top: el.getBoundingClientRect().top - top };
   };
   /** Puts the anchor back where it was; returns how far that scrolled. */
   const hold = () => {
@@ -117,22 +131,28 @@ export function Thread(props: { id: string }) {
     lastTop = pane.scrollTop;
     return by;
   };
-  // A reload partway up comes back to the message being read, held there as those around it load
-  // until the reader takes over. Read at its end, a chat opens there as any other.
-  const left = leftAt<{ chat: string; message: number; top: number }>("chat");
+  // A reload partway up, or going back to a chat left there, comes back to the message being read,
+  // held there as those around it load until the reader takes over. Read at its end, a chat opens there.
+  const reloaded = leftAt<Place & { chat: string }>("chat");
+  if (reloaded) places.set(reloaded.chat, reloaded);
+  const left = createMemo(() => {
+    const at = places.get(props.id);
+    return at && (at.newest === undefined || at.newest === newestOf(props.id)) ? at : undefined;
+  });
   let returning = false;
   const goBack = () => {
-    const el = pane.querySelector(`[data-message="${left!.message}"]`);
+    const to = left();
+    if (!to) return;
+    const el = pane.querySelector(`[data-message="${to.message}"]`);
     if (el) {
-      pane.scrollTop +=
-        el.getBoundingClientRect().top - pane.getBoundingClientRect().top - left!.top;
+      pane.scrollTop += el.getBoundingClientRect().top - pane.getBoundingClientRect().top - to.top;
       lastTop = pane.scrollTop;
       lastHeight = pane.clientHeight;
       markAway(lastTop, lastHeight, pane.scrollHeight);
     } else if (
       pane.querySelector("[data-message]") &&
       // Unless the page that holds it is still being read.
-      !(chat.isSuccess && (chat.data.nextBefore ?? 0) > left!.message)
+      !(chat.isSuccess && (chat.data.nextBefore ?? 0) > to.message)
     ) {
       returning = false;
       atEnd = true;
@@ -211,7 +231,12 @@ export function Thread(props: { id: string }) {
   createEffect(
     () => props.id,
     (id, was) => {
-      returning = !was && id === left?.chat;
+      if (was && was !== id) {
+        if (atEnd) places.delete(was);
+        else if (place) places.set(was, { ...place, newest: newestOf(was) });
+      }
+      place = undefined;
+      returning = !!left() && !found();
       atEnd = !returning;
       anchor = undefined;
       setAway(false);
@@ -239,7 +264,7 @@ export function Thread(props: { id: string }) {
   createEffect(
     () => {
       if (conversation()?.id !== props.id) return undefined;
-      const at = found() ?? (props.id === left?.chat ? left.message : undefined);
+      const at = found() ?? left()?.message;
       return at && unreadPage(at) ? at : undefined;
     },
     (at) => {
@@ -370,7 +395,7 @@ export function Thread(props: { id: string }) {
                   <Messages
                     id={props.id}
                     scroller={() => (live() ? scroller() : undefined)}
-                    from={found() ?? (props.id === left?.chat ? left.message : unread()?.first)}
+                    from={found() ?? left()?.message ?? unread()?.first}
                   />
                 </Loading>
               </Show>

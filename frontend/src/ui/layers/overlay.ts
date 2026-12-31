@@ -105,10 +105,21 @@ export const firstControl = (body?: () => HTMLElement | undefined) => (overlay: 
     ? (seen(overlay, "[autofocus]") ?? seen(body?.(), CONTROL) ?? seen(overlay, CONTROL))
     : firstField(overlay);
 
+/** The menu button behind each dialog a menu's row opened, as the row itself is gone by its closing. */
+const openers = new WeakMap<Element, HTMLElement>();
+/** Has the dialog holding `at` give focus back to `opener` as it closes. */
+export const openedFrom = (at: Element, opener: HTMLElement | undefined) => {
+  const dialog = at.closest("[role=dialog]");
+  if (dialog && opener && !dialog.contains(opener)) openers.set(dialog, opener);
+};
+
 /**
  * Kobalte's focus on closing: back to the trigger after a key, and nowhere after a tap or click,
  * where WebKit would ring the refocused trigger, or show a tile's focus look, as if keyed to.
  */
 export const closeFocus = (e: Event) => {
-  if (!keyed) e.preventDefault();
+  const opener = openers.get(e.currentTarget as Element);
+  if (keyed && !opener?.isConnected) return;
+  e.preventDefault();
+  if (keyed) focus(opener);
 };
