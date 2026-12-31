@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"database/sql"
 	"net/http/httptest"
+	"slices"
 	"testing"
 	"time"
 
@@ -157,5 +158,54 @@ func furthestBehind(t *testing.T, written, rests bool, unseen int, why string) {
 	}
 	if got, _ := s.passed.Load(kindOf{a.ID, "video"}); cmp.Or(got, any("")) != any(why) {
 		t.Errorf("Dream went on without a video as %v, want %q", got, why)
+	}
+}
+
+// Once no kind has anything to make, Dream says why: what waits to be judged goes before a
+// comparison too large for what today allows.
+func TestDreamSaysWhyNoKindHasAnythingToMake(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		kinds   []string
+		message string
+	}{
+		"a comparison is too large": {kinds: []string{"image"}, message: "Daily Limit Reached"},
+		"a video waits unseen too":  {kinds: []string{"image", "video"}, message: "Waiting on 1 Video to Judge"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			ctx := t.Context()
+			db, a := dreamtest.ScreenStore(t)
+			if err := library.Migrate(ctx, db); err != nil {
+				t.Fatal(err)
+			}
+			g := dreamtest.Shelf{T: t, DB: db, A: a}
+			g.Exec(`INSERT INTO dream_accounts(account_id,paused,status,error,settings) VALUES (?,0,'learning','','{"mixComparisons":100,"pauseAfterUnseenVideos":1}')`, a.ID)
+			videos := 0
+			if slices.Contains(c.kinds, "video") {
+				g.Card("video", "explore", "ready", nil)
+				videos = 4
+			}
+			upstream := httptest.NewServer(radiancefake.New())
+			t.Cleanup(upstream.Close)
+			client := radiance.New(upstream.URL, "fixture")
+			s := New(&core.Service{Store: db, Core: dreamtest.Tasted(db, client), Radiance: client, Publish: func(int64, string, any) error { return nil },
+				Queue: queue.New(ctx, db, nil, nil, nil), Enabled: func(string) bool { return false }, ImageLimit: 1, VideoLimit: videos, UnseenLimit: 100,
+				ReadModels: dreaming(radiancefake.ImageModel, radiancefake.VideoModel), Scheduler: core.NewScheduler()})
+			if err := s.step(ctx, a.ID); err != nil {
+				t.Fatal(err)
+			}
+			var message string
+			if err := db.Read(ctx, func(tx *sql.Tx) error {
+				return tx.QueryRow("SELECT error FROM dream_accounts").Scan(&message)
+			}); err != nil || message != c.message {
+				t.Fatalf("Dream says %q, %v; want %q", message, err, c.message)
+			}
+			for _, kind := range c.kinds {
+				if _, passed := s.passed.Load(kindOf{a.ID, kind}); !passed {
+					t.Errorf("Dream never tried the %s", kind)
+				}
+			}
+		})
 	}
 }
