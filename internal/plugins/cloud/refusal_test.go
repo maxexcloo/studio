@@ -194,6 +194,9 @@ func TestAModelThatMustThinkIsAskedAtLow(t *testing.T) {
 			if err := whole(cloud, asking.WithReasoningEffort(ctx, "medium")); err != nil || len(sent) != 2 || sent[1].Effort != "low" {
 				t.Errorf("%s, %s: a level it lacks: %v, %+v", name, way, err, sent)
 			}
+			if got := cloud.Instead("cloud/writer"); got["medium"] != "low" || got["off"] != "low" {
+				t.Errorf("%s, %s: asked instead: %v", name, way, got)
+			}
 		}
 	}
 	if namesEffort(&radiance.HTTPError{Status: 400, Message: "Refused by our content policy, which we make every effort to apply"}) {

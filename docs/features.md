@@ -105,7 +105,7 @@ Chat connects a text model to Studio's tools so it can write prompts, generate, 
 
 - **Attachments:** drop in gallery items, uploaded images, PDFs and text files (as supported by the chosen model).
 - **Batches:** each picture of a batch starts as soon as its prompt is written, and all of them are one run. Stopping or steering the reply keeps what has queued and starts nothing more.
-- **Thinking:** choose how hard a reasoning model thinks in the model picker, from the levels it has, up to Max. A chat on a cloud model starts at Low; more thinking takes longer. A model that turns a level down is asked at the nearest it has.
+- **Thinking:** choose how hard a reasoning model thinks in the model picker, from the levels it has, up to Max. A chat on a cloud model starts at Low; more thinking takes longer. A model that turns a level down is asked at the nearest it has, which the picker names beside it (`High · Medium`).
 - **Plans & Questions:** multi-step requests display their plan as steps finish, and Chat can ask structured questions with clickable options.
 - **Tool Calls:** inspect what each tool call ran, edit its arguments or open it in the composer to run again.
 - **Steer:** send a message while a reply is streaming to redirect it immediately or queue it for the next turn.

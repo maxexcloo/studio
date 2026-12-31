@@ -183,6 +183,8 @@ type Cloud struct {
 	// Models lists the gateway's chat models, each named "cloud/…", with their display names,
 	// contexts and whether each reads images.
 	Models func(ctx context.Context) ([]radiance.Model, error)
+	// Instead is what each thinking level a chat model has refused is asked at in its place, "" for the model's own.
+	Instead func(model string) map[string]string
 	// Generation is what a cloud generation model makes and takes, and whether the ID names one; nil
 	// without the Cloud plugin.
 	Generation func(id string) (capability.Set, bool)

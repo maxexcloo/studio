@@ -266,7 +266,7 @@ func (s *Service) ServeModels(ctx context.Context, a accounts.Account, _ plugin.
 			named = pool
 		}
 		card["name"] = modelrecords.Name(named, names[named.ID])
-		card["member"], card["thinking"] = m.Member, asking.ThinkingLevels(m)
+		card["member"], card["thinking"], card["thinkingInstead"] = m.Member, asking.ThinkingLevels(m), asking.Instead(s.Radiance, m.ID)
 		// Pickers leave out a model turned off or no administrator has reviewed unless it is the one chosen.
 		card["unreviewed"], card["disabled"] = unreviewed[m.ID], disabled[m.ID]
 		list = append(list, card)
@@ -274,8 +274,12 @@ func (s *Service) ServeModels(ctx context.Context, a accounts.Account, _ plugin.
 	slices.SortStableFunc(list, func(a, b any) int {
 		return cmp.Compare(a.(map[string]any)["name"].(string), b.(map[string]any)["name"].(string))
 	})
+	instead := s.Cloud.Instead
+	if instead == nil {
+		instead = func(string) map[string]string { return nil }
+	}
 	for _, m := range clouds {
-		list = append(list, map[string]any{"id": m.ID, "name": modelnames.FromCloudID(m.ID), "cloud": true, "thinking": asking.ThinkingLevels(m), "unreviewed": unreviewed[m.ID], "disabled": disabled[m.ID],
+		list = append(list, map[string]any{"id": m.ID, "name": modelnames.FromCloudID(m.ID), "cloud": true, "thinking": asking.ThinkingLevels(m), "thinkingInstead": instead(m.ID), "unreviewed": unreviewed[m.ID], "disabled": disabled[m.ID],
 			"max_model_len": m.MaxModelLen, "capabilities": map[string]bool{"documents": m.Capabilities.Documents, "image": m.Capabilities.ImageInput,
 				"reasoning": m.Capabilities.Reasoning}})
 	}

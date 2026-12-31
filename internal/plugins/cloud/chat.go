@@ -209,7 +209,7 @@ func (g chatGateway) cloud(samples *statistics.Store) (*plugin.Cloud, func(conte
 		}
 		return reply, err
 	}
-	shared := &plugin.Cloud{Chat: chat, Converse: converse, Models: listModels, Gateway: gateway, Embedders: embedders}
+	shared := &plugin.Cloud{Chat: chat, Converse: converse, Models: listModels, Instead: taken.of, Gateway: gateway, Embedders: embedders}
 	metrics, err := g.metrics()
 	if err != nil {
 		return nil, nil, err
@@ -223,6 +223,17 @@ func (g chatGateway) cloud(samples *statistics.Store) (*plugin.Cloud, func(conte
 // efforts are the reasoning efforts each cloud model has refused since Studio started, with what it is asked at
 // instead.
 type efforts struct{ instead sync.Map }
+
+// of is what each thinking level model has refused is asked at in its place, "" for the model's own.
+func (e *efforts) of(model string) map[string]string {
+	out := map[string]string{}
+	for _, level := range settings.Thinkings {
+		if other, ok := e.instead.Load(model + " " + strings.Replace(level, "off", "none", 1)); ok && level != "" {
+			out[level] = other.(string)
+		}
+	}
+	return out
+}
 
 // atEffort sends a request to model at an effort, or at what it was found to take in its place. One it refuses is
 // sent again at each of insteadOf in turn, until one isn't, which is remembered. A refusal that doesn't name the

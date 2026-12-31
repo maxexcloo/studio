@@ -82,7 +82,7 @@ func TestALevelGoesAsChosenUntilRadianceRefusesIt(t *testing.T) {
 	}))
 	defer server.Close()
 	const level = `{"error":{"code":"unsupported_value","param":"reasoning_effort","message":"'high' is not a level this model's chat template takes. It takes 'low', 'medium' and 'xhigh'"}}`
-	client, messages := radiance.New(server.URL, ""), []radiance.ChatMessage{{Role: "user", Content: "Hi"}}
+	messages := []radiance.ChatMessage{{Role: "user", Content: "Hi"}}
 	for name, c := range map[string]struct {
 		effort, refusal string
 		mapped          bool
@@ -103,14 +103,30 @@ func TestALevelGoesAsChosenUntilRadianceRefusesIt(t *testing.T) {
 		}
 		for way, delta := range map[string]func(string){"whole": nil, "watched": func(string) {}} {
 			sent = nil
-			if _, err := Ask(ctx, client, "m", messages, nil, delta); (err != nil) != c.fails || !slices.Equal(sent, c.want) {
+			if _, err := Ask(ctx, radiance.New(server.URL, ""), "m", messages, nil, delta); (err != nil) != c.fails || !slices.Equal(sent, c.want) {
 				t.Errorf("%s, %s: asked %v, want %v (%v)", name, way, sent, c.want, err)
 			}
 		}
 	}
 	mapped, refusal, sent = nil, level, nil
 	look := WithPreset(WithJob(t.Context(), "run-name"), &Preset{ChatPreset: settings.ChatPreset{Model: "m", Thinking: "high"}})
+	client := radiance.New(server.URL, "")
 	if _, err := See(look, client, "m", "Look.", nil); err != nil || !slices.Equal(sent, []asked{{"high", 12300}, {"medium", 6300}}) {
 		t.Errorf("a look at a picture asked %v: %v", sent, err)
+	}
+	// It is remembered, until the model no longer takes what it was asked at instead.
+	for _, step := range []struct {
+		card []string
+		want []asked
+		at   string
+	}{{card, []asked{{"medium", 6300}}, "medium"}, {[]string{"none", "low"}, []asked{{"medium", 6300}, {"high", 12300}, {"low", 2300}}, "low"}} {
+		card, sent = step.card, nil
+		client.InvalidateModels()
+		if _, err := See(look, client, "m", "Look.", nil); err != nil || !slices.Equal(sent, step.want) {
+			t.Errorf("once refused, asked %v, want %v: %v", sent, step.want, err)
+		}
+		if got := Instead(client, "m"); len(got) != 1 || got["high"] != step.at {
+			t.Errorf("asked instead: %v, want %s", got, step.at)
+		}
 	}
 }

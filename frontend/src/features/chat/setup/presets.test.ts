@@ -17,6 +17,7 @@ const model = (id: string, more: Partial<ChatModel> = {}): ChatModel => ({
   images: false,
   documents: false,
   thinking: [],
+  thinkingInstead: {},
   member: false,
   unreviewed: false,
   disabled: false,
