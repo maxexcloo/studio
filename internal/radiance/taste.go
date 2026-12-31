@@ -92,10 +92,14 @@ func (c *Client) Caption(ctx context.Context, model, imageURL string) (string, e
 func (c *Client) VisionReply(ctx context.Context, model, instruction string, images []string) (string, error) {
 	ctx, done := c.asking(ctx, model)
 	defer done()
+	ctx = WithReasoningEffort(ctx, cmp.Or(presetEffort(ctx, c.known(model)), "none"))
+	ask := func(ctx context.Context) (string, error) {
+		return stepped(ctx, c, model, func(ctx context.Context) (string, error) { return c.visionReply(ctx, model, instruction, images) })
+	}
 	return Whole(ctx, model, func(ctx context.Context) (string, error) {
-		reply, err := c.visionReply(ctx, model, instruction, images)
+		reply, err := ask(ctx)
 		if resends(ctx, model, err) {
-			return c.visionReply(ctx, model, instruction, images)
+			return ask(ctx)
 		}
 		return reply, err
 	})
@@ -110,8 +114,7 @@ func (c *Client) visionReply(ctx context.Context, model, instruction string, ima
 		}
 	}
 	defer done()
-	effort := cmp.Or(presetEffort(ctx, c.known(model)), "none")
-	ctx, prepared := Prepared(WithReasoningEffort(ctx, effort), c.known(model), []ChatMessage{{Role: "user", Content: instruction}})
+	ctx, prepared := Prepared(ctx, c.known(model), []ChatMessage{{Role: "user", Content: instruction}})
 	instruction = prepared[0].Content
 	content := make([]map[string]any, 0, len(images)+1)
 	for _, image := range images {
@@ -121,7 +124,7 @@ func (c *Client) visionReply(ctx context.Context, model, instruction string, ima
 	req := map[string]any{
 		// reasoning_effort "none" turns thinking off on Radiance and the cloud gateway alike.
 		"model": asked, "max_completion_tokens": Room(ctx, cmp.Or(MaxTokens(ctx), 400)), "stream": true, "stream_options": map[string]bool{"include_usage": true},
-		"reasoning_effort": effort, "priority": priority(ctx),
+		"reasoning_effort": ReasoningEffort(ctx), "priority": priority(ctx),
 		"messages": []map[string]any{{"role": "user", "content": content}},
 	}
 	set, _ := ctx.Value(samplingKey{}).(sampling)
