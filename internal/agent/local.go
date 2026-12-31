@@ -20,6 +20,7 @@ func Start(ctx context.Context, cfg Config) (*Client, error) {
 	}
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
+		server.close()
 		return nil, err
 	}
 	httpServer := &http.Server{Handler: server.Handler(), ReadHeaderTimeout: 10 * time.Second}

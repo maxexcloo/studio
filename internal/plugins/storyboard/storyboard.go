@@ -28,6 +28,14 @@ func (Plugin) Description() string {
 // On plans videos from the start; it makes nothing until asked.
 func (Plugin) On() bool { return true }
 
+// References are where a storyboard names the models that make its stills and clips.
+func (Plugin) References() []plugin.Reference {
+	return []plugin.Reference{
+		{Kind: "model", Table: "storyboards", Column: "image_model"},
+		{Kind: "model", Table: "storyboards", Column: "video_model"},
+	}
+}
+
 type service struct {
 	plugin.Services
 	mu sync.Mutex
