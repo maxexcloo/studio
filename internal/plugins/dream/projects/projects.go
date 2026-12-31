@@ -154,32 +154,29 @@ func EnabledProject(ctx context.Context, tx *sql.Tx, account int64, models []str
 		return wire.Project{}, nil
 	}
 	shares := turnShares(active)
-	recent := map[int64]float64{}
-	var total float64
 	rows, err := tx.QueryContext(ctx, `SELECT project_id FROM dream_cards WHERE account_id=? AND project_id IS NOT NULL ORDER BY id DESC LIMIT 50`, account)
 	if err != nil {
 		return wire.Project{}, err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return wire.Project{}, err
-		}
+	made, err := database.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
+	if err != nil {
+		return wire.Project{}, err
+	}
+	recent := map[int64]float64{}
+	for _, id := range made {
 		recent[id]++
-		total++
 	}
 	best, deficit := active[0], math.Inf(-1)
 	for _, p := range active {
 		had := 0.0
-		if total > 0 {
-			had = recent[p.ID] / total
+		if len(made) > 0 {
+			had = recent[p.ID] / float64(len(made))
 		}
 		if d := shares[p.ID] - had; d > deficit {
 			best, deficit = p, d
 		}
 	}
-	return best, rows.Err()
+	return best, nil
 }
 
 type ProjectsQuery struct {

@@ -11,10 +11,11 @@ import (
 // ErrCut is what a read CutShort stops fails with.
 var ErrCut = errors.New("the disk went away")
 
-// cutting opens the database at path for CutShort, counting the reads it stops.
+// cutting opens the database at path for AfterFirstRow, counting the reads it reaches.
 type cutting struct {
 	path, text string
-	cuts       *atomic.Int32
+	then       func() error
+	reached    *atomic.Int32
 }
 
 func (c cutting) Connect(context.Context) (driver.Conn, error) {
@@ -37,20 +38,27 @@ func (c cutConnection) QueryContext(ctx context.Context, query string, args []dr
 	if err != nil || !strings.Contains(query, c.text) {
 		return rows, err
 	}
-	return &cutRows{Rows: rows, cuts: c.cuts}, nil
+	return &cutRows{Rows: rows, cutting: c.cutting}, nil
 }
 
 type cutRows struct {
 	driver.Rows
-	cuts  *atomic.Int32
+	cutting
 	begun bool
+	err   error
 }
 
 func (r *cutRows) Next(row []driver.Value) error {
-	if r.begun {
-		r.cuts.Add(1)
-		return ErrCut
+	if r.err != nil {
+		r.reached.Add(1)
+		return r.err
 	}
-	r.begun = true
-	return r.Rows.Next(row)
+	err := r.Rows.Next(row)
+	if !r.begun && err == nil {
+		r.begun = true
+		if r.err = r.then(); r.err == nil {
+			r.reached.Add(1)
+		}
+	}
+	return err
 }

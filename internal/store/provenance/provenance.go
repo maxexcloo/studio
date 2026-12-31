@@ -123,8 +123,8 @@ func boolOf(raw json.RawMessage) *bool {
 	return &b
 }
 
-// seedOf reads a seed, which Radiance draws from the full unsigned range; a request's -1 for a
-// random seed is none.
+// seedOf reads a seed. Radiance draws one below 2^53, but an older item, an import or a person's own may be any
+// unsigned number; a request's -1 for a random seed is none.
 func seedOf(raw json.RawMessage) *uint64 {
 	var seed uint64
 	if json.Unmarshal(raw, &seed) != nil {

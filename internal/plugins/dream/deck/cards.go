@@ -362,23 +362,21 @@ func readFacets(ctx context.Context, tx *sql.Tx, account int64, kind, family str
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	out := wire.DeckFacets{
 		Aspects:  []string{},
 		Formats:  []string{},
 		Lengths:  []string{},
-		LoRAs:    []string{},
 		Models:   []string{},
 		Projects: []int64{},
 		Sources:  []string{},
 	}
-	for rows.Next() {
+	if _, err := database.Collect(rows, func(rows *sql.Rows) (none struct{}, err error) {
 		var source, format, model, mediaKind string
 		var project int64
 		var width, height int
 		var duration float64
 		if err := rows.Scan(&source, &format, &project, &model, &width, &height, &duration, &mediaKind); err != nil {
-			return nil, err
+			return none, err
 		}
 		if g := groupOf(source); g != "" && !slices.Contains(out.Sources, g) {
 			out.Sources = append(out.Sources, g)
@@ -401,11 +399,11 @@ func readFacets(ctx context.Context, tx *sql.Tx, account int64, kind, family str
 		if l := lengthOf(mediaKind, duration); l != "" && !slices.Contains(out.Lengths, l) {
 			out.Lengths = append(out.Lengths, l)
 		}
-	}
-	if err := rows.Err(); err != nil {
+		return none, nil
+	}); err != nil {
 		return nil, err
 	}
-	loraRows, err := tx.QueryContext(ctx, `SELECT DISTINCT l.name FROM dream_cards c
+	rows, err = tx.QueryContext(ctx, `SELECT DISTINCT l.name FROM dream_cards c
 		JOIN dream_jobs d ON d.card_id=c.id AND d.active=1
 		JOIN media m ON m.job_id=d.job_id AND m.deleted_at IS NULL
 		JOIN media_loras l ON l.media_id=m.id
@@ -414,19 +412,11 @@ func readFacets(ctx context.Context, tx *sql.Tx, account int64, kind, family str
 	if err != nil {
 		return nil, err
 	}
-	defer loraRows.Close()
-	for loraRows.Next() {
-		var name string
-		if err := loraRows.Scan(&name); err != nil {
-			return nil, err
-		}
-		if name != "" {
-			out.LoRAs = append(out.LoRAs, name)
-		}
-	}
-	if err := loraRows.Err(); err != nil {
+	names, err := database.Collect(rows, func(rows *sql.Rows) (name string, err error) { return name, rows.Scan(&name) })
+	if err != nil {
 		return nil, err
 	}
+	out.LoRAs = slices.DeleteFunc(names, func(name string) bool { return name == "" })
 	slices.Sort(out.Aspects)
 	slices.Sort(out.Families)
 	slices.Sort(out.Formats)

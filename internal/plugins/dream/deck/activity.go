@@ -26,20 +26,17 @@ func (s *Service) Deck(ctx context.Context, tx *sql.Tx, account int64) (wire.Dec
 	if err != nil {
 		return counts, err
 	}
-	defer rows.Close()
-	for rows.Next() {
+	if _, err := database.Collect(rows, func(rows *sql.Rows) (none struct{}, err error) {
 		var kind string
 		var count wire.KindCount
-		if err := rows.Scan(&kind, &count.Ready, &count.Pending, &count.Failed, &count.Comparisons); err != nil {
-			return counts, err
-		}
+		err = rows.Scan(&kind, &count.Ready, &count.Pending, &count.Failed, &count.Comparisons)
 		if kind == "image" {
 			counts.Image = count
 		} else if kind == "video" {
 			counts.Video = count
 		}
-	}
-	if err := rows.Err(); err != nil {
+		return none, err
+	}); err != nil {
 		return counts, err
 	}
 	for kind, count := range map[string]*wire.KindCount{"image": &counts.Image, "video": &counts.Video} {
@@ -104,16 +101,15 @@ func (s *Service) LikeRates(ctx context.Context, a accounts.Account, _ plugin.No
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
-		for rows.Next() {
+		if _, err := database.Collect(rows, func(rows *sql.Rows) (none struct{}, err error) {
 			var item wire.LikeRate
 			var category string
 			if err := rows.Scan(&category, &item.Name, &item.Liked, &item.Decided); err != nil {
-				return err
+				return none, err
 			}
 			if category == "model" {
 				out.Profiles = append(out.Profiles, item)
-				continue
+				return none, nil
 			}
 			top := 0.0
 			for attr, score := range out.Learnt {
@@ -123,8 +119,8 @@ func (s *Service) LikeRates(ctx context.Context, a accounts.Account, _ plugin.No
 				}
 			}
 			out.LoRAs = append(out.LoRAs, item)
-		}
-		if err := rows.Err(); err != nil {
+			return none, nil
+		}); err != nil {
 			return err
 		}
 		// The most judged caption tags.

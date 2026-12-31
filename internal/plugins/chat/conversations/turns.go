@@ -280,8 +280,9 @@ func (s *Service) CutTurns(ctx context.Context) (cuts []cutTurn, err error) {
 
 // FailCut fails a turn a shutdown cut that couldn't start again, which offers Retry.
 func (s *Service) FailCut(ctx context.Context, cut cutTurn) {
+	ctx = context.WithoutCancel(ctx)
 	var changed wire.Conversation
-	if s.Store.Write(context.WithoutCancel(ctx), func(tx *sql.Tx) (err error) {
+	if s.Store.Write(ctx, func(tx *sql.Tx) (err error) {
 		changed, err = scan(tx.QueryRowContext(ctx, `UPDATE chat_conversations SET status='failed',error='Studio restarted during this reply',
 			updated_at=? WHERE id=? AND status<>'running' RETURNING `+fields, time.Now().UnixMilli(), cut.ID))
 		return err

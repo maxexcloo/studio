@@ -1,6 +1,7 @@
 package turn
 
 import (
+	"cmp"
 	"context"
 	"strings"
 	"time"
@@ -27,9 +28,11 @@ func (t *turnState) assemble(ctx context.Context) (context.Context, error) {
 	if err != nil {
 		return ctx, err
 	}
+	zone := ""
 	for _, m := range t.records {
-		ctx = plugin.WithZone(ctx, m.TimeZone)
+		zone = cmp.Or(m.TimeZone, zone)
 	}
+	ctx = plugin.WithZone(ctx, zone)
 	characters, err := s.conversations.Kept(ctx, t.account, t.c.ID)
 	if err != nil {
 		return ctx, err
@@ -122,9 +125,7 @@ func (t *turnState) fitted(ctx context.Context, step turnStep, round int, held t
 	s := t.s
 	start := 0
 	if round > 0 && t.countedStart == 0 && !modelnames.IsCloud(t.c.Model) && t.limit > 0 {
-		if est, estErr := briefing.EstimateTokens(t.prompt(step, 0), step.Offered); estErr == nil && est*3/2 <= briefing.ContextRoom(t.limit) {
-			start = 0
-		} else {
+		if est, err := briefing.EstimateTokens(t.prompt(step, 0), step.Offered); err != nil || est*3/2 > briefing.ContextRoom(t.limit) {
 			t.countedStart = -1
 		}
 	}

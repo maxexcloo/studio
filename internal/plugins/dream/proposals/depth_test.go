@@ -124,6 +124,19 @@ func TestVaryProposalForResultsThatLookAlike(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A brief the line doesn't fit is left alone: cut to fit, it would never hold the line, and come up again.
+	if err := db.DryRun(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "UPDATE dream_projects SET description=?", strings.Repeat("a", wire.MaxDescription-len(variety))); err != nil {
+			return err
+		}
+		full, err := ruleProposals(ctx, tx, a.ID)
+		if len(full) != 0 {
+			t.Errorf("a full brief should not be proposed variety: %d proposals", len(full))
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
 	// Undo leaves the suggestion waiting and still acceptable, until the project changes under it.
 	for _, decide := range []func(http.ResponseWriter, *http.Request, accounts.Account){plugin.Handle(s.UndoProposal).Serve, plugin.Handle(s.DecideProposal).Serve, plugin.Handle(s.UndoProposal).Serve} {
 		w, r := httptest.NewRecorder(), httptest.NewRequestWithContext(ctx, "PUT", "/", strings.NewReader(`{"action":"accept"}`))

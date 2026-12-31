@@ -26,12 +26,13 @@ func (s *Service) Remove(ctx context.Context, a accounts.Account, in wire.Messag
 	var shown *int64
 	settled := false
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
-		var queued bool
-		err := tx.QueryRowContext(ctx, "SELECT queue<>'' FROM chat_messages WHERE conversation_id=? AND id=?", c.ID, id).Scan(&queued)
+		var queued, running bool
+		err := tx.QueryRowContext(ctx, `SELECT m.queue<>'',c.status='running' FROM chat_messages m JOIN chat_conversations c ON c.id=m.conversation_id
+			WHERE c.id=? AND m.id=?`, c.ID, id).Scan(&queued, &running)
 		if errors.Is(err, sql.ErrNoRows) {
 			return assistant.ErrInput
 		}
-		if err == nil && !queued && c.Status == "running" {
+		if err == nil && !queued && running {
 			err = ErrRunning
 		}
 		if err != nil {

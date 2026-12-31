@@ -9,6 +9,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -85,13 +86,12 @@ func MadeToday(ctx context.Context, tx *sql.Tx, account int64, now time.Time) (m
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	out := map[string]wire.Split{"image": {}, "video": {}}
-	for rows.Next() {
+	_, err = database.Collect(rows, func(rows *sql.Rows) (none struct{}, err error) {
 		var kind, source string
 		var n int
 		if err := rows.Scan(&kind, &source, &n); err != nil {
-			return nil, err
+			return none, err
 		}
 		s := out[kind]
 		switch core.Category(source) {
@@ -103,6 +103,7 @@ func MadeToday(ctx context.Context, tx *sql.Tx, account int64, now time.Time) (m
 			s.Existing += n
 		}
 		out[kind] = s
-	}
-	return out, rows.Err()
+		return none, nil
+	})
+	return out, err
 }
