@@ -98,7 +98,7 @@ func Tools(on plugin.Services) map[string]plugin.Tool {
 "filters":{"type":"object","description":"save_view: search's filter arguments to keep, without set, from or until."},
 "set":{"type":"integer","minimum":1,"description":"set: the result set."},
 "pinned":{"type":"boolean","description":"set: pin or unpin the set."},
-"issue":{"type":"string","description":"report: what is wrong, such as Hands: six fingers."},
+"issue":{"type":"string","description":"report: what is wrong, after its kind where one fits (Anatomy, Artefacts, Face, Hands, Pose, Text or Wrong Subject), as in Hands: six fingers."},
 "review":{"enum":["pending","reviewed"],"description":"review: the new review state."},
 "at":{"type":"number","description":"save_frame: seconds into the video; omit for the last frame."},
 "edit":{`+plugin.Enum(media.Edits...)+`,"description":"video_edit: the edit to make."},
