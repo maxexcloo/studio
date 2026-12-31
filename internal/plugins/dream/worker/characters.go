@@ -339,13 +339,7 @@ func (s *Service) characterMaker(ctx context.Context, a accounts.Account, v snap
 		return m, err
 	}
 	work = work.For(prefs).Prefer(versions, func(_, model string) bool { return slices.Contains(models, model) })
-	usual := cmp.Or(work.ImageModel, settings.SpeedFast)
-	if settings.IsSpeed(usual) {
-		class := slices.DeleteFunc(slices.Clone(models), func(id string) bool { return m.Cards[id].Speed != usual })
-		if usual = work.OfSpeed("image", usual); !slices.Contains(models, usual) && len(class) > 0 {
-			usual, models = "", class
-		}
-	}
+	usual, models := characterModels(work, models, func(id string) string { return m.Cards[id].Speed })
 	switch {
 	case len(models) == 0:
 	case slices.Contains(models, model):
@@ -363,6 +357,20 @@ func (s *Service) characterMaker(ctx context.Context, a accounts.Account, v snap
 		})
 	}
 	return m, nil
+}
+
+// characterModels is the model the account chose for its images, where it can make a character, and
+// else those to choose between: its chosen class's, or every one where it chose neither, as how fast a
+// model is says nothing of how well it draws a character.
+func characterModels(work settings.WorkDefaults, models []string, speed func(string) string) (chosen string, among []string) {
+	chosen = work.ImageModel
+	if settings.IsSpeed(chosen) {
+		class := slices.DeleteFunc(slices.Clone(models), func(id string) bool { return speed(id) != chosen })
+		if chosen = work.OfSpeed("image", chosen); !slices.Contains(models, chosen) && len(class) > 0 {
+			return "", class
+		}
+	}
+	return chosen, models
 }
 
 // newCharacter writes a card's character: the person its words describe, or without a card someone
