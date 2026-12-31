@@ -18,14 +18,16 @@ type Service struct {
 	calls         *calls.Service
 	writer        *writer.Service
 	wg            sync.WaitGroup
-	// mu guards batches.
+	// mu guards batches and follows.
 	mu sync.Mutex
 	// batches are the generate calls whose prompts are queueing one by one, by conversation.
 	batches map[string]*Batch
+	// follows are the pictures the latest runs of one person follow, by conversation.
+	follows map[string]follow
 }
 
 func New(a *assistant.Service, c *conversations.Service, k *calls.Service, w *writer.Service) *Service {
-	return &Service{Service: a, conversations: c, calls: k, writer: w, batches: map[string]*Batch{}}
+	return &Service{Service: a, conversations: c, calls: k, writer: w, batches: map[string]*Batch{}, follows: map[string]follow{}}
 }
 
 // Wait returns once what calls left running has ended, which only a turn starts.

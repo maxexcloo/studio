@@ -15,6 +15,9 @@ type Batch struct {
 	// Record notes a prompt's jobs in the transaction that saves them, so none is ever queued
 	// without it.
 	Record func(context.Context, *sql.Tx, []jobs.Job) error
+	// Pictured says its later prompts take a picture the first makes, so a model none is named for is one
+	// that takes pictures, where there is one.
+	Pictured bool
 
 	jobs     []jobs.Job
 	mask     string

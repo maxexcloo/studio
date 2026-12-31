@@ -42,7 +42,7 @@ Save reusable people in **Settings › Characters** with their name, appearance 
 
 **Dream** suggests whole characters of its own: at most one a day waits in the deck with a name, an appearance and their **Face**, **Full Body**, **Turnaround** and **Scene**, made on local models. A picture with a plain fault goes to Discards with the reason and is made again once; if that fails too the character goes without it, or isn't suggested where it is the face or body. **Like** or **Accept** saves them to Characters and teaches Taste, **Dislike** drops them, and **Edit First…** in the card's **⋯** opens them in the wizard before saving. **Characters** in **Dream › Settings** turns this off.
 
-**Characters** in Chat's message box keeps up to four of them in that chat: every image and video it then generates starts from their appearance and takes their pictures where the model accepts references, until you take them off or ask for something without them. **New Character…** in a chat result's **⋯** saves the person shown, and **Keep in Chat** adds them to the chat.
+**Characters** in Chat's message box keeps up to four of them in that chat: every image and video it then generates starts from their appearance and takes their pictures where the model accepts references, until you take them off or ask for something without them. **New Character…** in a chat result's **⋯** saves the person shown, and **Keep in Chat** adds them to the chat. Where one person who isn't saved runs through a batch, as through a year, Chat makes the first picture and gives it to the rest as their reference, or says when the model takes none.
 
 The **Character Wizard** guides you through creating or updating a character in three steps:
 
