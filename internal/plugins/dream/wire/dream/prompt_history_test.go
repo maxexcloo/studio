@@ -25,6 +25,8 @@ func TestACardsPromptKeepsWhereItBeganAndWhoWroteIt(t *testing.T) {
 		"an item run again": {card: Card{Source: "revisit", Prompt: "a fern"}, source: source, made: made, want: []string{"typed  : fern", "enhanced helper : a fern"}},
 		"a wording of its own": {card: Card{Source: "taste", Prompt: "a reef"}, in: Inputs{Writer: "writer", Prompts: []string{"a reef", "a coral reef"}}, member: 1,
 			want: []string{"dream  Coast: a reef", "varied writer : a coral reef"}},
+		"a remake left as it was": {card: Card{Source: "remaster", Prompt: "a fern"}, in: Inputs{Unadapted: true}, source: source, made: made,
+			want: []string{"typed  : fern", "enhanced helper : a fern", "skipped  Not adapted to the model, as no text model could rewrite it: a fern"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got := []string{}

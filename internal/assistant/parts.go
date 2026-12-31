@@ -107,6 +107,7 @@ func (s *Service) adaptMotion(ctx context.Context, a accounts.Account, job *jobs
 	// and most clips in sections are for one that reads them.
 	if job.Provider != provenance.ProviderCloud && !slices.ContainsFunc(models, func(m radiance.Model) bool { return m.ID == job.Model }) {
 		slog.Warn("a clip's model isn't listed, so its prompt runs as written", "job", job.ID, "model", job.Model, "error", err)
+		prompthistory.Skip(job, params, "Not adapted to the model, as Radiance doesn't list it")
 		return nil
 	}
 	family := func(id string) string { return radiance.Kin(models, id)[0] }
@@ -136,14 +137,17 @@ func (s *Service) adaptMotion(ctx context.Context, a accounts.Account, job *jobs
 		return err
 	default:
 		slog.Warn("write a clip's prompt for its model", "job", job.ID, "model", job.Model, "error", err)
+		why := notAdapted
 		if !motion.Structured(prompting) && !motion.Adapted(prompt, prompting) {
 			with := func(role string) bool {
 				return slices.ContainsFunc(job.References, func(ref provenance.Reference) bool { return ref.Role == role })
 			}
 			// The writer's first-frame line says its numbers start from the opening picture; else references come first.
 			opens := with("start") && (strings.Contains(prompt, h3.FirstFrame) || !with("reference"))
-			send(motion.Plain(prompt, opens, with("end")), "")
+			params["prompt"], _ = json.Marshal(motion.Plain(prompt, opens, with("end")))
+			why += "; only its sections' labels were taken out"
 		}
+		prompthistory.Skip(job, params, why)
 	}
 	return nil
 }

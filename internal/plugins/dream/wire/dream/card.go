@@ -61,7 +61,11 @@ func (c Card) History(in Inputs, member int, source items.Media, made provenance
 	if c.Source == "remaster" || c.Axis == "model" {
 		kind = provenance.StepAdapted
 	}
-	return led.With(provenance.PromptStep{Step: kind, Model: in.Writer, Detail: detail(""), Prompt: prompt, Negative: negative})
+	led = led.With(provenance.PromptStep{Step: kind, Model: in.Writer, Detail: detail(""), Prompt: prompt, Negative: negative})
+	if in.Unadapted {
+		led = led.With(provenance.PromptStep{Step: provenance.StepSkipped, Detail: "Not adapted to the model, as no text model could rewrite it", Prompt: prompt, Negative: negative})
+	}
+	return led
 }
 
 // Pictureless reports whether the card is a clip written without a picture only as there was none to open

@@ -270,8 +270,14 @@ func (s *Service) Propose(ctx context.Context, a accounts.Account, state wire.Ac
 		return wire.Card{}, Unwritten(err)
 	}
 	if c.Kind == "video" && c.Source == "remaster" {
-		// One that can't be adapted keeps its prompt, as the clip they liked was made from it.
-		_ = s.writer.WriteRemasterPrompt(ctx, a, &c, draft.Source, draft.Excluded)
+		// One that can't be adapted keeps its prompt, as the clip they liked was made from it, and says so.
+		if err := s.writer.WriteRemasterPrompt(ctx, a, &c, draft.Source, draft.Excluded); err != nil {
+			var in wire.Inputs
+			if json.Unmarshal(c.Inputs, &in) == nil {
+				in.Unadapted = true
+				c = wire.WithInputs(c, in)
+			}
+		}
 	} else if c.Kind == "video" && c.Source != "comparison" {
 		if err := s.writer.WriteClip(ctx, a, &c, cards, state.Work.VideoSeconds, state.Effective.LongClips); err != nil &&
 			(c.Source == "extend" || (c.Source == "animate" && s.Assistant != nil)) {
