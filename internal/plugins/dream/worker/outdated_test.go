@@ -87,6 +87,7 @@ func TestPicksGoWithTheirSourceAndWithTaste(t *testing.T) {
 		return ids
 	}
 	s.TasteChanged(g.A.ID, plugin.TasteChange{Action: "asks"})
+	s.TasteChanged(g.A.ID, plugin.TasteChange{Action: "suggestions"})
 	if got := withdrawn(); len(got) != 0 {
 		t.Errorf("what Studio learnt by itself dropped %v", got)
 	}

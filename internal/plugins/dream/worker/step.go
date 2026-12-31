@@ -463,7 +463,7 @@ func (s *Service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 	allowance := v.allowance[kind]
 	full := func(source string) bool {
 		if source == "comparison" {
-			return comparisonsFull || (kind == "video" && v.deck.Video.Comparisons >= core.VideoComparisonUnseen)
+			return comparisonsFull
 		}
 		return kindFull(kind)
 	}
@@ -547,6 +547,8 @@ func (s *Service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 				return c.Kind != kind && slices.Contains(kinds, c.Kind) && c.Members <= v.allowance[c.Kind].Available()
 			}) {
 				s.passesOver(id, kind, err.Error())
+				// The writer is asked again soon, however long the other waits.
+				s.Schedule(id, now.Add(writerRetry))
 				return s.stepWithout(ctx, id, append(bare, kind), tight)
 			}
 			return s.poll(ctx, id, state.Version, writerRetry, unwrittenStatus(err))

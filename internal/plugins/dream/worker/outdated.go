@@ -33,7 +33,7 @@ func outdatedPicks(ctx context.Context, tx *sql.Tx, account int64) ([]int64, err
 // without.
 func (s *Service) TasteChanged(account int64, value any) {
 	change, ok := value.(plugin.TasteChange)
-	if !ok || !slices.Contains([]string{"preferences", "reset", "cleared"}, change.Action) {
+	if !ok || !slices.Contains([]string{"notes", "preferences", "reset", "cleared"}, change.Action) {
 		return
 	}
 	var ids []int64

@@ -20,7 +20,7 @@ func TestARunFollowsItsModelsLoadTime(t *testing.T) {
 	}{
 		{"image", 0, 0, longestRun},
 		{"video", 0, 0, shortestClipRun},
-		{"image", 5 * time.Second, 15 * time.Second, ShortestRun},
+		{"image", 5 * time.Second, 15 * time.Second, shortestRun},
 		{"image", 20 * time.Second, 20 * time.Second, 3},
 		{"image", 3 * time.Minute, 5 * time.Second, longestRun},
 		{"video", 60 * time.Second, 45 * time.Second, 4},

@@ -91,16 +91,26 @@ func (q *Queue) quietHolds(job jobs.Job) bool {
 	if q.ctx.Err() != nil {
 		return true
 	}
+	// All waiting jobs share the timer, so one that waits longer never holds back another.
 	if q.quietCancel != nil {
+		if !until.Before(q.quietUntil) {
+			return true
+		}
 		q.quietCancel()
 	}
 	tctx, cancel := context.WithCancel(q.ctx)
-	q.quietCancel = cancel
+	q.quietCancel, q.quietUntil = cancel, until
 	q.wg.Go(func() {
 		defer cancel()
-		if Sleep(tctx, delay) == nil {
-			q.releaseNext()
+		if Sleep(tctx, delay) != nil {
+			return
 		}
+		q.mu.Lock()
+		if tctx.Err() == nil {
+			q.quietCancel = nil
+		}
+		q.mu.Unlock()
+		q.releaseNext()
 	})
 	return true
 }

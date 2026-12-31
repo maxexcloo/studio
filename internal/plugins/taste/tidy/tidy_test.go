@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/taste/learnt"
 	"github.com/maxexcloo/studio/internal/plugins/taste/preferences"
@@ -101,6 +102,12 @@ func TestFirmLikesBecomeRulesOnlyWhenAccepted(t *testing.T) {
 	if steering, _ := s.learnt.Steering(ctx, a.ID, "dream"); len(steering.Always.Refs) != 0 {
 		t.Fatal("a suggestion changed taste before it was accepted")
 	}
+	// Taste changes only with what is accepted, or taken back once it was.
+	var changes []string
+	s.Publish = func(_ int64, _ string, value any) error {
+		changes = append(changes, value.(plugin.TasteChange).Action)
+		return nil
+	}
 	decide(t, s, a, first.ID, "accept")
 	if steering, _ := s.learnt.Steering(ctx, a.ID, "dream"); !slices.Equal(steering.Always.Phrases(), []string{"neon"}) {
 		t.Fatalf("accepting didn't make neon a rule: %v", steering.Always.Phrases())
@@ -112,6 +119,9 @@ func TestFirmLikesBecomeRulesOnlyWhenAccepted(t *testing.T) {
 
 	// A refused one doesn't come back unless its evidence doubles.
 	decide(t, s, a, first.ID, "refuse")
+	if want := []string{"preferences", "preferences", "suggestions"}; !slices.Equal(changes, want) {
+		t.Errorf("deciding changed %v, want %v", changes, want)
+	}
 	tastetest.Write(t, s.Store, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, "DELETE FROM taste_suggestions WHERE status='pending'")
 		return err

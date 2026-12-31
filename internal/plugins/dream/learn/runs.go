@@ -10,12 +10,12 @@ import (
 )
 
 // Dream makes its Radiance cards of a kind in runs on one model, long enough that loading it takes
-// at most a third as long as making them, between ShortestRun and longestRun cards, so that no model
+// at most a third as long as making them, between shortestRun and longestRun cards, so that no model
 // has the deck to itself; a clip takes so long that one may be a run of its own. Until Radiance has
 // loaded the model, or Studio has timed enough of its jobs, a load is taken as usualLoad, an image as
 // usualImage and a clip as usualVideo.
 const (
-	ShortestRun     = 2
+	shortestRun     = 2
 	shortestClipRun = 1
 	longestRun      = 4
 	usualLoad       = 25 * time.Second
@@ -26,7 +26,7 @@ const (
 // RunLength is how many cards of a kind make a run on a model that takes load to load and each to
 // make one, zero for unknown.
 func RunLength(kind string, load, each time.Duration) int {
-	usual, shortest := usualImage, ShortestRun
+	usual, shortest := usualImage, shortestRun
 	if kind == "video" {
 		usual, shortest = usualVideo, shortestClipRun
 	}

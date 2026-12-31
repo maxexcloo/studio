@@ -88,19 +88,20 @@ func TestDreamSaysItsQueuedCardsWaitForPeople(t *testing.T) {
 func TestTheKindFurthestBehindGoesFirst(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
-		written bool
-		unseen  int
-		why     string
+		written, rests bool
+		unseen         int
+		why            string
 	}{
 		"both written":           {written: true},
 		"only the image written": {why: "Dream's idea writer wrote no usable idea: no text model can write now"},
 		"the videos wait unseen": {written: true, unseen: 1, why: waitsUnseen},
+		"the image's rests":      {rests: true, why: "Dream's idea writer wrote no usable idea: no text model can write now"},
 	} {
-		t.Run(name, func(t *testing.T) { t.Parallel(); furthestBehind(t, c.written, c.unseen, c.why) })
+		t.Run(name, func(t *testing.T) { t.Parallel(); furthestBehind(t, c.written, c.rests, c.unseen, c.why) })
 	}
 }
 
-func furthestBehind(t *testing.T, written bool, unseen int, why string) {
+func furthestBehind(t *testing.T, written, rests bool, unseen int, why string) {
 	ctx := t.Context()
 	db, a := dreamtest.ScreenStore(t)
 	if err := library.Migrate(ctx, db); err != nil {
@@ -121,6 +122,13 @@ func furthestBehind(t *testing.T, written bool, unseen int, why string) {
 			want = video
 		}
 	}
+	if rests {
+		want = 0
+		for range restAfter {
+			job := g.Add("jobs", map[string]any{"kind": "image", "provider": "radiance", "model": radiancefake.ImageModel, "request": "{}", "status": "failed", "origin": "dream", "created_at": now, "updated_at": now})
+			g.Exec("INSERT INTO dream_jobs(card_id,job_id) VALUES (?,?)", g.Card("image", "explore", "withdrawn", nil), job)
+		}
+	}
 	for range unseen {
 		g.Card("video", "explore", "ready", nil)
 	}
@@ -139,9 +147,13 @@ func furthestBehind(t *testing.T, written bool, unseen int, why string) {
 	}
 	var started int64
 	if err := db.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRow("SELECT id FROM dream_cards WHERE status='generating'").Scan(&started)
+		return tx.QueryRow("SELECT coalesce(max(id),0) FROM dream_cards WHERE status='generating'").Scan(&started)
 	}); err != nil || started != want {
 		t.Fatalf("card %d started, %v; want %d", started, err, want)
+	}
+	// The writer is asked again soon, though the image's model rests for hours.
+	if _, at, ready := s.Ready(nil); rests && (ready || at.IsZero() || time.Until(at) > writerRetry) {
+		t.Errorf("Dream looks again at %v, now %v; want within %v", at, ready, writerRetry)
 	}
 	if got, _ := s.passed.Load(kindOf{a.ID, "video"}); cmp.Or(got, any("")) != any(why) {
 		t.Errorf("Dream went on without a video as %v, want %q", got, why)

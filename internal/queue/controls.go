@@ -152,7 +152,8 @@ func (q *Queue) releaseWaiting(ctx context.Context, account int64, list func(con
 				}
 				if q.expanding(current.ID) {
 					rewriting[its] = append(rewriting[its], current.ID)
-				} else {
+				} else if h.why != WaitingForIdle {
+					// How long a job waits for that is its own (QuietUntil).
 					waiting[its] = h
 				}
 			}
