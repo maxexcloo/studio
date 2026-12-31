@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -118,6 +119,14 @@ func Fit(cuts []Cut, limit int, count func(Cut) (int, error)) (Cut, error) {
 		}
 	}
 	return cuts[low], nil
+}
+
+// TooLong matches a refusal of a prompt beyond the model's context, as Radiance and cloud gateways word it.
+var TooLong = regexp.MustCompile(`(?i)context|too long|shorter prompt`)
+
+// OverLong reports whether a model refused a prompt as beyond its context.
+func OverLong(err *radiance.HTTPError) bool {
+	return (err.Status == http.StatusBadRequest || err.Status == http.StatusRequestEntityTooLarge) && TooLong.MatchString(err.Message)
 }
 
 // Said is a message's own words, before the files it attaches join them.

@@ -26,11 +26,10 @@ var below = []string{"modelnames", "radiance", "remote", "store/accounts", "stor
 // will move here under (#5555, wave 4). Nothing may be added: such work begins in the tree. One that has moved is
 // taken off, as a file listed for nothing fails the test.
 var outside = map[string]string{
-	"assistant/animate.go":             "a clip's prompt from its picture, for motion",
-	"assistant/character.go":           "a character, for ideas",
-	"assistant/parts.go":               "a long clip's parts, for motion",
-	"assistant/shots.go":               "a storyboard, for motion",
-	"plugins/chat/answering/answer.go": "a chat's reply, for conversing",
+	"assistant/animate.go":   "a clip's prompt from its picture, for motion",
+	"assistant/character.go": "a character, for ideas",
+	"assistant/parts.go":     "a long clip's parts, for motion",
+	"assistant/shots.go":     "a storyboard, for motion",
 }
 
 // carriers send what the tree has made ready, over a connection of their own.

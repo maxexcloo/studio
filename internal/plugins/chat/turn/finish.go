@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/llm/conversing"
+
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
@@ -97,7 +99,7 @@ func failed(err error) string {
 		return radiance.GatewayErrorMessage
 	case refused != nil && (refused.Status == http.StatusTooManyRequests || refused.Status == http.StatusServiceUnavailable && refused.Message != ""):
 		return "The model is busy"
-	case refused != nil && refused.Status == http.StatusBadRequest && answering.TooLong.MatchString(refused.Message):
+	case refused != nil && refused.Status == http.StatusBadRequest && conversing.TooLong.MatchString(refused.Message):
 		return "Too long for this model"
 	case refused != nil && radiance.SafeMessage(refused.Message) != "":
 		return assistant.Because("The model could not reply", refused.Message)

@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/llm/conversing"
+
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/modelnames"
@@ -52,7 +54,7 @@ func (t *turnState) write(ctx context.Context, step turnStep, history []radiance
 		}
 		deltas, thinking := answering.BatchDeltas(stream(conversations.ReplyStreamed)), answering.BatchDeltas(stream(conversations.ThinkingStreamed))
 		written.Reset()
-		begins := &answering.Beginning{}
+		begins := &conversing.Beginning{}
 		begin := func() { begins.Begin(func() { s.conversations.Wait(t.account, t.c.ID, "") }) }
 		started, first, firstAnswer, reasoned, pieces := time.Now(), time.Time{}, time.Time{}, false, 0
 		piece := func() {
@@ -64,7 +66,7 @@ func (t *turnState) write(ctx context.Context, step turnStep, history []radiance
 		}
 		// The reply runs as long as its model allows, reasoning included; tools keep their own caps.
 		replying, stopReply := context.WithCancelCause(asking.WithSampling(ctx, t.c.Temperature, t.c.TopP))
-		if effort := answering.ThinkingEffort(t.c); effort != "" && t.model.Capabilities.Reasoning {
+		if effort := conversing.Effort(t.c.Model, t.c.Thinking); effort != "" && t.model.Capabilities.Reasoning {
 			replying = asking.WithReasoningEffort(replying, effort)
 		}
 		// Prompts take most of a step to write, so the thread shows them coming.
