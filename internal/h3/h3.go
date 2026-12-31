@@ -118,7 +118,7 @@ var (
 	speech = regexp.MustCompile(`(?s)\s*(?:\(S\d(?:,S\d)*\)\s*)?\bsays:\s*<d>.*?</d>([.,;:]?)`)
 	// spoken is the words of one, without their language, and onward a line its sentence goes on after.
 	spoken = regexp.MustCompile(`(?s)<d>\s*(?:\[[^\]\n]*\]\s*)?(.*?)\s*</d>`)
-	onward = regexp.MustCompile(`\bspeaks\.(\s+\p{Ll})`)
+	onward = regexp.MustCompile(`\bspeaks\.([ \t]+\p{Ll})`)
 	// pointer is a mention of a picture the clip is made from, with the words that point to it.
 	pointer = regexp.MustCompile(`(?i)(?:,?\s*\b(?:and )?end(?:s|ing)? on\b|\s*\b(?:(?:as )?(?:seen|shown) )?(?:directly )?(?:from|into|in|of|on)\b)?(?: (?:the composition|what))?\s*<Picture \d+>(?: shows\b)?`)
 )
