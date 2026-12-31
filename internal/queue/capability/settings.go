@@ -67,8 +67,8 @@ func (c Set) accepts(key string, raw json.RawMessage) bool {
 		return isText && len(text) <= 16384
 	case "seed":
 		// Only a bare JSON integer parses, never a fraction, exponent, string or null.
-		seed, err := strconv.ParseInt(string(raw), 10, 64)
-		return err == nil && seed >= -1
+		_, err := strconv.ParseUint(string(raw), 10, 64)
+		return err == nil || string(raw) == "-1"
 	case "sampler":
 		return isText && slices.Contains(c.Samplers, text)
 	case "scheduler":

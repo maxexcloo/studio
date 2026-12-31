@@ -75,6 +75,14 @@ test("a clone keeps steps and guidance only on the model that made it, and takes
     guidance: 5,
     loras: [{ name: "ink", strength: 0.8 }],
   });
+  const seedOf = (seed: string) =>
+    cloneRequest({ ...item, generation: { ...made, seed } }, model, loras, true).seed;
+  expect(seedOf("18446744073709551615")).toBe("18446744073709551615");
+  expect(["18446744073709551616", "-1", "random"].map(seedOf)).toEqual([
+    undefined,
+    undefined,
+    undefined,
+  ]);
   const [w = 0, h = 0] = same.size!.split("x").map(Number);
   expect(w / h).toBeCloseTo(2 / 3, 1);
   const other = cloneRequest(item, model, loras, false, {

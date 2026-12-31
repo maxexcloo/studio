@@ -18,7 +18,7 @@ var summaryInstruction = prompts.Lines("Condense this earlier part of a conversa
 // rolling summary, and returns it with the message it runs to, or false for a failure. It runs ahead to
 // the user message halfway through what is still sent, so the next turns' trims fall inside it and it is
 // written once a stretch rather than every turn.
-func (s *Service) Summary(ctx context.Context, account int64, c wire.Conversation, records []wire.Message, start int, summary string, to int64) (string, int64, bool) {
+func (s *Service) Summary(ctx context.Context, account int64, c wire.Conversation, records []wire.Message, start int, sofar wire.Summary) (string, int64, bool) {
 	ctx = asking.WithJob(ctx, "summary")
 	var cuts []int
 	for i := start; i < len(records); i++ {
@@ -28,11 +28,15 @@ func (s *Service) Summary(ctx context.Context, account int64, c wire.Conversatio
 	}
 	end := cuts[len(cuts)/2]
 	var text strings.Builder
-	if summary != "" {
-		text.WriteString("Brief so far: " + summary + "\n\n")
+	switch {
+	case sofar.Text == "":
+	case sofar.Corrected:
+		text.WriteString("Brief so far, which the person corrected; keep all it says unless they changed it since: " + sofar.Text + "\n\n")
+	default:
+		text.WriteString("Brief so far: " + sofar.Text + "\n\n")
 	}
 	for _, m := range records[:end] {
-		if m.ID < to || m.ID == 0 {
+		if m.ID < sofar.To || m.ID == 0 {
 			continue
 		}
 		switch m.Role {

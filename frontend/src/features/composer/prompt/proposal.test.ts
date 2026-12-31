@@ -81,6 +81,11 @@ test("a template's shape, seed and sampler go back with its prompt, and nothing 
   const loras = [{ name: "ink", strength: 1, enabled: true }];
   updateDraft({ loras });
   flush();
+  applyPatch({ patch: { seed: "18446744073709551615" } });
+  flush();
+  expect(draft().seed).toBe("18446744073709551615");
+  updateDraft({ seed: "9" });
+  flush();
   undoProposal();
   flush();
   expect(draft()).toMatchObject({ ...before, seed: "5", sampler: "euler", loras });

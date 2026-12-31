@@ -241,7 +241,7 @@ func (s *service) server(admin bool, taste string) *sdk.Server {
 				value, err := tool.Call(jobrequest.WithAsked(jobrequest.WithOrigin(ctx, from, run), asked(request.Params.Arguments)...), p.account, request.Params.Arguments)
 				slog.Info("MCP tool call", "tool", name, "account", p.account.ID, "duration", time.Since(started).Round(time.Millisecond), "failed", err != nil, "rule", plugin.Rule(err))
 				if err != nil {
-					return toolError(plugin.ToolRefusal(err)), nil
+					return toolError(tool.Refusal(admin, request.Params.Arguments, err)), nil
 				}
 				var images []sdk.Content
 				if set, ok := value.(plugin.Images); ok {

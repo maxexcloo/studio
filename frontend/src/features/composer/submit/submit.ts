@@ -6,6 +6,7 @@ import { GUIDES, OFF } from "../../../app/enhance/enhance";
 import { useReviewFirst } from "../../../app/items/review-first";
 import { firstReady } from "../../../data/models/models";
 import { onAccountReset } from "../../../lib/saved/account-reset";
+import { seedOf } from "../../../lib/values/seed";
 import { ready } from "../../../queries/client/client";
 import { useSubmit } from "../../../queries/jobs/jobs";
 import { uploading } from "../../../queries/jobs/references";
@@ -263,7 +264,7 @@ export function useGenerate() {
         const stack = base.settings.loras ?? [],
           compared = new Set(d.compare.loras?.map((l) => l.name)),
           seed = base.settings.seed ?? randomSeed();
-        const vary = { axis, base, values: axis === "seed" ? values.map(Number) : values };
+        const vary = { axis, base, values: axis === "seed" ? values.map(seedOf) : values };
         const { id } = await compare.mutate({
           prompt: axis === "prompt" || axis === "matrix" ? (values[0] ?? d.prompt) : d.prompt,
           ...(axis === "matrix"

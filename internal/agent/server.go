@@ -17,6 +17,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -310,6 +311,18 @@ func checkListed(directory, name string) error {
 	return checkName(directory, base)
 }
 
+// samePath reports whether two paths name one place, whose case Windows ignores.
+func samePath(a, b string) bool {
+	a, b = filepath.Clean(a), filepath.Clean(b)
+	return a == b || runtime.GOOS == "windows" && strings.EqualFold(a, b)
+}
+
+// endsIn reports whether a path is of the file name in some folder.
+func endsIn(p, name string) bool {
+	at := len(p) - len(name)
+	return at > 0 && filepath.ToSlash(p[at-1:at]) == "/" && samePath(p[at:], name)
+}
+
 func (f folder) file(name string) string { return filepath.Join(f.path, filepath.FromSlash(name)) }
 
 // modelDir is the folder's path as a model's modelDir field gives it; LoRAs have one folder, so none.
@@ -326,7 +339,7 @@ func (s *Server) target(w http.ResponseWriter, directory, dir string) (folder, b
 	if dir == "" {
 		return folders[0], true
 	}
-	i := slices.IndexFunc(folders, func(f folder) bool { return f.path == dir })
+	i := slices.IndexFunc(folders, func(f folder) bool { return samePath(f.path, dir) })
 	if i < 0 {
 		problem(w, http.StatusBadRequest, "Choose one of the "+directory+" folders")
 		return folder{}, false
@@ -339,7 +352,7 @@ func (s *Server) target(w http.ResponseWriter, directory, dir string) (folder, b
 func (s *Server) locate(w http.ResponseWriter, directory, dir, name string) (folder, bool) {
 	var found []folder
 	for _, f := range s.folders[directory] {
-		if dir != "" && f.path != dir {
+		if dir != "" && !samePath(f.path, dir) {
 			continue
 		}
 		if _, err := f.root.Lstat(name); !errors.Is(err, fs.ErrNotExist) {
@@ -472,7 +485,7 @@ func (f folder) list(directory string) ([]File, error) {
 // busy reports whether a download in flight writes the file.
 func (s *Server) busy(directory, name string) bool {
 	for _, d := range s.downloads {
-		if d.Active() && d.Directory == directory && d.Name == name {
+		if d.Active() && d.Directory == directory && samePath(d.Name, name) {
 			return true
 		}
 	}

@@ -78,9 +78,10 @@ export const useUpdateChat = () => {
       ({ id, change }) =>
         patchCached<Thread>(chatKeys.conversation(id), (thread) => {
           const next = { ...thread.conversation } as Record<string, unknown>;
-          // As the server has it, a model without them drops a preset's sampling and fallback.
+          // As the server has it, a model without them drops a preset's sampling and fallback, and
+          // how much room another has isn't known yet.
           if (change.model)
-            for (const k of ["fallbackModel", "temperature", "topP"]) delete next[k];
+            for (const k of ["fallbackModel", "roomLeft", "temperature", "topP"]) delete next[k];
           const { enhanceDefault, ...set } = change;
           if (enhanceDefault) delete next.enhanceAddOns;
           for (const [k, v] of Object.entries(set)) if (v !== undefined) next[k] = v ?? undefined;

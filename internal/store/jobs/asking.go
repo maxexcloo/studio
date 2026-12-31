@@ -15,7 +15,9 @@ import (
 // listed is what a job's lists show of its request, read once as the job is saved.
 type listed struct {
 	prompt, negative, size, aspect, seconds, loras string
-	seed, steps, count                             *int64
+	steps, count                                   *int64
+	// seed is a number, or the bytes of one too large for a column of them, which reads as text alike.
+	seed any
 }
 
 func listedOf(request json.RawMessage) listed {
@@ -34,7 +36,12 @@ func listedOf(request json.RawMessage) listed {
 		return &n
 	}
 	l := listed{prompt: text("prompt"), negative: text("negative_prompt"), size: text("size"), aspect: text("aspect_ratio"),
-		seconds: text("seconds"), seed: integer("seed"), steps: cmp.Or(integer("num_inference_steps"), integer("steps")), count: integer("n")}
+		seconds: text("seconds"), steps: cmp.Or(integer("num_inference_steps"), integer("steps")), count: integer("n")}
+	if seed := integer("seed"); seed != nil {
+		l.seed = *seed
+	} else if seed := provenance.Seed(0); json.Unmarshal(r["seed"], &seed) == nil && seed > 0 {
+		l.seed = []byte(seed.String())
+	}
 	// Audio and cloud requests ask for their length as a number of seconds named duration.
 	for _, key := range []string{"seconds", "duration"} {
 		var seconds json.Number

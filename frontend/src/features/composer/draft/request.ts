@@ -1,5 +1,6 @@
 // The request Studio takes for a composer draft.
 import type { StoreJobInputInput } from "../../../api/types.gen";
+import { seedOf } from "../../../lib/values/seed";
 import type { MediaModel } from "../../../queries/models/models";
 import {
   aspectOf,
@@ -34,7 +35,7 @@ export function request(d: Draft, p: MediaModel, count: number, seconds: number)
       instructions: p.caps.instructions ? d.instructions?.trim() || undefined : undefined,
       voice: p.caps.voice || p.caps.voiceLibrary ? d.voice || undefined : undefined,
       seconds: d.seconds || undefined,
-      seed: d.seed ? Number(d.seed) : undefined,
+      seed: d.seed ? seedOf(d.seed) : undefined,
       references: voices.length ? voices : undefined,
     });
   }
@@ -67,7 +68,7 @@ export function request(d: Draft, p: MediaModel, count: number, seconds: number)
     size: d.size || undefined,
     steps: p.caps.fixedSteps ? undefined : d.steps,
     guidance: d.guidance,
-    seed: d.seed ? Number(d.seed) : undefined,
+    seed: d.seed ? seedOf(d.seed) : undefined,
     sampler: d.sampler && p.caps.samplers?.includes(d.sampler) ? d.sampler : undefined,
     scheduler: d.scheduler && p.caps.schedulers?.includes(d.scheduler) ? d.scheduler : undefined,
     rebalance:

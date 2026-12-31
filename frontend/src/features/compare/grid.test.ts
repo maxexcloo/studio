@@ -32,8 +32,13 @@ test("Only a side whose one LoRA ran at several strengths has a strength to save
   expect(strengthOf(made("ink 0.4 + film 1", "ink 0.8 + film 1"), 1)).toBeUndefined();
 });
 
-const variant = (position: number, model: string, prompt: string, seed: number, status = "done") =>
-  ({ position, model, prompt, seed, status, kind: "image", label: "", media: [] }) as never;
+const variant = (
+  position: number,
+  model: string,
+  prompt: string,
+  seed: number | string,
+  status = "done",
+) => ({ position, model, prompt, seed, status, kind: "image", label: "", media: [] }) as never;
 const read = (variants: never[]) => {
   const c = { id: 1, prompt: "", variants } as unknown as CompareComparison;
   return matrixOf(
@@ -68,4 +73,15 @@ test("a matrix has a row for each prompt and image, a column for each model and 
 test("a comparison of models alone, or of prompts alone, isn't a matrix", () => {
   expect(read([variant(0, "moss", "a", 1), variant(1, "fern", "a", 1)])).toBeUndefined();
   expect(read([variant(0, "moss", "a", 1), variant(1, "moss", "b", 1)])).toBeUndefined();
+});
+
+test("seeds too long for a number keep rows of their own", () => {
+  const [a, b] = ["9223372036854775808", "9223372036854775809"];
+  const m = read([
+    variant(0, "moss", "a gum tree", a),
+    variant(1, "fern", "a gum tree", a),
+    variant(2, "moss", "a gum tree", b),
+    variant(3, "fern", "a gum tree", b),
+  ])!;
+  expect(m.rows).toHaveLength(2);
 });

@@ -63,7 +63,12 @@ func Arguments(raw json.RawMessage, target any) error {
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(target); err != nil {
 		if name, ok := strings.CutPrefix(err.Error(), `json: unknown field "`); ok {
-			return fmt.Errorf("%w: %s", ErrToolArguments, unknownField(strings.TrimSuffix(name, `"`), reflect.TypeOf(target)))
+			name = strings.TrimSuffix(name, `"`)
+			path, in, found := misplaced(raw, reflect.TypeOf(target), name)
+			if !found {
+				in = reflect.TypeOf(target)
+			}
+			return unknownArgument{name, unknownField(name, strings.Join(path, "."), fieldsOf(in))}
 		}
 		// The decoder's own text is not for a Chat card: name the argument and what it takes, else say only that they don't parse.
 		if typed, ok := errors.AsType[*json.UnmarshalTypeError](err); ok && typed.Field != "" {
@@ -81,34 +86,6 @@ func Arguments(raw json.RawMessage, target any) error {
 	return nil
 }
 
-// unknownField lists the tool's arguments with the closest match, so a caller fixes a wrong field in one retry.
-func unknownField(name string, t reflect.Type) string {
-	for t.Kind() == reflect.Pointer {
-		t = t.Elem()
-	}
-	message := fmt.Sprintf("unknown field %q", name)
-	var takes []argument
-	if t.Kind() == reflect.Struct {
-		takes = argumentsOf(t)
-	}
-	if len(takes) == 0 {
-		return message + "; this tool takes no arguments"
-	}
-	var fields []string
-	best, distance := "", -1
-	for _, f := range takes {
-		fields = append(fields, f.name+" ("+argumentType(f.Type)+")")
-		if d := levenshtein(strings.ToLower(name), strings.ToLower(f.name)); distance < 0 || d < distance {
-			best, distance = f.name, d
-		}
-	}
-	message += "; the tool takes: " + strings.Join(fields, ", ")
-	if distance >= 0 && distance < len(name) {
-		message += fmt.Sprintf(". Did you mean %q?", best)
-	}
-	return message
-}
-
 // Choose tells a caller which actions a tool takes: "Choose list, download or cancel".
 func Choose(actions []string) ToolError {
 	list := strings.Join(actions, ", ")
@@ -116,46 +93,6 @@ func Choose(actions []string) ToolError {
 		list = list[:last] + " or " + list[last+2:]
 	}
 	return ToolError{Message: "Choose " + list}
-}
-
-func argumentType(t reflect.Type) string {
-	for t.Kind() == reflect.Pointer {
-		t = t.Elem()
-	}
-	switch t.Kind() {
-	case reflect.Slice, reflect.Array:
-		return "array of " + argumentType(t.Elem())
-	case reflect.Map, reflect.Struct:
-		return "object"
-	case reflect.Bool:
-		return "boolean"
-	case reflect.Float32, reflect.Float64:
-		return "number"
-	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64, reflect.Uint, reflect.Uint16, reflect.Uint32, reflect.Uint64:
-		return "integer"
-	}
-	return t.Kind().String()
-}
-
-func levenshtein(a, b string) int {
-	row := make([]int, len(b)+1)
-	for j := range row {
-		row[j] = j
-	}
-	for i := 1; i <= len(a); i++ {
-		previous := row[0]
-		row[0] = i
-		for j := 1; j <= len(b); j++ {
-			current := row[j]
-			cost := 1
-			if a[i-1] == b[j-1] {
-				cost = 0
-			}
-			row[j] = min(row[j]+1, row[j-1]+1, previous+cost)
-			previous = current
-		}
-	}
-	return row[len(b)]
 }
 
 // MediaLinks gives an item with its file and thumbnail links, which MCP signs, and where Studio shows it.
@@ -166,6 +103,20 @@ func MediaLinks(m items.Media) map[string]any {
 		gallery = "/audio"
 	}
 	return map[string]any{"media": m, "file": base + "/file", "thumbnail": base + "/thumb", "app": fmt.Sprintf("%s/%d", gallery, m.ID)}
+}
+
+// Refusal is ToolRefusal for a call of this tool with args, whose schema says what it takes: tools often
+// share one set of arguments, and ignore those that are another's.
+func (t Tool) Refusal(admin bool, args json.RawMessage, err error) string {
+	if wrong, ok := errors.AsType[unknownArgument](err); ok {
+		var offers schema
+		if json.Unmarshal(t.Schema(admin), &offers) == nil {
+			if path, takes, found := offers.misplaced(args, wrong.name); found {
+				err = unknownArgument{wrong.name, unknownField(wrong.name, strings.Join(path, "."), takes)}
+			}
+		}
+	}
+	return ToolRefusal(err)
 }
 
 // ToolRefusal gives the caller Studio's reason when it is the caller's to fix.

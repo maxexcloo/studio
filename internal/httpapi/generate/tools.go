@@ -23,6 +23,9 @@ import (
 const enhanceSchema = `"enhance":{"type":"string","description":"%s; guides only adapts the prompt's form to each model's prompting guide, keeping its scene; or ` + tools.ImproveStyles + `."},
 "enhance_add_ons":{"type":"array","items":{"type":"string"},"description":"Enhance add-ons (run alone when enhance is off): guides (default), negative, or an improve add-on style ID from library."}`
 
+// asideSchema is the set_aside argument of the tools that take a finished prompt.
+const asideSchema = `"set_aside":{"type":"array","items":{"type":"string"},"maxItems":20,"description":"Words the user's taste always includes that what they ask for now goes against, as where they ask for that very thing to vary, each exactly as their taste gives it. The prompts may then leave them out. Never words can't be set aside."}`
+
 // recipeSchema is the recipe argument of the tools that run one.
 const recipeSchema = `"recipe":{"type":"string","description":"A saved recipe's name from recipes, only when asked: its model, LoRAs and settings, instead of naming a model; one without a model is LoRAs for the model named or the usual one; other arguments change it."},
 "recipe_closest":{"type":"boolean","description":"Run the recipe's closest replacement where something it uses is gone, only once the user agrees."},
@@ -45,7 +48,7 @@ var generateSchema = `"kind":{` + plugin.Enum(provenance.Kinds...) + `,"descript
 "notes":{"type":"string","maxLength":2000,"description":"One or two sentences on what this group explores, shown in the gallery."},
 "titles":{"type":"array","items":{"type":"string"},"maxItems":100,"description":"Per-prompt result titles, in the order of prompts; the results stay in the call's group, which title names."},
 "negative_prompt":{"type":"string","description":"What to keep out of the result."},
-"set_aside":{"type":"array","items":{"type":"string"},"maxItems":20,"description":"Words the user's taste always includes that what they ask for now goes against, as where they ask for that very thing to vary, each exactly as their taste gives it. The prompts may then leave them out. Never words can't be set aside."},
+` + asideSchema + `,
 "references":{"type":"array","items":{"type":"integer"},"maxItems":4,"description":"Gallery IDs to edit from or reference; for audio, clips whose voice it clones, up to the model's audioReferences."},
 "transcripts":{"type":"array","items":{"type":"string"},"maxItems":4,"description":"Audio only: what each reference says, word for word, in the order of references; omit or leave empty for one Studio made, which has its own words."},
 "characters":{"type":"array","items":{"type":"string"},"maxItems":4,"description":"Saved character names from characters (prepends each appearance and attaches their pictures where the model takes references)."},
@@ -110,6 +113,7 @@ func Tools(on plugin.Services) map[string]plugin.Tool {
 "swap":{"type":"object","additionalProperties":false,"description":"Replace from with to in each item's prompt.","properties":{"from":{"type":"string"},"to":{"type":"string"}},"required":["from","to"]},
 "mode":{"enum":["again","same_seed","reference"],"description":"again: new seed; same_seed: keep the seed; reference: use the item as a reference image."},
 "prompt":{"type":"string","description":"A revised finished prompt."},
+`+asideSchema+`,
 "model":{"type":"string","description":"Recreate on another model."},
 `+recipeSchema+`,
 "kind":{`+plugin.Enum(provenance.Kinds...)+`,"description":"What the other model makes."},

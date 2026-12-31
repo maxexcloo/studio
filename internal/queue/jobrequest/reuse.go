@@ -35,6 +35,9 @@ type Reuse struct {
 	Enhance string `json:"enhance,omitempty"`
 	// EnhanceAddOns are the Enhance add-ons (see settings.AddOnGuides); unset is Follow Guides alone.
 	EnhanceAddOns *[]string `json:"enhanceAddOns,omitempty"`
+	// SetAside are the words Taste always includes that the request goes against, beside those an item's own
+	// prompt was asked without.
+	SetAside []string `json:"-"`
 	// Recipe runs Settings in place of the item's own, keeping only its negative prompt, references
 	// and count.
 	Recipe bool `json:"-"`
@@ -142,6 +145,18 @@ func (u Reuser) Job(ctx context.Context, item items.Media, r Reuse) (jobs.Job, e
 		action = "edit"
 	}
 	job.Model, job.ParentID, job.Action = model, &item.ID, action
+	job.SetAside = slices.Clone(r.SetAside)
+	if item.JobID != nil && (r.Prompt == nil || *r.Prompt == item.Prompt) {
+		aside, err := u.db.Jobs.SetAside(ctx, item.ID)
+		if err != nil {
+			return jobs.Job{}, err
+		}
+		for _, word := range aside {
+			if !slices.Contains(job.SetAside, word) {
+				job.SetAside = append(job.SetAside, word)
+			}
+		}
+	}
 	if r.History != nil {
 		job.History = r.History(prompt).Against(in.Negative)
 	}

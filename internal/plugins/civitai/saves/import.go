@@ -54,7 +54,7 @@ func (s *Service) ImportMedia(ctx context.Context, a accounts.Account, in browse
 	metadata, _ := json.Marshal(source)
 	settings := provenance.Settings{Negative: made.Negative}
 	if seed, err := strconv.ParseUint(made.Seed, 10, 64); err == nil {
-		settings.Seed = &seed
+		settings.Seed = (*provenance.Seed)(&seed)
 	}
 	input.Record.Prompt, input.Record.SourceMetadata, input.Record.Settings = made.Prompt, metadata, settings
 	// A post's images and videos join one run, as Reddit's do.

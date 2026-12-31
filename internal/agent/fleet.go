@@ -497,7 +497,7 @@ func (f *fleet) rename(dir, name, to string) error {
 	}
 	moved := false
 	eachModel(models, func(model *yaml.Node) {
-		if model.Value == filepath.Join(dir, name) || strings.HasSuffix(filepath.ToSlash(model.Value), "/"+name) && !f.inAnother(dir, name, model.Value) {
+		if endsIn(model.Value, name) && !f.inAnother(dir, name, model.Value) {
 			model.Value = model.Value[:len(model.Value)-len(name)] + to
 			moved = true
 		}
@@ -515,7 +515,7 @@ func (f *fleet) rename(dir, name, to string) error {
 // inAnother reports whether model is the path of name in a models folder other than dir.
 func (f *fleet) inAnother(dir, name, model string) bool {
 	return slices.ContainsFunc(f.models, func(other folder) bool {
-		return other.path != dir && other.file(name) == filepath.Clean(model)
+		return !samePath(other.path, dir) && samePath(other.file(name), model)
 	})
 }
 

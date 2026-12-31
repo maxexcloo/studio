@@ -13,7 +13,7 @@ import {
   withActions,
 } from "./helpers-chat";
 
-test("A long chat marks where earlier messages fall outside the model's context @shared", async ({
+test("A long chat says how much room is left and marks where its summary, which can be corrected, starts @shared", async ({
   page,
   request,
 }) => {
@@ -34,7 +34,7 @@ test("A long chat marks where earlier messages fall outside the model's context 
   }
   await openChat(page, { id, title });
   // A chat opens on its newest messages; earlier ones, and the mark, mount on the way up.
-  const mark = page.getByText("Earlier messages are outside this model's context", { exact: true });
+  const mark = page.getByRole("button", { name: "Earlier messages are summarised", exact: true });
   await expect
     .poll(async () => {
       await toTop(page);
@@ -49,6 +49,15 @@ test("A long chat marks where earlier messages fall outside the model's context 
     row.evaluate((el) => getComputedStyle(el).contentVisibility === "auto");
   await expect.poll(() => skips(rows.first())).toBe(true);
   expect(await skips(rows.last())).toBe(false);
+  await mark.click();
+  const dialog = page.getByRole("dialog", { name: "Summary of Earlier Messages", exact: true });
+  await dialog.getByRole("textbox", { name: "Summary", exact: true }).fill("They want red herons.");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await page.getByRole("button", { name: "Chat Settings", exact: true }).click();
+  const room = page.getByRole("group", { name: "Room", exact: true });
+  await expect(room.getByText("0%", { exact: true })).toBeVisible();
+  await expect(room.getByRole("button", { name: /They want red herons\./ })).toBeVisible();
 });
 
 test("Chat search finds a chat by what its reply said @shared", async ({ page, request }) => {
