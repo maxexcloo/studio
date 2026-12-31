@@ -198,7 +198,7 @@ func (f *settleFixture) status(t *testing.T) (status string) {
 func TestAPausedDreamSettlesAWholeCharacter(t *testing.T) {
 	t.Parallel()
 	var roles []string
-	for _, card := range prompts.Cards.Cards {
+	for _, card := range prompts.Cards.Usual() {
 		roles = append(roles, card.Role)
 	}
 	f := characterFixture(t, roles...)

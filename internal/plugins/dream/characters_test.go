@@ -135,7 +135,7 @@ func TestDreamMakesAFaultyCharacterPictureAgain(t *testing.T) {
 		"face": {"two heads"}, "turnaround": {"no arms", "a third leg"},
 	}), fixtureCharacter)
 	who := readyCharacter(t, f, events).Character
-	if who.Face == 0 || who.Body == 0 || who.Turnaround != 0 || who.Angle == 0 || who.Expressions == 0 || who.Scene == 0 {
+	if who.Face == 0 || who.Body == 0 || who.Turnaround != 0 || who.Scene == 0 {
 		t.Fatalf("the character should go without a turnaround alone: %+v", who)
 	}
 	var made, counted, members int
@@ -156,8 +156,8 @@ func TestDreamMakesAFaultyCharacterPictureAgain(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if made != 8 || counted != 6 || members != 5 {
-		t.Errorf("made %d pictures, counted %d and kept %d; want 8, 6 and 5", made, counted, members)
+	if made != 6 || counted != 4 || members != 3 {
+		t.Errorf("made %d pictures, counted %d and kept %d; want 6, 4 and 3", made, counted, members)
 	}
 	if faults != "two heads, no arms, a third leg" {
 		t.Errorf("the faults kept are %q", faults)
@@ -170,7 +170,7 @@ func TestDreamMakesAFaultyCharacterPictureAgain(t *testing.T) {
 	var order string
 	if err := f.DB.Read(t.Context(), func(tx *sql.Tx) error {
 		return tx.QueryRowContext(t.Context(), `SELECT group_concat(d.label,' ' ORDER BY d.job_id) FROM dream_jobs d JOIN dream_cards c ON c.id=d.card_id WHERE c.source='character'`).Scan(&order)
-	}); err != nil || order != "face face body turnaround turnaround angle expressions scene" {
+	}); err != nil || order != "face face body turnaround turnaround scene" {
 		t.Errorf("the pictures were made in the order %q: %v", order, err)
 	}
 }
@@ -195,8 +195,8 @@ func TestDreamSuggestsACharacterToKeepOrDrop(t *testing.T) {
 		`{"name":"Mara","appearance":"A tall sailor, 41 years old, with a grey braid"}`)
 	who := c.Character
 	if who.Name != "Mara" || !strings.Contains(who.Appearance, "41 years old") || who.ID != 0 ||
-		who.Face == 0 || who.Body == 0 || who.Turnaround == 0 || who.Angle == 0 || who.Expressions == 0 || who.Scene == 0 {
-		t.Fatalf("the card should hold a whole character: %+v", c)
+		who.Face == 0 || who.Body == 0 || who.Turnaround == 0 || who.Scene == 0 || who.Angle != 0 || who.Expressions != 0 {
+		t.Fatalf("the card should hold a whole character, but for what is made by hand: %+v", c)
 	}
 	gallery := len(galleryIDs(t, f))
 	if saved := savedCharacters(t, f); len(saved) != 0 {
@@ -225,7 +225,7 @@ func TestDreamSuggestsACharacterToKeepOrDrop(t *testing.T) {
 		t.Fatalf("a liked character should be saved: %+v", saved)
 	}
 	who.ID = saved[0].ID
-	if saved[0] != who || len(galleryIDs(t, f)) != gallery+6 {
+	if saved[0] != who || len(galleryIDs(t, f)) != gallery+4 {
 		t.Fatalf("saved %+v, want %+v with their pictures in the gallery", saved[0], who)
 	}
 	apitest.Request(t, f, "DELETE", verdict, "", nil, 204).Body.Close()
