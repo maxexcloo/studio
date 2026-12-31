@@ -64,8 +64,8 @@ export function useGridInput(
     }
     const first = tapped?.id;
     forget();
-    // A key's press on a tile counts no clicks, and opens at once.
-    if (desktop() || !e.detail) return follow(item(id)!);
+    // A key's press on a tile counts no clicks, and opens at once, as a folded pile deals out.
+    if (desktop() || !e.detail || folds(item(id)!)) return follow(item(id)!);
     if (first === id) {
       cool();
       const on = like(item(id)!);
@@ -79,11 +79,12 @@ export function useGridInput(
     }, DOUBLE_TAP);
     tapped = { id, timer };
   };
+  /** Whether a press deals an item's pile out: once open it is an item like the rest, and its Close folds it. */
+  const folds = (m: StoreMedia) => !open() && stacked(m) && pile(kind() as Kind)?.id !== m.id;
   const follow = (m: StoreMedia) => {
     const opens = open();
     if (opens) opens(m);
-    // A pile's tile deals it out; once open it is an item like the rest, and its Close folds it.
-    else if (stacked(m) && pile(kind() as Kind)?.id !== m.id) togglePile(m);
+    else if (folds(m)) togglePile(m);
     else navigate(viewerPath(m), { scroll: false });
   };
   // Arrow keys step through the tiles in order; Enter and Space act as a tap.
