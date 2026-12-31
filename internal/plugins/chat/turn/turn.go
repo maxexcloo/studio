@@ -41,13 +41,13 @@ func (s *Service) begin(ctx context.Context, a accounts.Account, id, model strin
 	if err != nil {
 		return c, err
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.stopping || s.Context.Err() != nil {
-		return c, assistant.ErrStopping
+	ready, err := s.start(c.ID)
+	if err != nil {
+		return c, err
 	}
 	c, after, records, err := s.conversations.StartTurn(ctx, a, c, chosen, change)
 	if err != nil {
+		ready(nil)
 		return c, err
 	}
 	// A turn starting waits for nothing yet.
@@ -59,8 +59,9 @@ func (s *Service) begin(ctx context.Context, a accounts.Account, id, model strin
 		conversations.MessageSaved.Publish(s.Publish, a.ID, wire.ThreadMessage{ConversationID: c.ID, Message: m})
 	}
 	work, cancel := context.WithCancelCause(radiance.WithTrace(radiance.WithLoading(s.Context, loading)))
-	s.running[c.ID] = cancel
-	s.wg.Go(func() {
+	ready(cancel)
+	go func() {
+		defer s.wg.Done()
 		if !modelnames.IsCloud(c.Model) {
 			slog.Info("Chat reply goes to Radiance", "conversation", c.ID, "model", c.Model, "trace", radiance.Trace(work))
 		}
@@ -82,7 +83,7 @@ func (s *Service) begin(ctx context.Context, a accounts.Account, id, model strin
 			}
 		}
 		cancel(nil)
-	})
+	}()
 	return c, nil
 }
 

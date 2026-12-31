@@ -61,20 +61,21 @@ func (s *Service) Run(ctx context.Context, a accounts.Account, in wire.RunReques
 		return c, assistant.ErrInput
 	}
 	again := radiance.ChatCall{ID: rand.Text(), Type: "function", Function: radiance.ChatFunction{Name: name, Arguments: string(args)}}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.stopping || s.Context.Err() != nil {
-		return c, assistant.ErrStopping
+	ready, err := s.start(c.ID)
+	if err != nil {
+		return c, err
 	}
 	c, saved, err := s.conversations.StartCall(ctx, a.ID, c, again)
 	if err != nil {
+		ready(nil)
 		return c, err
 	}
 	conversations.ConversationChanged.Publish(s.Publish, a.ID, c)
 	conversations.MessageSaved.Publish(s.Publish, a.ID, wire.ThreadMessage{ConversationID: c.ID, Message: saved[0]})
 	work, cancel := context.WithCancelCause(s.Context)
-	s.running[c.ID] = cancel
-	s.wg.Go(func() {
+	ready(cancel)
+	go func() {
+		defer s.wg.Done()
 		given := args
 		work, written := writer.WithWritings(work, model)
 		// Prompts the person wrote over the call's are theirs.
@@ -107,6 +108,6 @@ func (s *Service) Run(ctx context.Context, a accounts.Account, in wire.RunReques
 			s.next(a.ID, c.ID, nil)
 		}
 		cancel(nil)
-	})
+	}()
 	return c, nil
 }

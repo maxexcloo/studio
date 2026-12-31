@@ -676,7 +676,7 @@ func (q *Queue) cancelWaiting(account int64, list []jobs.Job) (map[int64]jobs.Jo
 	q.mu.Lock()
 	for _, job := range listed {
 		cancelled[job.ID] = job
-		delete(q.expansions, job.ID)
+		q.stopRewrite(job.ID)
 		delete(q.deferred, job.ID)
 		delete(q.runWaits, job.ID)
 	}

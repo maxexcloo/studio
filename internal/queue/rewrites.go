@@ -176,6 +176,16 @@ type expansion struct {
 	why string
 	// trace names the job's work in Radiance's log, its rewrite and its run alike (radiance.WithTrace).
 	trace context.Context
+	// cancel ends the rewrite alone, under way or yet to start.
+	cancel context.CancelFunc
+}
+
+// stopRewrite drops a cancelled job's rewrite, ending it. q.mu is held.
+func (q *Queue) stopRewrite(id int64) {
+	if e := q.expansions[id]; e != nil {
+		e.cancel()
+		delete(q.expansions, id)
+	}
 }
 
 // expandAhead rewrites a waiting Radiance job's request, such as Chat enhancing its prompt, before
@@ -184,29 +194,29 @@ type expansion struct {
 // The job starts in queue order once its model is free. q.mu is held.
 func (q *Queue) expandAhead(job jobs.Job) {
 	e := &expansion{start: make(chan struct{}), done: make(chan struct{}), trace: radiance.WithTrace(q.ctx)}
+	ctx, cancel := context.WithCancel(e.trace)
+	e.cancel = cancel
 	e.run, e.key = rewriteOf(job)
 	q.expansions[job.ID] = e
 	q.queueRewrite(e)
 	q.wg.Go(func() {
+		defer cancel()
 		if !job.Background() && paced(job) {
 			placed, _ := q.place(job)
 			q.Preload(q.ctx, cmp.Or(placed.Member, placed.Model))
 		}
 		select {
 		case <-e.start:
-		case <-q.ctx.Done():
-			q.endRewrite(e)
-			return
+		case <-ctx.Done():
 		}
 		q.mu.Lock()
-		stopped := q.expansions[job.ID] != e
+		stopped := q.expansions[job.ID] != e || ctx.Err() != nil
 		q.mu.Unlock()
 		if stopped {
 			q.endRewrite(e)
 			return
 		}
-		q.limitRewrites(e.trace, e, job.AccountID)
-		ctx, cancel := context.WithCancel(e.trace)
+		q.limitRewrites(ctx, e, job.AccountID)
 		unfollow := func() {}
 		// asked follows the rewrite's request from the start, as Radiance says it loads the model only
 		// after a keepalive; "" once the reply begins.
