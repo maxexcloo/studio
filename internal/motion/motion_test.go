@@ -634,6 +634,8 @@ func TestAPromptThatLeavesOutItsIdeaIsAskedForAgainOnce(t *testing.T) {
 		"no list at all":     {"A gull lands.", []string{`{"prompt":"A gull lands.","left_out":false}`}, "A gull lands.", 1, "Kept 1"},
 		"more left out the second time": {"A gull lands.", []string{half, `{"prompt":"A keeper sits.","left_out":["the gull lands","the lamp"]}`}, "A keeper turns.", 2,
 			"Kept 1 · The prompt leaves out of it: the gull lands"},
+		"something left out, but the second opens elsewhere": {"A gull lands.", []string{half, `{"prompt":"A gull sits by the keeper.","left_out":[],"not_there":["the gull"]}`}, "A keeper turns.", 2,
+			"Kept 1 · The prompt leaves out of it: the gull lands"},
 		"more left out, but the first cuts": {"A gull lands.", []string{`{"prompt":"A keeper turns. The view cuts to a close-up."}`, half}, "A keeper turns.", 2,
 			"Kept 1 · The prompt leaves out of it: the gull lands"},
 	} {
@@ -710,8 +712,11 @@ func TestIdeasMayTurnOnWhatSomeoneSays(t *testing.T) {
 func TestAClipOpensOnWhatItsPictureShows(t *testing.T) {
 	t.Parallel()
 	picture := &items.Media{Kind: "image"}
-	if got := (Brief{Opening: picture}).Instruction(); !strings.Contains(got, "nobody and nothing it doesn't show") || !strings.Contains(got, `"not_there": [`) {
+	if got := (Brief{Opening: picture, Seeing: true}).Instruction(); !strings.Contains(got, "nobody and nothing it doesn't show") || !strings.Contains(got, `"not_there": [`) {
 		t.Errorf("the writer isn't held to the picture:\n%s", got)
+	}
+	if got := (Brief{Opening: picture}).Instruction(); !strings.Contains(got, "nobody and nothing it doesn't show") || strings.Contains(got, "not_there") {
+		t.Errorf("a writer that can't see the picture is asked what isn't in it:\n%s", got)
 	}
 	if got := (Brief{Scene: "A pier."}).Instruction(); strings.Contains(got, "not_there") || strings.Contains(got, "cut away from the image") {
 		t.Errorf("a clip from words alone is held to a picture:\n%s", got)

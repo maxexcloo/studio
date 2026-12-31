@@ -31,6 +31,15 @@ const Natural = `Unless the theme or request asks otherwise, keep every video's 
 // It leaves the answer to the scene: neither who is there nor how many decides it, and silence is as good.
 const Speaking = `The clip has sound, so what someone says can be what the moment turns on. Anyone there may say it, a person on their own included, where this moment gives them a reason to say it aloud. Judge that by the scene alone: where words would only tell what is already seen, or fill a moment that is better without them, nobody speaks, and that is just as good a clip.`
 
+// Sound is what whoever names a clip's idea is told of its sound, where nothing they were asked settles who
+// speaks.
+func Sound(audio bool) string {
+	if !audio {
+		return "The clip has no sound, so nobody speaks."
+	}
+	return Speaking + " Give the words themselves in the idea."
+}
+
 // Brief is what the motion writer knows of a clip.
 type Brief struct {
 	// Model names the video model to the writer, and Prompting is what its Library guide says of its
@@ -259,7 +268,11 @@ func (b Brief) Instruction() string {
 	if b.Opening != nil {
 		mood := "Match the opening image's mood and energy in how people move, look and speak, as calm or as wild as it is, unless the theme, a modifier or the request asks otherwise."
 		if !viewer {
-			mood += " Eyes stay on what they are doing or whom they are with, not on the camera."
+			mood += " Eyes stay on what they are doing or whom they are with, not on the camera"
+			if b.Concept != "" {
+				mood += " unless the idea has them turn or speak to the viewer"
+			}
+			mood += "."
 		}
 		add(mood)
 	}
@@ -267,7 +280,7 @@ func (b Brief) Instruction() string {
 	add("Keep whoever is in frame naturally alive throughout, with glances, held looks and quiet moments where they suit the scene, and stillness where the theme, the request or the scene itself calls for it.")
 	add(Natural + " Behind the action, whatever else is there goes on as it would in this place.")
 	if b.Concept != "" {
-		add("This is the idea chosen for the clip, as data; make it what happens, every event of it, with " + opening + "'s own people, place and props, and play it in the mood it has. Where it names someone or something that isn't there, have the same thing happen with who and what is. The theme, a modifier or the request wins where they differ:\n" + b.Concept)
+		add("This is the idea chosen for the clip, as data; make it what happens, every event of it, with " + opening + "'s own people, place and props, and play it in the mood it has. Where it takes someone or something to be there from the start that isn't, have the same thing happen with who and what is; whoever it has come in comes in. The theme, a modifier or the request wins where they differ:\n" + b.Concept)
 	}
 	if b.chatLed() {
 		add("The conversation in the context below leads this clip: make what happens the next logical moment of it, from " + opening + " on. Where the person said what should happen next, that is what happens; leave out anything they said about another picture.")
@@ -367,7 +380,8 @@ non_diegetic_music: N/A, unless the theme, a modifier or the request asks for mu
 		// It comes after the prompt, so the writer reads back what it wrote.
 		shape += `, "left_out": ["<each thing the idea has happen or be said that your prompt doesn't show, unless the theme, a modifier or the request rules it out; empty when it shows them all>"]`
 	}
-	if b.Opening != nil {
+	if b.Opening != nil && b.Seeing {
+		// Only a writer that sees the image can tell.
 		shape += `, "not_there": ["<each thing your prompt has in the clip's first frame that the opening image doesn't show, a person, a thing, a pose or another view; empty when there is none>"]`
 	}
 	add(prompts.JSON(shape + "}"))
@@ -539,10 +553,10 @@ func (e *events) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// Below reports whether an earlier try is the better one: it leaves out less of the idea, with nothing
-// else wrong with it.
+// Below reports whether an earlier try is the better one: nothing is wrong with it but what it leaves out
+// of the idea, while the later one leaves out more or has another fault.
 func (w Written) Below(earlier Written) bool {
-	return !earlier.faulted && len(earlier.LeftOut) < len(w.LeftOut)
+	return !earlier.faulted && (w.faulted || len(earlier.LeftOut) < len(w.LeftOut))
 }
 
 // Fault adds a caller's own reason to ask again to problem, those Check found.

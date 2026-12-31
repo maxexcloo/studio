@@ -11,7 +11,6 @@ import (
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/ideas"
 	"github.com/maxexcloo/studio/internal/library/guides"
-	"github.com/maxexcloo/studio/internal/library/modelrecords"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
@@ -91,13 +90,11 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 	if motion.Structured(brief.Prompting) && w.Opening != 0 && c.Source != "animate" {
 		c.Prompt = motion.Unwritten
 	}
-	capabilities, err := modelrecords.Capabilities(ctx, s.Store, models)
-	if err != nil {
+	if brief.Audio, err = s.hasSound(ctx, models, in.Model); err != nil {
 		slog.Warn("Dream's motion writer could not read the model's card; the clip keeps its prompt", "model", in.Model, "error", err)
 		resetLong()
 		return err
 	}
-	brief.Audio = capabilities[in.Model].Audio
 	if brief.Guides, err = guides.Texts(ctx, s.Store, a, radiance.Kin(models, in.Model)); err != nil {
 		slog.Warn("Dream's motion writer could not read the model's prompting guide", "model", in.Model, "error", err)
 	}
@@ -260,8 +257,8 @@ func (s *Service) WriteRemasterPrompt(ctx context.Context, a accounts.Account, c
 	if err != nil {
 		slog.Warn("Dream's remaster adapter could not read the model's prompting guide", "model", in.Model, "error", err)
 	}
-	capabilities, _ := modelrecords.Capabilities(ctx, s.Store, models)
-	brief := motion.Brief{Model: in.Model, Prompting: prompting, Audio: capabilities[in.Model].Audio, Guides: guides, Never: never, Explicit: a.Access.Features["uncensoredModels"]}
+	audio, _ := s.hasSound(ctx, models, in.Model)
+	brief := motion.Brief{Model: in.Model, Prompting: prompting, Audio: audio, Guides: guides, Never: never, Explicit: a.Access.Features["uncensoredModels"]}
 	if len(in.References) > 0 {
 		brief.Opening = &items.Media{Kind: "image"}
 	}

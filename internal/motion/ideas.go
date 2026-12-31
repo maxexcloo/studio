@@ -60,12 +60,10 @@ func (b Brief) Ideas(base ideas.Brief) ideas.Brief {
 		goal = append(goal, "The conversation leads the clip: each idea is a next moment of it.")
 	}
 	switch {
-	case !b.Audio:
-		goal = append(goal, "The clip has no sound, so nobody speaks.")
-	case b.Decided.Silent:
+	case b.Audio && b.Decided.Silent:
 		goal = append(goal, "Nobody speaks, as the request asks.")
-	case !b.Decided.Speech && !b.Talk:
-		goal = append(goal, Speaking+" Give the words themselves in the idea.")
+	case !b.Audio || !b.Decided.Speech && !b.Talk:
+		goal = append(goal, Sound(b.Audio))
 	}
 	base.Kind, base.Model, base.Whole, base.Goal = "video", b.Model, true, strings.Join(goal, " ")
 	base.Request = prompts.Lines(append([]string{b.Theme}, b.Modifiers...)...)

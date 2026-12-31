@@ -6,6 +6,8 @@ import (
 	"log/slog"
 
 	"github.com/maxexcloo/studio/internal/ideas"
+	"github.com/maxexcloo/studio/internal/library/modelrecords"
+	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -56,7 +58,26 @@ func (s *Service) Moments(ctx context.Context, a accounts.Account, models []radi
 		return nil, err
 	}
 	b.Model, b.Goal, b.Source, b.Context = w.Model, goal+w.Project.Within(), w.Source, w.Context
+	if err := s.sounds(ctx, models, &b); err != nil {
+		return nil, err
+	}
 	return s.choose(ctx, a, models, b, n)
+}
+
+// sounds tells ideas for a clip whether someone may speak in it (motion.Sound).
+func (s *Service) sounds(ctx context.Context, models []radiance.Model, b *ideas.Brief) error {
+	if b.Kind != "video" {
+		return nil
+	}
+	audio, err := s.hasSound(ctx, models, b.Model)
+	b.Goal += " " + motion.Sound(audio)
+	return err
+}
+
+// hasSound reports whether a model, local or cloud, makes sound with its clips.
+func (s *Service) hasSound(ctx context.Context, models []radiance.Model, model string) (bool, error) {
+	card, _, err := modelrecords.Generation(ctx, s.Store, s.Cloud, models, model)
+	return card.Audio, err
 }
 
 // choose is n ideas for a brief as steps of Prompt History, failing where fewer could be used.

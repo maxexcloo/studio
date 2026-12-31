@@ -11,7 +11,6 @@ import (
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/ideas"
 	"github.com/maxexcloo/studio/internal/library/loras"
-	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
@@ -227,11 +226,7 @@ func (w Writing) Messages(a accounts.Account, guide string) []radiance.ChatMessa
 // Brief asks for the one idea the card is made of (ideas.Compiler), from what the writer is given.
 func (w Writing) brief(b ideas.Brief, guide string) ideas.Brief {
 	b.Kind, b.Model, b.Guide, b.Unwanted = w.Kind, w.Model, guide, w.unwanted
-	goal := append([]string{"Each idea is one new " + w.Kind + " for this person."}, w.aims()...)
-	if w.Kind == "video" && w.Card.Audio {
-		goal = append(goal, motion.Speaking+" Give the words themselves in the idea.")
-	}
-	b.Goal = strings.Join(goal, " ")
+	b.Goal = strings.Join(append([]string{"Each idea is one new " + w.Kind + " for this person."}, w.aims()...), " ")
 	b.About = prompts.Lines(prompts.LoRASelection(described(w.LoRAs, w.about), described(learn.Names(w.Offered), w.about)), prompts.Strengths(w.Model, w.strengths))
 	b.Taste = slices.Clone(w.Steering)
 	for _, note := range w.Notes {

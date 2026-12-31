@@ -22,6 +22,7 @@ import (
 	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/motion"
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
@@ -956,6 +957,29 @@ func TestARefusedPictureIsNotWrittenBlind(t *testing.T) {
 		cancel()
 		if err == nil || steps != nil || blind != 0 {
 			t.Errorf("%s: got %+v, %v with %d asked blind", name, steps, err, blind)
+		}
+	}
+}
+
+// Ideas for a clip are told whether its model makes sound, a cloud one's by its own card, and the motion
+// writer then hears the same. Ideas for a picture hear nothing of it.
+func TestDreamsIdeasKnowWhetherAClipHasSound(t *testing.T) {
+	t.Parallel()
+	services, _, _ := dreamtest.FakeChat(t, "resident")
+	services.Cloud = &plugin.Cloud{Generation: func(id string) (capability.Set, bool) {
+		return capability.Set{Kind: "video", Audio: id == "cloud/loud"}, true
+	}}
+	s := New(&core.Service{Services: services})
+	loud := radiance.Model{ID: "loud"}
+	loud.Capabilities.Video, loud.Capabilities.VideoAudioShift = true, new(float64)
+	quiet := radiance.Model{ID: "quiet"}
+	quiet.Capabilities.Video = true
+	for _, c := range []struct{ kind, model, want string }{
+		{"video", "loud", motion.Speaking}, {"video", "quiet", "so nobody speaks"}, {"video", "cloud/loud", motion.Speaking}, {"video", "cloud/quiet", "so nobody speaks"}, {"image", "loud", ""},
+	} {
+		b := ideas.Brief{Kind: c.kind, Model: c.model, Goal: "Goal."}
+		if err := s.sounds(t.Context(), []radiance.Model{loud, quiet}, &b); err != nil || !strings.Contains(b.Goal, c.want) || c.want == "" && b.Goal != "Goal." {
+			t.Errorf("%s on %s: %q, %v", c.kind, c.model, b.Goal, err)
 		}
 	}
 }
