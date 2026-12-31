@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 
@@ -199,7 +200,8 @@ func Plan(t testing.TB, s *store.Store, query string, args ...any) string {
 }
 
 // CutShort has each of db's reads from here on whose query holds text fail after its first row, as a
-// fault on disk would. Reads inside a write are untouched.
+// fault on disk would. A read of one row (QueryRow), a prepared one and one inside a write are untouched, so
+// the test fails if none was stopped.
 func CutShort(t testing.TB, db *store.Store, text string) {
 	t.Helper()
 	var id int
@@ -207,10 +209,14 @@ func CutShort(t testing.TB, db *store.Store, text string) {
 	if err := db.ReadDB.QueryRowContext(t.Context(), "PRAGMA database_list").Scan(&id, &name, &path); err != nil {
 		t.Fatal(err)
 	}
-	whole, cut := db.ReadDB, sql.OpenDB(cutting{path, text})
+	var cuts atomic.Int32
+	whole, cut := db.ReadDB, sql.OpenDB(cutting{path, text, &cuts})
 	db.ReadDB = cut
 	t.Cleanup(func() {
 		db.ReadDB = whole
 		cut.Close()
+		if cuts.Load() == 0 {
+			t.Errorf("no read holding %q was cut short", text)
+		}
 	})
 }

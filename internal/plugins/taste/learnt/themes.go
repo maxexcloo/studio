@@ -91,41 +91,24 @@ func (s *Service) ThemesNext(ctx context.Context) (bool, time.Time, error) {
 	if at := time.UnixMilli(due); at.After(time.Now()) {
 		return false, at, nil
 	}
-	err = s.regroup(ctx, account)
-	if err == nil || ctx.Err() != nil {
-		return true, time.Time{}, err
-	}
-	slog.Warn("Taste themes", "account", account, "error", err)
-	// A failed look waits for its next turn too, so one account's fault holds up no other's.
-	return true, time.Time{}, s.Store.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO taste_themes VALUES (?1,json_object('model',?2,'lost',?3),?4)
-			ON CONFLICT(account_id) DO UPDATE SET value=iif(value->>'model'=?2,value,excluded.value),due_at=excluded.due_at`,
-			account, s.model, "Studio learns from single words for now, as grouping your work by theme failed.", time.Now().Add(themeGap).UnixMilli())
-		return err
-	})
+	return true, time.Time{}, s.regroup(ctx, account)
 }
 
-// regroup makes an account's themes again where its work changed, keeping the old ones when the
-// embedding model doesn't answer.
+// regroup makes an account's themes again where its work changed, keeping the old ones, which say so, when
+// that fails. It is looked at again no sooner for that, so one account's fault holds up no other's.
 func (s *Service) regroup(ctx context.Context, account int64) error {
 	old, _, err := s.grouping(ctx, account)
 	if err != nil {
 		return err
 	}
 	began := time.Now().UnixMilli()
-	samples, _, err := s.samples(ctx, account)
-	if err != nil {
-		return err
+	made, err := s.regrouped(ctx, account, old)
+	if ctx.Err() != nil {
+		return ctx.Err()
 	}
-	works := worksOf(samples)
-	made := old
-	if read := digest(works); read != old.Read {
-		if made, err = s.group(ctx, account, works, old); err != nil {
-			return err
-		}
-		if made.Lost == "" {
-			made.Read = read
-		}
+	if err != nil {
+		slog.Warn("Taste themes could not be made", "account", account, "error", err)
+		made = old.outdated("grouping your work failed")
 	}
 	made.Model = s.model
 	value, err := json.Marshal(made)
@@ -146,6 +129,33 @@ func (s *Service) regroup(ctx context.Context, account int64) error {
 	return nil
 }
 
+// regrouped is what an account's work groups into now, or old where it hasn't changed.
+func (s *Service) regrouped(ctx context.Context, account int64, old grouping) (grouping, error) {
+	samples, _, err := s.samples(ctx, account)
+	if err != nil {
+		return grouping{}, err
+	}
+	works := worksOf(samples)
+	read := digest(works)
+	if read == old.Read {
+		return old, nil
+	}
+	made, err := s.group(ctx, account, works, old)
+	if made.Lost == "" {
+		made.Read = read
+	}
+	return made, err
+}
+
+// outdated is the grouping kept as it is, to make again at the next look, as lost says why.
+func (g grouping) outdated(lost string) grouping {
+	g.Read, g.Lost = "", "Studio learns from single words for now, as "+lost+"."
+	if len(g.Themes) > 0 {
+		g.Lost = "These themes may be out of date, as " + lost + "."
+	}
+	return g
+}
+
 // grouping reads an account's themes, and whether they were ever made with the present model.
 func (s *Service) grouping(ctx context.Context, account int64) (out grouping, known bool, err error) {
 	if s.Embedder == nil {
@@ -161,7 +171,11 @@ func (s *Service) grouping(ctx context.Context, account int64) (out grouping, kn
 	if err != nil {
 		return grouping{}, false, err
 	}
-	return out, true, json.Unmarshal([]byte(raw), &out)
+	if err := json.Unmarshal([]byte(raw), &out); err != nil {
+		slog.Warn("Taste themes could not be read, so they are made afresh", "account", account, "error", err)
+		return grouping{}, false, nil
+	}
+	return out, true, nil
 }
 
 // A work is one prompt's results: what they show, and their verdicts together.
@@ -225,11 +239,7 @@ func (s *Service) group(ctx context.Context, account int64, works []work, old gr
 	}
 	if lost != "" {
 		slog.Warn("Taste themes could not be made", "account", account, "model", s.model, "reason", lost)
-		old.Read, old.Lost = "", "Studio learns from single words for now, as "+lost+"."
-		if len(old.Themes) > 0 {
-			old.Lost = "These themes may be out of date, as " + lost + "."
-		}
-		return old, nil
+		return old.outdated(lost), nil
 	}
 	near, ok := ideas.Alike(vectors)
 	if !ok {
