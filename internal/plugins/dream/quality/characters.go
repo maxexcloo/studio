@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/writer"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/items"
 )
 
@@ -100,6 +101,35 @@ func (s *Service) standUnchecked(ctx context.Context, media int64) error {
 		_, err := tx.ExecContext(ctx, "UPDATE dream_quality SET attempts=?,due=NULL WHERE media_id=?", reviewAttempts, media)
 		return err
 	})
+}
+
+// CharacterFaults reads how often each model's pictures of characters had a fault over qualityDays, for
+// anyone. One fault in two looks more than it had stands in for what isn't known, so a model never
+// tried comes before one that fails more often than not, and no single picture decides.
+func (s *Service) CharacterFaults(ctx context.Context) (share func(model string) float64, err error) {
+	shares := map[string]float64{}
+	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT x.model,(sum(q.whole=0)+1.0)/(count(*)+2) FROM dream_quality q JOIN media x ON x.id=q.media_id
+			WHERE q.whole IS NOT NULL AND x.created_at>=? AND EXISTS(SELECT 1 FROM dream_jobs d JOIN dream_cards c ON c.id=d.card_id
+				WHERE d.job_id=x.job_id AND c.source='character') GROUP BY x.model`, time.Now().AddDate(0, 0, -qualityDays).UnixMilli())
+		if err != nil {
+			return err
+		}
+		_, err = database.Collect(rows, func(rows *sql.Rows) (none struct{}, err error) {
+			var model string
+			var share float64
+			err = rows.Scan(&model, &share)
+			shares[model] = share
+			return none, err
+		})
+		return err
+	})
+	return func(model string) float64 {
+		if share, ok := shares[model]; ok {
+			return share
+		}
+		return .5
+	}, err
 }
 
 func (s *Service) look(ctx context.Context, a accounts.Account, vision, role, appearance string, picture items.Media) (gallery.Seen, error) {
