@@ -96,7 +96,8 @@ func (s *service) saveChoices(ctx context.Context, a accounts.Account, id string
 	})
 }
 
-// allowTool lets Chat call the tool it offers by name, among ids's servers, without asking first.
+// allowTool lets Chat call the tool it offers by name, among ids's servers, without asking first. One
+// turned off that shares the name isn't the one offered, so it stays off.
 func (s *service) allowTool(ctx context.Context, a accounts.Account, ids []string, name string) error {
 	list, err := s.outsideServers(ctx, a.ID)
 	if err != nil {
@@ -114,7 +115,7 @@ func (s *service) allowTool(ctx context.Context, a accounts.Account, ids []strin
 			return err
 		}
 		for _, tool := range listed {
-			if chatName(o, tool.Name) == name {
+			if chatName(o, tool.Name) == name && o.Tools[tool.Name] != "off" {
 				o.Tools[tool.Name] = "always"
 				if err = s.saveChoices(ctx, a, o.ID, o.Tools); err == nil {
 					s.publishServerChanged(ctx, a.ID, o.ID, o.Shared)
