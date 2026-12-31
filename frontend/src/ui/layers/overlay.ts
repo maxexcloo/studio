@@ -73,8 +73,13 @@ export const openFocus =
 // keyboard focus even when a pointer opened the list. Escape leaves it be, so a row under the
 // pointer isn't ringed as its list closes.
 let keyed = false;
+/** The button of the menu closed since the last press, which a dialog opening now came from. */
+let menuButton: HTMLElement | undefined;
+/** Notes a menu closing, so a dialog its row opens gives focus back to the menu's `button`. */
+export const closedMenu = (button: HTMLElement | undefined) => (menuButton = button);
 const press = (key: boolean) => (e: Event) => {
   keyed = key;
+  menuButton = undefined;
   if ((e as KeyboardEvent).key !== "Escape")
     document.documentElement.toggleAttribute("data-keyed", key);
 };
@@ -107,10 +112,9 @@ export const firstControl = (body?: () => HTMLElement | undefined) => (overlay: 
 
 /** The menu button behind each dialog a menu's row opened, as the row itself is gone by its closing. */
 const openers = new WeakMap<Element, HTMLElement>();
-/** Has the dialog holding `at` give focus back to `opener` as it closes. */
-export const openedFrom = (at: Element, opener: HTMLElement | undefined) => {
-  const dialog = at.closest("[role=dialog]");
-  if (dialog && opener && !dialog.contains(opener)) openers.set(dialog, opener);
+/** A ref for a dialog's content, noting the menu it was opened from as it is built. */
+export const fromMenu = (dialog: HTMLElement) => {
+  if (menuButton) openers.set(dialog, menuButton);
 };
 
 /**

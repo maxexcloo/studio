@@ -7,7 +7,7 @@ import { useBack } from "../../lib/history/back";
 import { desktop, standalone } from "../../lib/screen/viewport";
 import { Button, type ButtonProps } from "../buttons/button";
 import { swallowClick } from "../layers/backdrop";
-import { closeFocus, focus, openedFrom, useOverlay } from "../layers/overlay";
+import { closedMenu, closeFocus, focus, useOverlay } from "../layers/overlay";
 import { Icon } from "../marks/icon";
 import { CheckBox } from "../marks/selection-marks";
 import { type Batch, normaliseMenu, useSubmenu } from "./menu-items";
@@ -514,7 +514,10 @@ export function Menu(props: {
       opening(close);
       setModal(!!document.querySelector("[role=dialog]:not([inert], [inert] *)"));
       props.onOpen?.();
-    } else closing(close);
+    } else {
+      closing(close);
+      closedMenu(trigger);
+    }
     setOpen(next);
   };
   const first = () => {
@@ -571,10 +574,8 @@ export function Menu(props: {
                 onCloseAutoFocus={(e: Event) => {
                   closeFocus(e);
                   const at = document.activeElement;
-                  if (at instanceof HTMLElement && at !== document.body && !content?.contains(at)) {
-                    openedFrom(at, trigger);
+                  if (at instanceof HTMLElement && at !== document.body && !content?.contains(at))
                     queueMicrotask(() => focus(at));
-                  }
                 }}
                 class={[
                   PANEL,
