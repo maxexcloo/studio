@@ -60,7 +60,7 @@ func MenuKey(label string) string {
 }
 
 // Dislikes is how a prompt keeps to what the person dislikes or never wants.
-const Dislikes = `Honor every dislike, exclusion and Never rule only by leaving it out and describing something that suits them in its place: never name it, not even as "no X", "without X" or "X-free", since the model draws what it reads. Each covers whatever means the same in other words.`
+const Dislikes = `Honor every dislike, exclusion and Never rule only by leaving it out and describing something that suits them in its place: never name it, not even as "no X", "without X" or "X-free", since the model draws what it reads. Each covers its close synonyms and kinds too, not only its exact words.`
 
 // AlwaysLead introduces what the person wants in every prompt.
 const AlwaysLead = "Always include these, worded to suit the prompt: "
