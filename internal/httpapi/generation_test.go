@@ -84,6 +84,9 @@ func TestImageWorkflowAndDelete(t *testing.T) {
 		}
 	}
 	checkPreview(apitest.EventOf(t, events, "job.partial"), 1)
+	if _, ok := f.Queue.Preview(2, job.ID, 0); ok {
+		t.Fatal("another account was given a job's preview")
+	}
 	close(firstPreviewFetched)
 	apitest.Progress(t, events, "25")
 	// The second preview follows within stepEvery, so it updates the URL without an event.

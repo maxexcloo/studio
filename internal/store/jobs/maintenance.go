@@ -26,8 +26,13 @@ type AccountJob struct {
 	Detail string `json:"detail,omitempty"`
 }
 
+// openJob matches a job an administrator sees whoever's it is: one unfinished, or failed or cancelled and still in
+// the queue. Dream's cancelled jobs are its own to clear, as a discarded card's.
+const openJob = `(archived_at IS NULL AND status IN ('queued','running','cancelling','failed','cancelled')
+	AND NOT (origin='dream' AND status='cancelled') AND NOT ` + provenance.UpgradeJobSQL + `)`
+
 // OpenJobs lists every account's unfinished jobs, then the failed and cancelled ones still in the
-// queue, at most 500. Dream's cancelled jobs are its own to clear, as a discarded card's.
+// queue, at most 500.
 func (s *Store) OpenJobs(ctx context.Context, actor int64) ([]AccountJob, error) {
 	names := map[int64]string{}
 	err := s.db.Read(ctx, func(tx *sql.Tx) error {
@@ -52,8 +57,7 @@ func (s *Store) OpenJobs(ctx context.Context, actor int64) ([]AccountJob, error)
 	if err != nil {
 		return nil, err
 	}
-	jobs, err := s.jobs(ctx, jobsSummaryColumns, `WHERE archived_at IS NULL AND status IN ('queued','running','cancelling','failed','cancelled')
-		AND NOT (origin='dream' AND status='cancelled') AND NOT `+provenance.UpgradeJobSQL+` ORDER BY status IN ('failed','cancelled'), id LIMIT 500`)
+	jobs, err := s.jobs(ctx, jobsSummaryColumns, `WHERE `+openJob+` ORDER BY status IN ('failed','cancelled'), id LIMIT 500`)
 	out := make([]AccountJob, 0, len(jobs))
 	for _, job := range jobs {
 		detail := job.ErrorDetail

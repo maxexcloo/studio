@@ -21,14 +21,9 @@ func TestTasteSteersTheMix(t *testing.T) {
 	if picks["never"] != 0 || picks["liked"] < picks["plain"] || picks["plain"] < picks["disliked"] {
 		t.Errorf("the mix should favour liked models, lean away from disliked ones and never draw one marked never: %v", picks)
 	}
-	if got := m.Untried([]string{"grit"}, dreamtest.Seeded()); got != "" {
-		t.Errorf("exploring should not try a LoRA marked never: %q", got)
-	}
-	loras := dreamtest.Draws(1000, func(rng *rand.Rand) string {
-		return m.DrawLoRA([]string{"plain", "ink", "grit"}, func(string) float64 { return 1 }, rng)
-	})
-	if loras["grit"] != 0 || loras["ink"] <= loras["plain"] || loras["plain"] == 0 {
-		t.Errorf("a liked LoRA should lead without winning every time, and one marked never stay out: %v", loras)
+	m.Turns.Offered = map[string]int{"plain": 5, "ink": 4, "grit": 9}
+	if got := m.NextLoRAs([]string{"plain", "ink", "grit"}, 3, dreamtest.Seeded()); !slices.Equal(got, []string{"ink", "plain"}) {
+		t.Errorf("a liked LoRA should come up sooner, and one marked never stay out: %v", got)
 	}
 	params := map[string]any{"loras": []any{map[string]any{"name": "grit", "weight": 1.0}, "ink:0.6"}}
 	WithoutUnwanted(params, lean)

@@ -18,13 +18,10 @@ import (
 
 func TestMixWeighsLikeRateSpreadAndTheLastClip(t *testing.T) {
 	t.Parallel()
-	m := Mix{Judged: map[string]Tally{"model:a": {9, 10}, "model:b": {0, 5}}, Used: map[string]int{"model:a": 18, "lora:ink": 4}, Made: 20,
+	m := Mix{Judged: map[string]Tally{"model:a": {9, 10}, "model:b": {0, 5}}, Used: map[string]int{"model:a": 18}, Made: 20,
 		runs: map[string]int{"a": 99, "b": 99}}
 	if got := m.Weight("a"); math.Abs(got-10.0/12*10.0/12*spreadFloor) > 1e-9 {
 		t.Errorf("a model making most of the latest images keeps the floor of its weight: %v", got)
-	}
-	if got := m.spread("lora:ink"); got != .2 {
-		t.Errorf("a LoRA should rest harder the more of the latest results loaded it: %v", got)
 	}
 	m.Used = nil
 	m.Made = 0
@@ -55,16 +52,13 @@ func TestMixWeighsLikeRateSpreadAndTheLastClip(t *testing.T) {
 
 func TestExploringFavoursNewLittleRunAndLessLikedModels(t *testing.T) {
 	t.Parallel()
-	m := Mix{Kind: "image", Judged: map[string]Tally{"model:often": {18, 20}, "model:meh": {8, 20}, "lora:tried": {1, 1}},
+	m := Mix{Kind: "image", Judged: map[string]Tally{"model:often": {18, 20}, "model:meh": {8, 20}},
 		runs: map[string]int{"often": 99, "meh": 99, "old": 0, "new": 0}, Added: map[string]int64{"new": time.Now().UnixMilli(), "old": 1}}
 	picks := dreamtest.Draws(2000, func(rng *rand.Rand) string {
 		return m.Explore([]string{"chosen", "often", "meh", "old", "new"}, "chosen", "balanced", rng)
 	})
 	if picks["chosen"] != 0 || picks["new"] < 2*picks["old"] || picks["old"] < 2*picks["meh"] || picks["meh"] < picks["often"]*3/2 || picks["often"] == 0 {
 		t.Errorf("exploring should try the new, then the little run, then the less liked: %v", picks)
-	}
-	if got := m.Untried([]string{"tried", "fresh"}, dreamtest.Seeded()); got != "fresh" {
-		t.Errorf("only an untried LoRA is explored: %q", got)
 	}
 }
 
@@ -119,7 +113,7 @@ func TestTheMixTestsNewAndLittleRunModelsFirst(t *testing.T) {
 	}
 }
 
-// Clips spread models and LoRAs as images do, and a waiting comparison's sides hold LoRAs of the deck.
+// Clips spread models and rest LoRAs as images do, a waiting comparison's sides among them.
 func TestReadMixSpreadsClipsAndReadsComparisonSides(t *testing.T) {
 	t.Parallel()
 	g := dreamtest.NewShelf(t)
@@ -128,11 +122,11 @@ func TestReadMixSpreadsClipsAndReadsComparisonSides(t *testing.T) {
 	g.Card("video", "comparison", "pending", map[string]any{"inputs": `{"sides":[{"label":"a","params":{"loras":[{"name":"drift","weight":1}]}},{"label":"b"}]}`})
 	g.Read(func(ctx context.Context, tx *sql.Tx) error {
 		m, err := ReadMix(ctx, tx, g.A.ID, "video")
-		if m.Made != 1 || m.Used["model:v"] != 1 || m.Used["lora:sway"] != 1 || m.Last != "v" {
+		if m.Made != 1 || m.Used["model:v"] != 1 || m.Last != "v" {
 			t.Errorf("clips should count towards the spread: %+v", m)
 		}
-		if !m.InDeck["drift"] || len(m.InDeck) != 1 {
-			t.Errorf("a waiting comparison's LoRAs are in the deck: %v", m.InDeck)
+		if !m.Rests("drift") || !m.Rests("sway") {
+			t.Errorf("what a clip and a waiting comparison load should rest: %+v", m.Turns)
 		}
 		return err
 	})
@@ -142,8 +136,8 @@ func TestReadMixSpreadsClipsAndReadsComparisonSides(t *testing.T) {
 func TestReadMixFailsWhenAReadIsCutShort(t *testing.T) {
 	t.Parallel()
 	for name, query := range map[string]string{
-		"verdicts": "dm.choice='like'", "latest results": "SELECT j.model,j.request", "runs": "SELECT j.model,count(*)",
-		"deck": "SELECT j.request", "deck's results": "SELECT DISTINCT l.name",
+		"verdicts": "dm.choice='like'", "latest results": "SELECT j.model FROM", "runs": "SELECT j.model,count(*)",
+		"LoRAs' turns": "SELECT c.inputs",
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -238,48 +232,8 @@ func TestReadMixCountsOrdinaryVerdictsAndTheLastClip(t *testing.T) {
 	if got := m.Judged["model:a"]; got != (Tally{1, 3}) {
 		t.Errorf("only ordinary likes and passes should count, one too similar among them, and an accept for neither: %+v", got)
 	}
-	if m.Made != 5 || m.Used["lora:ink"] != 5 || m.runs["a"] != 5 || m.Explored != 1 {
+	if m.Made != 5 || !m.Rests("ink") || m.runs["a"] != 5 || m.Explored != 1 {
 		t.Errorf("every Dream image of the day counts towards the spread: %+v", m)
-	}
-}
-
-func TestUntriedSkipsLoRAsAlreadyInDeck(t *testing.T) {
-	t.Parallel()
-	ctx := t.Context()
-	db, a := dreamtest.DreamStore(t)
-	var m Mix
-	err := db.Write(ctx, func(tx *sql.Tx) error {
-		add := func(status, lora string) error {
-			var cardID, jobID int64
-			if err := tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at,source)
-				VALUES (?,'single','video',?,'fixture','fixture',0,'animate') RETURNING id`, a.ID, status).Scan(&cardID); err != nil {
-				return err
-			}
-			if err := tx.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at)
-				VALUES (?,'video','h3',json_object('loras',json_array(json_object('name',?,'weight',1))),'done',unixepoch()*1000,0) RETURNING id`, a.ID, lora).Scan(&jobID); err != nil {
-				return err
-			}
-			_, err := tx.ExecContext(ctx, "INSERT INTO dream_jobs(card_id,job_id,active) VALUES (?,?,1)", cardID, jobID)
-			return err
-		}
-		if err := add("ready", "waiting_lora"); err != nil {
-			return err
-		}
-		if err := add("generating", "busy_lora"); err != nil {
-			return err
-		}
-		var err error
-		m, err = ReadMix(ctx, tx, a.ID, "video")
-		return err
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := m.Untried([]string{"waiting_lora", "busy_lora", "fresh_lora"}, dreamtest.Seeded()); got != "fresh_lora" {
-		t.Fatalf("untried should skip LoRAs already on ready or generating cards, got %q (inDeck=%v)", got, m.InDeck)
-	}
-	if got := m.Untried([]string{"waiting_lora", "busy_lora"}, dreamtest.Seeded()); got != "" {
-		t.Fatalf("untried should return empty when every unjudged LoRA is already in the deck, got %q", got)
 	}
 }
 

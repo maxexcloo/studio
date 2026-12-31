@@ -339,7 +339,7 @@ non_diegetic_music: N/A, unless the theme, a modifier or the request asks for mu
 		}
 		speech := ""
 		if b.Audio {
-			speech = " Put each spoken line in double quotes right after its speaker and voice and weave each sound in where it happens."
+			speech = " Put each spoken line in double quotes right after its speaker and voice and weave each sound in where it happens. The model makes only the sound the prompt names, so say what is heard even where nobody speaks."
 		}
 		from := ""
 		switch {
@@ -586,7 +586,20 @@ func (w *Written) Refuse(problem string) string {
 // ActionPreview extracts the motion-bearing portion of a video prompt (skipping H3 headers,
 // soundscape/music tails, and a static <Picture 1> opening description sentence when later
 // sentences hold the actual action), so recent-clip memory shows actions rather than framing.
-func ActionPreview(prompt string) string {
+func ActionPreview(prompt string) string { return wording.Line(action(prompt), 220) }
+
+// happened is what happens in a clip from its start to its end, for telling what a run of them has in
+// common: a long one loses its middle, never how it turns out.
+func happened(prompt string) string {
+	const half = 300
+	text := []rune(action(prompt))
+	if len(text) <= 2*half {
+		return string(text)
+	}
+	return strings.TrimSpace(string(text[:half])) + " … " + strings.TrimSpace(string(text[len(text)-half:]))
+}
+
+func action(prompt string) string {
 	text := strings.TrimSpace(prompt)
 	if text == "" {
 		return ""
@@ -604,7 +617,7 @@ func ActionPreview(prompt string) string {
 			}
 		}
 	}
-	return wording.Line(text, 220)
+	return text
 }
 
 // Check readies a written prompt for the video model (Finish), keeping an H3 prompt from its first
@@ -761,8 +774,3 @@ func (b Brief) Finish(reply string) string {
 	}
 	return h3.FirstFrame + "\n\n" + strings.TrimSpace(strings.TrimPrefix(text, h3.FirstFrame))
 }
-
-// Unwritten is the prompt of an H3 clip that opens on a picture while no writer has written one. It
-// describes nothing but the picture itself: the words that picture or clip was made from may tell another
-// view or moment, which the model cuts to on its second frame.
-const Unwritten = h3.FirstFrame + "\n\n" + h3.Description + " [Shot 1] Continuing directly from <Picture 1> in one continuous take at real-time speed, everyone and everything in it goes on from exactly where they are, in the same place, framing, light and style."

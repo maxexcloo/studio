@@ -43,16 +43,13 @@ func TestComparisonAxesKeepToProjectLimits(t *testing.T) {
 
 func TestPreferencesFromComparisons(t *testing.T) {
 	t.Parallel()
-	scores := map[string]float64{"lora:glow": 1, "strength:glow@0.8": .5, "steps:a:20": .4, "model:b": 2}
+	scores := map[string]float64{"lora:glow": 1, "strength:glow@0.8": .5, "steps:a:20": .4, "model:b": 2, "cfg:a:3": 1}
 	params := map[string]any{}
-	Prefer(params, "a", []string{"glow"}, Learnt{Scores: scores}, 0, Mix{}, dreamtest.Seeded())
-	if got, _ := json.Marshal(params); string(got) != `{"loras":[{"name":"glow","weight":0.8}]}` {
-		t.Fatalf("learnt preferences should shape the request, never its steps: %s", got)
+	Prefer(params, "a", Learnt{Scores: scores})
+	if got, _ := json.Marshal(params); string(got) != `{"guidance_scale":3}` {
+		t.Fatalf("learnt guidance should shape the request, never its steps or LoRAs: %s", got)
 	}
-	scores["lora:ink"] = .5
-	params = map[string]any{}
-	Prefer(params, "a", []string{"glow", "ink"}, Learnt{Scores: scores}, 0, Mix{Used: map[string]int{"lora:glow": 20}, Made: 20}, dreamtest.Seeded())
-	if got := Names(StackOf(params["loras"])); len(got) != 1 || got[0] != "ink" {
-		t.Fatalf("a favoured LoRA making most of the latest images should give way: %v", got)
+	if got := (Learnt{Scores: scores}).Favoured("glow"); got.Weight != .8 {
+		t.Fatalf("a LoRA should run at the strength comparisons favour: %v", got)
 	}
 }

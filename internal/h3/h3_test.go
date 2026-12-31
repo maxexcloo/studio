@@ -129,3 +129,25 @@ func TestASentPromptGoesAgainWithOneLine(t *testing.T) {
 		}
 	}
 }
+
+// The picture a clip ends on belongs to its last shot, also when a prompt goes again after a change to its shots.
+func TestTheEndPictureIsTheLastShots(t *testing.T) {
+	t.Parallel()
+	cut := strings.Replace(clip, "she walks.", "she walks. [Shot 2] At 00:03.000, the camera cuts to her feet.", 1)
+	for name, c := range map[string]struct {
+		prompt string
+		start  bool
+		want   string
+	}{
+		"both, one shot":              {clip, true, "Picture 2 (from Shot 1) aligns with the 5.00-second mark"},
+		"both, two shots":             {cut, true, "Picture 2 (from Shot 2) aligns with the 5.00-second mark"},
+		"both, sent with a shot more": {strings.Replace(Aligned(cut, true, true, 0, 5), "[Shot 2]", "", 1), true, "Picture 2 (from Shot 1) aligns with the 5.00-second mark"},
+		"end, two shots":              {cut, false, "<Picture 1> (from [Shot 2]) aligns with the 5.00-second mark"},
+		"end, sent with a shot more":  {strings.Replace(Aligned(cut, false, true, 0, 5), "[Shot 2] At", "At", 1), false, "<Picture 1> (from [Shot 1]) aligns with the 5.00-second mark"},
+		"end, no shots":               {"she walks", false, "<Picture 1> (from [Shot 1]) aligns with the 5.00-second mark"},
+	} {
+		if line, _, _ := strings.Cut(Aligned(c.prompt, c.start, true, 0, 5), "\n"); !strings.Contains(line, c.want) {
+			t.Errorf("%s: %q lacks %q", name, line, c.want)
+		}
+	}
+}

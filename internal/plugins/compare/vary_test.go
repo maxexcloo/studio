@@ -85,8 +85,10 @@ func TestValuesTheAxisCannotTakeAreRefused(t *testing.T) {
 		"a blank prompt":    {Axis: "prompt", Values: values(`"gum"`, `" "`)},
 		"too long a prompt": {Axis: "prompt", Values: values(`"gum"`, `"`+strings.Repeat("a", 16385)+`"`)},
 		"no size":           {Axis: "size", Values: values(`"1x1"`, `""`)},
+		"a blank size":      {Axis: "size", Values: values(`"1x1"`, `" "`)},
 		"a blank model":     {Axis: "model", Values: values(`"a"`, `" "`)},
 		"no LoRA":           {Axis: "strength", Values: values("0", "1")},
+		"a blank LoRA":      {Axis: "strength", LoRA: " ", Values: values("0", "1")},
 		"too strong":        {Axis: "strength", LoRA: "ink", Values: values("0", "17")},
 	} {
 		if got, err := v.variants(provides); err != errInput {

@@ -2,13 +2,13 @@ import { Layers } from "lucide";
 import { createSignal } from "solid-js";
 
 import type { StoreLoRA, StoreMedia } from "../../../api/types.gen";
-import { type Menu, useItemChoices } from "../../../app/items/item-choices";
+import { type LoraMenu, useItemChoices } from "../../../app/items/item-choices";
 import { collate } from "../../../lib/lists/sort";
 import { ready } from "../../../queries/client/client";
 import { useLoras, useLoraTitle } from "../../../queries/library/library";
 import { Icon } from "../../../ui/marks/icon";
 import type { MenuItem } from "../../../ui/menus/menu";
-import { type Batch, shared } from "../../../ui/menus/menu-items";
+import { shared } from "../../../ui/menus/menu-items";
 import { MAX_LORAS } from "../../composer/draft/draft";
 import { inOrder, toggledLora, tried } from "./lora-order";
 
@@ -85,13 +85,11 @@ export function useLoraRows() {
 /** The LoRAs setting of an item's Edit or Animate menu, left out where its model takes none. */
 export function useLoraSetting({ open, rows }: ReturnType<typeof useLoraRows>) {
   const choices = useItemChoices();
-  return (m: StoreMedia, menu: Menu): MenuItem[] => {
-    const setting = (items: StoreMedia[]): MenuItem | undefined => {
+  return (m: StoreMedia, menu: LoraMenu): MenuItem[] => {
+    const setting = (): MenuItem | undefined => {
       const model = choices.runsOn(m, menu),
         on = choices.loras(m, menu);
       if (!model || !on) return undefined;
-      // Of several, those on another model keep their own, as its LoRAs are others.
-      const same = items.filter((x) => choices.runsOn(x, menu) === model);
       return {
         label: "LoRAs",
         icon: <Icon of={Layers} />,
@@ -110,8 +108,8 @@ export function useLoraSetting({ open, rows }: ReturnType<typeof useLoraRows>) {
               disabled: !now && on.length >= MAX_LORAS,
               onSelect: () =>
                 choices.setLoras(
-                  same,
                   menu,
+                  model,
                   // The other side of a slider that is on takes its place.
                   now && !checked ? on.map((l) => (l === now ? run : l)) : toggledLora(on, run),
                 ),
@@ -120,7 +118,7 @@ export function useLoraSetting({ open, rows }: ReturnType<typeof useLoraRows>) {
         }),
       };
     };
-    const row = setting([m]);
-    return row ? [{ ...row, several: ({ items }: Batch) => setting(items)! }] : [];
+    const row = setting();
+    return row ? [{ ...row, several: () => setting()! }] : [];
   };
 }

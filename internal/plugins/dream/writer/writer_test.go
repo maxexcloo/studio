@@ -405,24 +405,20 @@ func TestWriteClipWritesTheMotionPromptForTheModel(t *testing.T) {
 	}
 
 	// Without a theme an animate card whose writer fails returns false rather than falling back to
-	// a static still-image prompt via Unwritten.
+	// a static still-image prompt.
 	c = wire.Card{Kind: "video", Source: "animate", Prompt: "photo of a woman running on a boardwalk", Inputs: json.RawMessage(`{"model":"h3"}`), Clip: wire.ClipWriting{Opening: image, Excluded: []string{"gulls"}}}
 	if s.WriteClip(ctx, a, &c, cards, 5, "off") == nil {
 		t.Fatalf("a failed animate writeClip should return false rather than queuing a static prompt: %q", c.Prompt)
 	}
 	if strings.Contains(c.Prompt, "Continuing directly from <Picture 1>") {
-		t.Fatalf("a failed animate card must not wrap its still-image prompt with Unwritten:\n%s", c.Prompt)
+		t.Fatalf("a failed animate card must not wrap its still-image prompt:\n%s", c.Prompt)
 	}
 
 	// On an extend card (whose source prompt is already motion), a second rejected cut reports
-	// false so propose drops it, while keeping the Unwritten continuation led by the picture.
+	// false so propose drops it.
 	c = wire.Card{Kind: "video", Source: "extend", Prompt: h3.FirstFrame + "\n\n" + dreamtest.H3Prompt, Inputs: json.RawMessage(`{"model":"h3"}`), Clip: wire.ClipWriting{Opening: image}}
 	if s.WriteClip(ctx, a, &c, cards, 8, "sometimes") == nil {
 		t.Fatal("a rejected extend writeClip should return false")
-	}
-	if !strings.HasPrefix(c.Prompt, h3.FirstFrame+"\n\nintegrated_multimodal_description: [Shot 1] Continuing directly from <Picture 1>") ||
-		strings.Count(c.Prompt, h3.FirstFrame) != 1 || strings.Contains(c.Prompt, "cuts to") || strings.Contains(c.Prompt, "leggings") {
-		t.Fatalf("an unwritten H3 extend clip should continue from its picture in one take, without the scene its source prompt tells:\n%s", c.Prompt)
 	}
 
 	// Remastering a non-H3 clip onto H3 adapts its plain-prose prompt into H3's sections.

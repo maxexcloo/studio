@@ -6,7 +6,7 @@ import { openCharacter } from "../../../app/openers/characters";
 import { useOpenComposer } from "../../../app/viewer/over";
 import { awaiting, ready } from "../../../queries/client/client";
 import { useCharacters } from "../../../queries/media/characters";
-import { Icon } from "../../../ui/marks/icon";
+import { icon } from "../../../ui/marks/icon";
 import type { MenuItem } from "../../../ui/menus/menu";
 import { toast } from "../../../ui/notices/toast";
 import { characterShape } from "./character-shape";
@@ -44,7 +44,6 @@ export function useCharacterRow(offered?: Offered) {
       });
     };
     const row = characterShape(people(), (c) => void open(c));
-    const icon = (of: typeof UserRound) => <Icon of={of} />;
     return {
       ...row,
       icon: icon(row.items ? UserRound : UserRoundPlus),

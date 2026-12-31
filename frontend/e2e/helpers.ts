@@ -365,3 +365,37 @@ export async function openActivity(page: Page) {
   await expect(queue).toBeVisible();
   return queue;
 }
+
+/** Swipes the open viewer on to the next item or back, by touch on Chromium's phone and by key elsewhere. */
+export async function turn(page: Page, onwards: boolean) {
+  const engine = page.context().browser()!.browserType().name();
+  if (!isPhone(page) || engine !== "chromium")
+    return page.keyboard.press(onwards ? "ArrowRight" : "ArrowLeft");
+  // A swipe caught while the last one still slides may not carry.
+  const current = page.locator(".pswp__item:not([aria-hidden='true'])");
+  await expect.poll(async () => Math.abs((await current.boundingBox())!.x)).toBeLessThan(1);
+  await swipe(page, onwards, page.viewportSize()!.height / 2);
+}
+
+/** Turns the open viewer until it shows `item`; a turn made before the list has loaded goes nowhere. */
+export async function turnTo(page: Page, onwards: boolean, item: number) {
+  const shown = new RegExp(`/(images|videos)/${item}(\\?|$)`);
+  await expect(async () => {
+    if (!shown.test(page.url())) await turn(page, onwards);
+    await expect(page).toHaveURL(shown, { timeout: 1000 });
+  }).toPass();
+}
+
+/** Closes a viewer opened over another page: a phone's by dragging it down, else by Escape. */
+export async function closeOver(page: Page, back: RegExp) {
+  const { height, width } = page.viewportSize()!;
+  await expect(async () => {
+    // Once it has gone, a drag or key would reach the page beneath.
+    if (await page.locator(".pswp").count()) {
+      if (isPhone(page)) await drag(page, [width / 2, height / 2], 0, 300);
+      else await page.keyboard.press("Escape");
+    }
+    await expect(page).toHaveURL((url) => back.test(url.pathname), { timeout: 500 });
+  }).toPass();
+  await expect(page.locator(".pswp")).toHaveCount(0);
+}

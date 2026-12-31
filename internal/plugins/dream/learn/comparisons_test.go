@@ -173,7 +173,7 @@ func TestDistilledModelsKeepTheirGuidance(t *testing.T) {
 	}
 	params := map[string]any{"num_inference_steps": 8.0}
 	scores := map[string]float64{"steps:a:4": 3, "cfg:a:2": 3}
-	Prefer(params, "a", nil, Learnt{Scores: scores, Distilled: map[string]bool{"a": true}}, 1, Mix{}, dreamtest.Seeded())
+	Prefer(params, "a", Learnt{Scores: scores, Distilled: map[string]bool{"a": true}})
 	if params["num_inference_steps"] != 8.0 || params["guidance_scale"] != nil {
 		t.Fatalf("a distilled model took learnt steps or guidance: %v", params)
 	}
@@ -225,9 +225,8 @@ func TestLoRAStrengthsKeepToTheRecordsRange(t *testing.T) {
 	if fmt.Sprint(ladder(k, "grain")) != "[0.4 0.5 0.6 0.7 0.8]" || fmt.Sprint(ladder(k, "plain")) != fmt.Sprint(strengthLadder) {
 		t.Fatalf("ladders: %v %v", ladder(k, "grain"), ladder(k, "plain"))
 	}
-	params := map[string]any{}
-	Prefer(params, "m", []string{"grain"}, Learnt{Scores: map[string]float64{"lora:grain": 1, "strength:grain@1.2": 1}, LoRAs: k}, 0, Mix{}, dreamtest.Seeded())
-	if got := StackOf(params["loras"]); len(got) != 1 || got[0].Weight != .8 {
+	l.Scores = map[string]float64{"lora:grain": 1, "strength:grain@1.2": 1}
+	if got := l.Favoured("grain"); got.Weight != .8 {
 		t.Fatalf("a learnt strength past the range should be held to it: %v", got)
 	}
 }
@@ -272,10 +271,8 @@ func TestLoRAsStartFromTheAccountsOwnUse(t *testing.T) {
 	if on, off := k.paired("grain", "a"), k.paired("grain", "c"); on <= k.paired("grain", "b") || off != 1 || k.paired("plain", "a") != 1 {
 		t.Fatalf("a LoRA should weigh more on the models the account loads it on: %v %v", on, off)
 	}
-	params := map[string]any{}
 	k.Scores = map[string]float64{"lora:grain": 1, "strength:grain@1.2": 1}
-	Prefer(params, "a", []string{"grain"}, k, 0, Mix{}, dreamtest.Seeded())
-	if got := StackOf(params["loras"]); len(got) != 1 || got[0].Weight != 1.2 {
+	if got := k.Favoured("grain"); got.Weight != 1.2 {
 		t.Fatalf("a strength comparisons favoured still comes first: %v", got)
 	}
 }
