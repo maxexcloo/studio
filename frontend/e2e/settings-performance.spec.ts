@@ -63,7 +63,7 @@ test("Performance's search shows its own words whole beside the count @shared", 
     const ink = document.createElement("canvas").getContext("2d")!;
     ink.font = style.font;
     return {
-      room: el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+      room: el.offsetWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
       words: ink.measureText(el.placeholder).width,
     };
   });

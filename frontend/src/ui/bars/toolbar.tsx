@@ -109,7 +109,9 @@ export function Toolbar(
       <SearchField
         ref={(el) => (input = el)}
         class={
-          phone ? "min-w-0 flex-1" : `w-72 ${props.count ? "min-w-24 @3xl:min-w-40" : "min-w-32"}`
+          phone
+            ? "min-w-0 flex-1"
+            : `w-72 ${props.count ? "min-w-24 @min-[43rem]:min-w-40" : "min-w-32"}`
         }
         label={`Search ${props.noun}`}
         autofocus={phone}
@@ -165,7 +167,7 @@ export function Toolbar(
               !desktop()
                 ? "shrink-0"
                 : props.count
-                  ? "min-w-35 shrink-[10000] @3xl:min-w-51 pointer-coarse:min-w-37 pointer-coarse:@3xl:min-w-53"
+                  ? "min-w-35 shrink-[10000] @min-[43rem]:min-w-51 pointer-coarse:min-w-37 pointer-coarse:@min-[43rem]:min-w-53"
                   : "min-w-0 shrink-[4]",
             ]}
           >

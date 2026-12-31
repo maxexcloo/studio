@@ -104,7 +104,7 @@ test("Upkeep's groups run A–Z, then the one that only acts @shared", async ({ 
   await open(page, "/administration/upkeep");
   const groups = page
     .getByRole("dialog", { name: "Administration", exact: true })
-    .getByRole("heading", { level: 3 });
+    .locator("h3:not(nav h3)");
   await expect(groups.last()).toHaveText("Orphaned Metadata");
   const settings = (await groups.allTextContents()).slice(0, -1);
   expect(settings).toContain("Server");
