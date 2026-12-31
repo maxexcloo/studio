@@ -149,23 +149,78 @@ func TestBetweenDreamHoldsItsNextRun(t *testing.T) {
 	}
 }
 
-// A gap is coming only between a run of Dream's and another that waits, with nobody's own work about.
-func TestAGapComesOnlyBetweenDreamsRuns(t *testing.T) {
+// Dream's next run waits for the gap only once its current one has ended, and goes once the gap is done with.
+func TestTheGapHoldsDreamsNextRun(t *testing.T) {
 	f := newAffinityFixture(t)
-	coming := func(when string, want bool) {
-		t.Helper()
-		if got := f.q.GapComing(t.Context()); got != want {
-			t.Errorf("%s: a gap coming is %v", when, got)
-		}
-	}
-	coming("with nothing under way", false)
 	f.admit("warm", "dream")
 	f.next()
-	coming("with nothing behind Dream's run", false)
+	next := f.admit("warm", "dream")
+	open := make(chan func(), 1)
+	go func() {
+		done, ok := f.q.DreamGap(t.Context())
+		if !ok {
+			t.Error("no gap came between two runs")
+		}
+		open <- done
+	}()
+	select {
+	case <-open:
+		t.Fatal("the gap opened during Dream's run")
+	case <-time.After(100 * time.Millisecond):
+	}
+	f.q.mu.Lock()
+	holds := f.q.holdsDream()
+	f.q.mu.Unlock()
+	if holds {
+		t.Error("Dream's next run was held before its current one ended")
+	}
+	f.provider.finish <- struct{}{}
+	done := <-open
+	f.idle()
+	done()
+	if got := f.next(); got != next.ID {
+		t.Fatalf("job %d started, want Dream's next %d", got, next.ID)
+	}
+}
+
+// No gap is coming without Dream's next run behind the one under way, nor once someone's own work comes, and whoever
+// waits for one is told as soon as that is so.
+func TestNoGapIsAwaitedInVain(t *testing.T) {
+	textPoll = 10 * time.Millisecond
+	t.Cleanup(func() { textPoll = 2 * time.Second })
+	f := newAffinityFixture(t)
+	none := func(when string) {
+		t.Helper()
+		start := time.Now()
+		if _, ok := f.q.DreamGap(t.Context()); ok || time.Since(start) > 5*time.Second {
+			t.Errorf("%s: a gap was awaited", when)
+		}
+	}
+	none("with nothing under way")
 	f.admit("warm", "dream")
-	coming("with another of Dream's waiting", true)
+	f.next()
+	none("with nothing behind Dream's run")
+	f.admit("warm", "dream")
+	told := make(chan bool, 1)
+	go func() {
+		_, ok := f.q.DreamGap(t.Context())
+		told <- ok
+	}()
+	select {
+	case <-told:
+		t.Fatal("no gap was awaited with another run waiting")
+	case <-time.After(100 * time.Millisecond):
+	}
 	f.admit("warm", "")
-	coming("with someone's own work waiting", false)
+	select {
+	case ok := <-told:
+		if ok {
+			t.Error("the gap was taken before someone's own work")
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("whoever waited wasn't told that no gap is coming")
+	}
+	none("with someone's own work waiting")
 }
 
 // A job waiting for another model's run says about how long that run has left, from its pace.
