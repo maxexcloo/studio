@@ -6,4 +6,12 @@
   constraints: { npm: "<12" },
   // Refresh lockfiles weekly rather than on every Renovate run.
   lockFileMaintenance: { schedule: ["* 0-5 * * 1"] },
+  packageRules: [
+    {
+      description: "Name the channel Mise installs FFmpeg from, without which the lookup finds nothing",
+      matchManagers: ["mise"],
+      matchPackageNames: ["ffmpeg"],
+      overridePackageName: "conda-forge/ffmpeg",
+    },
+  ],
 }

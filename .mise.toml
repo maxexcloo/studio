@@ -1,7 +1,7 @@
 [tools]
-ffmpeg = "latest"
-go = "latest"
-node = "latest"
+ffmpeg = "9.1.0"
+go = "1.27.5"
+node = "26.15.1"
 
 # Development
 [tasks.browser]
