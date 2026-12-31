@@ -72,9 +72,10 @@ func (p videoProvider) start(ctx context.Context, job jobs.Job, request map[stri
 	if err != nil {
 		return radiance.Video{}, err
 	}
-	if sent["first_frame"] != nil {
-		// Radiance otherwise stretches the first frame to the video's own size, a step or two off the
-		// picture's shape, while it crops the last one, so the two never matched.
+	// Radiance otherwise stretches the first frame to the video's own size, a step or two off the picture's
+	// shape, while it crops the last one, so the two never matched. An extension is stretched back to its
+	// clip's size as it is joined on, so the frame it starts from is stretched too.
+	if sent["first_frame"] != nil && job.Action != "extend" {
 		sent = maps.Clone(sent)
 		sent["first_frame_mode"] = json.RawMessage(`"center"`)
 	}
