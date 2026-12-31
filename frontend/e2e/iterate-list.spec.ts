@@ -59,11 +59,14 @@ test("The Iterate list sorts by name and filters, and Use Default restores them 
 });
 
 test("An open session is pinned and unpinned from its own menu", async ({ page }) => {
-  const name = unique("A pinned lantern");
+  const name = unique("Brass Lantern");
   await freshTrail(page);
   await send(page, name);
   await expect(pictures(page, name)).toHaveCount(1, { timeout: 15_000 });
-  const more = page.getByRole("button", { name: "More", exact: true }).first();
+  // The session's own More, in its header above its step's, which shows first.
+  const both = page.getByRole("button", { name: "More", exact: true });
+  await expect(both).toHaveCount(2);
+  const more = both.first();
   await more.click();
   await pick(page, "Pin");
   await more.click();
