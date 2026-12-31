@@ -1,7 +1,15 @@
 import type { Page } from "@playwright/test";
 
 import { expect, isPhone, open, test } from "./fixtures";
-import { chatWithReply, createChat, log, messageBox, openChat, send } from "./helpers-chat";
+import {
+  chatWithReply,
+  createChat,
+  log,
+  messageBox,
+  openChat,
+  send,
+  toNewChat,
+} from "./helpers-chat";
 
 type Models = { data: object[]; default: string; unavailable: boolean };
 
@@ -66,7 +74,7 @@ test("New Chat opens from a chat while Radiance is out of reach", async ({ page,
   await radianceDown(page);
   await openChat(page, await createChat(request, "Out of Reach"));
   await expect(messageBox(page)).toBeVisible();
-  await chip(page, "New Chat").first().click();
+  await toNewChat(page);
   await expect(page.getByRole("heading", { name: "New Chat", exact: true })).toBeVisible();
   await expect(messageBox(page)).toBeVisible();
   await expect(notice(page, "Chat models are unavailable.").first()).toBeVisible();
@@ -91,7 +99,7 @@ test("Cloud models are offered while Radiance is out of reach, and never chosen 
   await messageBox(page).fill("Not for the cloud");
   await expect(chip(page, "Model")).toBeVisible();
   await expect(send(page)).toBeDisabled();
-  await chip(page, "New Chat").first().click();
+  await toNewChat(page);
   await expect(page.getByRole("heading", { name: "New Chat", exact: true })).toBeVisible();
   await messageBox(page).fill("For the cloud");
   await expect(send(page)).toBeDisabled();

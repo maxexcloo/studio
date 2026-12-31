@@ -44,8 +44,7 @@ test("Swiping sideways moves between the pages and stops at each end", async ({ 
   for (const [name, path, y] of [
     ["Videos", "videos", 400],
     ["Dream", "dream", 400],
-    ["Iterate", "iterate", 84],
-    ["Storyboards", "storyboard", 300],
+    ["Storyboards", "storyboard", 84],
   ] as const) {
     await left(page, y);
     await expect(page).toHaveURL(new RegExp(`/${path}$`));
@@ -57,10 +56,10 @@ test("Swiping sideways moves between the pages and stops at each end", async ({ 
   await expect(page).toHaveURL(/\/storyboard$/);
   await clean(page);
   await right(page, 300);
-  await expect(page).toHaveURL(/\/iterate$/);
+  await expect(page).toHaveURL(/\/dream$/);
 });
 
-test("Swiping crosses Chat and Iterate cleanly without opening their lists", async ({
+test("Swiping crosses Chat and Iterate cleanly without opening their list", async ({
   page,
   request,
 }) => {
@@ -74,12 +73,13 @@ test("Swiping crosses Chat and Iterate cleanly without opening their lists", asy
   await expect(page).toHaveURL(/\/images$/);
   await right(page, 300);
   await expect(page).toHaveURL(new RegExp(`/chat/${id}$`));
-  // Swiping back from Iterate goes straight to Dream without trapping on the Trails list.
-  await open(page, "/dream");
-  await left(page, 84);
-  await expect(page).toHaveURL(/\/iterate$/);
+  // Iterate is on Chat's page, whose list a phone opens on its sessions, so it swipes to Images and back too.
+  await open(page, "/iterate");
+  await expect(page).toHaveURL(/\/chat$/);
+  await left(page, 300);
+  await expect(page).toHaveURL(/\/images$/);
   await right(page, 300);
-  await expect(page).toHaveURL(/\/dream$/);
+  await expect(page).toHaveURL(/\/chat$/);
   await clean(page);
 });
 
@@ -446,13 +446,13 @@ test.describe("On iOS", () => {
   test("Every page swiped to scrolls with the window and goes to the top by the status bar, the top bar and its tab", async ({
     page,
   }) => {
-    // Held back, the event stream can't add other specs' trails to Iterate's list as it scrolls.
+    // Held back, the event stream can't add other specs' chats to Chat's list as it scrolls.
     await page.route(/\/api\/events/, () => {});
     await open(page, "/chat");
     await tall(page);
-    for (const name of ["Chat", "Images", "Videos", "Dream", "Iterate", "Storyboards"]) {
+    for (const name of ["Chat", "Images", "Videos", "Dream", "Storyboards"]) {
       // Dream's toolbar swipes as its card doesn't.
-      if (name !== "Chat") await carried(page, 330, 60, name === "Iterate" ? 84 : 300);
+      if (name !== "Chat") await carried(page, 330, 60, name === "Storyboards" ? 84 : 300);
       await expect(tab(page, name)).toHaveAttribute("aria-current", "page");
       await expect(page.locator("html")).toHaveAttribute("data-scroll", "page");
       await clean(page);
@@ -501,8 +501,8 @@ test.describe("On iOS", () => {
       expect(await scrollY(page)).toBe(300);
     }).toPass();
     await right(page);
-    await expect(page).toHaveURL(/\/iterate$/);
-    // Iterate takes its own place, at its top.
+    await expect(page).toHaveURL(/\/dream$/);
+    // Dream takes its own place, at its top.
     await expect.poll(() => scrollY(page)).not.toBe(300);
     await page.evaluate(() => {
       const places = new Set<number>();
@@ -514,7 +514,8 @@ test.describe("On iOS", () => {
       };
       look();
     });
-    await left(page, 300);
+    // Dream's toolbar swipes as its card doesn't.
+    await left(page, 84);
     await expect(page).toHaveURL(/\/storyboard$/);
     await expect.poll(() => scrollY(page)).toBe(300);
     // It takes the window and its place in one frame, so it never flashes at another.

@@ -50,7 +50,7 @@ test("On a phone the list scrolls with the window and the open trail above its c
   // Taller than the screen whatever either holds.
   await page.addStyleTag({
     content:
-      "html[data-scroll] .page-stack, .page-view[aria-label=Iterate] .pane[data-anchored] > div { min-height: 3000px !important }",
+      "html[data-scroll] .page-stack, section[aria-label=Iterate] .pane[data-anchored] > div { min-height: 3000px !important }",
   });
   const frames = () =>
     page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
@@ -62,8 +62,8 @@ test("On a phone the list scrolls with the window and the open trail above its c
     await expect.poll(scrollY).toBe(to);
     await frames();
   };
-  const iterate = tab(page, "Iterate");
-  const pane = page.locator('.page-view[aria-label="Iterate"] .pane[data-anchored]');
+  const iterate = tab(page, "Chat");
+  const pane = page.locator('section[aria-label="Iterate"] .pane[data-anchored]');
   const paneTop = () => pane.evaluate((e) => e.scrollTop);
   await expect(page.locator("html")).not.toHaveAttribute("data-scroll");
   await expect.poll(paneTop).toBeGreaterThan(300);

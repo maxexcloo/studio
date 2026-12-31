@@ -14,7 +14,7 @@ import {
   type Kind,
 } from "../../app/gallery/gallery-state";
 import { setAwayNotice } from "../../app/pages/away-notice";
-import { layerTitle, page, TABS } from "../../app/pages/pages";
+import { layerTitle, page, useTabs } from "../../app/pages/pages";
 import { holdsKind, VIDEO_AUDIO } from "../../data/cache/queries";
 import type { Away } from "../../data/changes/away";
 import { desktop } from "../../lib/screen/viewport";
@@ -122,10 +122,11 @@ export function useAwayNotice() {
  */
 export function useTitle() {
   const [waiting, setWaiting] = createSignal(0);
+  const tabOf = useTabs();
   createEffect(
     () => {
       const source = browsing();
-      const name = source ? SOURCES[source] : (layerTitle() ?? TABS[page()].label);
+      const name = source ? SOURCES[source] : (layerTitle() ?? tabOf(page()).label);
       return `${waiting() ? `(${waiting()}) ` : ""}${name} · Studio`;
     },
     (title) => void (document.title = title),

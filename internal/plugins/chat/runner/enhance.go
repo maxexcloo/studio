@@ -36,7 +36,7 @@ func (b *Batch) enhance(list []string) (any, error) {
 	}
 	b.mu.Unlock()
 	if len(at) == 0 {
-		return b.Finish(nil)
+		return b.Finish()
 	}
 	b.s.conversations.Wait(b.a.ID, b.c.ID, enhancingLine)
 	defer b.s.conversations.Wait(b.a.ID, b.c.ID, "")
@@ -45,7 +45,7 @@ func (b *Batch) enhance(list []string) (any, error) {
 	case b.parent.Err() != nil:
 		return nil, context.Cause(b.parent)
 	case b.Steered():
-		return b.Finish(nil)
+		return b.Finish()
 	case err != nil:
 		slog.Warn("Chat could not enhance a call's prompts", "conversation", b.c.ID, "error", err)
 		return map[string]string{"error": assistant.Unenhanced(err)}, nil
@@ -61,7 +61,7 @@ func (b *Batch) enhance(list []string) (any, error) {
 	for _, place := range at {
 		b.ready <- place
 	}
-	return b.Finish(nil)
+	return b.Finish()
 }
 
 // enhancingLine is what the chat shows while its prompts are rewritten.

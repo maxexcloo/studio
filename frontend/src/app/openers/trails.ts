@@ -1,4 +1,4 @@
-// Which trail Iterate shows, apart from `composer/prompt/trail.ts` so the shell reads it without the composer's code.
+// Which trail Chat's page shows and whether it shows one, apart from `composer/prompt/trail.ts` so the shell reads it without the composer's code.
 import { createSignal } from "solid-js";
 
 import { onAccountReset } from "../../lib/saved/account-reset";
@@ -47,14 +47,19 @@ export const show = (ref: string) => {
   keepTrail(ref);
 };
 
-/** Whether the list of trails takes the open one's place, where there is no room to show it beside; a new session opens on it. */
-const [browsing, setBrowsing] = createSignal(!kept);
-export const listing = () => browsing() && !wide();
-/** Where Iterate's page is, which its tab and a swipe return to: the open trail, or the list. */
-export const iteratePath = () => (listing() ? "/iterate" : trailPath(trail()));
-/** Shows what Iterate's address names: a trail, whose next step builds on its newest, or the list. */
-export function showIterate(path: string) {
+/**
+ * What Chat's page shows: its list, on a screen with no room for it beside what is open, and an Iterate
+ * session rather than a chat, which the list and its tab go back to.
+ */
+const [listed, setListed] = createSignal(!/^\/(chat|iterate)\/./.test(location.pathname));
+const [inSession, setInSession] = createSignal(!!trailAt(location.pathname));
+export { inSession };
+/** Whether the list takes the open chat's or session's place, where there is no room to show it beside. */
+export const listing = () => listed() && !wide();
+/** Notes what an address on Chat's page names: a chat, a session, whose next step builds on its newest, or the list. */
+export function showPlace(path: string) {
   const ref = trailAt(path);
-  setBrowsing(!ref);
+  setListed(!/^\/(chat|iterate)\/./.test(path));
   if (ref) show(ref);
+  if (ref || /^\/chat\/./.test(path)) setInSession(!!ref);
 }

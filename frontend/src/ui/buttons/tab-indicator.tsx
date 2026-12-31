@@ -48,9 +48,9 @@ export function TabIndicator(props: { value: string; values: string[] }) {
 
 /** A tab in a top-bar pill: as wide as it is tall, so the selected one is a circle. */
 export const NAV_TAB = "size-9.5 pointer-coarse:size-11 pointer-coarse:max-[359px]:size-9";
-/** Narrower on small phones when six tabs sit between the mark and the buttons. */
+/** Narrower on small phones when five tabs sit between the mark and the buttons. */
 export const NAV_TAB_CROWDED =
-  "size-9.5 pointer-coarse:size-11 pointer-coarse:max-[499px]:size-10 pointer-coarse:max-[359px]:size-9";
+  "size-9.5 pointer-coarse:size-11 pointer-coarse:max-[389px]:size-10 pointer-coarse:max-[359px]:size-9";
 
 /** The top bar's centred tab pill with its sliding circular indicator. */
 export function NavPill(props: {

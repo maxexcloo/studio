@@ -39,7 +39,7 @@ func (t *turnState) runCalls(ctx context.Context, step turnStep, out roundReply)
 		// A batch saves its result as its prompts queue, which the whole one then replaces.
 		saved, written := int64(0), (*writer.Writings)(nil)
 		if t.early != nil && i == 0 && t.early.Complete(call.Function.Arguments) {
-			if result, err = t.early.Finish(nil); err != nil {
+			if result, err = t.early.Finish(); err != nil {
 				return nil, false, err
 			}
 			saved, written = t.early.Saved(), t.early.Written()

@@ -14,19 +14,19 @@ import {
 
 import { browsing, openLink, setBrowsing } from "../../app/browse/browsing";
 import { choices, kindAt, narrowFromLink } from "../../app/gallery/gallery-state";
-import { showIterate } from "../../app/openers/trails";
+import { showPlace } from "../../app/openers/trails";
 import { awayNotice } from "../../app/pages/away-notice";
 import { recovery } from "../../app/pages/guard";
 import { moved } from "../../app/pages/moved";
 import {
   barPage,
-  isPage,
+  pageOf,
   layerTitle,
   page,
   setPage,
   setPagePlace,
-  TABS,
   usePages,
+  useTabs,
 } from "../../app/pages/pages";
 import { pluginList } from "../../app/pages/plugins";
 import { openShortcuts } from "../../app/pages/sheets";
@@ -146,17 +146,18 @@ function Shell(props: { children: JSX.Element }) {
     },
     (path) => {
       if (back) returns();
-      const name = path.split("/")[1] ?? "";
       // An open storyboard covers the page it was opened from.
       if (/^\/storyboard\/./.test(path)) return;
-      if (isPage(name)) {
+      const name = pageOf(path);
+      if (name) {
         setPage(name);
         setPagePlace(path);
-        if (name === "iterate") showIterate(path);
-      } else if (name === "compare") setPage("images");
+        if (name === "chat") showPlace(path);
+      } else if (path.startsWith("/compare/")) setPage("images");
     },
   );
-  const pages = usePages();
+  const pages = usePages(),
+    tabOf = useTabs();
   const me = useMe();
   // The composer's dock loads with the first address that shows it, else once this screen has
   // loaded, and stays. Browse's items go to it too.
@@ -257,7 +258,7 @@ function Shell(props: { children: JSX.Element }) {
   useShortcuts("Studio", () => [
     ...pages().map((p, i) => ({
       keys: String(i + 1),
-      label: TABS[p].label,
+      label: tabOf(p).label,
       run: () => navigate(`/${p}`, { scroll: false }),
     })),
     { ...STUDIO_KEYS.help, run: openShortcuts },

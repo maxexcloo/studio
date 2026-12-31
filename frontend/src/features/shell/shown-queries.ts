@@ -14,7 +14,7 @@ function mediaPages(filter: MediaFilter = {}) {
   if (gallery) pages.push(gallery);
   // A gallery narrowed to one chat or session reads its items too.
   if ((filter["origin-ref-prefix"] ?? filter["origin-ref"])?.startsWith("trail:"))
-    pages.push("iterate");
+    pages.push("chat");
   if ([filter.origin ?? []].flat().join() === "chat") pages.push("chat");
   return pages;
 }
@@ -37,7 +37,7 @@ export function readBy([head, second, third]: readonly unknown[], shown: Page, p
   if (head === "plugin" && second === "chat" && third !== "presets") return shown === "chat";
   if (head === "sets" && second === "all" && third && typeof third === "object") {
     const filter = third as SetFilter;
-    if (filter["origin-ref-prefix"] === "trail:") return shown === "iterate";
+    if (filter["origin-ref-prefix"] === "trail:") return shown === "chat";
     if (filter.origin === "chat") return shown === "chat";
   }
   return true;

@@ -1,6 +1,6 @@
 import { flush } from "solid-js";
 
-import { iteratePath, listing as listingTrail, trail } from "../../app/openers/trails";
+import { inSession, listing, trail } from "../../app/openers/trails";
 import {
   indicator,
   leaving,
@@ -17,7 +17,7 @@ import { returning } from "../../lib/history/back";
 import { fadeIn } from "../../lib/screen/motion";
 import { desktop, touchOnly } from "../../lib/screen/viewport";
 import { holdFixed, keepPlace, placeOf, restoreNow } from "../../lib/scroll/document-scroll";
-import { chatAtList, shown as shownChat } from "../chat/conversation/current";
+import { chatPath, shown as shownChat } from "../chat/conversation/current";
 
 /** Fast touchstart check with zero style/layout reads. */
 const freeQuick = (target: Element) =>
@@ -51,19 +51,17 @@ export function pageSwipe(
   // On a phone, pages scroll with the window and Chat/Iterate key each thread or trail separately.
   const key = (p: Page) => {
     if (p === "chat")
-      return (leaving()?.page === "chat" ? leaving()?.path === "/chat" : chatAtList())
+      return (leaving()?.page === "chat" ? leaving()?.path === "/chat" : listing())
         ? "chat:list"
-        : `chat:${shownChat() ?? "new"}`;
-    if (p === "iterate") return listingTrail() ? "iterate:list" : `iterate:${trail() ?? "new"}`;
+        : inSession()
+          ? `iterate:${trail()}`
+          : `chat:${shownChat() ?? "new"}`;
     return p;
   };
   const path = (p: Page) => {
     const left = leaving();
     if (left?.page === p) return left.path;
-    if (p === "iterate") return iteratePath();
-    return p === "chat" && !desktop() && !chatAtList() && shownChat()
-      ? `/chat/${shownChat()}`
-      : `/${p}`;
+    return p === "chat" ? chatPath() : `/${p}`;
   };
   const across = (x: number) => `translate3d(${Math.round(x * 100) / 100}px, 0, 0)`;
   /** Moves a page to `x`, a phone's bars staying where they are; without `x` it goes back to its place. */

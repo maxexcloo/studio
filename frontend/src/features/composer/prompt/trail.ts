@@ -8,7 +8,7 @@ import type {
   StoreMedia,
   StudioRequest,
 } from "../../../api/types.gen";
-import { fresh, keepTrail, show, trail, trailSteps } from "../../../app/openers/trails";
+import { fresh, inSession, keepTrail, show, trail, trailSteps } from "../../../app/openers/trails";
 import { barPage } from "../../../app/pages/pages";
 import type { Pages } from "../../../data/cache/lists";
 import { keys } from "../../../data/cache/queries";
@@ -119,8 +119,8 @@ export const cancelVary = () => {
   if (varyingPrompt()) cancelModes();
 };
 
-/** Whether the composer sends to Iterate: while its page shows. */
-export const iterating = () => barPage() === "iterate";
+/** Whether the composer sends to Iterate: while Chat's page holds a session. */
+export const iterating = () => barPage() === "chat" && inSession();
 
 /** Tidies what the last trail left as another opens: its finished steps, and a prompt being edited or varied. */
 export function settleTrail() {

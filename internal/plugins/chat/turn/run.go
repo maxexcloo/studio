@@ -53,9 +53,19 @@ func (s *Service) Run(ctx context.Context, a accounts.Account, in wire.RunReques
 	if !ok || !calls.Rerunnable[name] || !calls.Allowed(name, tool, a) {
 		return c, assistant.ErrInput
 	}
+	// A call for scenes runs the prompts written for them, unless the person wrote another prompt over its own.
+	var made string
+	if i := slices.IndexFunc(records, func(m wire.Message) bool { return m.ToolCallID == in.CallID }); i >= 0 {
+		made = records[i].Content
+	}
+	given := promptlist.Of(call.Function.Arguments)
+	call.Function = promptlist.Whole(call.Function, made)
 	args := json.RawMessage(call.Function.Arguments)
 	if len(in.Arguments) > 0 {
 		args = in.Arguments
+		if slices.Equal(promptlist.Of(string(args)), given) {
+			args = json.RawMessage(promptlist.Whole(radiance.ChatFunction{Name: name, Arguments: string(args)}, made).Arguments)
+		}
 	}
 	changed, err := calls.Changed(json.RawMessage(call.Function.Arguments), args)
 	if err != nil || calls.Unclear(string(args)) {

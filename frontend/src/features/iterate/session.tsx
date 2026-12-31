@@ -1,25 +1,18 @@
-import { useLocation, useNavigate } from "@solidjs/router";
-import { ArrowLeft, GitBranch, Pencil, Shuffle } from "lucide";
+import { useNavigate } from "@solidjs/router";
+import type { JSX } from "@solidjs/web";
+import { GitBranch, Pencil, Shuffle } from "lucide";
 import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
-import { listing, newTrailPath, trail, trailAt, trailPath } from "../../app/openers/trails";
+import { inSession, listing, newTrailPath, trail, trailPath } from "../../app/openers/trails";
 import { page, scrollers } from "../../app/pages/pages";
 import { useOpenViewer } from "../../app/viewer/viewer-link";
-import { leave } from "../../lib/history/back";
 import { follow } from "../../lib/history/link";
 import { fadeIn, reducedMotion } from "../../lib/screen/motion";
-import { desktop, wide } from "../../lib/screen/viewport";
-import {
-  documentScroller,
-  ownsWindow,
-  programmaticScroll,
-  scrollWithWindow,
-} from "../../lib/scroll/document-scroll";
+import { desktop } from "../../lib/screen/viewport";
 import { watchPress } from "../../lib/scroll/pressing";
 import { onScrollFrame } from "../../lib/scroll/scroll-frame";
 import { cachedMedia } from "../../queries/media/media";
-import { Button } from "../../ui/buttons/button";
 import { Empty, LoadingState } from "../../ui/marks/empty";
 import { Icon } from "../../ui/marks/icon";
 import { ContextMenu } from "../../ui/menus/context-menu";
@@ -38,14 +31,14 @@ import { useItemActions } from "../items/menus/actions";
 import { useDiscard } from "./discard";
 import type { Step } from "./join";
 import { ABOUT, StepView } from "./step-view";
-import { useSteps } from "./steps";
-import { NewTrail, TrailList, useOpenTrail, useTrailMenu } from "./trail-list";
+import type { useSteps } from "./steps";
+import { NewTrail, useOpenTrail, useTrailMenu } from "./trail-menu";
 
 /** The composer's height over the page while Iterate shows, so the last step scrolls clear of it. */
 function useDockRoom() {
   const [room, setRoom] = createSignal(0);
   createEffect(
-    () => page() === "iterate" && !listing(),
+    () => page() === "chat" && inSession() && !listing(),
     (shown) => {
       if (!shown) return;
       let fit: ResizeObserver | undefined;
@@ -76,17 +69,18 @@ function useDockRoom() {
 }
 
 /**
- * Iterate: the open trail's steps, newest at the bottom, over the composer held open beneath them. The
- * list of trails is a sidebar beside them, and takes their place on phones and portrait tablets.
+ * An Iterate session on Chat's page: the open trail's steps, newest at the bottom, over the composer
+ * held open beneath them. `of` is what every trail holds, which the list beside it shows too.
  */
-export default function Iterate() {
+export function Session(props: { of: ReturnType<typeof useSteps>; back: JSX.Element }) {
   let scroller!: HTMLDivElement, content!: HTMLDivElement, top!: HTMLDivElement;
-  const { steps, list, trails, loading } = useSteps();
+  const { steps, list, trails } = untrack(() => props.of);
   const shown = () => trails().find((t) => t.ref === trail());
   const trailMenu = useTrailMenu();
   const discard = useDiscard(steps);
   const openTrail = useOpenTrail();
   const openViewer = useOpenViewer();
+  const navigate = useNavigate();
   const actions = useItemActions({ trail });
   const room = useDockRoom();
   const [menuFor, setMenuFor] = createSignal<StoreMedia>();
@@ -112,29 +106,11 @@ export default function Iterate() {
     },
   );
   const arrives = (step: Step) => settled === trail() && !step.items.length;
-  // On a phone the list scrolls with the window while it shows (lib/scroll/document-scroll.ts). An open trail
-  // always scrolls its own pane, as Chat's thread does, so the composer stays anchored beneath it.
-  createEffect(
-    () => !desktop() && page() === "iterate" && listing(),
-    (own) => {
-      scrollers.set("iterate", own ? documentScroller() : scroller);
-      return own ? scrollWithWindow("page", "iterate:list") : undefined;
-    },
-  );
-  // An address naming no trail takes that of the one shown; where there is no room beside it, it is the list.
-  const location = useLocation(),
-    navigate = useNavigate();
-  createEffect(
-    () => {
-      const at = location.pathname;
-      if (!/^\/iterate(\/|$)/.test(at) || trailAt(at)) return;
-      return wide() ? trailPath(trail()) : at === "/iterate" ? undefined : "/iterate";
-    },
-    (to) => {
-      if (to) navigate(to, { replace: true, scroll: false });
-    },
-  );
-  const live = () => page() === "iterate" && !listing();
+  const live = () => page() === "chat" && inSession() && !listing();
+  // It always scrolls its own pane, as a chat does, so the composer stays anchored beneath it.
+  createEffect(live, (on) => {
+    if (on) scrollers.set("chat", scroller);
+  });
   // The trail follows its newest step until the reader scrolls up, then holds the step they're on
   // as others load or change size above it. A sent step glides into view; all else is at once.
   const [away, setAway] = createSignal(false);
@@ -191,14 +167,9 @@ export default function Iterate() {
     // The steps are measured once as the reader leaves the end, then only as one changes size.
     if (!atEnd && !starts.size) starts = startsNow();
   };
-  // The list keeps its place in a phone's window; another trail opens at its newest step.
-  let listTop = 0,
-    opened: string | undefined;
+  // Another trail opens at its newest step.
+  let opened: string | undefined;
   onSettled(() => {
-    const keep = () => {
-      if (listing() && ownsWindow("iterate:list") && !programmaticScroll()) listTop = scrollY;
-    };
-    addEventListener("scroll", keep, { passive: true });
     const stop = onScrollFrame(scroller, scrolled);
     const sizes = new ResizeObserver(() => {
       settle();
@@ -220,22 +191,19 @@ export default function Iterate() {
     );
     return () => {
       press?.stop();
-      removeEventListener("scroll", keep);
       stop();
       sizes.disconnect();
     };
   });
   createEffect(
-    () => [listing(), live(), trail()] as const,
-    ([atList, on, ref], was) => {
+    () => [live(), trail()] as const,
+    ([on, ref]) => {
       if (ref !== opened) {
         opened = ref;
         atEnd = true;
         glide = false;
         setAway(false);
       }
-      // Only as the list comes back.
-      if (atList && !was?.[0] && ownsWindow("iterate:list")) scrollTo(0, listTop);
       if (!on) return;
       const place = () => (atEnd ? settle() : live() && scroller.scrollTo(0, lastTop));
       place();
@@ -250,11 +218,11 @@ export default function Iterate() {
       };
     },
   );
-  // A trail settles in as it takes another's place, or the list's.
+  // A trail settles in as it takes another's place, a chat's or the list's.
   createEffect(
-    () => [trail(), listing()] as const,
-    ([ref, atList], was) => {
-      if (!was || atList || page() !== "iterate") return;
+    () => [trail(), listing() || !inSession()] as const,
+    ([ref, covered], was) => {
+      if (!was || covered || page() !== "chat") return;
       if (ref !== was[0] || was[1]) fadeIn(content);
     },
   );
@@ -353,111 +321,87 @@ export default function Iterate() {
     equals: (a, b) => a.join() === b.join(),
   });
   return (
-    <div class="flex h-full touch-pan-y">
-      <Show when={wide() || listing()}>
-        <aside
-          aria-label="Iterate"
-          class="flex min-w-0 flex-1 flex-col px-3 pt-2 max-lg:animate-view-enter pb-(--safe-bottom) lg:w-80 lg:flex-none lg:border-r lg:border-separator lg:py-3"
-        >
-          <TrailList trails={trails()} loading={loading()} />
-        </aside>
-      </Show>
-      <div hidden={listing()} class="relative flex min-h-0 min-w-0 flex-1 flex-col">
-        <DetailHeader
-          title={shown()?.name ?? "New Session"}
-          back={
-            <Button
-              variant="ghost"
-              class="-ml-3 shrink-0 lg:hidden"
-              onClick={() =>
-                leave(() => navigate("/iterate", { replace: true, scroll: false }), "fromIterates")
-              }
-            >
-              <Icon of={ArrowLeft} />
-              Iterate
-            </Button>
-          }
-        >
-          <Show when={shown()}>
-            {(t) => (
-              <Menu
-                label="Iterate Actions"
-                trigger={(p) => <MoreButton {...p} class="lg:-mr-2" />}
-                items={trailMenu(t())}
-              />
-            )}
-          </Show>
-          <Show when={steps().length}>
-            <NewTrail class="-mr-2 lg:hidden" />
-          </Show>
-        </DetailHeader>
-        <div
-          ref={scroller}
-          data-anchored
-          class="pane flex min-h-0 flex-1 flex-col [overflow-anchor:none]"
-          style={{ "padding-bottom": `${room()}px`, "scroll-padding-bottom": `${room()}px` }}
-        >
-          <div ref={content} class="flex flex-1 flex-col">
-            <div ref={top} class="shrink-0" />
-            <Show
-              when={steps().length}
-              fallback={
-                list.isPending ? <LoadingState label="Loading Iterate" /> : <Empty>No Steps</Empty>
-              }
-            >
-              <ContextMenu class="mt-auto" items={() => (menuFor() ? tileMenu(menuFor()!) : [])}>
-                <div
-                  class="no-callout"
-                  onClick={(e) => {
-                    // A picture's Animate button opens its menu; the rest of the tile opens the picture.
-                    if ((e.target as HTMLElement).closest("[data-animate]")) return;
-                    const m = at(e);
-                    if (m) follow(e, () => openViewer(m, ids()));
-                  }}
-                  onContextMenu={(e) => {
-                    const m = at(e);
-                    if (!m) return e.preventDefault();
-                    setMenuFor(m);
-                  }}
-                >
-                  <For each={steps()} keyed={(s) => s.key}>
-                    {(s) => (
-                      <StepView
-                        step={s()}
-                        arrives={untrack(() => arrives(s()))}
-                        onEdit={edit}
-                        onVary={vary}
-                        onBranch={branch}
-                        onDelete={() => discard.step(s())}
-                        source={source(s().source)}
-                        actions={actions}
-                        href={(m) => openViewer.href(m, ids())}
-                      />
-                    )}
-                  </For>
-                </div>
-              </ContextMenu>
-            </Show>
-          </div>
-        </div>
-        <Show when={live() && away()}>
-          <div
-            class="pointer-events-none absolute inset-x-0 z-(--layer-raised) h-16 transform-gpu *:pointer-events-auto"
-            style={{ bottom: `${room()}px` }}
-          >
-            <NewPill
-              direction="down"
-              label="Newest"
-              onClick={() => {
-                atEnd = true;
-                glide = true;
-                setAway(false);
-                settle();
-              }}
+    <section aria-label="Iterate" class="relative flex min-h-0 min-w-0 flex-1 touch-pan-y flex-col">
+      <DetailHeader title={shown()?.name ?? "New Session"} back={props.back}>
+        <Show when={shown()}>
+          {(t) => (
+            <Menu
+              label="Iterate Actions"
+              trigger={(p) => <MoreButton {...p} class="lg:-mr-2" />}
+              items={trailMenu(t())}
             />
-          </div>
+          )}
         </Show>
+        <Show when={steps().length}>
+          <NewTrail class="-mr-2 lg:hidden" />
+        </Show>
+      </DetailHeader>
+      <div
+        ref={scroller}
+        data-anchored
+        class="pane flex min-h-0 flex-1 flex-col [overflow-anchor:none]"
+        style={{ "padding-bottom": `${room()}px`, "scroll-padding-bottom": `${room()}px` }}
+      >
+        <div ref={content} class="flex flex-1 flex-col">
+          <div ref={top} class="shrink-0" />
+          <Show
+            when={steps().length}
+            fallback={
+              list.isPending ? <LoadingState label="Loading Iterate" /> : <Empty>No Steps</Empty>
+            }
+          >
+            <ContextMenu class="mt-auto" items={() => (menuFor() ? tileMenu(menuFor()!) : [])}>
+              <div
+                class="no-callout"
+                onClick={(e) => {
+                  // A picture's Animate button opens its menu; the rest of the tile opens the picture.
+                  if ((e.target as HTMLElement).closest("[data-animate]")) return;
+                  const m = at(e);
+                  if (m) follow(e, () => openViewer(m, ids()));
+                }}
+                onContextMenu={(e) => {
+                  const m = at(e);
+                  if (!m) return e.preventDefault();
+                  setMenuFor(m);
+                }}
+              >
+                <For each={steps()} keyed={(s) => s.key}>
+                  {(s) => (
+                    <StepView
+                      step={s()}
+                      arrives={untrack(() => arrives(s()))}
+                      onEdit={edit}
+                      onVary={vary}
+                      onBranch={branch}
+                      onDelete={() => discard.step(s())}
+                      source={source(s().source)}
+                      actions={actions}
+                      href={(m) => openViewer.href(m, ids())}
+                    />
+                  )}
+                </For>
+              </div>
+            </ContextMenu>
+          </Show>
+        </div>
       </div>
-    </div>
+      <Show when={live() && away()}>
+        <div
+          class="pointer-events-none absolute inset-x-0 z-(--layer-raised) h-16 transform-gpu *:pointer-events-auto"
+          style={{ bottom: `${room()}px` }}
+        >
+          <NewPill
+            direction="down"
+            label="Newest"
+            onClick={() => {
+              atEnd = true;
+              glide = true;
+              setAway(false);
+              settle();
+            }}
+          />
+        </div>
+      </Show>
+    </section>
   );
 }
