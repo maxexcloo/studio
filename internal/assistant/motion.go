@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/generation"
+	"github.com/maxexcloo/studio/internal/llm/h3"
 	"github.com/maxexcloo/studio/internal/llm/motion"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -99,7 +100,7 @@ func (m *motionAsk) instruction() string {
 
 // quotes reports whether text quotes a spoken line.
 func quotes(text string) bool {
-	return strings.Count(text, `"`) >= 2 || strings.Contains(text, "“") || strings.Contains(text, "<d>")
+	return strings.Count(text, `"`) >= 2 || strings.Contains(text, "“") || h3.Speaks(text)
 }
 
 // Overlap is the share of two texts' distinct content words they have in common (Jaccard), leaving

@@ -331,8 +331,7 @@ func opening(text string) string {
 	return strings.Join(words[:openingWords], " ")
 }
 
-// run is the kind of run the model's guide is read for, so one that covers images, edits and videos
-// gives only its rules for this one.
+// run is the kind of run the model's guide is read for, as one may cover images, edits and videos.
 func (w Writing) run() target.GuideRun {
 	return target.GuideRun{Kind: w.Kind}
 }
@@ -349,7 +348,7 @@ func (w Writing) ChangeMessages(a accounts.Account, guide string) []radiance.Cha
 		opening+carried,
 		"Return the whole prompt rewritten with the change applied.", prompts.InPlace, prompts.Craft,
 		prompts.Data("the prompt"), prompts.Content(a.Access.Features["uncensoredModels"]),
-		prompts.AmericanEnglish, prompts.JSON(`{"prompt": "<the prompt>"}`), guide,
+		prompts.AmericanEnglish, prompts.JSON(`{"prompt": "<the prompt>"}`), target.Strengths(w.Model, w.strengths), guide,
 	)
 	lead := ""
 	if leads := w.leads(); len(leads) > 0 {

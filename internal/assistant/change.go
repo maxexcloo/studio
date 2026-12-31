@@ -3,9 +3,11 @@ package assistant
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"regexp"
 	"slices"
@@ -215,19 +217,17 @@ Only when the person lists several separate changes to make one picture each of,
 	if err != nil {
 		return Draft{}, err
 	}
-	guides, err := s.Guides(ctx, a, models, input.GenerationModel)
-	if err != nil {
-		return Draft{}, err
-	}
-	// The composer's own change may take either form, so its writer sees the whole guide.
+	// The composer's own change may take either form, so its writer isn't told of one.
+	run := target.GuideRun{}
 	if input.Mode != "" {
-		run := target.GuideRun{Kind: capabilities.Kind}
+		run.Kind = capabilities.Kind
 		if editing && capabilities.Kind == "image" {
 			run.Kind = "edit"
 		}
-		for i := range guides {
-			guides[i] = target.GuideFor(guides[i], run)
-		}
+	}
+	about, err := s.aboutModel(ctx, a, models, input.GenerationModel, run)
+	if err != nil {
+		return Draft{}, err
 	}
 	shape := ""
 	if input.Mode == ActionRecreate {
@@ -237,7 +237,7 @@ Only when the person lists several separate changes to make one picture each of,
 	}
 	messages := Written(a, prompts.Lines(`You rewrite a `+capabilities.Kind+` generation request for the model `+input.GenerationModel+` after the person asks for a change in their own words (the user message).`,
 		reply+`, from these: `+capabilities.Describe()+`. Leave out every setting the request doesn't ask to change.`,
-		form, prompts.KeepSubject, shape, target.Guide(input.GenerationModel, guides), loras, recent)+varying+steering+extraContext+`
+		form, prompts.KeepSubject, shape, about, loras, recent)+varying+steering+extraContext+`
 Current settings, as data: `+string(current), input.Change)
 	if len(visionImages) > 0 {
 		messages[1].Images = visionImages
@@ -303,6 +303,21 @@ func (s *Service) pictureFor(ctx context.Context, a accounts.Account, id string,
 		return []string{image}
 	}
 	return nil
+}
+
+// pictureOf is pictureFor an item by its ID, none for 0 or an item purged since.
+func (s *Service) pictureOf(ctx context.Context, a accounts.Account, id string, media int64) []string {
+	if media == 0 {
+		return nil
+	}
+	item, err := s.Store.Items.Media(ctx, a.ID, media)
+	if err != nil {
+		if !errors.Is(err, sql.ErrNoRows) {
+			slog.Warn("A writer could not read the picture it writes from", "media", media, "error", err)
+		}
+		return nil
+	}
+	return s.pictureFor(ctx, a, id, item)
 }
 
 // pickChange has the writer choose Pick for Me's template for the picture a change is to.

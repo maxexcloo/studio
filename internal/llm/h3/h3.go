@@ -110,6 +110,9 @@ func Line(prompt string, names ...string) string {
 	return gap.ReplaceAllString(strings.Join(strings.Fields(text), " "), "$1")
 }
 
+// Speaks reports whether a prompt has a spoken line in H3's marks.
+func Speaks(prompt string) bool { return strings.Contains(prompt, "<d>") }
+
 // Quoted is a prompt with its spoken lines in quotation marks, as prose gives them.
 func Quoted(prompt string) string { return spoken.ReplaceAllString(prompt, `"$1"`) }
 

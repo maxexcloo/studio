@@ -243,7 +243,7 @@ func (q *Queue) Switched(job jobs.Job, from, why string) jobs.Job {
 		said = "Switched from " + q.modelName(from)
 	}
 	job.Fallback = strings.TrimSpace(said + " " + why)
-	job.History = job.History.With(provenance.PromptStep{Step: provenance.StepSwitched, Model: job.Model, Detail: job.Fallback})
+	job.History = job.History.With(provenance.PromptStep{Step: provenance.StepSwitched, Model: job.Model, From: from, Detail: job.Fallback})
 	return job
 }
 

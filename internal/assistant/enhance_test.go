@@ -217,3 +217,43 @@ func TestAPromptLeftUnadaptedSaysSo(t *testing.T) {
 		t.Errorf("its history ends with %+v", last)
 	}
 }
+
+// Every writer of a prompt's content is told what its model does best and its whole guide; one that only fits
+// a finished prompt to its model's form is told the guide alone, as it may add nothing.
+func TestWritersAreToldOfTheirModel(t *testing.T) {
+	t.Parallel()
+	s, a := partsService(t)
+	s.Assistant.Model = "cloud/talker"
+	const guide = "Image rules:\n- Write tags.\n\nVideo rules:\n- Name the camera move."
+	instruction, _ := json.Marshal(map[string]string{"instruction": guide})
+	if err := records.Import(t.Context(), s.Store, []records.Entry{
+		{Kind: "guides", ID: "sdxl", Name: "Tags", Data: instruction},
+		{Kind: "models", ID: radiancefake.ImageModel, Name: "Fixture", Description: "Glossy studio portraits", Data: []byte(`{"kind":"image"}`)},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct {
+		in        Input
+		strengths bool
+	}{
+		"enhance":  {Input{Action: "rewrite"}, true},
+		"adapt":    {Input{Action: "rewrite", TemplateID: settings.EnhanceGuides}, false},
+		"fix":      {Input{Action: "fix", Issue: "six fingers"}, true},
+		"negative": {Input{Action: "negative"}, true},
+	} {
+		var asked string
+		s.Cloud.Converse = func(_ context.Context, _ string, messages []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
+			if strings.Contains(messages[0].Content, `"text"`) {
+				asked = messages[0].Content
+			}
+			return radiance.ChatMessage{Role: "assistant", Content: `{"text":"a gum tree at dusk"}`}, nil
+		}
+		c.in.Model, c.in.GenerationModel, c.in.Prompt = "cloud/talker", radiancefake.ImageModel, "a gum tree"
+		if _, err := s.Assist(t.Context(), a, c.in); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if !strings.Contains(asked, guide) || strings.Contains(asked, "Glossy studio portraits") != c.strengths {
+			t.Errorf("%s was told:\n%s", name, asked)
+		}
+	}
+}

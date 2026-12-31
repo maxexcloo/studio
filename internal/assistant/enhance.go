@@ -445,20 +445,19 @@ func (s *Service) aboutLoRAs(ctx context.Context, a accounts.Account, names []st
 	return out, nil
 }
 
-// guideOf is a model's prompting guide with only what applies to the run a rewrite is for, or all of
-// it for a clip whose references may be more than its first and last frames.
-func (in Input) guideOf(kind string, texts []string) string {
-	run := target.GuideRun{Kind: kind}
+// run is the run a draft's prompt is for, of no known kind for a clip whose references may be more than its
+// first and last frames.
+func (in Input) run(kind string) target.GuideRun {
 	switch {
 	case kind == "image" && len(in.ReferenceIDs) > 0:
-		run.Kind = "edit"
+		return target.GuideRun{Kind: "edit"}
 	case kind == "video" && len(in.ReferenceIDs) > 0:
 		if len(in.roles) == 0 || slices.ContainsFunc(in.roles, func(role string) bool { return role != "start" && role != "end" }) {
-			return target.Guide(in.GenerationModel, texts)
+			return target.GuideRun{}
 		}
-		run.Opens, run.Ends = slices.Contains(in.roles, "start"), slices.Contains(in.roles, "end")
+		return target.GuideRun{Kind: kind, Opens: slices.Contains(in.roles, "start"), Ends: slices.Contains(in.roles, "end")}
 	}
-	return target.GuideIn(in.GenerationModel, texts, run)
+	return target.GuideRun{Kind: kind}
 }
 
 // unenhanced is a failed rewrite as its job reports it. A refusal is final, as its uncensored

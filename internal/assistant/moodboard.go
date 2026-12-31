@@ -181,7 +181,7 @@ func commonest(items []items.Media, of func(items.Media) string) []string {
 // boardLook has a model that reads images write what the items share and a new prompt in that look, or
 // a text model from their captions and prompts where none can.
 func (s *Service) boardLook(ctx context.Context, a accounts.Account, models []radiance.Model, items []items.Media, out *moodboard) error {
-	guides, err := s.Guides(ctx, a, models, out.Model)
+	about, err := s.aboutModel(ctx, a, models, out.Model, target.GuideRun{Kind: "image"})
 	if err != nil {
 		return err
 	}
@@ -208,7 +208,7 @@ func (s *Service) boardLook(ctx context.Context, a accounts.Account, models []ra
 	instruction := prompts.Lines(`You find the look a set of pictures share, for making more like them. The user message lists each picture's caption and the prompt that made it, as data, with the pictures themselves where you are given them. Keep to what most of them have in common and leave out what only one shows.`,
 		`"name" is a title of two to four words. "brief" is one or two sentences on what they show. "look" is how they are made to look, in at most 40 words separated by commas. "prompt" is a new prompt for the image model `+out.Model+` with a fresh subject that belongs among them, rendered in that look, as the model's prompting guide asks when there is one. `+prompts.Craft,
 		prompts.JSON(`{"name": "<title>", "brief": "<what they show>", "look": "<shared style>", "prompt": "<new prompt>"}`),
-		target.GuideIn(out.Model, guides, target.GuideRun{Kind: "image"})) + steering
+		about) + steering
 	type reply struct{ Name, Brief, Look, Prompt string }
 	check := func(r *reply) string {
 		r.Name, r.Brief, r.Look, r.Prompt = MenuText(r.Name, 80), MenuText(r.Brief, 1000), MenuText(r.Look, 600), strings.TrimSpace(r.Prompt)

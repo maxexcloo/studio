@@ -166,8 +166,9 @@ func TestGenerateAdaptsAPromptToEachModelsGuide(t *testing.T) {
 		t.Errorf("two guides took %d rewrites", len(systems))
 	}
 	for _, system := range systems {
-		if strings.Contains(system, "Write prose.") && (strings.Contains(system, "Beats in order") || strings.Contains(system, "For edits") || !strings.Contains(system, "One scene")) {
-			t.Errorf("a picture's writer should read only the guide's rules for one: %s", system)
+		if strings.Contains(system, "Write prose.") && (!strings.Contains(system, "Beats in order") || !strings.Contains(system, "For edits") || !strings.Contains(system, "One scene") ||
+			!strings.Contains(system, "This prompt is for a new picture")) {
+			t.Errorf("a picture's writer should read the whole guide, and that this is for one: %s", system)
 		}
 	}
 	if !slices.Contains(steps[radiancefake.InpaintModel], "adapted Prose (version 1)") {

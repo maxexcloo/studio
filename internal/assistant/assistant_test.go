@@ -95,14 +95,14 @@ func TestEditAndRecreateAreWrittenInTheirOwnFormFromTheGuide(t *testing.T) {
 	}
 	edit, recreate := ask(ActionEdit, 0), ask(ActionRecreate, 0)
 	for name, text := range map[string]string{"edit": edit, "recreate": recreate} {
-		if !strings.Contains(text, "Write plainly.") || strings.Contains(text, "Name the camera move.") {
-			t.Errorf("%s was not given its own part of the guide:\n%s", name, text)
+		if !strings.Contains(text, "Write plainly.\n\nImages. Describe it in one paragraph.\n\nEdits. Call the picture image 1.\n\nVideos. Name the camera move.") {
+			t.Errorf("%s was not given the guide whole:\n%s", name, text)
 		}
 	}
-	if !strings.Contains(edit, prompts.Edit) || strings.Contains(edit, prompts.InPlace) || !strings.Contains(edit, "Call the picture image 1.") {
+	if !strings.Contains(edit, prompts.Edit) || strings.Contains(edit, prompts.InPlace) || !strings.Contains(edit, "This prompt is for an edit of a picture") {
 		t.Errorf("an edit should be an instruction:\n%s", edit)
 	}
-	if strings.Contains(recreate, prompts.Edit) || !strings.Contains(recreate, prompts.InPlace) {
+	if strings.Contains(recreate, prompts.Edit) || !strings.Contains(recreate, prompts.InPlace) || !strings.Contains(recreate, "This prompt is for a new picture") {
 		t.Errorf("a recreation should be a whole prompt:\n%s", recreate)
 	}
 	if moved := ask(ActionRecreate, 1); !strings.Contains(moved, prompts.NewForm) || strings.Contains(moved, prompts.InPlace) {
