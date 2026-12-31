@@ -225,12 +225,19 @@ func queued(ctx context.Context, report *generation.Report) map[string]any {
 	if jobrequest.From(ctx).Kind != "chat" {
 		give = ", and give them " + where + ", where the results show as they finish"
 	}
-	result["note"] = "Queued, not made yet. Tell the user what you queued, never that it is made" + give + ". Don't poll; read a job with queue only when asked. Queue nothing further the user didn't ask for: no extra batch, copies or variations of your own."
+	result["note"] = notMade(give)
 	// The assistant hears when cloud work already went to a local model.
 	if slices.ContainsFunc(report.Jobs, queue.HitCloudLimit) {
 		result["cloud"] = "Jobs with a fallback switched to a local model for the reason it gives. Tell the user this in plain words, without model IDs."
 	}
 	return result
+}
+
+// NotMade tells an assistant what a tool that queues work has done, beside the jobs.
+var NotMade = notMade("")
+
+func notMade(give string) string {
+	return "Queued, not made yet. Tell the user what you queued, never that it is made" + give + ". Don't poll; read a job with queue only when asked. Queue nothing further the user didn't ask for: no extra batch, copies or variations of your own."
 }
 
 func (s services) reuse(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
