@@ -7,6 +7,7 @@ import {
   narrowedWithEntry,
   transient,
   galleryPage,
+  output,
   type Kind,
 } from "../../app/gallery/gallery-state";
 import { clearSelection, selecting, setSelecting } from "../../app/gallery/selected";
@@ -20,7 +21,7 @@ import { documentScroller, ownsWindow, scrollWithWindow } from "../../lib/scroll
 import { onScrollFrame } from "../../lib/scroll/scroll-frame";
 import { hasPlugin, useMe } from "../../queries/account/settings";
 import { queryClient, reportError } from "../../queries/client/client";
-import { usePageCounts, useTimeline } from "../../queries/media/media";
+import { useTimeline } from "../../queries/media/media";
 import { DropHint, LoadingState } from "../../ui/marks/empty";
 import { NewPill } from "../../ui/notices/new-pill";
 import { Page } from "../../ui/pages/page";
@@ -37,8 +38,9 @@ import { Results } from "./results";
 import { GalleryKeys } from "./selection/keys";
 import { Toolbar } from "./toolbar";
 import { useUnseen } from "./unseen";
+import { useGalleryCounts } from "./views/outputs";
 
-/** Images or Videos: toolbar, active filters, and the grid or Review's deck the view asks for. */
+/** Images, or Videos with its audio: toolbar, active filters, and the grid or Review's deck the view asks for. */
 export function Gallery(props: {
   kind: Kind;
   /** Its first thumbnail has loaded, or it has none; returns what takes back the work that starts. */
@@ -57,7 +59,7 @@ export function Gallery(props: {
     () =>
       me.isSuccess &&
       VIEWS.some(([id]) => id === c().view) &&
-      !hasView(c().view, props.kind, (id) => hasPlugin(me, id)),
+      !hasView(c().view, props.kind, output(props.kind), (id) => hasPlugin(me, id)),
     (gone) => {
       if (gone) choose(props.kind, { view: c().view === "uploads" ? "imported" : "all" });
     },
@@ -68,7 +70,7 @@ export function Gallery(props: {
   );
   // Default Review uses no scrubber or day timeline and reads its remaining count from page counts.
   const plainReview = () => unfilteredReview(props.kind);
-  const pages = usePageCounts(() => props.kind);
+  const pages = useGalleryCounts(() => props.kind);
   const timeline = useTimeline(filter, () => !plainReview());
   // A change of search, filters or view empties the selection, so nothing off screen is rated or
   // deleted. A sort lists the same items, and a date range's start moves by the hour.
@@ -94,7 +96,7 @@ export function Gallery(props: {
   const total = () => {
     const ids = transient(props.kind).ids;
     if (ids) return ids.split(",").filter(Number).length;
-    if (plainReview()) return pages.isSuccess ? pages.data.review : undefined;
+    if (plainReview()) return pages.views()?.review;
     return timeline.isSuccess ? (timeline.data ?? []).reduce((n, d) => n + d.items, 0) : undefined;
   };
   // One memo for Results to read: an inline conditional there, remade on every read, hangs Solid when

@@ -29,7 +29,7 @@ func (f GalleryFilter) Valid(compare bool) bool {
 			return band.ID == id
 		})
 	}
-	return slices.Contains([]string{"", "image", "video", "audio"}, f.Kind) &&
+	return (f.Kind == "" || all(strings.Split(f.Kind, ","), func(v string) bool { return slices.Contains([]string{"image", "video", "audio"}, v) })) &&
 		slices.Contains([]string{"", "star", "hide", "neutral", "any"}, f.Verdict) &&
 		slices.Contains([]string{"", "pending", "reviewed", "archived", "any"}, f.Review) && len(f.Collection) <= 128 &&
 		slices.Contains(GallerySorts, f.Sort) &&
@@ -51,12 +51,13 @@ func all[T any](values []T, valid func(T) bool) bool {
 type Discard struct{ Reason, Fault string }
 
 type GalleryFilter struct {
-	Review     string   `json:"review,omitempty"`
-	Viewed     *bool    `json:"viewed,omitempty"`
-	Collection string   `json:"collection,omitempty"`
-	Kind       string   `json:"kind,omitempty"`
-	Models     []string `json:"models,omitempty"`
-	Families   []string `json:"families,omitempty"`
+	Review     string `json:"review,omitempty"`
+	Viewed     *bool  `json:"viewed,omitempty"`
+	Collection string `json:"collection,omitempty"`
+	// Kind is image, video or audio, or several with commas between, as the Videos page asks for video,audio.
+	Kind     string   `json:"kind,omitempty"`
+	Models   []string `json:"models,omitempty"`
+	Families []string `json:"families,omitempty"`
 	// FamilyModels and FamilyPrefixes are resolved at runtime from Families before querying.
 	FamilyModels   []string `json:"-"`
 	FamilyPrefixes []string `json:"-"`
@@ -224,7 +225,9 @@ func filterWhere(account int64, filter GalleryFilter) ([]string, []any) {
 	if filter.Collection != "" {
 		add("EXISTS (SELECT 1 FROM gallery_collection_media cm WHERE cm.account_id=media.account_id AND cm.collection_id=? AND cm.media_id=media.id)", filter.Collection)
 	}
-	if filter.Kind != "" {
+	if kinds := strings.Split(filter.Kind, ","); len(kinds) > 1 {
+		where = append(where, "kind IN ("+list(kinds)+")")
+	} else if filter.Kind != "" {
 		add("kind = ?", filter.Kind)
 	}
 	if len(filter.Models) > 0 {

@@ -1,5 +1,4 @@
-import { useNavigate } from "@solidjs/router";
-import { BookmarkPlus, Layers, LayoutGrid, ListVideo, Pencil, Save, Trash2 } from "lucide";
+import { BookmarkPlus, Layers, LayoutGrid, Pencil, Save, Trash2 } from "lucide";
 import { Show } from "solid-js";
 
 import { api } from "../../../api/client";
@@ -8,6 +7,7 @@ import { hasView, VIEWS } from "../../../app/gallery/gallery-link";
 import {
   choices,
   choose,
+  output,
   reviewListed,
   setTransient,
   showAll,
@@ -29,7 +29,6 @@ import {
   useDeleteCollection,
   useRenameCollection,
 } from "../../../queries/media/collections";
-import { usePageCounts } from "../../../queries/media/media";
 import { SHOW_TRIGGER } from "../../../ui/bars/toolbar";
 import { Button } from "../../../ui/buttons/button";
 import { askText, confirmAction, taken } from "../../../ui/dialogs/dialogs";
@@ -44,6 +43,7 @@ import { IMPORTED_VIEWS, isImportedView } from "../filters/facets";
 import { filterOf, narrowed, openView, viewFilters } from "../filters/filters";
 import { preloadReview } from "../review/review-preload";
 import { displayRows } from "./display-rows";
+import { OUTPUTS, useAudible, useGalleryCounts } from "./outputs";
 import { useDeleteView, useSaveView } from "./queries";
 import { useGalleryViews, useSaveViewAs } from "./save-view";
 
@@ -64,7 +64,7 @@ export function DisplayMenu(props: { kind: Scope }) {
         const kind = props.kind;
         return displayRows(
           kind,
-          c(),
+          { ...c(), output: output(kind) },
           ready(prefs),
           (patch) => choose(kind, patch),
           (patch) => void savePrefs.mutate(patch),
@@ -86,7 +86,6 @@ export function DisplayMenu(props: { kind: Scope }) {
 export function ViewMenu(props: { kind: Kind; count?: number }) {
   const c = () => choices(props.kind);
   const me = useMe(),
-    navigate = useNavigate(),
     // Each gallery lists the views saved in it.
     mine = useGalleryViews(() => props.kind),
     saveAs = useSaveViewAs(() => props.kind),
@@ -95,7 +94,8 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
     deleteCollection = useDeleteCollection(),
     saveView = useSaveView(),
     deleteView = useDeleteView(),
-    pages = usePageCounts(() => props.kind),
+    pages = useGalleryCounts(() => props.kind),
+    audible = useAudible(),
     toProject = useAddToProject(),
     chatAboutThese = useChatAboutThese();
   const go = (view: string) => {
@@ -107,14 +107,20 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
   // The view Update saves to: the open one, or the one the filters have since moved away from.
   const updating = () => saved() ?? mine()?.find((v) => v.id === c().edited);
   // What this page lists of a collection, which may hold other kinds too.
-  const held = (x: StoreCollection) => x.kinds?.[props.kind] ?? 0;
+  const held = (x: StoreCollection) =>
+    props.kind === "image"
+      ? (x.kinds?.image ?? 0)
+      : (["video", "audio"] as const).reduce(
+          (n, k) => n + ((output("video") || k) === k ? (x.kinds?.[k] ?? 0) : 0),
+          0,
+        );
   const total = () => {
     const v = c().view;
     if (v === "review" || props.count !== undefined) return props.count;
     if (c().saved) return saved()?.count;
     if (v.startsWith("collection:")) return collection() && held(collection()!);
     const page = VIEWS.find(([id]) => id === v)?.[0];
-    return page ? ready(pages)?.[page] : undefined;
+    return page ? pages.views()?.[page] : undefined;
   };
   const collectionName = () =>
     ready(collections)?.find((x) => `collection:${x.id}` === c().view)?.name;
@@ -126,55 +132,68 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
     if (saved()) return saved()!.name;
     // All counts everything; narrowed, it counts only what matches.
     if (c().view === "all" && !c().saved && narrowed(props.kind)) return "Found";
-    return viewName();
+    const only = props.kind === "video" && output("video");
+    if (!only || c().view === "review") return viewName();
+    const name = OUTPUTS.find((o) => o.value === only)!.label;
+    return c().view === "all" ? name : `${viewName()} · ${name}`;
   };
   // A saved view in a collection has its own Rename and Delete in place of the collection's.
   const collection = () =>
     saved() ? undefined : ready(collections)?.find((x) => `collection:${x.id}` === c().view);
   const viewRow = ([v, l]: (typeof VIEWS)[number]): MenuItem => ({
     label: l,
-    hint: ready(pages)?.[v]?.toString(),
+    hint: pages.views()?.[v]?.toString(),
     checked: c().view === v && !c().saved,
     onSelect: () => {
       go(v);
       if (v === "all") showAll(props.kind);
     },
   });
+  // Videos leads with what it lists while there is audio to tell apart. Another choice keeps the search
+  // and filters; the one already made lists it all again, as All does everywhere.
+  const outputRows = (): MenuItem[] =>
+    OUTPUTS.map(({ value, label }) => ({
+      label,
+      hint: pages.held(value)?.all.toString(),
+      checked: output("video") === value && (!!value || (c().view === "all" && !c().saved)),
+      onSelect: () => {
+        const same = output("video") === value;
+        go("all");
+        if (same) showAll("video");
+        else choose("video", { output: value });
+      },
+    }));
+  const withAudio = () => props.kind === "video" && (audible() || !!output("video"));
   // How the list groups, then ratings/Dream/Review/Archived, then imported views.
   const viewItems = (): MenuItem[] => {
     const has = VIEWS.filter(
       ([v]) =>
-        hasView(v, props.kind, (id) => hasPlugin(me, id)) &&
+        hasView(v, props.kind, output(props.kind), (id) => hasPlugin(me, id)) &&
         // Archived shows once anything is archived.
-        (v !== "archived" || !!ready(pages)?.archived || c().view === v),
+        (v !== "archived" || !!pages.views()?.archived || c().view === v),
     );
     const part = (divider: boolean, views: typeof has) =>
       views.map((x, i) => ({ ...viewRow(x), divider: divider && !i }));
     const ordered = (ids: readonly string[]) =>
       ids.map((id) => has.find(([v]) => v === id)).filter((x): x is (typeof has)[number] => !!x);
     return [
-      ...part(false, ordered(GROUPS)),
+      ...(withAudio()
+        ? [...outputRows(), ...part(true, ordered(GROUPS.filter((v) => v !== "all")))]
+        : part(false, ordered(GROUPS))),
       ...part(true, ordered(NARROWED)),
       ...part(true, ordered(IMPORTED_VIEWS)),
-      ...(props.kind === "video" && hasPlugin(me, "storyboard")
-        ? [
-            {
-              divider: true,
-              label: "Storyboards",
-              icon: <Icon of={ListVideo} />,
-              onSelect: () => navigate("/storyboard"),
-            },
-          ]
-        : []),
       ...rest(),
     ];
   };
-  // Everything the view lists, as its search and filters leave it, up to the hundred one request reads.
+  /** Whether the open collection holds a video, as sound goes to no project or chat. */
+  const clips = () => !!collection()?.kinds?.video;
+  // Everything to look at in what the view lists, as its search and filters leave it, up to the
+  // hundred one request reads.
   const listed = () => {
     const { jump: _jump, ...narrowing } = transient(props.kind);
     return api
       .request("GET /api/media", {
-        query: { ...filterOf(props.kind, c(), narrowing), limit: String(HANDED) },
+        query: { ...filterOf(props.kind, c(), narrowing), kind: props.kind, limit: String(HANDED) },
       })
       .then((r) => r.items ?? []);
   };
@@ -205,10 +224,10 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
           : row,
       );
     return byLabel([
-      ...(inCollection && props.kind !== "audio"
+      ...(inCollection && (props.kind === "image" || (output("video") !== "audio" && clips()))
         ? capped([
             ...toProject(listToAdd(collectionName() ?? "", listed)),
-            ...chatAboutThese(props.kind, listed),
+            ...chatAboutThese(listed),
           ])
         : []),
       ...(reviewable()
@@ -224,7 +243,7 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
     ]);
   };
   const reviewable = () =>
-    hasView("review", props.kind, () => true) &&
+    hasView("review", props.kind, output(props.kind), () => true) &&
     !["archived", "chats", "comparisons", "review"].includes(c().view) &&
     !transient(props.kind).ids &&
     (c().view.startsWith("collection:") ||

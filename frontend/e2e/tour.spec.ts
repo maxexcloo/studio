@@ -179,8 +179,8 @@ const SCREENS: Screen[] = [
   ["images-dream", async (c) => (await gallery(c.page), chooseView(c.page, "Dream"))],
   ["videos", (c) => gallery(c.page, "/videos")],
   ["videos-empty", (c) => emptyWall(c.page, "/videos")],
-  ["audio", (c) => at(c.page, "/audio", (p) => p.getByText(/tour shanty/i))],
-  ["audio-empty", (c) => emptyWall(c.page, "/audio")],
+  ["audio", (c) => at(c.page, "/videos?output=audio", (p) => p.getByText(/tour shanty/i))],
+  ["audio-empty", (c) => emptyWall(c.page, "/videos?output=audio")],
   ["chat", (c) => at(c.page, "/chat", (p) => p.getByRole("textbox", { name: "Search Chats" }))],
   [
     "chat-open",
@@ -383,7 +383,7 @@ const SCREENS: Screen[] = [
   ],
   ["viewer-upload", (c) => viewer(c.page, `/images/${c.seeded.uploads[0]}`)],
   ["viewer-video", (c) => viewer(c.page, `/videos/${c.tour.video}`)],
-  ["viewer-audio", (c) => viewer(c.page, `/audio/${c.tour.audio}`)],
+  ["viewer-audio", (c) => viewer(c.page, `/videos/${c.tour.audio}`)],
   [
     "compare",
     (c) =>

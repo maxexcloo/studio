@@ -6,8 +6,18 @@ vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {} }));
 const { displayRows } = await import("./display-rows");
 const { showRows } = await import("../../../ui/media/tile-view");
 
-const rows = (kind: Parameters<typeof displayRows>[0], save = () => {}, choose = () => {}) =>
-  displayRows(kind, { layout: "masonry", upscales: false }, {}, choose, save);
+const rows = (
+  kind: Parameters<typeof displayRows>[0] | "audio",
+  save = () => {},
+  choose = () => {},
+) =>
+  displayRows(
+    kind === "audio" ? "video" : kind,
+    { layout: "masonry", output: kind === "audio" ? kind : "", upscales: false },
+    {},
+    choose,
+    save,
+  );
 
 test.each([
   ["image", ["Actions", "Badges", "Captions", "Compact Days", "Differences", "Upscales as Items"]],

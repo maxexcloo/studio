@@ -4,6 +4,7 @@ import { createSignal, Show } from "solid-js";
 
 import { coverUrl } from "../../../api/media";
 import type { SharesSharedLink } from "../../../api/types.gen";
+import { galleryAt } from "../../../app/gallery/gallery-state";
 import { dateTime } from "../../../lib/values/format";
 import { Button } from "../../../ui/buttons/button";
 import { Confirm } from "../../../ui/dialogs/confirm";
@@ -13,14 +14,13 @@ import { Group, Preview, RecordRow } from "../../../ui/rows/group";
 import { useRevokeAllLinks, useRevokeLink, useSharedLinks } from "../../shares/queries";
 
 const KINDS: Record<string, string> = { audio: "Audio", image: "Image", video: "Video" };
-const PAGES: Record<string, string> = { audio: "audio", image: "images", video: "videos" };
 
 /** Where Studio shows what a link opens; a run that has made nothing yet has nowhere. */
 const placeOf = (l: SharesSharedLink) => {
   if (l.chatId) return `/chat/${l.chatId}`;
-  const page = PAGES[l.mediaKind ?? ""];
-  if (!page || !l.media?.length) return undefined;
-  return l.kind === "item" ? `/${page}/${l.media[0]}` : `/${page}?ids=${l.media.join(",")}`;
+  if (!l.mediaKind || !l.media?.length) return undefined;
+  const page = galleryAt(l.mediaKind);
+  return l.kind === "item" ? `${page}/${l.media[0]}` : `${page}?ids=${l.media.join(",")}`;
 };
 
 /** Every public link this person has shared, with what it opens, when it ends and Revoke; Revoke All ends the lot. */

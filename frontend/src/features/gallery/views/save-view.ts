@@ -3,11 +3,10 @@ import type { StoreGalleryFilterInput } from "../../../api/types.gen";
 import {
   choices,
   choose,
-  galleryPage,
+  galleryOf,
   transient,
   type Kind,
 } from "../../../app/gallery/gallery-state";
-import { TABS } from "../../../app/pages/pages";
 import { hasPlugin, useMe } from "../../../queries/account/settings";
 import { noop, ready } from "../../../queries/client/client";
 import { useCollections } from "../../../queries/media/collections";
@@ -17,6 +16,7 @@ import { RATINGS } from "../../../ui/filters/filter-popup";
 import { filtersChanged, viewIsRating } from "../filters/defaults";
 import { isImportedView } from "../filters/facets";
 import { RANGES, ratingOf, viewFilters } from "../filters/filters";
+import { galleryName } from "./outputs";
 import { useSaveView, useViews } from "./queries";
 
 /** The views saved in a gallery, but for those that list what a plugin that is off made. */
@@ -27,7 +27,8 @@ export function useGalleryViews(kind: () => Kind) {
     ready(views)?.filter((v) => {
       const f = v.filters as StoreGalleryFilterInput;
       return (
-        (f.kind ?? kind()) === kind() &&
+        // One naming several kinds is of Videos, which lists them together.
+        (!f.kind || galleryOf(f.kind) === kind()) &&
         (!f.chats || hasPlugin(me, "chat")) &&
         (!f.comparisons || hasPlugin(me, "compare"))
       );
@@ -51,7 +52,7 @@ export function useSaveViewAs(kind: () => Kind) {
       c().q,
     ]
       .filter(Boolean)
-      .join(" · ") || TABS[galleryPage(kind())].label;
+      .join(" · ") || galleryName(kind());
   /** Whether a view can hold what shows: not Review's deck, nor one run's, chat's or link's items. */
   const offered = () => {
     const { set, ids, thread, similar } = transient(kind());

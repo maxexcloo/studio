@@ -13,7 +13,7 @@ import {
 
 import { displayUrl, mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../../api/media";
 import type { StoreJob, StoreMedia } from "../../../api/types.gen";
-import { choices, type Kind } from "../../../app/gallery/gallery-state";
+import { choices, galleryOf } from "../../../app/gallery/gallery-state";
 import { listing, opening, useOpenViewer, viewerPath } from "../../../app/viewer/viewer-link";
 import { keys } from "../../../data/cache/queries";
 import { cachedJob } from "../../../data/items/jobs";
@@ -230,7 +230,7 @@ export function Results(props: {
       ? undefined
       : placed(ratios(), {
           large: desktop() || sideways(),
-          even: choices((made()[0]?.kind ?? jobs()[0]?.kind ?? "image") as Kind).layout === "grid",
+          even: choices(galleryOf(made()[0]?.kind ?? jobs()[0]?.kind ?? "image")).layout === "grid",
           gap: tileGap(),
         }),
   );

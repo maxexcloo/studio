@@ -297,7 +297,7 @@ test("A tile's menu shows key letters only with a keyboard, and Revoke Links onc
   await expect(revoke).toHaveCount(0);
 });
 
-for (const path of ["/images", "/videos", "/audio"])
+for (const path of ["/images", "/videos", "/videos?output=audio"])
   test(`${path}: Filters stays on the left, and Sort leads the right-hand actions (after Zoom on desktop)`, async ({
     page,
   }) => {

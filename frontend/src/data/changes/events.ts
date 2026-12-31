@@ -19,7 +19,14 @@ import {
   refreshSoon,
   remove,
 } from "../cache/lists.ts";
-import { keys, type MediaFilter, queries, type SetFilter } from "../cache/queries.ts";
+import {
+  holdsKind,
+  keys,
+  VIDEO_AUDIO,
+  type MediaFilter,
+  queries,
+  type SetFilter,
+} from "../cache/queries.ts";
 import { settingsKeys } from "../cache/settings.ts";
 import { sameBut } from "../cache/share.ts";
 import {
@@ -378,7 +385,7 @@ function refreshSetsFor(client: QueryClient, item?: StoreMedia) {
     const filter =
       query.queryKey[1] === "all" ? (query.queryKey[2] as SetFilter | undefined) : undefined;
     if (filter) {
-      if (filter.kind && item.kind && filter.kind !== item.kind) continue;
+      if (item.kind && !holdsKind(filter.kind, item.kind)) continue;
       if (filter.origin && item.origin && filter.origin !== item.origin) continue;
       if (filter["origin-ref"] && item.originRef !== filter["origin-ref"]) continue;
       if (filter["origin-ref-prefix"] && !item.originRef?.startsWith(filter["origin-ref-prefix"]))
@@ -393,10 +400,16 @@ function refreshSetsFor(client: QueryClient, item?: StoreMedia) {
  * the whole gallery, so a change they can count rereads them, once per burst of changes.
  */
 function refreshSummaries(client: QueryClient, kind?: string) {
+  // The Videos page's own lists hold both kinds.
+  const lists = kind === "image" ? [kind] : kind && [kind, VIDEO_AUDIO];
   for (const queryKey of [
-    kind ? [...keys.facetLists, { kind }] : keys.facetLists,
+    ...(lists
+      ? lists.flatMap((kind) => [
+          [...keys.facetLists, { kind }],
+          [...keys.timelines, { kind }],
+        ])
+      : [keys.facetLists, keys.timelines]),
     kind ? keys.pageCounts(kind) : keys.pageCountLists,
-    kind ? [...keys.timelines, { kind }] : keys.timelines,
     keys.collections,
     settingsKeys.owners,
   ])

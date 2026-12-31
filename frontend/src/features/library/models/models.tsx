@@ -24,7 +24,7 @@ import {
 import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js";
 
 import { useBrowseItems, usePageHere } from "../../../app/browse/browse-entries";
-import { showFacet } from "../../../app/gallery/gallery-state";
+import { galleryOf, showFacet } from "../../../app/gallery/gallery-state";
 import { savedFacts } from "../../../app/library/library-data";
 import { editing, openEditor } from "../../../app/openers/record-editor";
 import { kept } from "../../../lib/history/entry";
@@ -172,7 +172,7 @@ export function Models(props: { roles: JSX.Element }) {
           {
             label: "Show in Gallery",
             icon: <Icon of={Images} />,
-            onSelect: () => showFacet(navigate, output(m)!, "model", m.id),
+            onSelect: () => showFacet(navigate, galleryOf(output(m)!), "model", m.id),
           },
         ]
       : []),
