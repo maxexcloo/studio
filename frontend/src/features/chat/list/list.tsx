@@ -149,7 +149,9 @@ export function ChatList(props: { trails: Trail[]; loading: boolean; chats: bool
   };
   const filters = () => +shown.media + +shown.videos + +shown.pinned + +!!shown.model;
   const hasFilters = () => showModels() || toggles().length > 0;
-  const picked = () => ticked(entries(), selected());
+  // One ticked before a search or filter left it out is neither counted nor deleted while it is.
+  const picked = createMemo(() => ticked(entries(), selected()));
+  const pickedCount = () => picked().chats.length + picked().trails.length;
   const remove = useRemoveSelected();
   onCleanup(exitSelecting);
   return (
@@ -210,12 +212,12 @@ export function ChatList(props: { trails: Trail[]; loading: boolean; chats: bool
           <div class="pointer-events-none sticky bottom-(--kb) z-(--layer-raised) pb-[max(--spacing(3),calc(env(safe-area-inset-bottom)-var(--kb)))]">
             <SelectionBar
               inline
-              count={selected().size}
+              count={pickedCount()}
               onExit={exitSelecting}
               total={entries().length}
               onAll={() => setSelected(everyId(entries()))}
             >
-              <Show when={selected().size}>
+              <Show when={pickedCount()}>
                 <Button
                   variant="ghost"
                   size="sm"

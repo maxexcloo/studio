@@ -77,9 +77,19 @@ test("A chat and a session ticked together are deleted together", async ({ page,
   await list.getByRole("button", { name: "Iterate", exact: true }).click();
   await pick(page, "All");
   await list.getByRole("textbox", { name: "Search Chats", exact: true }).fill(tag);
+  // The search is in, so what is ticked next is this spec's own.
+  await expect(list.locator("[data-chat]")).toHaveCount(1);
   await rowMenu(page, session);
   await pick(page, "Select");
   await list.locator("[data-chat]").getByRole("button").first().click();
+  const both = list.getByText("2 Selected", { exact: true });
+  await expect(both).toBeVisible();
+  // One a search leaves out isn't counted, as Delete would leave it alone, and is ticked still after.
+  const search = list.getByRole("textbox", { name: "Search Chats", exact: true });
+  await search.fill(session);
+  await expect(list.getByText("1 Selected", { exact: true })).toBeVisible();
+  await search.fill(tag);
+  await expect(both).toBeVisible();
   await list.getByRole("button", { name: "Delete", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Delete 1 Chat & 1 Session", exact: true });
   await dialog.getByRole("button", { name: "Delete", exact: true }).click();
