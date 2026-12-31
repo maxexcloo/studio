@@ -86,9 +86,10 @@ func openCharacters(ctx context.Context, tx *sql.Tx, account int64) (cards []wir
 
 // settleCharacter looks at the pictures of the account's character being made once none is under way,
 // so nothing is made from a faulty one or shown with it, and puts one with all its pictures in the
-// deck. It reports whether it did anything, after which the step is over, and whether a picture still
+// deck. One whose face or body had a fault each time is given up, as is one with pictures to make while
+// Dream makes none here. It reports whether it did anything, after which the step is over, and whether a picture still
 // waits for its look.
-func (s *Service) settleCharacter(ctx context.Context, a accounts.Account, now time.Time) (settled, unlooked bool, err error) {
+func (s *Service) settleCharacter(ctx context.Context, a accounts.Account, state wire.AccountState, now time.Time) (settled, unlooked bool, err error) {
 	var cards []wire.Card
 	if err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
 		cards, _, err = openCharacters(ctx, tx, a.ID)
@@ -113,7 +114,14 @@ func (s *Service) settleCharacter(ctx context.Context, a accounts.Account, now t
 		s.Schedule(a.ID, again)
 		return false, true, nil
 	}
-	if slices.ContainsFunc(c.Jobs, func(j wire.CardJob) bool { return j.Status != "done" }) || len(characterRoles(c.Character, faultsOf(c))) > 0 || c.Character.Face == 0 || c.Character.Body == 0 {
+	faults := faultsOf(c)
+	if len(faults["face"]) >= characterLooks || len(faults["body"]) >= characterLooks {
+		return true, false, s.giveUpCharacter(ctx, a.ID, c.ID, now)
+	}
+	if slices.ContainsFunc(c.Jobs, func(j wire.CardJob) bool { return j.Status != "done" }) || len(characterRoles(c.Character, faults)) > 0 {
+		if !state.Makes(s.Settings, "image") || !s.Runs(ctx, "image", provenance.ProviderRadiance) {
+			return true, false, s.giveUpCharacter(ctx, a.ID, c.ID, now)
+		}
 		return false, false, nil
 	}
 	var ready bool
@@ -228,16 +236,13 @@ func (s *Service) characterStep(ctx context.Context, a accounts.Account, v snaps
 }
 
 // continueCharacter makes a character's next pictures once its last ones are done and looked at, or
-// gives up on one a picture of which failed for good, or whose face or body had a fault each time. A
-// picture set aside whose next one fails for good is left out.
+// gives up on one a picture of which failed for good. A picture set aside whose next one fails for good
+// is left out.
 func (s *Service) continueCharacter(ctx context.Context, a accounts.Account, v snapshot, c wire.Card, now time.Time) (bool, error) {
 	if underWay(c) || v.unlooked {
 		return false, nil
 	}
 	faults := faultsOf(c)
-	if len(faults["face"]) >= characterLooks || len(faults["body"]) >= characterLooks {
-		return true, s.giveUpCharacter(ctx, a.ID, c.ID, now)
-	}
 	var failed []wire.CardJob
 	for _, j := range c.Jobs {
 		if j.Status != "done" {

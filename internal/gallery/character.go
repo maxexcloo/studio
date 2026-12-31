@@ -50,21 +50,11 @@ func LookAtCharacter(ctx context.Context, client *radiance.Client, vision, role,
 	}
 	switch {
 	case *reply.Count != card.Views:
-		return Seen{Fault: cmp.Or(fault, fmt.Sprintf("Shows them %s, not %s", times(*reply.Count), times(card.Views)))}, nil
+		return Seen{Fault: cmp.Or(fault, fmt.Sprintf("Shows the person %d times, not %d", *reply.Count, card.Views))}, nil
 	case *reply.Whole:
 		return Seen{Whole: true}, nil
 	case fault == "":
 		return Seen{}, errors.New("the vision model found a fault and didn't say what")
 	}
 	return Seen{Fault: fault}, nil
-}
-
-func times(n int) string {
-	switch n {
-	case 1:
-		return "once"
-	case 2:
-		return "twice"
-	}
-	return fmt.Sprintf("%d times", n)
 }

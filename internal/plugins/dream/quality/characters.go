@@ -19,15 +19,15 @@ import (
 )
 
 const (
-	// lookWithin is how long a character waits for a vision model to answer about a picture, after
-	// which, as after reviewAttempts, the picture stands as it came.
+	// lookWithin is how long a character waits for a vision model to answer about a picture once one
+	// was asked, after which, as after reviewAttempts, the picture stands as it came.
 	lookWithin = 24 * time.Hour
 	// lookAgain is how long a look waits after Radiance was too busy for it.
 	lookAgain = 10 * time.Minute
 )
 
 // LookAtCharacter has the vision model look at each finished picture of a character being made that it
-// hasn't answered for, and sets aside those with a plain fault (setAside). It reports whether that
+// hasn't answered for, and sets aside those with a plain fault (keepLook). It reports whether that
 // changed anything, and when to look again where a picture still waits for an answer.
 //
 // It goes between Dream's runs, as its writing does, rather than in Upkeep's hours, as the next
@@ -65,6 +65,9 @@ func (s *Service) LookAtCharacter(ctx context.Context, a accounts.Account, c wir
 			if due, err = s.lookLater(ctx, picture.ID, radiance.Busy(err), now); err != nil {
 				return changed, again, err
 			}
+			if due.IsZero() {
+				continue
+			}
 		}
 		if again.IsZero() || due.Before(again) {
 			again = due
@@ -75,15 +78,28 @@ func (s *Service) LookAtCharacter(ctx context.Context, a accounts.Account, c wir
 
 // awaitsLook reports whether a picture still waits for a look, and when it may next be asked for.
 func (s *Service) awaitsLook(ctx context.Context, picture items.Media, now time.Time) (waits bool, due time.Time, err error) {
-	if now.Sub(time.UnixMilli(picture.CreatedAt)) >= lookWithin {
-		return false, due, nil
-	}
 	var at int64
 	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `SELECT coalesce(max(due),0),count(*)=0 OR max(whole) IS NULL AND max(attempts)<? FROM dream_quality WHERE media_id=?`,
-			reviewAttempts, picture.ID).Scan(&at, &waits)
+		err := tx.QueryRowContext(ctx, "SELECT coalesce(due,0),whole IS NULL AND attempts<? FROM dream_quality WHERE media_id=?", reviewAttempts, picture.ID).Scan(&at, &waits)
+		if errors.Is(err, sql.ErrNoRows) {
+			waits = true
+			return nil
+		}
+		return err
 	})
+	if at != 0 && waits && now.Sub(time.UnixMilli(picture.CreatedAt)) >= lookWithin {
+		return false, due, s.standUnchecked(ctx, picture.ID)
+	}
 	return waits, time.UnixMilli(at), err
+}
+
+// standUnchecked has a picture wait for no other look, and says so once.
+func (s *Service) standUnchecked(ctx context.Context, media int64) error {
+	slog.Warn("Dream shows a character's picture no vision model could check", "media", media)
+	return s.Store.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "UPDATE dream_quality SET attempts=?,due=NULL WHERE media_id=?", reviewAttempts, media)
+		return err
+	})
 }
 
 func (s *Service) look(ctx context.Context, a accounts.Account, vision, role, appearance string, picture items.Media) (gallery.Seen, error) {
@@ -97,18 +113,21 @@ func (s *Service) look(ctx context.Context, a accounts.Account, vision, role, ap
 }
 
 // lookLater notes a look that failed, which counts unless Radiance was only busy, and answers when
-// to try again. A picture whose look failed reviewAttempts times waits for no other.
+// to try again: never, the zero time, once reviewAttempts have failed.
 func (s *Service) lookLater(ctx context.Context, media int64, busy bool, now time.Time) (due time.Time, err error) {
 	due, failed := now.Add(time.Minute), 1
 	if busy {
 		due, failed = now.Add(lookAgain), 0
 	}
+	var attempts int
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO dream_quality(media_id,attempts,due) VALUES (?1,?2,?3)
-			ON CONFLICT(media_id) DO UPDATE SET attempts=attempts+?2,due=?3`, media, failed, due.UnixMilli())
-		return err
+		return tx.QueryRowContext(ctx, `INSERT INTO dream_quality(media_id,attempts,due) VALUES (?1,?2,?3)
+			ON CONFLICT(media_id) DO UPDATE SET attempts=attempts+?2,due=?3 RETURNING attempts`, media, failed, due.UnixMilli()).Scan(&attempts)
 	})
-	return due, err
+	if err != nil || attempts < reviewAttempts {
+		return due, err
+	}
+	return time.Time{}, s.standUnchecked(ctx, media)
 }
 
 // keepLook records what the vision model said of a character's picture, and sets a faulty one aside:

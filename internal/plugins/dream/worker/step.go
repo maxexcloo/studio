@@ -252,6 +252,12 @@ func (s *Service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 	}
 	v.pending = slices.DeleteFunc(v.pending, func(c wire.Card) bool { return slices.Contains(v.stale, c.ID) })
 	state := v.state
+	// What Dream has started finishes, though it is paused or outside its hours; only new work waits.
+	settled, unlooked, err := s.settleCharacter(ctx, a, state, time.Now())
+	if err != nil || settled {
+		return err
+	}
+	v.unlooked = unlooked
 	switch {
 	case state.TurnedOff:
 		return s.transition(ctx, id, state.Version, core.Off, "", time.Time{})
@@ -261,12 +267,6 @@ func (s *Service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 	case !a.Access.Features["dream"]:
 		return s.transition(ctx, id, state.Version, core.Paused, "Dream Access Is Off", time.Time{})
 	}
-	// What Dream has started finishes; only new work waits for its hours.
-	settled, unlooked, err := s.settleCharacter(ctx, a, time.Now())
-	if err != nil || settled {
-		return err
-	}
-	v.unlooked = unlooked
 	if opens := s.Hours.Next(time.Now()); !opens.IsZero() {
 		return s.wait(ctx, id, state.Version, opens, "Waiting for Dream's Hours")
 	}

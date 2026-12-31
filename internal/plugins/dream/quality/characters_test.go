@@ -31,11 +31,11 @@ func TestALookWithoutAnAnswerLetsThePictureStand(t *testing.T) {
 	t.Parallel()
 	for name, test := range map[string]struct {
 		status int
-		// after is how much later each look is asked for, and stands the first at which none is.
+		// after is how much later each look is asked for, and stands when no other is.
 		after  []time.Duration
 		stands time.Duration
 	}{
-		"nonsense": {200, []time.Duration{0, 2 * time.Minute, 4 * time.Minute}, 6 * time.Minute},
+		"nonsense": {200, []time.Duration{0, 2 * time.Minute}, 4 * time.Minute},
 		"busy":     {503, []time.Duration{0, 11 * time.Minute, 22 * time.Minute, 33 * time.Minute}, 25 * time.Hour},
 	} {
 		t.Run(name, func(t *testing.T) {
