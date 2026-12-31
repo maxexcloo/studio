@@ -102,24 +102,51 @@ func lengthOf(kind string, duration float64) string {
 // mixedPool is how many of the newest ready cards a mixed deck is drawn from.
 const mixedPool = 1000
 
+// apart is how many cards the deck keeps unlike one another in a row, as far as those left allow.
+const apart = 3
+
+// unlike is the place in from of the first card least like the last apart cards of out by its traits, one shared
+// with a nearer card counting for more than with all the further ones.
+func unlike[T any](from, out []T, traits func(T) []string) int {
+	near := map[string]int{}
+	for back := 1; back <= min(apart, len(out)); back++ {
+		for _, trait := range traits(out[len(out)-back]) {
+			near[trait] += 1 << (apart - back)
+		}
+	}
+	best, least := 0, math.MaxInt
+	for i, card := range from {
+		alike := 0
+		for _, trait := range traits(card) {
+			alike += near[trait]
+		}
+		if alike < least {
+			best, least = i, alike
+		}
+		if least == 0 {
+			break
+		}
+	}
+	return best
+}
+
 // pickMixed is n of the ready cards (newest first), old and new: the newest half and the rest
-// spread evenly through the older ones, taken in turn from each, each unlike the one before it by
-// key where one is left.
-func pickMixed[T any](cards []T, n int, key func(T) string) []T {
+// spread evenly through the older ones, taken in turn from each, each unlike those before it by
+// traits as far as those left allow.
+func pickMixed[T any](cards []T, n int, traits func(T) []string) []T {
 	if len(cards) <= n {
-		return interleave(cards, nil, key)
+		return interleave(cards, nil, traits)
 	}
 	newer, older := cards[:n/2], cards[n/2:]
 	picked := make([]T, 0, n-n/2)
 	for i := range n - n/2 {
 		picked = append(picked, older[i*len(older)/(n-n/2)])
 	}
-	return interleave(newer, picked, key)
+	return interleave(newer, picked, traits)
 }
 
-// interleave takes from a and b in turn, each time the first card unlike the last taken, or the
-// first where none is.
-func interleave[T any](a, b []T, key func(T) string) []T {
+// interleave takes from a and b in turn, each time the card least like those just taken.
+func interleave[T any](a, b []T, traits func(T) []string) []T {
 	a, b = slices.Clone(a), slices.Clone(b)
 	out := make([]T, 0, len(a)+len(b))
 	for turn := 0; len(a)+len(b) > 0; turn++ {
@@ -127,13 +154,7 @@ func interleave[T any](a, b []T, key func(T) string) []T {
 		if turn%2 == 1 && len(b) > 0 || len(a) == 0 {
 			from = &b
 		}
-		i := 0
-		if len(out) > 0 {
-			last := key(out[len(out)-1])
-			if j := slices.IndexFunc(*from, func(c T) bool { return key(c) != last }); j >= 0 {
-				i = j
-			}
-		}
+		i := unlike(*from, out, traits)
 		out = append(out, (*from)[i])
 		*from = slices.Delete(*from, i, i+1)
 	}
@@ -146,9 +167,9 @@ func mixSeed(seed string) (uint64, uint64) {
 	return 1 + uint64(binary.BigEndian.Uint32(sum[:4]))%4294967310, uint64(binary.BigEndian.Uint32(sum[4:8]))
 }
 
-// pickSeeded orders pool deterministically by seed, then takes up to n cards keeping consecutive
-// cards unlike each other where another remains.
-func pickSeeded(pool []mixedCandidate, n int, seed string, key func(mixedCandidate) string) []mixedCandidate {
+// pickSeeded orders pool deterministically by seed, then takes up to n cards, each the one least like
+// those just taken.
+func pickSeeded(pool []mixedCandidate, n int, seed string, traits func(mixedCandidate) []string) []mixedCandidate {
 	a, b := mixSeed(seed)
 	hash := func(id int64) uint64 { return (uint64(id)*a + b) % 4294967311 }
 	ordered := slices.Clone(pool)
@@ -160,13 +181,7 @@ func pickSeeded(pool []mixedCandidate, n int, seed string, key func(mixedCandida
 	})
 	out := make([]mixedCandidate, 0, min(n, len(ordered)))
 	for len(ordered) > 0 && len(out) < n {
-		i := 0
-		if len(out) > 0 {
-			last := key(out[len(out)-1])
-			if j := slices.IndexFunc(ordered, func(c mixedCandidate) bool { return key(c) != last }); j >= 0 {
-				i = j
-			}
-		}
+		i := unlike(ordered, out, traits)
 		out = append(out, ordered[i])
 		ordered = slices.Delete(ordered, i, i+1)
 	}
@@ -581,32 +596,55 @@ type mixedCandidate struct {
 	kind   string
 	source string
 	model  string
+	// from is the like or item it was made from, project and loras its others.
+	from    string
+	project int64
+	loras   []string
+}
+
+// traits are what a card has that the deck keeps apart: its kind, group and model together, and what it was
+// made from, its project and each LoRA.
+func (c mixedCandidate) traits() []string {
+	out := []string{c.kind + "|" + groupOf(c.source) + "|" + c.model}
+	if c.from != "" {
+		out = append(out, "from:"+c.from)
+	}
+	if c.project != 0 {
+		out = append(out, "project:"+strconv.FormatInt(c.project, 10))
+	}
+	for _, name := range c.loras {
+		out = append(out, "lora:"+name)
+	}
+	return out
 }
 
 func readMixedCards(ctx context.Context, tx *sql.Tx, account int64, view string, f deckFilter, cursor int64, limit int) ([]wire.Card, error) {
 	clause, args := cardsFilterSQL(account, view, f, cursor)
 	args = append(args, mixedPool)
 	rows, err := tx.QueryContext(ctx, `SELECT c.id,c.kind,c.source,
-		coalesce((SELECT j.model FROM dream_jobs d JOIN jobs j ON j.id=d.job_id WHERE d.card_id=c.id AND d.active=1 ORDER BY j.id LIMIT 1),'')
+		coalesce((SELECT j.model FROM dream_jobs d JOIN jobs j ON j.id=d.job_id WHERE d.card_id=c.id AND d.active=1 ORDER BY j.id LIMIT 1),''),
+		coalesce('#'||c.source_id,c.inputs->>'$.likes[0]',''),coalesce(c.project_id,0),
+		(SELECT json_group_array(DISTINCT l.name) FROM dream_jobs d JOIN media m ON m.job_id=d.job_id JOIN media_loras l ON l.media_id=m.id WHERE d.card_id=c.id AND d.active=1)
 		FROM dream_cards c `+clause+` LIMIT ?`, args...)
 	if err != nil {
 		return nil, err
 	}
 	pool, err := database.Collect(rows, func(rows *sql.Rows) (mixedCandidate, error) {
 		var c mixedCandidate
-		return c, rows.Scan(&c.id, &c.kind, &c.source, &c.model)
+		var loras []byte
+		if err := rows.Scan(&c.id, &c.kind, &c.source, &c.model, &c.from, &c.project, &loras); err != nil {
+			return c, err
+		}
+		return c, json.Unmarshal(loras, &c.loras)
 	})
 	if err != nil || len(pool) == 0 {
 		return []wire.Card{}, err
 	}
-	key := func(c mixedCandidate) string {
-		return c.kind + "|" + groupOf(c.source) + "|" + c.model
-	}
 	var picked []mixedCandidate
 	if f.seed != "" {
-		picked = pickSeeded(pool, limit, f.seed, key)
+		picked = pickSeeded(pool, limit, f.seed, mixedCandidate.traits)
 	} else {
-		picked = pickMixed(pool, limit, key)
+		picked = pickMixed(pool, limit, mixedCandidate.traits)
 	}
 	ids := make([]int64, len(picked))
 	for i, c := range picked {

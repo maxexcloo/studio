@@ -84,6 +84,7 @@ func (s *Service) admit(ctx context.Context, a accounts.Account, version int64, 
 		}
 		return s.admissionFailed(ctx, id, pending.ID, err)
 	}
+	s.passed.Delete(kindOf{id, pending.Kind})
 	// The next step fills another GPU or writes ahead.
 	s.Signal(id)
 	if err := s.tellGenerating(ctx, id, pending.ID); err != nil {

@@ -55,25 +55,34 @@ func (q *Queue) Unattended(ctx context.Context) bool {
 	return err == nil && time.Since(time.UnixMilli(changed)) >= q.quiet
 }
 
+// QuietUntil is when a job of Dream's may start, going by when people last worked or were here. One stopped for
+// their work waits twice as long, so it starts once the quiet is likelier to last, and never longer, so Dream
+// still gets going between a person's sessions.
+func (q *Queue) QuietUntil(ctx context.Context, job int64) (time.Time, error) {
+	if q == nil || q.quiet <= 0 {
+		return time.Time{}, nil
+	}
+	q.mu.Lock()
+	quiet := q.quiet << min(q.stopped[job], 1)
+	q.mu.Unlock()
+	changed, err := q.lastHere(ctx)
+	return time.UnixMilli(changed).Add(quiet), err
+}
+
 // quietHolds reports whether anyone's own work changed or they were here within the quiet time,
 // and looks again once it has passed. Callers must not hold q.mu. When the queue can't be read, Dream's work waits.
 func (q *Queue) quietHolds(job jobs.Job) bool {
 	if q.quiet <= 0 {
 		return false
 	}
-	// A job stopped for people's work waits twice as long each time, up to eight times, so it
-	// starts only once the quiet is likely to last long enough for it to finish.
-	q.mu.Lock()
-	quiet := q.quiet << min(q.stopped[job.ID], 3)
-	q.mu.Unlock()
-	changed, err := q.lastHere(q.ctx)
+	until, err := q.QuietUntil(q.ctx, job.ID)
 	if err != nil {
 		if q.ctx.Err() == nil {
 			slog.Error("read when people's work last changed; Dream's waits", "error", err)
 		}
 		return true
 	}
-	delay := time.Until(time.UnixMilli(changed).Add(quiet))
+	delay := time.Until(until)
 	if delay <= 0 {
 		return false
 	}

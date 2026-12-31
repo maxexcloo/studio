@@ -77,6 +77,22 @@ func TestPersonsTextStopsDream(t *testing.T) {
 	}
 }
 
+// A job stopped for people's work waits twice as long, however often it was stopped.
+func TestAStoppedJobWaitsTwiceAsLongAtMost(t *testing.T) {
+	f := newAffinityFixture(t)
+	f.q.SetQuiet(10 * time.Minute)
+	f.q.Attend()
+	for stopped, want := range map[int]time.Duration{0: 10 * time.Minute, 1: 20 * time.Minute, 5: 20 * time.Minute} {
+		f.q.mu.Lock()
+		f.q.stopped[7] = stopped
+		f.q.mu.Unlock()
+		until, err := f.q.QuietUntil(t.Context(), 7)
+		if waits := until.Sub(time.UnixMilli(f.q.Attended())); err != nil || waits != want {
+			t.Errorf("stopped %d times, it waits %v, %v; want %v", stopped, waits, err, want)
+		}
+	}
+}
+
 // Background text waits out Dream's run rather than load over it, and Dream's next run waits until
 // the text is done, so text runs between Dream's runs.
 func TestBackgroundTextGoesBetweenDreamsRuns(t *testing.T) {

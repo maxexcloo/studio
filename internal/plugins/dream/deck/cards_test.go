@@ -3,6 +3,7 @@ package deck
 import (
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"io"
 	"math"
 	"net/http"
@@ -225,7 +226,7 @@ func TestMixedDeckDealsOldAndNewNoTwoAlikeInARow(t *testing.T) {
 		}
 		cards = append(cards, wire.Card{ID: int64(100 - i), Kind: kind, Source: "explore"})
 	}
-	deck := pickMixed(cards, 20, func(c wire.Card) string { return c.Kind })
+	deck := pickMixed(cards, 20, func(c wire.Card) []string { return []string{c.Kind} })
 	if len(deck) != 20 {
 		t.Fatalf("the deck should hold 20: %d", len(deck))
 	}
@@ -238,6 +239,36 @@ func TestMixedDeckDealsOldAndNewNoTwoAlikeInARow(t *testing.T) {
 	}
 	if oldest > 10 {
 		t.Fatalf("the deck should reach back to the oldest cards: %+v", deck)
+	}
+}
+
+// Cards from one like, of one project or with one LoRA come apart where others are left to go between.
+func TestTheDeckKeepsLikesProjectsAndLoRAsApart(t *testing.T) {
+	t.Parallel()
+	var pool []mixedCandidate
+	for i := range 24 {
+		c := mixedCandidate{id: int64(100 - i), kind: "image", source: "taste", model: fmt.Sprint("m", i%5)}
+		switch {
+		case i < 5:
+			c.from = "one like"
+		case i < 10:
+			c.project = 7
+		case i < 15:
+			c.loras = []string{"ink", fmt.Sprint("other", i)}
+		}
+		pool = append(pool, c)
+	}
+	for name, deck := range map[string][]mixedCandidate{"mixed": pickMixed(pool, 24, mixedCandidate.traits), "seeded": pickSeeded(pool, 24, "s", mixedCandidate.traits)} {
+		if len(deck) != 24 {
+			t.Fatalf("%s: %d cards", name, len(deck))
+		}
+		for i := 1; i < 16; i++ {
+			for _, trait := range deck[i].traits() {
+				if slices.Contains(deck[i-1].traits(), trait) {
+					t.Errorf("%s: cards %d and %d both have %s", name, i-1, i, trait)
+				}
+			}
+		}
 	}
 }
 
