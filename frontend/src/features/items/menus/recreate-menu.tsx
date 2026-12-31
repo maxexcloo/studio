@@ -30,12 +30,20 @@ import { SHORTCUTS } from "../../../lib/keys/shortcut-keys";
 import { keyHint } from "../../../lib/keys/shortcuts";
 import { hasPlugin, useMe } from "../../../queries/account/settings";
 import { noop } from "../../../queries/client/client";
-import { useMediaModels } from "../../../queries/models/models";
+import { offered, useMediaModels, useModelName } from "../../../queries/models/models";
 import { useCompareRun } from "../../../queries/plugins/compare";
 import { askText, chooseRows } from "../../../ui/dialogs/dialogs";
 import { Icon, icon } from "../../../ui/marks/icon";
 import type { MenuItem } from "../../../ui/menus/menu";
-import { type Batch, byLabel, choice, each, forSeveral, group } from "../../../ui/menus/menu-items";
+import {
+  type Batch,
+  byLabel,
+  choice,
+  each,
+  forSeveral,
+  group,
+  menuSection,
+} from "../../../ui/menus/menu-items";
 import { MAX_LORAS } from "../../composer/draft/draft";
 import { useRecreateWithAI } from "../../composer/prompt/write-recreation";
 import { useRecipeRows } from "../../composer/settings/recipes";
@@ -46,6 +54,7 @@ import { ABOUT } from "./about";
 import { ideaSections, reviewRow } from "./idea-sections";
 import { toggledLora } from "./lora-order";
 import type { LoraRow, useLoraRows } from "./lora-rows";
+import { modelMenu } from "./model-menu";
 
 const COUNTS = [1, 2, 3, 4, 8, 16, 32, MAX_IMAGE_COUNT];
 
@@ -60,7 +69,7 @@ export const runMenu = (
   rerun: ReturnType<typeof useItemJobs>["rerun"],
   m: StoreMedia,
   row: MenuItem,
-  run: (m: StoreMedia, model?: string) => void,
+  run: (m: StoreMedia, model?: string, how?: "default" | "original" | "picked") => void,
   settings: MenuItem[],
   can: (m: StoreMedia) => boolean = (x) => !!x.prompt,
 ): MenuItem => {
@@ -76,8 +85,8 @@ export const runMenu = (
         picked.items ?? [
           {
             label: "Original Model",
-            onSelect: () => run(m),
-            several: each((x) => run(x), can),
+            onSelect: () => run(m, undefined, "original"),
+            several: each((x) => run(x, undefined, "original"), can),
           },
         ],
       ),
@@ -85,20 +94,33 @@ export const runMenu = (
   };
 };
 
-/** The settings an item recreates with, as its Recreate menu's rows: Count, the item's own joining the quick choices. */
+/** The settings an item recreates with, as its Recreate menu's rows: Count and Model (where several fit or one is remembered). */
 export function useRecreateSettings() {
-  const choices = useItemChoices();
-  return (m: StoreMedia): MenuItem[] => [
-    choice(
-      "Count",
-      <Icon of={Hash} />,
-      [...new Set([...COUNTS, choices.count(m)])]
-        .sort((a, b) => a - b)
-        .map((n) => ({ label: String(n), value: n })),
-      choices.count(m),
-      (n) => choices.setCount(m, n),
-    ),
-  ];
+  const choices = useItemChoices(),
+    modelName = useModelName();
+  const modelRow = (m: StoreMedia): MenuItem[] => {
+    if (!m.prompt.trim()) return [];
+    const available = offered(choices.recreateModels(m), choices.recreateModel(m)).map((x) => ({
+      ...x,
+      name: x.name || modelName(x.id),
+    }));
+    return modelMenu(choices, "recreate", m, available);
+  };
+  return Object.assign(
+    (m: StoreMedia): MenuItem[] => [
+      choice(
+        "Count",
+        <Icon of={Hash} />,
+        [...new Set([...COUNTS, choices.count(m)])]
+          .sort((a, b) => a - b)
+          .map((n) => ({ label: String(n), value: n })),
+        choices.count(m),
+        (n) => choices.setCount(m, n),
+      ),
+      ...modelRow(m),
+    ],
+    { modelRow },
+  );
 }
 
 /**
@@ -125,6 +147,7 @@ export function useRecreateMenu(ctx: {
 }) {
   const { again, others, recipeTakes, rerunJob, runsAsIs, withRecipe } = ctx.jobs;
   const me = useMe(),
+    choices = useItemChoices(),
     recreating = useRecreateSettings(),
     media = useMediaModels(),
     compareRun = useCompareRun(),
@@ -157,7 +180,6 @@ export function useRecreateMenu(ctx: {
       })
       .then(({ id }) => navigate(`/compare/${id}`), noop);
   const lorasOf = (m: StoreMedia) => m.settings.loras ?? [];
-  const has = (m: StoreMedia, l: StoreLoRA) => lorasOf(m).some((x) => x.name === l.name);
   /** Use LoRAs in Composer, which Try LoRA holds, or the composer's section where an item has no Try LoRA. */
   const useInComposer = (m: StoreMedia): MenuItem[] =>
     lorasOf(m).length && me.data?.access.features?.loras !== false
@@ -171,8 +193,10 @@ export function useRecreateMenu(ctx: {
       : [];
   /** Try LoRA, one press running the item with it or, where it is on, without it. */
   const tryLora = (m: StoreMedia): MenuItem[] => {
+    const active = choices.recreateModel(m) ?? m.model;
+    const sameModel = active === m.model;
     const model =
-      m.kind === "audio" ? undefined : media.loaded(m.kind as Kind).find((x) => x.id === m.model);
+      m.kind === "audio" ? undefined : media.loaded(m.kind as Kind).find((x) => x.id === active);
     if (
       !m.prompt ||
       !model?.caps.loras ||
@@ -180,43 +204,48 @@ export function useRecreateMenu(ctx: {
       me.data?.access.features?.loras === false
     )
       return [];
+    const current = (x: StoreMedia) => (active === x.model ? lorasOf(x) : []);
+    const hasActive = (x: StoreMedia, l: StoreLoRA) => current(x).some((o) => o.name === l.name);
     const changed = (x: StoreMedia, l: StoreLoRA): StoreJobInputInput => ({
       seed: x.settings.seed,
-      loras: toggledLora(lorasOf(x), l),
+      loras: toggledLora(current(x), l),
     });
-    // The list is the item's own model's, so of several it runs on those made with that model.
-    const able = (x: StoreMedia) => !!x.prompt && x.model === m.model;
-    const full = (x: StoreMedia, l: StoreLoRA) => !has(x, l) && lorasOf(x).length >= MAX_LORAS;
+    // The list is the active model's, so of several it runs on those running on that model.
+    const able = (x: StoreMedia) => !!x.prompt && (choices.recreateModel(x) ?? x.model) === active;
+    const full = (x: StoreMedia, l: StoreLoRA) =>
+      !hasActive(x, l) && current(x).length >= MAX_LORAS;
     const without = (on: boolean) => (on ? { hint: "Without It" } : { hint: undefined });
-    const rows = ctx.loras.rows(m.model, {
+    const rows = ctx.loras.rows(active, {
       editing: !!m.settings.references?.length,
-      lead: lorasOf(m),
-      names: m.loraNames,
+      lead: sameModel ? lorasOf(m) : [],
+      names: sameModel ? m.loraNames : undefined,
       press: (l) => ({
-        ...without(has(m, l)),
+        ...without(hasActive(m, l)),
         disabled: full(m, l),
-        onSelect: () => again(m, changed(m, l)),
+        onSelect: () => again(m, changed(m, l), active),
         several: ({ items, done }) => {
           const all = items.filter(able),
-            on = all.every((x) => has(x, l));
+            on = all.every((x) => hasActive(x, l));
           return {
             ...without(on),
             // Those that have it already stay out while others gain it.
             ...each(
-              (x) => again(x, changed(x, l)),
-              (x) => able(x) && !full(x, l) && has(x, l) === on,
+              (x) => again(x, changed(x, l), active),
+              (x) => able(x) && !full(x, l) && hasActive(x, l) === on,
             )({ items, done }),
           };
         },
       }),
     });
-    const fresh = rows.filter((r): r is LoraRow & { run: StoreLoRA } => !!r.run && !has(m, r.run));
+    const fresh = rows.filter(
+      (r): r is LoraRow & { run: StoreLoRA } => !!r.run && !hasActive(m, r.run),
+    );
     return [
       {
         label: "Try LoRA",
         description: ABOUT.tryLora,
         icon: icon(Layers),
-        onOpen: () => ctx.loras.open(m.model),
+        onOpen: () => ctx.loras.open(active),
         items: [
           ...rows,
           ...group(useInComposer(m)),
@@ -249,7 +278,10 @@ export function useRecreateMenu(ctx: {
     ];
   };
   const tryModel = (m: StoreMedia): MenuItem[] => {
-    const run = (x: StoreMedia, model?: string) => again(x, keptSeed(x), model);
+    const run = (x: StoreMedia, model?: string) => {
+      if (model) choices.setModel("recreate", model);
+      return again(x, keptSeed(x), model);
+    };
     const rows = m.prompt
       ? others(m, run, {
           together: comparing(m)
@@ -321,7 +353,10 @@ export function useRecreateMenu(ctx: {
           (t) => ({ onSelect: () => ctx.change(m, { template: t.id, name: t.name }) }),
         )
       : [];
-    const settings: MenuItem[] = [...recreating(m), ...(ctx.writing() ? [reviewRow(review)] : [])];
+    const settings: MenuItem[] = menuSection([
+      ...recreating(m),
+      ...(ctx.writing() ? [reviewRow(review)] : []),
+    ]);
     const custom: MenuItem = {
       label: "Custom…",
       description: "Runs it again with your change.",
@@ -338,17 +373,19 @@ export function useRecreateMenu(ctx: {
           run: (change) => ctx.change(m, { change }),
         }),
     };
+    const canRunAgain = (x: StoreMedia) =>
+      !!x.prompt && (runsAsIs(x) || choices.hasRecreateModel(x));
     const againRow: MenuItem = {
       label: "Run Again",
       description: ABOUT.runAgain,
       icon: icon(Shuffle),
       hint: ctx.keys ? keyHint(SHORTCUTS.Viewer.again.keys) : undefined,
-      disabled: !m.prompt || !runsAsIs(m),
+      disabled: !canRunAgain(m),
       onSelect: () => again(m, keptSeed(m)),
       several: each(
         // oxlint-disable-next-line solid/reactivity -- runs from the dialog the row opens
         (x) => again(x, keptSeed(x)),
-        (x) => !!x.prompt && runsAsIs(x),
+        canRunAgain,
       ),
       // A clip of sound records no seed to run again with.
       ...(m.kind !== "audio" && {
@@ -456,7 +493,10 @@ export function useRecreateMenu(ctx: {
       ...(loras.length ? [] : useInComposer(m)),
     ];
     // A clip is one a request, spoken or sung as written, so it has no count and no written change.
-    if (m.kind === "audio") return [...group(runs), ...group(composer)];
+    if (m.kind === "audio") {
+      const audioModel = recreating.modelRow(m);
+      return [...audioModel, ...(audioModel.length ? group(runs) : runs), ...group(composer)];
+    }
     return [
       ...aiRows,
       ...(aiRows.length ? group(settings) : settings),

@@ -125,8 +125,11 @@ export function useItemJobs(options: Options) {
         : models.loaded(m.kind as "image" | "video" | "audio").find((x) => x.id === model),
     ),
   });
-  const again = (m: StoreMedia, extra: StoreJobInputInput = {}, model = m.model) =>
-    run({ ...rerunJob(m, extra, model), parentId: m.id, action: "recreate" });
+  const again = (m: StoreMedia, extra: StoreJobInputInput = {}, model?: string) => {
+    const chosen = model ?? choices.recreateModel(m) ?? m.model;
+    if (model === undefined) choices.noteFallback(m, "recreate");
+    return run({ ...rerunJob(m, extra, chosen), parentId: m.id, action: "recreate" });
+  };
   /** Whether a recipe's model takes what the item was made from. */
   const recipeTakes = (m: StoreMedia, r: Pick<StoreRecipe, "model">) => {
     const model = models
@@ -145,9 +148,10 @@ export function useItemJobs(options: Options) {
           action: "recreate",
           request: recipeRequest(m, choices.count(m), r),
         })
-      : again(m, { loras: r.settings.loras });
-  const edit = (m: StoreMedia, prompt: string, history?: PromptSteps) =>
-    run({
+      : again(m, { loras: r.settings.loras }, m.model);
+  const edit = (m: StoreMedia, prompt: string, history?: PromptSteps) => {
+    choices.noteFallback(m, "edit");
+    return run({
       kind: "image",
       model: choices.editModel(m),
       provider: provider(choices.editModel(m)),
@@ -161,6 +165,7 @@ export function useItemJobs(options: Options) {
         loras: choices.loras(m, "edit"),
       }),
     });
+  };
   /** A clip remade with a change on a video model that takes it as its reference clip. */
   const editClip = (m: StoreMedia, prompt: string, model: string, history?: PromptSteps) =>
     run({
@@ -182,6 +187,7 @@ export function useItemJobs(options: Options) {
     options.onLike?.(items.filter((m) => m.kind === "image"));
   };
   const local = (m: StoreMedia, prompt: string) => {
+    choices.noteFallback(m, "animate");
     like([m]);
     return run({
       kind: "video",
@@ -216,6 +222,7 @@ export function useItemJobs(options: Options) {
   const animateWith = (ms: StoreMedia[], extra: Partial<AssistantAnimateInputInput>) => {
     const fresh = ms.filter((m) => !writingMotion().has(m.id));
     if (!fresh[0]) return Promise.resolve([]);
+    choices.noteFallback(fresh, "animate");
     like(fresh);
     // Those on one model and its LoRAs go together.
     const groups = new Map<string, StoreMedia[]>();
@@ -255,8 +262,9 @@ export function useItemJobs(options: Options) {
   const motion = (m: StoreMedia, text: string) =>
     writing() ? animateWith([m], { instruction: text, theme: "custom" }) : local(m, text);
   /** The motion prompt the assistant would write from a template or instruction; the caller shows a failure. */
-  const motionPrompt = (m: StoreMedia, extra: Partial<AssistantAnimateInputInput>) =>
-    animateOne("/animate/prompts", animateBody(m, extra)).then((r) => {
+  const motionPrompt = (m: StoreMedia, extra: Partial<AssistantAnimateInputInput>) => {
+    choices.noteFallback(m, "animate");
+    return animateOne("/animate/prompts", animateBody(m, extra)).then((r) => {
       const [written] = r.prompts ?? [];
       const steps = written?.steps ?? [];
       return {
@@ -270,6 +278,7 @@ export function useItemJobs(options: Options) {
         },
       };
     });
+  };
   /** Queues a reviewed motion prompt as it stands; the caller shows a failure. */
   const animatePrompt = (m: StoreMedia, prompt: string, steps?: PromptSteps) => {
     like([m]);
@@ -335,7 +344,8 @@ export function useItemJobs(options: Options) {
 
 /** Which models can run an item again, and the menu rows that do. */
 function useRerun() {
-  const local = useModels(),
+  const choices = useItemChoices(),
+    local = useModels(),
     cloud = useCloudModels(),
     models = useMediaModels();
   const list = (m: StoreMedia) => models.loaded(m.kind as "image" | "video" | "audio");
@@ -350,13 +360,14 @@ function useRerun() {
   const takes = (m: StoreMedia, model: MediaModel) =>
     takesSource(m, model) &&
     (m.kind !== "audio" || (!!ownOf(m) && model.caps.audioKind === ownOf(m)!.caps.audioKind));
-  type Run = (m: StoreMedia, model?: string) => void;
+  type Run = (m: StoreMedia, model?: string, how?: "default" | "original" | "picked") => void;
 
   /**
    * An action that runs an item again on its own model: as it is while that model can run, else a
    * list of the models of its kind that can, under their headings, and greyed when there are none.
    * It lists every runnable model (including the item's own when runnable), then Original Model
-   * and Choose… (to run several) after a divider, the row's own label running the item's own model.
+   * and Choose… (to run several) after a divider, the row's own label running the item's own model
+   * (or the session's remembered Recreate model where it fits).
    * On several items it runs on those that `can`, each on its own model or on the one picked.
    */
   const rerun = (
@@ -366,13 +377,18 @@ function useRerun() {
     can: (m: StoreMedia) => boolean = (x) => !!x.prompt,
   ): MenuItem => {
     const own = ownOf(m);
-    const base: MenuItem = { ...row, disabled: !can(m), several: each((x) => run(x), can) };
+    const direct = runsAsIs(m) || choices.hasRecreateModel(m);
+    const base: MenuItem = {
+      ...row,
+      disabled: !can(m),
+      several: each((x) => run(x, undefined, "default"), can),
+    };
     const available = offered(list(m)).filter((x) => canRun(x) && takes(m, x));
     const others = available.filter((x) => x.id !== m.model);
-    if (runsAsIs(m) && !others[0]) return { ...base, onSelect: () => run(m) };
+    if (direct && !others[0]) return { ...base, onSelect: () => run(m, undefined, "default") };
     if (!others[0]) return { ...base, disabled: true };
     const onOwn = each(
-      (x) => run(x),
+      (x) => run(x, undefined, "original"),
       (x) => can(x) && runsAsIs(x),
     );
     const original: MenuItem = {
@@ -380,14 +396,14 @@ function useRerun() {
       hint: own?.name,
       disabled: !runsAsIs(m),
       divider: true,
-      onSelect: () => run(m),
+      onSelect: () => run(m, undefined, "original"),
       several: (batch) => ({
         ...onOwn(batch),
         hint: batch.items.every((x) => x.model === m.model) ? own?.name : undefined,
       }),
     };
     const rows = byHeading(available, (model) => {
-      const on = (x: StoreMedia) => run(x, model.id === x.model ? undefined : model.id);
+      const on = (x: StoreMedia) => run(x, model.id, "picked");
       return {
         label: model.name,
         onSelect: () => on(m),
@@ -397,7 +413,7 @@ function useRerun() {
     const ownInRows = available.some((x) => x.id === m.model);
     return {
       ...base,
-      ...(runsAsIs(m) && { split: true, onSelect: () => run(m) }),
+      ...(direct && { split: true, onSelect: () => run(m, undefined, "default") }),
       items: [
         ...rows,
         original,

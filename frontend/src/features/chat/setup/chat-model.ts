@@ -12,19 +12,19 @@ export function useChatModel(
   const text = useTextModel();
   const known = () => ready(models) ?? [];
   const listed = (id?: string) => (id ? known().find((m) => m.id === id) : undefined);
+  const fallback = () =>
+    !text.isSuccess || unanswered(models)
+      ? listed(ready(text))
+      : (listed(text.data) ?? known().find((m) => !m.member && !m.preset));
   const chosen = () => {
     const own = conversation()?.model || picked?.();
     if (!text.isSuccess || unanswered(models)) return listed(own || ready(text));
-    return (
-      listed(conversation()?.model) ??
-      listed(picked?.()) ??
-      listed(text.data) ??
-      known().find((m) => !m.member && !m.preset)
-    );
+    return listed(conversation()?.model) ?? listed(picked?.()) ?? fallback();
   };
   const model = () => chosen()?.preset?.model ?? chosen()?.id ?? "";
   const preset = () => (chosen()?.preset ? chosen()?.id : undefined);
+  const defaultId = () => fallback()?.id;
   const readsImages = () => !!chosen()?.images;
   const readsDocuments = () => !!chosen()?.documents;
-  return { known, model, preset, readsImages, readsDocuments };
+  return { defaultId, known, model, preset, readsImages, readsDocuments };
 }

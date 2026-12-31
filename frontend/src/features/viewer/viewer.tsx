@@ -469,10 +469,11 @@ export default function Viewer() {
     { ...k.upscale, run: () => item() && void upscale(item()!).catch(noop) },
     {
       ...k.again,
-      // As the menu's row runs it: on its own model while that can run, else not at all.
+      // As the menu's row runs it: on the session's Recreate model where it fits, else its own while that can run.
       run: () => {
         const m = item();
-        if (m?.prompt && actions.runsAsIs(m)) actions.again(m, keptSeed(m));
+        if (m?.prompt && (actions.runsAsIs(m) || itemChoices.hasRecreateModel(m)))
+          actions.again(m, keptSeed(m));
       },
     },
     { ...k.composer, run: () => item() && openInComposer(item()!) },

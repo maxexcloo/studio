@@ -1,4 +1,4 @@
-import { Clapperboard, FileCog, PenLine, SlidersHorizontal, Timer } from "lucide";
+import { Clapperboard, PenLine, SlidersHorizontal, Timer } from "lucide";
 
 import type { AssistantAnimateInputInput, StoreMedia } from "../../../api/types.gen";
 import { useItemChoices } from "../../../app/items/item-choices";
@@ -10,19 +10,13 @@ import { offered, useMediaModels } from "../../../queries/models/models";
 import { askText } from "../../../ui/dialogs/dialogs";
 import { Icon } from "../../../ui/marks/icon";
 import type { MenuItem } from "../../../ui/menus/menu";
-import {
-  type Batch,
-  byHeading,
-  byLabel,
-  choice,
-  menuSection,
-  shared,
-} from "../../../ui/menus/menu-items";
+import { type Batch, byLabel, choice, menuSection, shared } from "../../../ui/menus/menu-items";
 import { lengths } from "../../models/profile";
 import { reviewPrompt } from "../dialogs/review-prompt";
 import { type useItemJobs } from "../runs/item-jobs";
 import type { useSuggestions } from "../runs/suggestions";
 import { ideaSections, reviewRow } from "./idea-sections";
+import { modelMenu } from "./model-menu";
 
 const MAX_MODIFIERS = 3;
 
@@ -44,17 +38,6 @@ function useAnimateSettings() {
       .rows("video")
       .filter((c) => video.some((x) => x.id === c.comesTo));
     const longer = seconds.find((s) => s > whole);
-    const model = (items: StoreMedia[]) =>
-      choice(
-        "Model",
-        <Icon of={FileCog} />,
-        [
-          ...classes.map((x) => ({ label: x.name, value: x.id })),
-          ...byHeading(video, (x) => ({ label: x.name, value: x.id })),
-        ],
-        choices.modelRow(items, "animate", classes),
-        (id) => id && choices.setModel(items, "animate", id),
-      );
     const length = choice(
       "Length",
       <Icon of={Timer} />,
@@ -66,10 +49,7 @@ function useAnimateSettings() {
       choices.length(),
       choices.setLength,
     );
-    return [
-      shared(length),
-      ...(video.length > 1 ? [{ ...model([m]), several: ({ items }: Batch) => model(items) }] : []),
-    ];
+    return [shared(length), ...modelMenu(choices, "animate", m, video, classes)];
   };
   return { settings, videoModels };
 }
