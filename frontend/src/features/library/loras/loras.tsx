@@ -42,7 +42,7 @@ import { CheckLoras } from "./check-loras";
 import { FillDetails, FillProgress } from "./fill-details";
 import { LoraBulk } from "./lora-bulk";
 import { LoraTest } from "./lora-test";
-import { useCheckUpdates, useFillLora } from "./queries";
+import { useCheckingUpdates, useCheckUpdates, useFillLora } from "./queries";
 
 const STATUSES = { installed: "Installed", available: "Available", outdated: "Outdated" } as const;
 type Status = keyof typeof STATUSES;
@@ -90,7 +90,8 @@ export function Loras() {
   const me = useMe();
   const [adding, setAdding] = createSignal(false);
   const [added, setAdded] = createSignal(0);
-  const check = useCheckUpdates();
+  const check = useCheckUpdates(),
+    checking = useCheckingUpdates();
   const install = useCivitaiInstall();
   const installs = useInstalls();
   const pageHere = usePageHere();
@@ -376,10 +377,12 @@ export function Loras() {
                     {
                       label: "Check for Updates",
                       icon: <Icon of={RefreshCw} />,
-                      description: checked()
-                        ? `Checked ${ago(checked()) === "now" ? "now" : `${ago(checked())} ago`}`
-                        : undefined,
-                      disabled: check.isPending,
+                      description: checking()
+                        ? "Checking…"
+                        : checked()
+                          ? `Checked ${ago(checked()) === "now" ? "now" : `${ago(checked())} ago`}`
+                          : undefined,
+                      disabled: check.isPending || checking(),
                       onSelect: () => check.mutate(),
                     },
                   ]

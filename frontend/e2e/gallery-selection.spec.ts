@@ -150,6 +150,36 @@ test("All answering after the search changed selects nothing from the old one @s
   await expect(selectionBar(page)).toContainText("1 Selected");
 });
 
+test("All says it is waiting until its answer, and says why when there is none @shared", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("A patient lantern");
+  await generate(request, { prompt, count: 3 });
+  await openResults(page, prompt, 3);
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  const bar = selectionBar(page),
+    all = bar.getByRole("button", { name: "All", exact: true });
+  const answer = await holdAll(page);
+  await expect(all).toBeDisabled();
+  await expect(bar.getByRole("status")).toHaveAttribute("aria-busy", "true");
+  await answer();
+  await expect(bar).toContainText("3 Selected");
+  await expect(bar.getByRole("status")).not.toHaveAttribute("aria-busy");
+  await page.keyboard.press("Escape");
+  await expect(bar).toBeHidden();
+
+  await page.route(
+    (url) => url.pathname === "/api/media" && url.searchParams.has("ids"),
+    (route) => route.fulfill({ status: 400, json: { error: "The gallery can't be read" } }),
+  );
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await all.click();
+  await expect(page.getByText("The gallery can't be read", { exact: true })).toBeVisible();
+  await expect(bar).toContainText("0 Selected");
+  await expect(all).toBeEnabled();
+});
+
 test("Delete removes only the items it asked about, though All answers before it is confirmed @shared", async ({
   page,
   request,

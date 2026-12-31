@@ -35,7 +35,7 @@ const nextPage = (last: Listing, pages: Listing[]) => nextCursor(last, pages.len
 export const civitaiKeys = {
   all: ["plugin", "civitai"],
   bookmarks: ["plugin", "civitai", "bookmarks"],
-  /** Set as a check for LoRA updates ends; nothing reads it yet (#5665). */
+  /** Whether a check for LoRA updates asked for here is under way. */
   checking: ["plugin", "civitai", "checking"],
   comments: (kind: string, id: number) => ["plugin", "civitai", "comments", kind, id],
   enums: ["plugin", "civitai", "enums"],
@@ -89,6 +89,11 @@ async function byId<T>(ids: number[], read: (ids: string[]) => Promise<T[]>) {
 }
 
 export const civitaiQueries = {
+  /**
+   * Whether a check for LoRA updates asked for here is under way: set as it is asked for, until its
+   * event. Read again, as after Studio restarts, it says none is.
+   */
+  checking: () => queryOptions({ queryFn: () => false, queryKey: civitaiKeys.checking }),
   /** The account's saved models and media, newest first, with its lists. */
   bookmarks: () =>
     queryOptions({
