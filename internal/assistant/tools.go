@@ -275,9 +275,9 @@ func (s *Service) animateTool(ctx context.Context, a accounts.Account, raw json.
 	if args.GenerationModel == "" {
 		args.GenerationModel = s.clipModel(ctx, a, args.IDs)
 	}
-	if args.GenerationModel == "" {
+	if args.GenerationModel == "" || settings.IsSpeed(args.GenerationModel) {
 		var video generation.Resolution
-		video, err = tools.ResolveModel(ctx, s.Services, a, generation.RoleVideo, "")
+		video, err = tools.ResolveModel(ctx, s.Services, a, generation.RoleAnimate, args.GenerationModel)
 		args.GenerationModel, switched = video.Model, video.Switched
 	} else {
 		args.GenerationModel, err = tools.Model(ctx, s.Services, a, "video", args.GenerationModel)
