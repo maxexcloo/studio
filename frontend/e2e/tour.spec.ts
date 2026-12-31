@@ -21,6 +21,7 @@ import {
   withLoras,
 } from "./helpers";
 import { browser, civitaiPictures, civitaiViewer, openSource, showTab } from "./helpers-browse";
+import { toNewChat } from "./helpers-chat";
 import { morningDeck, morningPicks, routeCards } from "./helpers-dream";
 import { freshTrail, pictures, send, trailList } from "./helpers-iterate";
 import {
@@ -200,7 +201,7 @@ const SCREENS: Screen[] = [
     "chat-new",
     async (c) => {
       await open(c.page, "/chat");
-      await button(c.page, "New Chat").click();
+      await toNewChat(c.page);
       await expect(c.page.getByRole("heading", { name: "New Chat", exact: true })).toBeVisible();
     },
   ],
@@ -231,7 +232,7 @@ const SCREENS: Screen[] = [
       // The list beside it, where there is room for one, hears of a step after the trail does.
       const beside = trailList(c.page);
       if (await beside.isVisible())
-        await expect(beside.locator("[data-trail][aria-current]")).toContainText("2 Steps");
+        await expect(beside.locator("[data-trail]:has([aria-current])")).toContainText("2 Steps");
     },
   ],
   [

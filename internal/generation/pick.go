@@ -47,12 +47,15 @@ func (s Service) pickClass(ctx context.Context, a accounts.Account, kind, speed 
 	return model, switched, err
 }
 
-// pickSpeed is Studio's own pick among entries of a kind (image, edit or video) and class, as
+// pickSpeed is Studio's own pick among entries of a kind (image, edit, video or animate) and class, as
 // firstFit prefers, empty where there is none.
 func (s Service) pickSpeed(ctx context.Context, entries []ModelEntry, kind, speed string) (string, error) {
-	output, edit := kind, kind == "edit"
-	if edit {
+	output, edit, animate := kind, kind == "edit", Role(kind) == RoleAnimate
+	switch {
+	case edit:
 		output = "image"
+	case animate:
+		output = "video"
 	}
 	withheld, err := s.withheld(ctx)
 	if err != nil {
@@ -67,7 +70,7 @@ func (s Service) pickSpeed(ctx context.Context, entries []ModelEntry, kind, spee
 		return "", err
 	}
 	model, _ := firstFit(ranked(entries, ranks, func(m ModelEntry) bool {
-		return m.Capabilities.Kind == output && !withheld[m.ID] && (!edit || m.Edits)
+		return m.Capabilities.Kind == output && !withheld[m.ID] && (!edit || m.Edits) && (!animate || m.Capabilities.StartFrame)
 	}), proven)
 	return model, nil
 }

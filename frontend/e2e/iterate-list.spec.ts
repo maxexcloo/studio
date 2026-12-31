@@ -6,11 +6,12 @@ import {
   openFromList,
   pictures,
   row,
+  rowMenu,
   send,
   trailList,
 } from "./helpers-iterate";
 
-test("The Iterate list sorts by name and filters, and Use Default restores them @shared", async ({
+test("Iterate's sessions sort by name and filter, and Use Default restores them @shared", async ({
   page,
 }) => {
   const tag = unique("Sorted").replace(/\W/g, "");
@@ -21,7 +22,7 @@ test("The Iterate list sorts by name and filters, and Use Default restores them 
   }
   if (isPhone(page)) await backToTrails(page);
   const list = trailList(page);
-  await list.getByRole("textbox", { name: "Search Iterate", exact: true }).fill(tag);
+  await list.getByRole("textbox", { name: "Search Chats", exact: true }).fill(tag);
   const rows = list.locator("[data-trail]").filter({ hasText: tag });
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText(`${tag} Banana`);
@@ -29,10 +30,7 @@ test("The Iterate list sorts by name and filters, and Use Default restores them 
   await pick(page, "Name A–Z");
   await expect(rows.first()).toContainText(`${tag} Apple`);
   // Pin one session so Pinned exists as a filter, while Videos stays absent with no video trails.
-  await rows
-    .filter({ hasText: `${tag} Banana` })
-    .getByRole("button", { name: "More" })
-    .click();
+  await rowMenu(page, `${tag} Banana`);
   await pick(page, "Pin");
   const filters = list.getByRole("button", { name: "Filters", exact: true });
   await filters.click();
@@ -47,10 +45,7 @@ test("The Iterate list sorts by name and filters, and Use Default restores them 
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText(`${tag} Banana`);
   // Unpin so the sort check below orders solely by name/recency.
-  await rows
-    .filter({ hasText: `${tag} Banana` })
-    .getByRole("button", { name: "More" })
-    .click();
+  await rowMenu(page, `${tag} Banana`);
   await pick(page, "Unpin");
   await expect(rows.first()).toContainText(`${tag} Apple`);
   await list.getByRole("button", { name: "Sort", exact: true }).click();
@@ -78,7 +73,7 @@ test("An open session is pinned and unpinned from its own menu", async ({ page }
   await expect(row(page, name)).toBeVisible();
   await expect(pinned.locator("[data-trail]").filter({ hasText: name })).toHaveCount(1);
   // Unpinned again, so the other specs' lists stay as they expect.
-  await row(page, name).getByRole("button", { name: "More" }).click();
+  await rowMenu(page, name);
   await pick(page, "Unpin");
   await expect(pinned.locator("[data-trail]").filter({ hasText: name })).toHaveCount(0);
 });
@@ -102,7 +97,7 @@ test("A new session opens on the list, and the trail opened then stays open", as
   await openFromList(second, name);
   await expect(step).toBeVisible();
   await tab(second, "Images").click();
-  await tab(second, "Iterate").click();
+  await tab(second, "Chat").click();
   await expect(step).toBeVisible();
   await second.reload();
   await expect(step).toBeVisible();
@@ -132,7 +127,7 @@ test("Each trail has an address, which a reload and a link open and Back steps t
   await page.goBack();
   if (isPhone(page)) {
     // The phone's list lies between them.
-    await expect(page).toHaveURL(/\/iterate$/);
+    await expect(page).toHaveURL(/\/chat$/);
     await expect(trailList(page)).toBeVisible();
     await page.goForward();
   } else {
@@ -145,15 +140,15 @@ test("Each trail has an address, which a reload and a link open and Back steps t
   const other = await context.newPage();
   await open(other, new URL(second).pathname);
   await expect(other.getByRole("region", { name: names[1]!, exact: true })).toBeVisible();
-  // An address naming no trail is Iterate's own.
+  // An address naming no trail is Chat's list, or the trail open beside it.
   await open(other, "/iterate/nonsense");
-  await expect(other).toHaveURL(isPhone(page) ? /\/iterate$/ : /\/iterate\/[\da-f-]{36}$/);
+  await expect(other).toHaveURL(isPhone(page) ? /\/chat$/ : /\/iterate\/[\da-f-]{36}$/);
 });
 
 test("Iterate's list keeps its toolbar while its trails load @shared", async ({ page }) => {
   await page.route(/\/api\/sets\?/, () => {});
   await open(page, "/iterate");
   const list = trailList(page);
-  await expect(list.getByText("Loading Iterate")).toBeVisible();
-  await expect(list.getByRole("textbox", { name: "Search Iterate", exact: true })).toBeVisible();
+  await expect(list.getByText("Loading Chats")).toBeVisible();
+  await expect(list.getByRole("textbox", { name: "Search Chats", exact: true })).toBeVisible();
 });

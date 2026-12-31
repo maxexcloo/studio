@@ -63,6 +63,11 @@ async function openTab() {
       own.switchKind(kind);
       solid.flush();
     },
+    follow(kind: Kind) {
+      own.followKind(kind);
+      solid.flush();
+    },
+    either: () => own.eitherKind(),
     opened: () => own.composer.kind,
     prompt: (kind: Kind) => {
       solid.flush();
@@ -161,6 +166,21 @@ test("the output opened is saved at once, so a new tab opens on it", async () =>
   const one = await openTab();
   one.open("video");
   expect((await openTab()).opened()).toBe("video");
+});
+
+test("Videos listing both makes video unless audio was chosen in the composer", async () => {
+  const tab = await openTab();
+  tab.follow("audio");
+  expect(tab.opened()).toBe("audio");
+  expect(tab.either()).toBe("video");
+  expect((await openTab()).either()).toBe("video");
+  // Chosen there while the page already lists audio.
+  tab.open("audio");
+  tab.follow("audio");
+  expect(tab.either()).toBe("audio");
+  expect((await openTab()).either()).toBe("audio");
+  tab.follow("video");
+  expect(tab.either()).toBe("video");
 });
 
 test("a prompt stays while storage refuses it, and is saved once it takes it", async () => {

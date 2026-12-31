@@ -2,7 +2,7 @@ import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/solid-query";
 import { createMemo } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
-import { trail, trails, trailSteps } from "../../app/openers/trails";
+import { inSession, trail, trails, trailSteps } from "../../app/openers/trails";
 import { page } from "../../app/pages/pages";
 import { queries } from "../../data/cache/queries";
 import { useQueueJobs } from "../../queries/jobs/jobs";
@@ -64,12 +64,16 @@ export function useSteps() {
     }
     return [...found.values()];
   });
-  const list = useInfiniteQuery(() => queries.media(trailSteps(trail())));
+  // Read only once a session is open, as the list needs none of its steps.
+  const list = useInfiniteQuery(() => ({
+    ...queries.media(trailSteps(trail())),
+    enabled: inSession(),
+  }));
   // Steps another page or device sent, while they run: ignore unrelated non-trail jobs so chat
   // progress ticks do not rebuild Iterate's steps while Iterate is hidden.
   const queued = useQueueJobs(
     (list) => list.filter((j) => !j.action && underWay(j) && j.originRef?.startsWith("trail:")),
-    () => page() === "iterate",
+    () => page() === "chat",
   );
   const seed = () => seedOf(trail()) ?? 0;
   const from = useItem(seed, () => !!seed());

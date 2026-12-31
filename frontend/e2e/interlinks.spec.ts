@@ -1,7 +1,7 @@
 import { expect, generate, isPhone, open, test, unique } from "./fixtures";
 import { pick, viewButton, viewerReady, viewNew } from "./helpers";
 import { browser, openSource } from "./helpers-browse";
-import { chatWithReply, openChat } from "./helpers-chat";
+import { chatWithReply, openChat, toNewChat } from "./helpers-chat";
 
 test("A chat that made only clips shows them on Videos @shared", async ({ page, request }) => {
   const chat = await chatWithReply(request, "Clips Only", "Made.");
@@ -52,7 +52,7 @@ test("A chat that is gone says so and offers a new one @shared", async ({ page, 
   await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
   await page.goBack();
   await expect(page.getByText("Chat Not Found", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "New Chat", exact: true }).last().click();
+  await toNewChat(page);
   await expect(page.getByRole("heading", { name: "New Chat", exact: true })).toBeVisible();
 });
 

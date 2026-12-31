@@ -151,6 +151,26 @@ test("Videos lists videos and audio together or either alone, and remembers whic
   await expect(tile(page, song!)).toHaveCount(0);
 });
 
+test("The composer follows Videos to Audio, and back to video on All", async ({
+  page,
+  request,
+}) => {
+  await generate(request, { prompt: unique("Harbour Bell"), instructions: "Folk" }, "done", {
+    kind: "audio",
+    model: "fixture-music",
+  });
+  await open(page, "/videos");
+  const prompt = page.getByRole("textbox", { name: "Prompt", exact: true });
+  await expect(prompt).toHaveAttribute("placeholder", "Describe a video…");
+  await chooseView(page, "Audio", "Videos");
+  // Audio's box is named for what its model makes.
+  await expect(page.getByRole("textbox", { name: /^(Lyrics|Text)$/ })).toBeVisible();
+  await chooseView(page, "All", "Videos");
+  await expect(prompt).toHaveAttribute("placeholder", "Describe a video…");
+  await page.reload();
+  await expect(prompt).toHaveAttribute("placeholder", "Describe a video…");
+});
+
 test("Audio's old addresses open the same places on Videos @shared", async ({ page, request }) => {
   const [song] = (
     await generate(request, { prompt: unique("Old Address"), instructions: "Folk" }, "done", {

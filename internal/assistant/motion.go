@@ -46,7 +46,7 @@ func (s *Service) motionAsk(ctx context.Context, a accounts.Account, key savedKe
 	if s.Queue == nil || s.Radiance == nil {
 		return ask
 	}
-	video, err := tools.ResolveModel(ctx, s.Services, a, generation.RoleVideo, "")
+	video, err := tools.ResolveModel(ctx, s.Services, a, generation.RoleAnimate, "")
 	if err != nil {
 		return ask
 	}

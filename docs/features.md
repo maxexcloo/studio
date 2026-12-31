@@ -52,7 +52,7 @@ The **Character Wizard** guides you through creating or updating a character in 
 
 ## Plan a Video
 
-**Storyboards**, a page of their own beside Iterate, turn an idea into a finished video one shot at a time. One button always shows what comes next:
+**Storyboards**, a page of their own beside Dream, turn an idea into a finished video one shot at a time. One button always shows what comes next:
 
 1. **Write:** Chat's text model writes the shots from your brief and saved characters, each with its prompt, camera and length, or add and arrange them yourself.
 2. **Make Stills:** makes a picture of every shot, following its characters' appearance and pictures.
@@ -90,7 +90,7 @@ Every item exposes the same action menus wherever it appears: gallery, viewer, C
 - **Upscale:** pick an upscaler model and factor, then inspect before and after under a split divider.
 - **Report:** flag faults such as hands or text so Studio can rerun with a targeted fix, or use **Inspect Image** to have a vision model check what went wrong.
 
-**Iterate** is built for multi-step refinement of a single picture. Describe each change and Studio rewrites the prompt and renders the next step. **Vary** tries several takes on a change at once, and **Continue From Here** branches from any earlier step without disturbing the original session. Each session has its own URL and can be searched, renamed and pinned.
+**Iterate** is built for multi-step refinement of a single picture. Describe each change and Studio rewrites the prompt and renders the next step. **Vary** tries several takes on a change at once, and **Continue From Here** branches from any earlier step without disturbing the original session. Sessions are listed with your chats on the Chat page, whose Show menu lists either alone. Each has its own URL and can be searched, renamed and pinned.
 
 The viewer's **Details** panel shows an item's full version family from original through every derived step, along with what changed at each stage.
 

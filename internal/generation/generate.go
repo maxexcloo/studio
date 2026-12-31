@@ -615,12 +615,25 @@ func (s Service) Character(ctx context.Context, a accounts.Account, name string)
 	return c, err
 }
 
+// starts reports whether a video call starts from one of its references, as one with no role does.
+func (r Request) starts() bool {
+	for i := range r.References {
+		if i >= len(r.Roles) || r.Roles[i] == "" || r.Roles[i] == "start" {
+			return true
+		}
+	}
+	return false
+}
+
 // unnamedModel is the model of a settled generate call that names none, pictured where its
 // characters have pictures, and whether it switched from a default Radiance no longer serves.
 func (s Service) unnamedModel(ctx context.Context, a accounts.Account, args Request, pictured bool) (string, bool, error) {
 	kind := args.Kind
 	if kind == "image" && (len(args.References) > 0 || pictured) {
 		kind = "edit"
+	}
+	if kind == "video" && args.starts() {
+		kind = string(RoleAnimate)
 	}
 	model, moved, err := s.Unnamed(ctx, a, kind, args.Tier)
 	// Without a model that takes their pictures, characters keep to their appearance in words.

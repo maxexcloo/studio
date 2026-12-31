@@ -1,28 +1,39 @@
 import { useNavigate } from "@solidjs/router";
-import { MessageSquare } from "lucide";
+import { IterationCw, MessageSquare } from "lucide";
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
 import { thumbUrl } from "../../../api/media";
-import type { ChatConversation } from "../../../api/types.gen";
+import { inSession, trail, trailPath } from "../../../app/openers/trails";
 import { follow } from "../../../lib/history/link";
 import { desktop } from "../../../lib/screen/viewport";
-import { dayLabel, timeLabel } from "../../../lib/values/format";
+import { count, dayLabel, timeLabel } from "../../../lib/values/format";
 import { Tick } from "../../../ui/bars/selection-bar";
-import { Empty } from "../../../ui/marks/empty";
+import { Empty, LoadingState } from "../../../ui/marks/empty";
 import { Icon } from "../../../ui/marks/icon";
 import { ContextMenu } from "../../../ui/menus/context-menu";
 import { Menu, type MenuItem, MoreButton } from "../../../ui/menus/menu";
 import { More } from "../../../ui/pages/load-more";
+import { useOpenTrail, useTrailMenu } from "../../iterate/trail-menu";
 import { setJump } from "../conversation/asked";
-import type { ChatView } from "../conversation/cache";
 import { current } from "../conversation/current";
 import { useOpenChat } from "../conversation/open-chat";
-import { chatItems, useChats } from "../conversation/queries";
-import { chatMenu, selected, selecting, toggleSelected } from "../menu/chat-menu";
+import type { useChats } from "../conversation/queries";
+import {
+  chatMenu,
+  selected,
+  selecting,
+  setSelected,
+  setSelecting,
+  toggleSelected,
+} from "../menu/chat-menu";
 import { useProjectMenu } from "../menu/project-menu";
 import { useChatLinks } from "../menu/share";
 import { menuOpen } from "../results/menu-open";
 import { useIsUnread } from "../unread/unread";
+import type { Entry } from "./entries";
+
+/** How many rows show at first, once the list has drawn, and how many more each reach for its end adds. */
+const SCREENFUL = 50;
 
 /** Today's time, else the day. */
 const when = (t: number) => (dayLabel(t) === "Today" ? timeLabel(t) : dayLabel(t));
@@ -41,43 +52,69 @@ const firstLine = (text = "") =>
 
 /**
  * The rows, under Pinned, then Today, Yesterday, Previous 7 Days and Earlier when latest change
- * first; a row's menu opens from a right-click, a hold or, but on phones, its ⋯. `filtered` says
- * filters are in use.
+ * first; a row's menu opens from a right-click, a hold or, but on phones, its ⋯. `chats` is unset
+ * where only sessions are listed, and `filtered` says a search or filters are in use.
  */
-export function Rows(props: { view: ChatView; filtered?: boolean }) {
+export function Rows(props: {
+  chats?: ReturnType<typeof useChats>;
+  entries: Entry[];
+  loading: boolean;
+  sort: string;
+  filtered: boolean;
+  empty: string;
+}) {
   const navigate = useNavigate();
-  const openChat = useOpenChat();
-  const chats = useChats(() => props.view);
+  const openChat = useOpenChat(),
+    openTrail = useOpenTrail();
   const isUnread = useIsUnread();
   // Read ahead, so a menu opens with the chat's public link known.
   useChatLinks();
   // A screenful of rows renders with the list and the rest just after its first frame, so Chat opens at once.
-  const [all, setAll] = createSignal(false);
+  const [limit, setLimit] = createSignal(15);
   onSettled(() => {
     let timer = 0;
-    const frame = requestAnimationFrame(() => (timer = window.setTimeout(() => setAll(true))));
+    const frame = requestAnimationFrame(
+      () => (timer = window.setTimeout(() => setLimit(SCREENFUL))),
+    );
     return () => {
       cancelAnimationFrame(frame);
       clearTimeout(timer);
     };
   });
-  const rows = () => (all() ? chatItems(chats.data) : chatItems(chats.data).slice(0, 15));
+  const entries = () => props.entries;
+  const rows = () => entries().slice(0, limit());
+  // Shows more of what is here before asking Studio for more chats.
+  const pages = {
+    get hasNextPage() {
+      return entries().length > limit() || !!props.chats?.hasNextPage;
+    },
+    get isFetchingNextPage() {
+      return entries().length <= limit() && !!props.chats?.isFetchingNextPage;
+    },
+    get isFetchNextPageError() {
+      return entries().length <= limit() && !!props.chats?.isFetchNextPageError;
+    },
+    fetchNextPage: () => {
+      if (entries().length <= limit()) void props.chats?.fetchNextPage();
+      setLimit((n) => n + SCREENFUL);
+    },
+  };
   const groups = createMemo(() => {
     const now = new Date();
     const start = (daysAgo: number) =>
       new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo).getTime();
-    const pinned: ChatConversation[] = [],
-      today: ChatConversation[] = [],
-      yesterday: ChatConversation[] = [],
-      week: ChatConversation[] = [],
-      earlier: ChatConversation[] = [];
-    for (const c of rows()) {
-      if (c.pinned) pinned.push(c);
-      else if (props.view.sort) earlier.push(c);
-      else if (c.updatedAt >= start(0)) today.push(c);
-      else if (c.updatedAt >= start(1)) yesterday.push(c);
-      else if (c.updatedAt >= start(7)) week.push(c);
-      else earlier.push(c);
+    const pinned: Entry[] = [],
+      today: Entry[] = [],
+      yesterday: Entry[] = [],
+      week: Entry[] = [],
+      earlier: Entry[] = [];
+    for (const e of rows()) {
+      if (e.pinned) pinned.push(e);
+      else if (props.sort) earlier.push(e);
+      else if (e.at >= start(0)) today.push(e);
+      else if (e.at >= start(1)) yesterday.push(e);
+      else if (e.at >= start(7)) week.push(e);
+      else earlier.push(e);
     }
     return [
       { label: "Pinned", items: pinned },
@@ -85,33 +122,52 @@ export function Rows(props: { view: ChatView; filtered?: boolean }) {
       // Under its own heading a row needn't say Yesterday again.
       { label: "Yesterday", items: yesterday, timed: true },
       { label: "Previous 7 Days", items: week },
-      { label: props.view.sort ? "" : "Earlier", items: earlier },
+      { label: props.sort ? "" : "Earlier", items: earlier },
     ].filter((g) => g.items.length);
   });
-  const [menuFor, setMenuFor] = createSignal<ChatConversation>();
+  const [menuFor, setMenuFor] = createSignal<string>();
   const projectMenu = useProjectMenu();
+  const trailMenu = useTrailMenu();
+  const menu = (e: Entry): MenuItem[] =>
+    e.chat
+      ? chatMenu(e.chat, navigate, projectMenu, true)
+      : trailMenu(e.trail, () => {
+          setSelected(new Set([e.id]));
+          setSelecting(true);
+        });
+  const open = (e: Entry) => {
+    if (selecting()) return toggleSelected(e.id);
+    if (e.trail) return openTrail(trailPath(e.id));
+    const { match } = e.chat;
+    setJump(match && { chat: e.id, message: match.messageId });
+    openChat(e.id);
+  };
+  const held = () => entries().find((e) => e.id === menuFor());
   return (
     <>
       <ContextMenu
         class="flex flex-1 flex-col"
-        items={() =>
-          menuFor() && !selecting() ? chatMenu(menuFor()!, navigate, projectMenu, true) : []
-        }
+        items={() => (held() && !selecting() ? menu(held()!) : [])}
       >
         <div
           class="flex flex-1 flex-col no-callout"
           onContextMenu={(e) => {
-            const id = (e.target as HTMLElement).closest<HTMLElement>("[data-chat]")?.dataset.chat;
-            const c = rows().find((x) => x.id === id);
-            if (!c || selecting()) return e.preventDefault();
-            setMenuFor(c);
+            const id = (e.target as HTMLElement).closest<HTMLElement>(
+              "[data-chat],[data-trail]",
+            )?.dataset;
+            if (!id || selecting()) return e.preventDefault();
+            setMenuFor(id.chat ?? id.trail);
           }}
         >
           <For
             each={groups()}
             keyed={(g) => g.label}
             fallback={
-              props.view.q || props.filtered ? <Empty>No Matches</Empty> : <Empty>No Chats</Empty>
+              props.loading ? (
+                <LoadingState label="Loading Chats" />
+              ) : (
+                <Empty>{props.filtered ? "No Matches" : props.empty}</Empty>
+              )
             }
           >
             {(g) => (
@@ -119,20 +175,14 @@ export function Rows(props: { view: ChatView; filtered?: boolean }) {
                 <Show when={g().label}>
                   <h3 class="px-2 pt-4 pb-1 text-xs font-medium text-muted">{g().label}</h3>
                 </Show>
-                <For each={g().items} keyed={(c) => c.id}>
-                  {(c) => (
+                <For each={g().items} keyed={(e) => e.id}>
+                  {(e) => (
                     <Row
-                      chat={c()}
-                      unread={isUnread(c())}
+                      entry={e()}
+                      unread={!!e().chat && isUnread(e().chat!)}
                       timed={"timed" in g()}
-                      navigate={navigate}
-                      project={projectMenu}
-                      onOpen={() => {
-                        if (selecting()) return toggleSelected(c().id);
-                        const match = c().match;
-                        setJump(match && { chat: c().id, message: match.messageId });
-                        openChat(c().id);
-                      }}
+                      menu={() => menu(e())}
+                      onOpen={() => open(e())}
                     />
                   )}
                 </For>
@@ -141,47 +191,55 @@ export function Rows(props: { view: ChatView; filtered?: boolean }) {
           </For>
         </div>
       </ContextMenu>
-      <Show when={all()}>
-        <More query={chats} />
+      <Show when={limit() >= SCREENFUL}>
+        <More query={pages} />
       </Show>
     </>
   );
 }
 
 /**
- * A chat's row: its newest picture (or a chat mark, so every title starts on one line), title, last
- * line (or the line a search matched) and time, then its menu, which a mouse finds in the time's
- * place on hover. A phone's row has no ⋯, as holding it opens the menu.
+ * A row: its newest picture (or its kind's mark, so every title starts on one line), title and time,
+ * then a chat's last line (or the line a search matched) or, marked as Iterate's, a session's steps;
+ * then its menu, which a mouse finds in the time's place on hover. A phone's row has no ⋯, as holding
+ * it opens the menu.
  */
 function Row(props: {
-  chat: ChatConversation;
+  entry: Entry;
   unread: boolean;
   timed: boolean;
-  navigate: (to: string) => void;
-  project: (chat: string) => MenuItem[];
+  menu: () => MenuItem[];
   onOpen: () => void;
 }) {
-  const c = () => props.chat;
+  const e = () => props.entry;
+  const href = () => (e().trail ? trailPath(e().id) : `/chat/${e().id}`);
+  const cover = () => e().chat?.cover ?? e().trail?.covers[0];
+  const isOpen = () =>
+    e().trail ? inSession() && e().id === trail() : !inSession() && e().id === current();
   const [open, watch] = menuOpen();
   return (
     <div
-      data-chat={c().id}
+      data-chat={e().chat?.id}
+      data-trail={e().trail?.ref}
       class={[
         "group relative flex items-center rounded-md [content-visibility:auto] [contain-intrinsic-size:auto_4.125rem] md:[contain-intrinsic-size:auto_3.75rem] hover:bg-default",
-        { "bg-default": selecting() ? selected().has(c().id) : c().id === current() },
+        { "bg-default": selecting() ? selected().has(e().id) : isOpen() },
       ]}
     >
       <a
-        href={`/chat/${c().id}`}
-        onClick={(e) => follow(e, props.onOpen, selecting())}
+        href={href()}
+        onClick={(event) => follow(event, props.onOpen, selecting())}
         draggable="false"
         role={selecting() ? "button" : undefined}
-        aria-pressed={selecting() ? (selected().has(c().id) ? "true" : "false") : undefined}
-        aria-current={!selecting() && c().id === current() ? "page" : undefined}
+        aria-pressed={selecting() ? (selected().has(e().id) ? "true" : "false") : undefined}
+        aria-current={!selecting() && isOpen() ? "page" : undefined}
         class="flex min-h-row min-w-0 flex-1 items-center gap-3 rounded-md px-2 py-2.5 text-left"
       >
         <span class="grid size-10 shrink-0 place-items-center overflow-hidden rounded-md bg-default text-muted">
-          <Show when={c().cover} fallback={<Icon of={MessageSquare} class="opacity-60" />}>
+          <Show
+            when={cover()}
+            fallback={<Icon of={e().trail ? IterationCw : MessageSquare} class="opacity-60" />}
+          >
             {(id) => (
               <img
                 src={thumbUrl({ id: id() })}
@@ -202,7 +260,7 @@ function Row(props: {
                 props.unread ? "font-semibold" : "font-medium",
               ]}
             >
-              {c().title}
+              {e().name}
             </span>
             <Show when={props.unread}>
               <span class="size-2 shrink-0 rounded-full bg-brand" />
@@ -218,20 +276,37 @@ function Row(props: {
                 },
               ]}
             >
-              {props.timed ? timeLabel(c().updatedAt) : when(c().updatedAt)}
+              {props.timed ? timeLabel(e().at) : when(e().at)}
             </span>
           </span>
           <span class="truncate text-sm text-muted md:text-xs">
             <Show
-              when={c().status === "running"}
-              fallback={firstLine(c().match?.line ?? c().preview)}
+              when={e().trail}
+              fallback={
+                <Show
+                  when={e().chat?.status === "running"}
+                  fallback={firstLine(e().chat?.match?.line ?? e().chat?.preview)}
+                >
+                  <span class="animate-pulse text-foreground">
+                    {e().chat?.waiting || "Replying…"}
+                  </span>
+                </Show>
+              }
             >
-              <span class="animate-pulse text-foreground">{c().waiting || "Replying…"}</span>
+              {(t) => (
+                <>
+                  <Icon of={IterationCw} class="mr-1 inline size-3.5 align-[-2px]" />
+                  Iterate ·{" "}
+                  <Show when={t().making} fallback={count(t().steps, "Step")}>
+                    <span class="animate-pulse text-foreground">Generating…</span>
+                  </Show>
+                </>
+              )}
             </Show>
           </span>
         </span>
         <Show when={selecting()}>
-          <Tick inline on={selected().has(c().id)} />
+          <Tick inline on={selected().has(e().id)} />
         </Show>
       </a>
       <Show when={desktop() && !selecting()}>
@@ -243,8 +318,8 @@ function Row(props: {
         >
           <Menu
             label="More"
-            items={() => chatMenu(c(), props.navigate, props.project, true)}
-            trigger={(t) => <MoreButton {...watch(t)} size="sm" for={c().title} />}
+            items={props.menu}
+            trigger={(t) => <MoreButton {...watch(t)} size="sm" for={e().name} />}
           />
         </span>
       </Show>

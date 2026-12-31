@@ -25,9 +25,12 @@ type AskedLoRA struct {
 // kind's model that lists them all, of the class when one is asked for, as firstFit prefers. The
 // chosen one stays when none does, for fitLoRAs to say why.
 func (s Service) loraModel(ctx context.Context, a accounts.Account, kind, tier, chosen string, loras []string) (string, error) {
-	edit := kind == "edit"
-	if edit {
+	edit, animate := kind == "edit", Role(kind) == RoleAnimate
+	switch {
+	case edit:
 		kind = "image"
+	case animate:
+		kind = "video"
 	}
 	takes := func(model string) bool {
 		listed, err := s.Radiance.LoRANames(ctx, model)
@@ -45,7 +48,7 @@ func (s Service) loraModel(ctx context.Context, a accounts.Account, kind, tier, 
 		return "", err
 	}
 	entries = slices.DeleteFunc(entries, func(e ModelEntry) bool {
-		return e.ID == chosen || withheld[e.ID] || !e.Capabilities.LoRAs || edit && !e.Edits || tier != "" && e.Tier != capability.SpeedOf(tier) || !takes(e.ID)
+		return e.ID == chosen || withheld[e.ID] || !e.Capabilities.LoRAs || edit && !e.Edits || animate && !e.Capabilities.StartFrame || tier != "" && e.Tier != capability.SpeedOf(tier) || !takes(e.ID)
 	})
 	proven, err := s.Store.Jobs.Proven(ctx, kind)
 	if err != nil {

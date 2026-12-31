@@ -26,6 +26,8 @@ const (
 	// RoleEdit is an image model that takes references.
 	RoleEdit  Role = "edit"
 	RoleVideo Role = "video"
+	// RoleAnimate is a video model that starts from a picture.
+	RoleAnimate Role = "animate"
 	// RoleText starts chats and writes for a person, and RoleBackgroundText writes for nobody waiting.
 	RoleText           Role = "text"
 	RoleBackgroundText Role = "background-text"
@@ -37,7 +39,7 @@ const (
 
 // Choices lists every Role.
 func (Role) Choices() []Role {
-	return []Role{RoleImage, RoleEdit, RoleVideo, RoleText, RoleBackgroundText, RoleVision, RoleEmbedding, RoleMask, RoleUpscale}
+	return []Role{RoleImage, RoleEdit, RoleVideo, RoleAnimate, RoleText, RoleBackgroundText, RoleVision, RoleEmbedding, RoleMask, RoleUpscale}
 }
 
 // Resolution is the model work runs on and why. Switched says the default chosen isn't served any
@@ -58,7 +60,7 @@ type Resolution struct {
 //
 // A default gives way to its uncensored version for an account that prefers those, where Library
 // names one it can run; a model named explicitly never does, nor does anything of Studio's go before
-// the account's own. An image, edit or video default may be a class, blank being Fast: the model
+// the account's own. One for clips that start from a picture gives way to a video model that can. An image, edit or video default may be a class, blank being Fast: the model
 // Studio chose for it, else the best of the class, else the other class's. Text may come to a
 // preset's ID. The model is empty where the role has none and nothing to stand in.
 func (s Service) ResolveModel(ctx context.Context, a accounts.Account, role Role, explicit string) (Resolution, error) {
@@ -67,7 +69,7 @@ func (s Service) ResolveModel(ctx context.Context, a accounts.Account, role Role
 		return Resolution{Model: explicit, Reason: statistics.ReasonNamed}, nil
 	}
 	switch role {
-	case RoleImage, RoleEdit, RoleVideo:
+	case RoleImage, RoleEdit, RoleVideo, RoleAnimate:
 		return s.resolveMedia(ctx, a, role, explicit)
 	case RoleText:
 		return s.resolveText(ctx, a)
@@ -185,12 +187,44 @@ func (s Service) BestModels(ctx context.Context, a accounts.Account) map[string]
 // resolveMedia is ResolveModel for images, edits and videos, of a class where one is named.
 func (s Service) resolveMedia(ctx context.Context, a accounts.Account, role Role, class string) (Resolution, error) {
 	kind := string(role)
+	if role == RoleAnimate {
+		r, err := s.resolveMedia(ctx, a, RoleVideo, class)
+		if err != nil {
+			return r, err
+		}
+		return s.animating(ctx, a, r, class)
+	}
 	defaults, err := s.defaults(ctx, a)
 	if err != nil {
 		return Resolution{}, err
 	}
 	model, switched, err := s.pickDefault(ctx, a, kind, cmp.Or(class, defaults.of(kind), settings.SpeedFast), defaults)
 	return Resolution{model, defaults.why(kind, model), switched}, err
+}
+
+// animating is r, unless its model makes video from words alone and one Studio may pick starts from a picture: of
+// the class asked for, or of that model's own where none was, before the other's.
+func (s Service) animating(ctx context.Context, a accounts.Account, r Resolution, class string) (Resolution, error) {
+	entries, err := s.catalogue(ctx, a, "video")
+	if err != nil {
+		return Resolution{}, err
+	}
+	card := s.cardOf(entries, r.Model)
+	if card.Kind == "" || card.StartFrame {
+		return r, nil
+	}
+	speeds := capability.Speeds
+	if class = cmp.Or(class, card.Speed); class != "" {
+		speeds = slices.Concat([]string{class}, speeds)
+	}
+	for _, speed := range speeds {
+		if model, err := s.pickSpeed(ctx, entries, string(RoleAnimate), speed); err != nil {
+			return Resolution{}, err
+		} else if model != "" {
+			return Resolution{Model: model, Reason: statistics.ReasonReady, Switched: true}, nil
+		}
+	}
+	return r, nil
 }
 
 // pickDefault is the model a kind's default comes to: the one it names, or a class's, giving way to
@@ -219,10 +253,18 @@ func (s Service) resolveTier(ctx context.Context, a accounts.Account, kind, tier
 	if err != nil {
 		return "", false, err
 	}
+	if Role(kind) == RoleAnimate {
+		model, switched, err := s.pickClass(ctx, a, string(RoleVideo), speed, defaults)
+		if err != nil {
+			return "", false, err
+		}
+		r, err := s.animating(ctx, a, Resolution{Model: model, Switched: switched}, speed)
+		return r.Model, r.Switched, err
+	}
 	return s.pickClass(ctx, a, kind, speed, defaults)
 }
 
-// Unnamed is the model of a kind (image, edit or video) that an assistant's work runs on where it names none: the
+// Unnamed is the model of a kind (image, edit, video or animate) that an assistant's work runs on where it names none: the
 // class's it asks for, else the account's default. One the account's Taste never uses, which WantedSettings would
 // refuse, gives way to Studio's pick of the rest, of that class where one is asked for.
 func (s Service) Unnamed(ctx context.Context, a accounts.Account, kind, tier string) (string, bool, error) {
@@ -236,8 +278,11 @@ func (s Service) Unnamed(ctx context.Context, a accounts.Account, kind, tier str
 		return model, switched, err
 	}
 	output := kind
-	if kind == "edit" {
+	switch Role(kind) {
+	case RoleEdit:
 		output = "image"
+	case RoleAnimate:
+		output = "video"
 	}
 	entries, err := s.catalogue(ctx, a, output)
 	if err != nil {

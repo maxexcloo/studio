@@ -86,7 +86,7 @@ export function useTyping(
       setText(v);
       const id = chat();
       typedIn = id;
-      // At once, so a message box made anew, as when a phone is turned, has every key.
+      // At once, so a message box made anew, as after an Iterate session, has every key.
       noteUnsent(id, v);
       clearTimeout(timer);
       pending = { id, text: v };

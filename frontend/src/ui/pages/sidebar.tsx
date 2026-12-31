@@ -34,13 +34,15 @@ function keepScroll(key: string, el: HTMLElement) {
   };
 }
 
-/** A list beside its detail, as Chat's and Iterate's: its search and controls on one row, then the list scrolling under them. */
+/** A list beside its detail, as Chat's: its search and controls on one row, then the list scrolling under them. */
 export function SidebarList(
   props: ToolbarSlots & {
     /** The list's accessible name. */
     label: string;
     /** What its scroll is kept under, which owns the window while it shows on a phone. */
     place: string;
+    /** What it lists, as a toolbar's start. */
+    start?: JSX.Element;
     search: JSX.Element;
     children: JSX.Element;
     /** Below the list, such as a selection bar. */
@@ -61,6 +63,7 @@ export function SidebarList(
   return (
     <div class="flex min-h-0 flex-1 flex-col gap-2">
       <div class="page-bar flex shrink-0 items-center gap-1">
+        {props.start}
         <Controls {...props} />
       </div>
       <nav
