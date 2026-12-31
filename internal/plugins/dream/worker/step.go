@@ -251,59 +251,128 @@ func ordered(kinds []string, share func(string) float64, r learn.Run, local func
 	return kinds
 }
 
-// step does an account's next piece of work, trying the other kind where the first has nothing to make.
-func (s *Service) step(ctx context.Context, id int64) error {
-	return s.stepWithout(ctx, id, nil, false)
+// turn is what a step reads and settles once, before it makes a card of one of its kinds.
+type turn struct {
+	a   accounts.Account
+	v   snapshot
+	now time.Time
+	// ahead is whether Dream only writes cards ahead, as those generating take every GPU.
+	ahead bool
+	// kinds are those it may still make, the next first, and saves the saved cards that let others go ahead.
+	kinds []string
+	saves []wire.Card
+	// blocked is whether judging what waits would let a kind go on, and unseen says what waits.
+	blocked         bool
+	comparisonsFull bool
+	unseen          string
+	models          *core.RadianceModels
 }
 
-// stepWithout is a step that leaves out the kinds already found to have nothing to make, tight where
-// one of them had only a card too large for what today allows.
-func (s *Service) stepWithout(ctx context.Context, id int64, bare []string, tight bool) error {
+// step does an account's next piece of work, trying the other kind where the first has nothing to make.
+func (s *Service) step(ctx context.Context, id int64) error {
+	// left are the kinds found to have nothing to make, tight where one had only a card too large for what
+	// today allows.
+	var left []string
+	var tight bool
+	t, err := s.begin(ctx, id)
+	for err == nil && t != nil {
+		t.kinds = slices.DeleteFunc(t.kinds, func(kind string) bool { return slices.Contains(left, kind) })
+		if len(t.kinds) == 0 {
+			return s.makesNothing(ctx, t, len(left) > 0, tight)
+		}
+		kind, why := s.makeCard(ctx, t)
+		if kind == "" {
+			return why
+		}
+		left = append(left, kind)
+		tight = tight || errors.Is(why, generate.ErrTight)
+		// The writer may have taken minutes, in which people may have come back or changed Dream.
+		if errors.Is(why, generate.ErrUnwritten) {
+			t, err = s.begin(ctx, id)
+		}
+	}
+	return err
+}
+
+// makesNothing says why Dream makes nothing now that no kind is left to try, tried where it tried any.
+func (s *Service) makesNothing(ctx context.Context, t *turn, tried, tight bool) error {
+	id, state := t.a.ID, t.v.state
+	switch {
+	case !tried:
+		for _, kind := range []string{"image", "video"} {
+			if state.Makes(s.Settings, kind) {
+				return s.transition(ctx, id, state.Version, core.Waiting, "No "+core.KindTitle(kind)+" Model for Dream", time.Time{})
+			}
+		}
+		return s.transition(ctx, id, state.Version, core.Waiting, "Both Daily Limits Are 0", time.Time{})
+	case t.ahead:
+		return nil
+	case t.blocked:
+		return s.transition(ctx, id, state.Version, core.Waiting, t.unseen, time.Time{})
+	case tight:
+		return s.limited(ctx, id, state.Version, tomorrow(t.now), "Daily Limit Reached")
+	}
+	return s.poll(ctx, id, state.Version, bareRetry, "Nothing to Make")
+}
+
+// kindFull reports whether as many of a kind's cards as the person allows wait unseen.
+func (s *Service) kindFull(v snapshot, kind string) bool {
+	ready := v.deck.Image.Ready
+	if kind == "video" {
+		ready = v.deck.Video.Ready
+	}
+	limit := v.state.Effective.Unseen(s.Settings, kind)
+	return limit > 0 && ready >= limit
+}
+
+// begin settles what Dream has started and reads what it may make next, or returns no turn where there is
+// nothing more to do now.
+func (s *Service) begin(ctx context.Context, id int64) (*turn, error) {
 	if err := s.reconcile(ctx, id); err != nil {
-		return err
+		return nil, err
 	}
 	if err := s.projects.TryLanded(ctx, id); err != nil {
-		return err
+		return nil, err
 	}
 	a, err := s.Store.Accounts.EnabledAccount(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil
+		return nil, nil
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
 	v, err := s.read(ctx, a)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := s.Withdraw(ctx, id, "failed", v.lapsed); err != nil {
-		return err
+		return nil, err
 	}
 	if err := s.Withdraw(ctx, id, "pending", v.stale); err != nil {
-		return err
+		return nil, err
 	}
 	v.pending = slices.DeleteFunc(v.pending, func(c wire.Card) bool { return slices.Contains(v.stale, c.ID) })
 	state := v.state
 	// What Dream has started finishes, though it is paused or outside its hours; only new work waits.
 	settled, looked, err := s.settleCharacter(ctx, a, state, time.Now())
 	if err != nil || settled {
-		return err
+		return nil, err
 	}
 	v.looked = looked
 	switch {
 	case state.TurnedOff:
-		return s.transition(ctx, id, state.Version, core.Off, "", time.Time{})
+		return nil, s.transition(ctx, id, state.Version, core.Off, "", time.Time{})
 	// Resuming Dream for every account wakes it (resumed).
 	case state.Stopped():
-		return nil
+		return nil, nil
 	case !a.Access.Features["dream"]:
-		return s.transition(ctx, id, state.Version, core.Paused, "Dream Access Is Off", time.Time{})
+		return nil, s.transition(ctx, id, state.Version, core.Paused, "Dream Access Is Off", time.Time{})
 	}
 	if opens := s.Hours.Next(time.Now()); !opens.IsZero() {
-		return s.wait(ctx, id, state.Version, opens, "Waiting for Dream's Hours")
+		return nil, s.wait(ctx, id, state.Version, opens, "Waiting for Dream's Hours")
 	}
 	if stepped, err := s.characterStep(ctx, a, v, time.Now()); err != nil || stepped {
-		return err
+		return nil, err
 	}
 	// Dream keeps a card generating for each of Radiance's GPUs; once all are taken it writes one
 	// card ahead for each kind, so the next starts as soon as one finishes.
@@ -318,11 +387,11 @@ func (s *Service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 			err = s.transition(ctx, id, state.Version, core.Learning, "", time.Time{})
 		}
 		if err != nil {
-			return err
+			return nil, err
 		}
 	}
 	if err := s.review.UpscaleNext(ctx, a, state, v.idleDue(s.Settings.Idle(), now).IsZero(), now); err != nil {
-		return err
+		return nil, err
 	}
 	// A pending card whose kind's daily limit was set to 0 since, or whose provider can no longer make it, is
 	// withdrawn; a card on the other provider waits for its turn.
@@ -335,7 +404,7 @@ func (s *Service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 		return off
 	})
 	if err := s.Withdraw(ctx, id, "pending", stale); err != nil {
-		return err
+		return nil, err
 	}
 	// One a vision model is yet to look at is written once it has.
 	v.pending = slices.DeleteFunc(v.pending, func(c wire.Card) bool { return s.generate.Looking(c.ID) })
@@ -353,14 +422,7 @@ func (s *Service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 	// Each kind's feed cards and the comparisons stop at their own unseen limits; a full kind
 	// leaves the other going, and only comparisons can still use a full kind.
 	kinds := v.kinds(ctx, s)
-	limitOf := func(kind string) int { return state.Effective.Unseen(s.Settings, kind) }
-	readyOf := func(kind string) int {
-		if kind == "video" {
-			return v.deck.Video.Ready
-		}
-		return v.deck.Image.Ready
-	}
-	kindFull := func(kind string) bool { return limitOf(kind) > 0 && readyOf(kind) >= limitOf(kind) }
+	kindFull := func(kind string) bool { return s.kindFull(v, kind) }
 	comparisonsFull := v.deck.Image.Comparisons+v.deck.Video.Comparisons >= core.ComparisonUnseen
 	var unseen string
 	for _, kind := range kinds {
@@ -368,7 +430,7 @@ func (s *Service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 			if unseen != "" {
 				unseen += " and "
 			}
-			unseen += core.Counted(limitOf(kind), core.KindTitle(kind))
+			unseen += core.Counted(state.Effective.Unseen(s.Settings, kind), core.KindTitle(kind))
 		}
 	}
 	if unseen != "" {
@@ -388,42 +450,32 @@ func (s *Service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 		if len(kinds) > 0 && len(open) == 0 {
 			// What it has started still waits for people, whatever it can't add.
 			if !idle.IsZero() {
-				return nil
+				return nil, nil
 			}
-			return s.transition(ctx, id, state.Version, core.Waiting, unseen, time.Time{})
+			return nil, s.transition(ctx, id, state.Version, core.Waiting, unseen, time.Time{})
 		}
 		kinds = open
 	}
-	if len(bare) > 0 {
-		kinds = slices.DeleteFunc(slices.Clone(kinds), func(kind string) bool { return slices.Contains(bare, kind) })
-		switch {
-		case len(kinds) > 0:
-		case ahead:
-			return nil
-		case blocked:
-			return s.transition(ctx, id, state.Version, core.Waiting, unseen, time.Time{})
-		case tight:
-			return s.limited(ctx, id, state.Version, tomorrow(now), "Daily Limit Reached")
-		default:
-			return s.poll(ctx, id, state.Version, bareRetry, "Nothing to Make")
-		}
-	}
 	// The kind furthest behind goes first, whichever has a card waiting, so one never holds back the other;
 	// while Dream writes ahead, those with none written do.
-	has := func(kind string) bool {
-		return slices.ContainsFunc(v.pending, func(c wire.Card) bool { return c.Kind == kind })
-	}
 	if ahead {
-		slices.SortStableFunc(kinds, func(x, y string) int { return boolOrder(has(x)) - boolOrder(has(y)) })
+		slices.SortStableFunc(kinds, func(x, y string) int { return boolOrder(v.has(x)) - boolOrder(v.has(y)) })
 	}
-	if len(kinds) == 0 {
-		for _, kind := range []string{"image", "video"} {
-			if state.Makes(s.Settings, kind) {
-				return s.transition(ctx, id, state.Version, core.Waiting, "No "+core.KindTitle(kind)+" Model for Dream", time.Time{})
-			}
-		}
-		return s.transition(ctx, id, state.Version, core.Waiting, "Both Daily Limits Are 0", time.Time{})
-	}
+	return &turn{a: a, v: v, now: now, ahead: ahead, kinds: kinds, saves: saves, blocked: blocked, comparisonsFull: comparisonsFull, unseen: unseen,
+		models: &core.RadianceModels{Account: a, OthersBusy: v.othersBusy}}, nil
+}
+
+// has reports whether a card of the kind waits to run.
+func (v snapshot) has(kind string) bool {
+	return slices.ContainsFunc(v.pending, func(c wire.Card) bool { return c.Kind == kind })
+}
+
+// makeCard makes the turn's next card, or names the kind that has none with why: generate.ErrUnwritten where
+// another's written card needn't wait for the writer, generate.ErrTight where its cards are too large for
+// what today allows, else generate.ErrNothing.
+func (s *Service) makeCard(ctx context.Context, t *turn) (string, error) {
+	a, v, now, ahead, r := t.a, t.v, t.now, t.ahead, t.models
+	id, state := a.ID, v.state
 	// Local models come first: the cloud makes a kind's cards while the GPUs are busy with people's
 	// own work or all of Dream's, while Dream would wait for Studio to be idle, or where only cloud
 	// models of the kind are chosen, and only while the provider's quota is under Stops Cloud At.
@@ -437,10 +489,9 @@ func (s *Service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 		}
 		return provenance.ProviderRadiance
 	}
-	r := &core.RadianceModels{Account: a, OthersBusy: v.othersBusy}
-	kind, provider, selected, lean, err := s.chooseKind(ctx, v, kinds, where, held, resets, ahead, r, now)
-	if err != nil || kind == "" || ahead && has(kind) && provider != provenance.ProviderCloud {
-		return err
+	kind, provider, selected, lean, err := s.chooseKind(ctx, v, t.kinds, where, held, resets, ahead, r, now)
+	if err != nil || kind == "" || ahead && v.has(kind) && provider != provenance.ProviderCloud {
+		return "", err
 	}
 	listed, cards := r.Listed, r.Cards
 	// cloudModels are the kind's cloud models the person may use, which a card written for the
@@ -464,9 +515,9 @@ func (s *Service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 	allowance := v.allowance[kind]
 	full := func(source string) bool {
 		if source == "comparison" {
-			return comparisonsFull
+			return t.comparisonsFull
 		}
-		return kindFull(kind)
+		return s.kindFull(v, kind)
 	}
 	// A pending card too large for what today allows waits for tomorrow while smaller cards go ahead,
 	// as does one on a provider not making the kind now.
@@ -522,49 +573,52 @@ func (s *Service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 				// The animation is made in the plain clip's place, not ahead of it.
 				if first.Source == "animate" {
 					if err := s.Withdraw(ctx, id, "pending", []int64{pending.ID}); err != nil {
-						return err
+						return "", err
 					}
 				}
 				pending = first
 				written = false
 			} else if !errors.Is(err, generate.ErrNothing) {
-				return err
+				return "", err
 			}
 		}
 	} else {
 		pending, err = propose(wire.Card{})
 		if ahead && errors.Is(err, generate.ErrUnwritten) {
-			return nil
+			return "", nil
 		}
 		if errors.Is(err, generate.ErrNothing) || errors.Is(err, generate.ErrUnwritten) {
 			// With nothing else to make, a saved card needn't let others go ahead.
-			if i := slices.IndexFunc(saves, fits); i >= 0 {
-				pending, written, err = saves[i], true, nil
+			if i := slices.IndexFunc(t.saves, fits); i >= 0 {
+				pending, written, err = t.saves[i], true, nil
 			}
 		}
 		if errors.Is(err, generate.ErrUnwritten) {
 			// A card of another kind that is already written, and has room today, needn't wait for this one's writer.
 			if slices.ContainsFunc(v.pending, func(c wire.Card) bool {
-				return c.Kind != kind && slices.Contains(kinds, c.Kind) && c.Members <= v.allowance[c.Kind].Available()
+				return c.Kind != kind && slices.Contains(t.kinds, c.Kind) && c.Members <= v.allowance[c.Kind].Available()
 			}) {
 				s.passesOver(id, kind, err.Error())
 				// The writer is asked again soon, however long the other waits.
 				s.Schedule(id, now.Add(writerRetry))
-				return s.stepWithout(ctx, id, append(bare, kind), tight)
+				return kind, generate.ErrUnwritten
 			}
-			return s.poll(ctx, id, state.Version, writerRetry, unwrittenStatus(err))
+			return "", s.poll(ctx, id, state.Version, writerRetry, unwrittenStatus(err))
 		}
 		if errors.Is(err, generate.ErrNothing) {
 			why := err.Error()
-			if kindFull(kind) {
+			if s.kindFull(v, kind) {
 				why = waitsUnseen
 			}
 			s.passesOver(id, kind, why)
 			large := func(c wire.Card) bool { return c.Kind == kind && c.Members > allowance.Available() }
-			return s.stepWithout(ctx, id, append(bare, kind), tight || errors.Is(err, generate.ErrTight) || slices.ContainsFunc(v.pending, large))
+			if slices.ContainsFunc(v.pending, large) {
+				return kind, generate.ErrTight
+			}
+			return kind, err
 		}
 		if err != nil {
-			return err
+			return "", err
 		}
 		if ahead && provider != provenance.ProviderCloud {
 			var in wire.Inputs
@@ -573,20 +627,20 @@ func (s *Service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 			}
 			// The other kind may write ahead too.
 			s.Signal(id)
-			return nil
+			return "", nil
 		}
 	}
 	// Taste may have learnt an avoidance since the card was written, or its writer may have failed and
 	// left its source's prompt.
 	if generate.Unwanted(pending, lean.Steering.Phrases()) {
 		if err := s.Withdraw(ctx, id, "pending", []int64{pending.ID}); err != nil {
-			return err
+			return "", err
 		}
 		if written {
 			s.Signal(id)
-			return nil
+			return "", nil
 		}
-		return s.poll(ctx, id, state.Version, writerRetry, "Writing New Ideas")
+		return "", s.poll(ctx, id, state.Version, writerRetry, "Writing New Ideas")
 	}
 	models := selected
 	if pending.Provider != provider {
@@ -596,65 +650,65 @@ func (s *Service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 		made := generate.SavedModels{Models: models, Cards: cards, Families: families, Seconds: state.Work.VideoSeconds, LongClips: state.Effective.LongClips}
 		if pending.Provider == provenance.ProviderRadiance {
 			if err := readCatalogue(); err != nil {
-				return err
+				return "", err
 			}
 			made.Catalogue = catalogue
 		}
 		err = s.generate.WriteSaved(ctx, a, &pending, made, *lean)
 		switch {
 		case ctx.Err() != nil:
-			return ctx.Err()
+			return "", ctx.Err()
 		case errors.Is(err, radiance.ErrRefused):
-			return s.failCard(ctx, id, pending.ID, "The text model declined to write a prompt from what you saved")
+			return "", s.failCard(ctx, id, pending.ID, "The text model declined to write a prompt from what you saved")
 		case errors.Is(err, asking.ErrUnusable):
-			return s.failCard(ctx, id, pending.ID, "The text model couldn't write a usable prompt from what you saved")
+			return "", s.failCard(ctx, id, pending.ID, "The text model couldn't write a usable prompt from what you saved")
 		case errors.Is(err, generate.ErrLooking):
 			s.Signal(id)
-			return nil
+			return "", nil
 		case errors.Is(err, generate.ErrGone):
 			// Nothing they could do would make it, so it leaves without a failure to dismiss.
 			slog.Info("Dream has nothing to make of a saved item", "account", id, "card", pending.ID)
 			if err := s.Withdraw(ctx, id, "pending", []int64{pending.ID}); err != nil {
-				return err
+				return "", err
 			}
 			s.Signal(id)
-			return nil
+			return "", nil
 		case errors.Is(err, sql.ErrNoRows):
-			return s.failCard(ctx, id, pending.ID, generate.ErrSource.Error())
+			return "", s.failCard(ctx, id, pending.ID, generate.ErrSource.Error())
 		case err != nil:
 			slog.Warn("Dream could not write a card, so asks again soon", "account", id, "card", pending.ID, "error", err)
 			// Others go ahead of it until the writer is asked again, unless there were none.
 			s.unwritten.Store(id, now.Add(writerRetry))
-			if slices.ContainsFunc(saves, func(c wire.Card) bool { return c.ID == pending.ID }) {
-				return s.poll(ctx, id, state.Version, writerRetry, unwrittenStatus(generate.Unwritten(err)))
+			if slices.ContainsFunc(t.saves, func(c wire.Card) bool { return c.ID == pending.ID }) {
+				return "", s.poll(ctx, id, state.Version, writerRetry, unwrittenStatus(generate.Unwritten(err)))
 			}
 			s.Signal(id)
-			return nil
+			return "", nil
 		}
 	}
 	jobs, err := s.generate.MakeJobs(ctx, a, pending, models, families, cards, state.Work.VideoSeconds, *lean)
 	// A card whose model isn't resident waits while people's work runs rather than failing.
 	if errors.Is(err, generate.ErrLimits) && v.othersBusy && pending.Provider == provenance.ProviderRadiance {
-		return s.poll(ctx, id, state.Version, yieldPoll, "Waiting for Other Work to Finish")
+		return "", s.poll(ctx, id, state.Version, yieldPoll, "Waiting for Other Work to Finish")
 	}
 	if errors.Is(err, generate.ErrLimits) || errors.Is(err, generate.ErrSource) {
-		return s.failCard(ctx, id, pending.ID, err.Error())
+		return "", s.failCard(ctx, id, pending.ID, err.Error())
 	}
 	if errors.Is(err, generate.ErrLoRAs) || errors.Is(err, generate.ErrSame) {
 		if err := s.Withdraw(ctx, id, "pending", []int64{pending.ID}); err != nil {
-			return err
+			return "", err
 		}
 		s.Signal(id)
-		return nil
+		return "", nil
 	}
 	if err != nil {
-		return err
+		return "", err
 	}
 	resident := map[string]bool{}
 	for _, model := range listed {
 		resident[model.ID] = model.State == "resident"
 	}
-	return s.admit(ctx, a, state.Version, pending, jobs, limitOf(kind), resident)
+	return "", s.admit(ctx, a, state.Version, pending, jobs, state.Effective.Unseen(s.Settings, kind), resident)
 }
 
 // bareRetry is how soon Dream looks again once its mix has nothing to make.
