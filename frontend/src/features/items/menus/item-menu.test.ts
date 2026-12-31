@@ -47,7 +47,7 @@ vi.mock("./selection-menus", () => ({
 vi.mock("../send/share", () => ({
   copyActions: () => () => ({
     copies: [{ label: "Link" }, { label: "Prompt" }],
-    revoke: { id: "revoke-links", label: "Revoke Links", danger: true, disabled: !linked },
+    revoke: linked ? { id: "revoke-links", label: "Revoke Links", danger: true } : undefined,
   }),
   download,
   downloadGif,
@@ -70,19 +70,21 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-test("Revoke Links is red beside Delete at the foot of every item's menu, greyed until it has a link", () => {
+test("Revoke Links is red beside Delete at the foot of an item's menu, once it has a link", () => {
   for (const kind of ["image", "video", "audio"]) {
+    linked = false;
+    expect(sectionsOf(useItemActions().context(item(kind))).at(-1)).toEqual(["Delete"]);
+    linked = true;
     const sections = sectionsOf(useItemActions().context(item(kind)));
     expect(sections.at(-1)).toEqual(["Revoke Links", "Delete"]);
     expect(sections.at(-2)).toEqual(["Report…", "Title & Notes…"]);
     expect(sections.at(-3)![0]).toBe("Copy: Link, Prompt");
   }
-  expect(rowOf(item("image"), "revoke-links").disabled).toBe(true);
-  linked = true;
-  expect(rowOf(item("image"), "revoke-links").disabled).toBe(false);
+  expect(rowOf(item("image"), "revoke-links").danger).toBe(true);
 });
 
 test("a result still to be accepted has no Revoke Links", () => {
+  linked = true;
   const { context } = useItemActions({ accept: () => () => {} });
   expect(sectionsOf(context(item("image"))).at(-1)).toEqual(["Delete"]);
 });
