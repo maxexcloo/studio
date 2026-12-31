@@ -357,10 +357,7 @@ func askDraft[T any](ctx context.Context, s *Service, a accounts.Account, instru
 	if err != nil {
 		return *new(T), err
 	}
-	for _, p := range from {
-		steering = steering.Allowing(p.Name, p.Brief.Description, p.Brief.Styles)
-	}
-	never := steering.Phrases()
+	never := allowing(steering, from).Phrases()
 	instruction = prompts.Lines(taste.Never(never), instruction)
 	ctx = asking.WithJob(ctx, "dream-proposal")
 	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
@@ -372,6 +369,14 @@ func askDraft[T any](ctx context.Context, s *Service, a accounts.Account, instru
 	}, func(reply *T) string {
 		return check(reply, func(brief ...string) string { return taste.Unwanted(strings.Join(brief, "\n"), never) })
 	})
+}
+
+// allowing is the steering without what the projects a suggestion starts from name already.
+func allowing(steering taste.Steering, from []wire.Project) taste.Steering {
+	for _, p := range from {
+		steering = steering.Allowing(p.Name, p.Brief.Description, p.Brief.Styles)
+	}
+	return steering
 }
 
 const briefEdit = `{"field": "description|styles|avoid", "text": "<the updated field>", "why": "<one short line>"}`

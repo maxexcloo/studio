@@ -141,6 +141,23 @@ const handlers: {
       assistantKeys.trailStep(written.trail, written.key),
       written,
     ),
+  // What was suggested before a change to their Taste may name what they now never want. Studio leaves
+  // that out as it is read again; one still being written waits for its event.
+  "taste.changed": ({ action }, client) => {
+    if (action !== "preferences") return;
+    const offered = client.getQueryCache().findAll({
+      predicate: ({ queryKey: [area, kind], state }) =>
+        area === "assistant" &&
+        ["ideas", "next-steps", "recreation", "suggest"].includes(kind as string) &&
+        state.data !== undefined &&
+        !("status" in (state.data as object)),
+    });
+    for (const query of offered) {
+      // An open menu's are asked for again, not only marked as old, so none it held stays on show.
+      if (query.isActive()) void client.resetQueries({ exact: true, queryKey: query.queryKey });
+      else client.removeQueries({ exact: true, queryKey: query.queryKey });
+    }
+  },
   "group.changed": modelsChanged,
   "group.default": modelsChanged,
   "settings.work": modelsChanged,

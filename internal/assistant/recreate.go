@@ -1,6 +1,7 @@
 package assistant
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -18,6 +19,7 @@ import (
 	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/seeing"
 	"github.com/maxexcloo/studio/internal/llm/target"
+	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/capability"
@@ -147,7 +149,20 @@ func (s *Service) recreatable(ctx context.Context, a accounts.Account, id int64,
 	if err != nil || (item.Kind == "image" && c.Kind != "image") || (item.Kind == "video" && c.Kind != "image" && c.Kind != "video") {
 		return item, ErrGeneration
 	}
-	item.description, item.saved, err = s.recreation(ctx, item.ID, model)
+	if item.description, item.saved, err = s.recreation(ctx, item.ID, model); err != nil || item.saved.Model != model {
+		return item, err
+	}
+	// One naming what Taste has since marked never is written again, but for what the picture shows.
+	never, err := s.neverBut(ctx, a.ID, cmp.Or(item.description, item.Caption), item.Title)
+	if err != nil {
+		return item, err
+	}
+	if taste.Unwanted(item.saved.Prompt, never) != "" {
+		item.saved = recreation{}
+		return item, nil
+	}
+	unused, err := s.neverLoRA(ctx, a.ID)
+	item.saved.LoRAs = slices.DeleteFunc(item.saved.LoRAs, func(pick LoraPick) bool { return unused(pick.Name) })
 	return item, err
 }
 
@@ -276,7 +291,11 @@ func (s *Service) writePrompt(ctx context.Context, a accounts.Account, models []
 		if err != nil {
 			return recreation{}, err
 		}
-		available = slices.DeleteFunc(available, func(name string) bool { return restricted[name] })
+		unused, err := s.neverLoRA(ctx, a.ID)
+		if err != nil {
+			return recreation{}, err
+		}
+		available = slices.DeleteFunc(available, func(name string) bool { return restricted[name] || unused(name) })
 		for _, name := range available[:min(100, len(available))] {
 			if k.Of(name).Role != loras.RoleEdit {
 				candidates = append(candidates, name)

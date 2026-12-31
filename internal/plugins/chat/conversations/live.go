@@ -74,6 +74,7 @@ func (s *Service) Wait(account int64, id, why string) {
 
 // Changed publishes the conversation as it now stands, with what its reply waits for, and returns it.
 func (s *Service) Changed(account int64, c wire.Conversation) wire.Conversation {
+	c = s.offering(s.Context, account, c)
 	s.mu.Lock()
 	c.Waiting = s.waiting[c.ID]
 	s.mu.Unlock()

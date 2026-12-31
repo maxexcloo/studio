@@ -104,6 +104,11 @@ func WantedWords(ctx context.Context, s plugin.Services, a accounts.Account, wor
 	return AsRefusal(generation.Service{Services: s}.WantedWords(ctx, a, words...))
 }
 
+// WantedJobs is WantedSettings for jobs an assistant asks for whole, as a comparison's are, but not a person's.
+func WantedJobs(ctx context.Context, s plugin.Services, a accounts.Account, batch []jobs.Job) error {
+	return AsRefusal(generation.Service{Services: s}.WantedJobs(ctx, a, batch))
+}
+
 // Shots are the jobs that make each shot in the aspect, unqueued: all stills or all clips, on the
 // model, or without one on the account's default, an edit model where a still's characters have
 // pictures to follow. A clip's prompt is put in the format its model takes (domains.Writer.Clip). For Chat and MCP they keep to Taste's Always and Never rules, as generate does.

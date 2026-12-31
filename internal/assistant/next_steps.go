@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/llm/asking"
@@ -175,7 +176,7 @@ func (s *Service) suggestNext(ctx context.Context, a accounts.Account, model str
 	}
 	reply, err := choosing.InOrder(ctx, s.Texts(), a, request, func(parsed *menuReply) string {
 		if motion != nil {
-			ideas = append(ideas, slices.DeleteFunc(parsed.Motion, func(i motionIdea) bool { return unwanted(i.step().Request) != "" })...)
+			ideas = append(ideas, slices.DeleteFunc(parsed.Motion, func(i motionIdea) bool { return unwanted(i.step().words()) != "" })...)
 			if parsed.list = motion.keep(ideas); len(parsed.list) < motionIdeasCount && !asked {
 				asked = true
 				return motion.more(len(parsed.list))
@@ -206,6 +207,7 @@ func (NextStepsAnswer) TypeScript() string { return "AssistantDraft | { status: 
 // starts writing them and answers 202 at once, and a "next-steps" event brings them, so the viewer
 // can ask ahead as it opens the item without waiting on the model. A speculative ask, made as an
 // item merely shows, uses only the cloud assistant, so swiping never loads a Radiance chat model.
+// Saved ones Taste has since ruled out are left out, and written again once none is left.
 func (s *Service) ServeNextSteps(w http.ResponseWriter, r *http.Request, a accounts.Account) {
 	id, ok := plugin.PathID(w, r, "id", "media")
 	if !ok {
@@ -226,9 +228,16 @@ func (s *Service) ServeNextSteps(w http.ResponseWriter, r *http.Request, a accou
 	}
 	key.context = extraContext
 	s.recall(r.Context(), key)
-	if draft, ok := s.saved.current(key, func() uint64 { return steadyContext(s.combineContext(r.Context(), a.ID, item, key.context)) }); ok {
-		plugin.JSON(w, 200, draft)
-		return
+	direction := sync.OnceValue(func() string { return s.combineContext(r.Context(), a.ID, item, key.context) })
+	if draft, ok := s.saved.current(key, func() uint64 { return steadyContext(direction()) }); ok {
+		draft, stands, err := s.standing(r.Context(), a.ID, draft, item.Prompt, direction())
+		if !respond(w, err) {
+			return
+		}
+		if stands {
+			plugin.JSON(w, 200, draft)
+			return
+		}
 	}
 	speculative := r.URL.Query().Get("speculative") != ""
 	out := s.Assistant.CloudOut(s.WriteFor(r.Context(), a))

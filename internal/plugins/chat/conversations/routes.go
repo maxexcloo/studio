@@ -50,6 +50,7 @@ func (s *Service) List(ctx context.Context, a accounts.Account, in wire.Conversa
 		}
 		page.Items, page.NextAfter = append(page.Items, rest...), more
 	}
+	s.offerable(ctx, a.ID, page.Items)
 	s.mu.Lock()
 	for i := range page.Items {
 		page.Items[i].Waiting = s.waiting[page.Items[i].ID]
@@ -104,6 +105,7 @@ func (s *Service) Open(ctx context.Context, a accounts.Account, in wire.ThreadQu
 		return wire.ThreadPage{}, err
 	}
 	c.Waiting = s.WaitsFor(in.ID)
+	c = s.offering(ctx, a.ID, c)
 	page.Conversation, page.Draft = c, s.draftOf(in.ID)
 	return page, nil
 }
