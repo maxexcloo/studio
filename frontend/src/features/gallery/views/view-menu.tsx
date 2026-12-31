@@ -259,15 +259,18 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
             divider: true,
             label: "Rename Collection…",
             icon: <Icon of={Pencil} />,
-            onSelect: () =>
+            onSelect: () => {
+              // Read as it is asked, as another device may delete it before it is answered.
+              const { id, name: was } = collection()!;
               askText({
                 title: "Rename Collection",
                 label: "Name",
                 action: "Rename",
-                initial: collection()!.name,
-                refuse: taken(ready(collections), collection()!.name),
-                run: (name) => void renameCollection.mutate({ id: collection()!.id, name }),
-              }),
+                initial: was,
+                refuse: taken(ready(collections), was),
+                run: (name) => void renameCollection.mutate({ id, name }),
+              });
+            },
           },
         ]
       : []),
@@ -277,20 +280,17 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
             divider: !collection(),
             label: "Rename View…",
             icon: <Icon of={Pencil} />,
-            onSelect: () =>
+            onSelect: () => {
+              const { filters, id, name: was } = saved()!;
               askText({
                 title: "Rename View",
                 label: "Name",
                 action: "Rename",
-                initial: saved()!.name,
-                refuse: taken(mine(), saved()!.name),
-                run: (name) =>
-                  void saveView.mutate({
-                    id: saved()!.id,
-                    name,
-                    filters: saved()!.filters as never,
-                  }),
-              }),
+                initial: was,
+                refuse: taken(mine(), was),
+                run: (name) => void saveView.mutate({ id, name, filters: filters as never }),
+              });
+            },
           },
         ]
       : []),
