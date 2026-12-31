@@ -47,7 +47,6 @@ import { byLabel, group, menuSection, SPEEDS } from "../../../ui/menus/menu-item
 import { SortMenu } from "../../../ui/menus/sort-menu";
 import { RecordRow } from "../../../ui/rows/group";
 import { type Stat, Stats } from "../../../ui/rows/stat-table";
-import { fileTitle } from "../../activity/transfers";
 import { useInstalls } from "../../civitai/civitai-actions";
 import { useModelInComposer } from "../../composer/draft/library-record";
 import { ABOUT } from "../../items/menus/about";
@@ -62,6 +61,7 @@ import { browseRow, useImportRecord, useRecordMenu } from "../record/menu";
 import { CloudModels, cloudModelRows } from "./cloud-models";
 import { ModelBulk } from "./model-bulk";
 import { Duplicates } from "./model-duplicates";
+import { linkedModel } from "./model-link";
 import { modelRecord, turnedOn, useModelList, useTurnModels } from "./model-list";
 import {
   FACETS,
@@ -273,19 +273,13 @@ export function Models(props: { roles: JSX.Element }) {
           : [];
       }),
     );
-  // A finished download's Review opens the model its file serves here, once: closed, it stays closed
-  // as the list refreshes.
-  const downloaded = () => {
-    const file = search.model;
-    const id =
-      file &&
-      (fleet()?.models?.find((e) => fileTitle(e.model?.split("/").at(-1) ?? "") === file)?.name ??
-        file);
-    return id ? listed().find((m) => m.id === id) : undefined;
-  };
+  // An item's Library Record and a finished download's Review open their model here, once: closed, it
+  // stays closed as the list refreshes.
+  const linkedTo = () =>
+    search.model ? linkedModel(search.model, listed(), fleet()?.models ?? []) : undefined;
   let linked: string | undefined;
   createEffect(
-    () => [search.model, downloaded(), records.isSuccess && !records.hasNextPage] as const,
+    () => [search.model, linkedTo(), records.isSuccess && !records.hasNextPage] as const,
     ([file, m, ready]) => {
       if (file && (!m || !ready || file === linked)) return;
       linked = file;

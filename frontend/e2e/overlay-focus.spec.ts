@@ -2,6 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 
 import { expect, generate, isPhone, open, test, unique } from "./fixtures";
 import { openActivity, openResults, tile } from "./helpers";
+import { chatWithReply, headerMore, openChat } from "./helpers-chat";
 
 /** What is ringed or, in a menu, shaded: the first control of a list a pointer opened never is. */
 const ringed = (page: Page) =>
@@ -62,6 +63,23 @@ test("A composer chip's choices open plain from a press and ringed from a key", 
   await chip.press("Enter");
   await expect(picker.getByRole("button", { name: "1", exact: true })).toBeFocused();
   expect(await ringed(page)).toEqual(["1"]);
+});
+
+test("A dialog opened from a menu by keyboard gives focus back to the menu's button @shared", async ({
+  page,
+  request,
+}) => {
+  const chat = await chatWithReply(request, "Keyed", "Renamed soon.");
+  await openChat(page, chat);
+  await headerMore(page, chat.title).press("Enter");
+  const row = page.getByRole("menuitem", { name: "Rename…", exact: true });
+  await row.press("Enter");
+  const title = page.getByRole("textbox", { name: "Title", exact: true });
+  const renamed = unique("Renamed by Key");
+  await title.fill(renamed);
+  await title.press("Enter");
+  await expect(title).toBeHidden();
+  await expect(headerMore(page, renamed)).toBeFocused();
 });
 
 test("A confirmation and a select open plain from a press", async ({ page }) => {

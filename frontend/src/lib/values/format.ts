@@ -102,3 +102,6 @@ export const words = (v: string, sep: string) =>
     .split(sep)
     .map((s) => s.trim())
     .filter(Boolean);
+
+/** A file as people read it: its name without the extension. */
+export const fileTitle = (file: string) => file.replace(/\.[^.]+$/, "");

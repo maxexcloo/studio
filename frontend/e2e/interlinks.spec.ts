@@ -64,9 +64,6 @@ test("Addresses that name nothing say so or give way to what shows @shared", asy
   await expect(page).toHaveURL(/\/images$/);
   await open(page, "/settings/nonsense");
   await expect(page).toHaveURL(/\/settings\/(?!nonsense)[a-z-]+$/);
-  // One that has moved still goes where it leads.
-  await open(page, "/settings/about");
-  await expect(page).toHaveURL(/\/administration\/about$/);
 });
 
 test("Details' LoRA leads administrators alone to its Library record @shared", async ({

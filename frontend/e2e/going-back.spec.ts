@@ -53,6 +53,31 @@ test("Going back draws the page one returns to at once, with no other on the way
   expect(await framesBack(page)).toEqual(["Dream", "Images"]);
 });
 
+test("Going back before the composer's code has loaded still draws the page at once @shared", async ({
+  page,
+}) => {
+  await open(page, "/images");
+  await tab(page, "Dream").click();
+  await expect(page).toHaveURL(/\/dream$/);
+  // Going back to a gallery waits for this code, which a reload leaves to load again.
+  const read = Promise.withResolvers<void>();
+  await page.route(/\/assets\/dock-[^/]*\.js$/, async (route) => {
+    await read.promise;
+    await route.continue();
+  });
+  await page.reload();
+  await expect(page.locator('.page-view[aria-label="Dream"]')).not.toBeEmpty();
+  const frames = framesBack(page);
+  await expect(page).toHaveURL(/\/images$/);
+  // It comes only once frames have been painted since.
+  await page.evaluate(async () => {
+    for (let i = 0; i < 3; i++)
+      await new Promise((painted) => requestAnimationFrame(() => setTimeout(painted)));
+  });
+  read.resolve();
+  expect(await frames).toEqual(["Dream", "Images"]);
+});
+
 test("A viewer reloaded over a chat keeps that chat beneath it @shared", async ({
   page,
   request,

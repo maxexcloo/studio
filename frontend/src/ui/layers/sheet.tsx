@@ -10,7 +10,15 @@ import { Icon } from "../marks/icon";
 import { NoticeSlot } from "../notices/notice-slot";
 import { holdHeight } from "./held";
 import { Modal } from "./modal";
-import { backdropped, closeFocus, firstField, openFocus, topOnly, useOverlay } from "./overlay";
+import {
+  backdropped,
+  closeFocus,
+  firstField,
+  fromMenu,
+  openFocus,
+  topOnly,
+  useOverlay,
+} from "./overlay";
 import { createSheetMotion } from "./sheet-motion";
 
 type SheetProps = {
@@ -142,6 +150,7 @@ function Panel(
       <Dialog.Content
         ref={[
           props.motion.panel,
+          fromMenu,
           holdHeight(
             () => !!props.tall,
             () => !!props.fill,

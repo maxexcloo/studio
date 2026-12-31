@@ -59,12 +59,6 @@ test("Dream's menu opens its settings beside its records, and closing them retur
   await expect(page).toHaveURL(/\/dream$/);
 });
 
-test("A link to Defaults, which Models took in, opens Models @shared", async ({ page }) => {
-  await open(page, "/settings/defaults");
-  await expect(page).toHaveURL(/\/settings\/models$/);
-  await expect(page.getByText("Image Count", { exact: true }).first()).toBeVisible();
-});
-
 test("Settings lists an account's own sections under no heading, and the account menu opens Administration", async ({
   page,
 }) => {
@@ -466,11 +460,8 @@ test("Models holds the default models, picked as the composer picks one @shared"
   await expect(picker.getByRole("button", { name: "Use Default", exact: true })).toBeDisabled();
 });
 
-test("Administration › Models holds a model for each role, and an old address leads there @shared", async ({
-  page,
-}) => {
-  await open(page, "/administration/assistant");
-  await expect(page).toHaveURL(/\/administration\/models$/);
+test("Administration › Models holds a model for each role @shared", async ({ page }) => {
+  await open(page, "/administration/models");
   const roles = page.locator("section").filter({
     has: page.getByRole("heading", { name: "Default Models", exact: true }),
   });

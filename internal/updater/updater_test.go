@@ -1,12 +1,14 @@
 package updater
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,6 +16,7 @@ import (
 	"runtime"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -255,76 +258,70 @@ func TestReplaceBinaryWindowsRollbackAndCleanup(t *testing.T) {
 
 func TestAutoUpdateWaitsForIdle(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
-	exe := filepath.Join(dir, "studio")
+	exe := filepath.Join(t.TempDir(), "studio")
 	if err := os.WriteFile(exe, []byte("old"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	newBinary := []byte("new-binary")
 	sum := sha256.Sum256(newBinary)
 	asset, _ := AssetNameFor("studio", "linux", "amd64")
+	const host = "http://releases.example"
+	release, err := json.Marshal(releaseResponse{TagName: "2026.12.27.7600", Assets: []releaseAsset{
+		{Name: asset, BrowserDownloadURL: host + "/bin"},
+		{Name: "SHA256SUMS", BrowserDownloadURL: host + "/sums"},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string][]byte{
+		"/releases/latest": release,
+		"/sums":            fmt.Appendf(nil, "%s  %s\n", hex.EncodeToString(sum[:]), asset),
+		"/bin":             newBinary,
+	}
 
-	var srv *httptest.Server
-	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/releases/latest":
-			_ = json.NewEncoder(w).Encode(releaseResponse{
-				TagName: "2026.12.27.7600",
-				Assets: []releaseAsset{
-					{Name: asset, BrowserDownloadURL: srv.URL + "/bin"},
-					{Name: "SHA256SUMS", BrowserDownloadURL: srv.URL + "/sums"},
-				},
-			})
-		case "/sums":
-			fmt.Fprintf(w, "%s  %s\n", hex.EncodeToString(sum[:]), asset)
-		case "/bin":
-			_, _ = w.Write(newBinary)
+	// The clock moves only once the update has nothing left to do but wait, however slow the machine.
+	synctest.Test(t, func(t *testing.T) {
+		var idle, restarted atomic.Bool
+		var asked atomic.Int32
+		noExec := false
+		u := New(Options{
+			ExecutablePath: exe,
+			Version:        "2026.12.26.7564 (abc1234)",
+			Mode:           ModeAuto,
+			GOOS:           "linux",
+			GOARCH:         "amd64",
+			ReleaseURL:     host + "/releases/latest",
+			HTTPClient: &http.Client{Transport: answer(func(r *http.Request) (*http.Response, error) {
+				body, ok := files[r.URL.Path]
+				if !ok {
+					return nil, fmt.Errorf("nothing at %s", r.URL)
+				}
+				return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(bytes.NewReader(body)), ContentLength: int64(len(body)), Request: r}, nil
+			})},
+			Interval:     time.Hour,
+			StartupDelay: time.Second,
+			IdlePoll:     time.Second,
+			VerifyExec:   &noExec,
+			IsIdle:       func() bool { asked.Add(1); return idle.Load() },
+			OnRestart:    func() { restarted.Store(true) },
+		})
+		go u.Run(t.Context())
+
+		// While busy, the update keeps asking and must not install yet.
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		if got, _ := os.ReadFile(exe); restarted.Load() || string(got) != "old" || asked.Load() < 2 {
+			t.Fatalf("while jobs ran: restarted %v, binary %q, asked whether idle %d times", restarted.Load(), got, asked.Load())
 		}
-	}))
-	defer srv.Close()
 
-	var idle atomic.Bool
-	restarted := make(chan struct{}, 1)
-	noExec := false
-	u := New(Options{
-		ExecutablePath: exe,
-		Version:        "2026.12.26.7564 (abc1234)",
-		Mode:           ModeAuto,
-		GOOS:           "linux",
-		GOARCH:         "amd64",
-		ReleaseURL:     srv.URL + "/releases/latest",
-		HTTPClient:     srv.Client(),
-		Interval:       time.Hour,
-		StartupDelay:   5 * time.Millisecond,
-		IdlePoll:       15 * time.Millisecond,
-		VerifyExec:     &noExec,
-		IsIdle:         idle.Load,
-		OnRestart:      func() { restarted <- struct{}{} },
+		// Once idle, it installs and restarts.
+		idle.Store(true)
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		if got, _ := os.ReadFile(exe); !restarted.Load() || !bytes.Equal(got, newBinary) {
+			t.Fatalf("once idle: restarted %v, binary %q", restarted.Load(), got)
+		}
 	})
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go u.Run(ctx)
-
-	// While busy, update must not install yet.
-	time.Sleep(80 * time.Millisecond)
-	select {
-	case <-restarted:
-		t.Fatal("auto-update restarted while jobs were running")
-	default:
-	}
-
-	// Once idle, update installs and triggers restart.
-	idle.Store(true)
-	select {
-	case <-restarted:
-	case <-time.After(2 * time.Second):
-		t.Fatal("auto-update did not trigger restart after becoming idle")
-	}
-	got, _ := os.ReadFile(exe)
-	if string(got) != string(newBinary) {
-		t.Fatalf("binary = %q, want %q", got, newBinary)
-	}
 }
 
 func TestDevBuildRefusesAutoApplyWithoutForce(t *testing.T) {

@@ -408,7 +408,8 @@ test("A finger catches a page on its way and can send it back", async ({ page })
     window.requestAnimationFrame = (run) => frame((t) => run(slow(t)));
   });
   await left(page);
-  await page.waitForTimeout(200);
+  const lifted = await across(page, "Images");
+  await expect.poll(() => across(page, "Images")).toBeLessThan(lifted);
   const before = await across(page, "Images");
   expect(before).toBeLessThan(-200);
   expect(before).toBeGreaterThan(-400);

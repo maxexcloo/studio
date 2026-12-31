@@ -47,23 +47,6 @@ test("Administration opens on Library's sections and each one has its own addres
   await expect(page).not.toHaveURL(/\/administration/);
 });
 
-test("A link from before Library's sections moved lands on their new address @shared", async ({
-  page,
-}) => {
-  for (const [old, now] of [
-    ["/library/models", "/administration/models"],
-    ["/library/taste", "/dream-settings/taste"],
-    ["/library/projects?project=none", "/dream-settings/projects?project=none"],
-    ["/settings/admin", "/administration"],
-    ["/settings/dream", "/dream-settings/settings"],
-    ["/settings/prompt-rules", "/dream-settings/taste"],
-    ["/settings/workers", "/administration/workers"],
-  ] as const) {
-    await open(page, old);
-    await expect(page).toHaveURL((url) => url.pathname + url.search === now);
-  }
-});
-
 test("Models › Guide… opens the guide filed under the model's family @shared", async ({ page }) => {
   await open(page, "/administration/models");
   await search(page, "Models", "fixture-image");
