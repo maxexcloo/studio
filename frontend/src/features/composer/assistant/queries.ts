@@ -33,6 +33,7 @@ export const useChoices = (
 export const askIdeas = (body: {
   model: string;
   generationModel?: string;
+  loras: string[];
   referenceIds: number[];
   offered: string[];
 }) => api.request("POST /api/plugins/taste/prompts", { body });

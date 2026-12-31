@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	libraryloras "github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/library/templates"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
 	"github.com/maxexcloo/studio/internal/llm/rewriting"
@@ -99,7 +100,7 @@ func (s *Service) askChange(ctx context.Context, a accounts.Account, input Input
 				}
 			}
 		}
-		if change.LoRAs, err = s.aboutLoRAs(ctx, a, input.LoRAs); err != nil {
+		if change.LoRAs, err = libraryloras.About(ctx, s.Store, a, input.LoRAs); err != nil {
 			return Draft{}, err
 		}
 	}
