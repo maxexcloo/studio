@@ -124,6 +124,8 @@ func (s *Service) call(ctx context.Context, a accounts.Account, raw json.RawMess
 		Thinking     *string   `json:"thinking"`
 		Instructions *string   `json:"instructions"`
 		Variety      *string   `json:"variety"`
+		Enhance      *string   `json:"enhance"`
+		AddOns       *[]string `json:"enhance_add_ons"`
 		Temperature  *float64  `json:"temperature"`
 		TopP         *float64  `json:"top_p"`
 		Clear        []string  `json:"clear"`
@@ -192,6 +194,8 @@ func (s *Service) call(ctx context.Context, a accounts.Account, raw json.RawMess
 	}
 	for _, field := range args.Clear {
 		switch field {
+		case "enhance_add_ons":
+			preset.EnhanceAddOns = nil
 		case "temperature":
 			preset.Temperature = nil
 		case "top_p":
@@ -199,6 +203,9 @@ func (s *Service) call(ctx context.Context, a accounts.Account, raw json.RawMess
 		default:
 			return nil, plugin.Choose(clearable)
 		}
+	}
+	if args.AddOns != nil {
+		preset.EnhanceAddOns = args.AddOns
 	}
 	if args.Temperature != nil {
 		preset.Temperature = args.Temperature
@@ -209,6 +216,10 @@ func (s *Service) call(ctx context.Context, a accounts.Account, raw json.RawMess
 	set(&preset.Thinking, args.Thinking)
 	set(&preset.Instructions, args.Instructions)
 	set(&preset.Variety, args.Variety)
+	set(&preset.Enhance, args.Enhance)
+	if preset.Enhance == settings.EnhanceOff {
+		preset.Enhance = ""
+	}
 	set(&preset.Servers, args.Servers)
 	set(&preset.Uncensored, args.Uncensored)
 	if args.Everyone {

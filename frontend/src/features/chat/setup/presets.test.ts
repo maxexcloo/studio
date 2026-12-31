@@ -1,7 +1,14 @@
 import { expect, it } from "vitest";
 
 import type { ChatModel } from "../../../queries/models/assistant";
-import { activePreset, mergePresets, offeredPresets, setupOf, withPreset } from "./presets";
+import {
+  activePreset,
+  changeTo,
+  mergePresets,
+  offeredPresets,
+  setupOf,
+  withPreset,
+} from "./presets";
 
 const model = (id: string, more: Partial<ChatModel> = {}): ChatModel => ({
   id,
@@ -43,6 +50,8 @@ it("matches a chat to a preset until any part of its setup changes", () => {
     { instructions: "Answer at length." },
     { variety: "high" },
     { servers: ["a"] },
+    { enhance: "improve:tidy" },
+    { enhanceAddOns: ["guides"] },
     { temperature: 0 },
     { topP: 0.9 },
     { fallbackModel: "two" },
@@ -79,4 +88,24 @@ it("saves a preset in place of the one it was or shares a name with", () => {
     own[0],
     { name: "Editor", model: "one" },
   ]);
+});
+
+it("sets a chat up with a preset's Enhance, or back to its default where the preset has none", () => {
+  const sent = (preset: Parameters<typeof setupOf>[0]) =>
+    JSON.parse(JSON.stringify(changeTo(setupOf(preset)))) as Record<string, unknown>;
+  const plain = { name: "Plain", model: "one" };
+  expect(sent(plain)).toEqual({
+    model: "one",
+    thinking: "",
+    instructions: "",
+    variety: "",
+    enhance: "",
+    enhanceDefault: true,
+    servers: [],
+  });
+  expect(sent({ ...plain, enhance: "improve:tidy", enhanceAddOns: [] })).toMatchObject({
+    enhance: "improve:tidy",
+    enhanceAddOns: [],
+  });
+  expect(sent({ ...plain, enhanceAddOns: [] })).not.toHaveProperty("enhanceDefault");
 });

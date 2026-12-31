@@ -50,6 +50,7 @@ export const JOBS: Record<string, string> = {
   "dream-proposal": "Dream Proposal",
   "dream-review": "Dream Review",
   dream: "Dream",
+  "enhance-batch": "Enhance Batch",
   fix: "Fix",
   "gallery-title": "Gallery Title",
   guide: "Guide",
@@ -74,6 +75,7 @@ export const JOBS: Record<string, string> = {
   "taste-ideas": "Taste Ideas",
   "taste-themes": "Taste Themes",
   "taste-tidy": "Taste Tidy",
+  "template-pick": "Template Pick",
   title: "Chat Title",
   vary: "Vary",
 };

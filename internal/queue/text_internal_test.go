@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -74,6 +75,60 @@ func TestPersonsTextStopsDream(t *testing.T) {
 	f.q.mu.Unlock()
 	if stopped != 1 {
 		t.Fatalf("Dream's job gave way %d times, want 1", stopped)
+	}
+}
+
+// A job stopped for people's work waits twice as long, however often it was stopped.
+func TestAStoppedJobWaitsTwiceAsLongAtMost(t *testing.T) {
+	f := newAffinityFixture(t)
+	f.q.SetQuiet(10 * time.Minute)
+	f.q.Attend()
+	for stopped, want := range map[int]time.Duration{0: 10 * time.Minute, 1: 20 * time.Minute, 5: 20 * time.Minute} {
+		f.q.mu.Lock()
+		f.q.stopped[7] = stopped
+		f.q.mu.Unlock()
+		until, err := f.q.QuietUntil(t.Context(), 7)
+		if waits := until.Sub(time.UnixMilli(f.q.Attended())); err != nil || waits != want {
+			t.Errorf("stopped %d times, it waits %v, %v; want %v", stopped, waits, err, want)
+		}
+	}
+}
+
+// A stopped job's longer wait holds back no other, whichever was placed first.
+func TestAStoppedJobHoldsBackNoOther(t *testing.T) {
+	for _, stopped := range []int64{1, 2} {
+		synctest.Test(t, func(t *testing.T) {
+			f := newAffinityFixture(t)
+			f.q.SetQuiet(5 * time.Minute)
+			f.q.stopped[stopped] = 1
+			f.q.Attend()
+			f.admit("warm", "dream")
+			f.admit("warm", "dream")
+			started := func() int {
+				synctest.Wait()
+				return len(f.provider.started)
+			}
+			time.Sleep(4 * time.Minute)
+			if n := started(); n != 0 {
+				t.Fatalf("%d jobs started within the quiet", n)
+			}
+			time.Sleep(2 * time.Minute)
+			if n := started(); n != 1 {
+				t.Fatalf("%d jobs started once the quiet had passed, want 1", n)
+			}
+			if got := f.next(); got == stopped {
+				t.Fatalf("job %d started, though it was stopped", got)
+			}
+			f.provider.finish <- struct{}{}
+			time.Sleep(3 * time.Minute)
+			if n := started(); n != 0 {
+				t.Fatal("the stopped job should wait twice as long")
+			}
+			time.Sleep(2 * time.Minute)
+			if n := started(); n != 1 {
+				t.Fatal("the stopped job should start once twice the quiet has passed")
+			}
+		})
 	}
 }
 

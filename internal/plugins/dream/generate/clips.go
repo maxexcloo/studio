@@ -39,7 +39,7 @@ func (b builder) chatBases() ([]learn.Base, error) {
 	for i, c := range chats {
 		ids[i] = c.ID
 	}
-	bases, err := learn.BasesIn(b.ctx, b.tx, b.account.ID, "image", "animate", learn.BasePool, true, ids)
+	bases, err := learn.BasesIn(b.ctx, b.tx, b.account.ID, learn.BasePool, ids)
 	return b.usable(slices.DeleteFunc(bases, func(x learn.Base) bool { return x.Standing == learn.MadeStanding })), err
 }
 
@@ -143,7 +143,7 @@ func (b builder) animate() (wire.Card, error) {
 
 // animated is animate's clip from limit of the images it may animate, or all of them for -1.
 func (b builder) animated(limit int) (wire.Card, error) {
-	bases, err := learn.LikedBases(b.ctx, b.tx, b.account.ID, "image", "animate", limit, true, b.savedSites()...)
+	bases, err := learn.LikedBases(b.ctx, b.tx, b.account.ID, limit, b.savedSites()...)
 	if err != nil {
 		return wire.Card{}, err
 	}
@@ -184,8 +184,15 @@ func (b builder) animating(bases []learn.Base, from string) (wire.Card, error) {
 		if p != nil {
 			c.ProjectID = &p.ID
 		}
-		c.Clip = wire.ClipWriting{Opening: source.ID, Theme: theme.Instruction}
-		c.Clip.Decided, c.Clip.Talk = theme.Decides()
+		c.Clip = wire.ClipWriting{Opening: source.ID}
+		if theme.Pick {
+			if c.Clip.Choice, err = theme.Choice(b.ctx, b.s.Store, b.account, "", b.rng); err != nil {
+				return wire.Card{}, err
+			}
+		} else {
+			c.Clip.Theme = theme.Instruction
+			c.Clip.Decided, c.Clip.Talk = theme.Decides()
+		}
 		in := wire.Inputs{SourceID: source.ID, Model: b.mix.Model(b.drafts(models), b.learnt.Scores, b.rng), References: []int64{source.ID}}
 		if b.exploring {
 			if other := b.mix.Explore(models, in.Model, b.settings.Exploration, b.rng); other != "" {
@@ -209,13 +216,11 @@ func (b builder) animating(bases []learn.Base, from string) (wire.Card, error) {
 		} else if b.steering.On {
 			learn.Prefer(params, in.Model, b.learnt)
 		}
-		// LoRAs are offered to the motion writer rather than bolted onto the image blindly.
-		if p == nil || !p.Constraints.NoLoRAs {
-			if offered := b.offer(slices.DeleteFunc(slices.Clone(b.catalogue[in.Model]), func(name string) bool {
-				return p != nil && !p.Constraints.Allows(name) || b.learnt.LoRAs.Conflict(nil, name, prompt) != ""
-			})); len(offered) > 0 {
-				c.Clip.Offered, c.Clip.Known, in.Offered = offered, b.learnt.LoRAs, learn.Names(offered)
-			}
+		// LoRAs but a project's own are offered to the motion writer rather than bolted onto the image blindly.
+		if own := b.preferred(p, in.Model, prompt); own != nil {
+			params["loras"] = own
+		} else if offered := b.offer(b.fitting(p, b.catalogue[in.Model], prompt)); len(offered) > 0 {
+			c.Clip.Offered, c.Clip.Known, in.Offered = offered, b.learnt.LoRAs, learn.Names(offered)
 		}
 		if len(params) > 0 {
 			in.Params = params

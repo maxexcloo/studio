@@ -44,13 +44,13 @@ func TestComparisonsKeepTheirShareAndTurns(t *testing.T) {
 	}
 	// Sides follow the model's grid: 16 unless its card says otherwise, 32 for Qwen-Image.
 	params := map[string]any{"size": "1024x1024"}
-	requests.ApplyLimits(params, wire.Project{Constraints: wire.Constraints{Aspects: []string{"landscape"}}}, "image", true, 0, capability.Set{SizeMultiple: 32})
+	requests.ApplyLimits(params, wire.Project{Constraints: wire.Constraints{Aspects: []string{"landscape"}}}, "image", 0, capability.Set{SizeMultiple: 32})
 	if params["size"] != "1248x832" {
 		t.Fatalf("landscape size on a 32 grid: %v", params["size"])
 	}
 	// A request naming no size keeps the model's own canvas, not a megapixel.
 	params = map[string]any{}
-	requests.ApplyLimits(params, wire.Project{Constraints: wire.Constraints{Aspects: []string{"square"}}}, "image", true, 0, capability.Set{DefaultSize: "1536x1536"})
+	requests.ApplyLimits(params, wire.Project{Constraints: wire.Constraints{Aspects: []string{"square"}}}, "image", 0, capability.Set{DefaultSize: "1536x1536"})
 	if params["size"] != "1536x1536" {
 		t.Fatalf("square size at the model's own canvas: %v", params["size"])
 	}
@@ -82,9 +82,10 @@ func TestProjectThemesGiveTheWriterAndTheVideoModelTheirLines(t *testing.T) {
 		if theme.Pick {
 			names = names[:1]
 		}
-		direction, err := theme.Direction(ctx, db, b.account, "", draws())
-		if err != nil {
-			t.Fatal(err)
+		direction := theme.Direction()
+		if theme.Pick {
+			// It is chosen as the clip is written.
+			direction = theme.Instruction
 		}
 		for _, stored := range names {
 			b.rng = draws()

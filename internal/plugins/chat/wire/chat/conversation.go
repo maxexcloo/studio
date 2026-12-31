@@ -42,6 +42,11 @@ type Conversation struct {
 	Thinking string `json:"thinking,omitempty"`
 	// Variety is how far a batch's prompts differ from one another: low or high; empty is between.
 	Variety string `json:"variety,omitempty"`
+	// Enhance is the Improve Prompt style the chat's prompts are rewritten with before they queue, empty
+	// for off, and EnhanceAddOns its own add-ons, unset while it follows the account's Follow Guides
+	// (settings.Preferences.ChatAddOns).
+	Enhance       string    `json:"enhance,omitempty"`
+	EnhanceAddOns *[]string `json:"enhanceAddOns,omitempty"`
 	// Temperature and TopP are how freely the preset the chat was set up with has it write, unset for
 	// the model's own, and FallbackModel answers where Model fails or refuses.
 	Temperature   *float64 `json:"temperature,omitempty"`

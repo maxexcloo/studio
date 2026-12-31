@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { expect, isPhone, open, test } from "./fixtures";
-import { createChat, messageBox, openChat, send } from "./helpers-chat";
+import { chatWithReply, createChat, log, messageBox, openChat, send } from "./helpers-chat";
 
 type Models = { data: object[]; default: string; unavailable: boolean };
 
@@ -112,4 +112,34 @@ test("Cloud models are offered while Radiance is out of reach, and never chosen 
   await expect(
     picker.getByRole("button", { name: "Fixture Chat", exact: true }).first(),
   ).toBeVisible();
+});
+
+test("A chat that couldn't load comes back once online or by Try Again, and gives way to another @shared", async ({
+  page,
+  request,
+}) => {
+  const chat = await chatWithReply(request, "Unreached", "Here after all.");
+  const other = await chatWithReply(request, "Reached", "Here already.");
+  let refused = true;
+  await page.route(`**/api/plugins/chat/conversations/${chat.id}?before=0`, (route) =>
+    refused ? route.fulfill({ status: 400, json: { error: "Not now" } }) : route.fallback(),
+  );
+  const lost = page.getByText("Couldn't load this chat.", { exact: true });
+  const back = log(page).getByText("Here after all.", { exact: true });
+  await open(page, `/chat/${chat.id}`);
+  await expect(lost).toBeVisible();
+  await page.getByRole("link", { name: new RegExp(`^${other.title} `) }).click();
+  await expect(log(page).getByText("Here already.", { exact: true })).toBeVisible();
+  await expect(lost).toBeHidden();
+  await page.goBack();
+  await expect(lost).toBeVisible();
+  refused = false;
+  await page.evaluate(() => dispatchEvent(new Event("online")));
+  await expect(back).toBeVisible();
+  refused = true;
+  await page.reload();
+  await expect(lost).toBeVisible();
+  refused = false;
+  await page.getByRole("button", { name: "Try Again", exact: true }).click();
+  await expect(back).toBeVisible();
 });

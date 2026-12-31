@@ -220,7 +220,7 @@ func TestImportsStartWorkWhereDreamLearnsFromTheirSite(t *testing.T) {
 		want  int
 	}{{nil, 0}, {[]string{"civitai"}, 0}, {[]string{"reddit"}, 1}} {
 		g.Read(func(ctx context.Context, tx *sql.Tx) error {
-			bases, err := learn.LikedBases(ctx, tx, g.A.ID, "image", "animate", 20, true, c.sites...)
+			bases, err := learn.LikedBases(ctx, tx, g.A.ID, 20, c.sites...)
 			if len(bases) != c.want || c.want > 0 && (bases[0].Standing != "saved" || bases[0].ID != id) {
 				t.Errorf("from %v: %+v", c.sites, bases)
 			}

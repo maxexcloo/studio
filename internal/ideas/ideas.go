@@ -129,6 +129,9 @@ type Plan struct {
 	Lost []string
 }
 
+// ByMeaning is how Detail says that an embedding model compared the ideas.
+const ByMeaning = "compared by meaning"
+
 // Detail says how the ideas were chosen and what was lost, for Prompt History.
 func (p Plan) Detail() string {
 	var parts []string
@@ -136,7 +139,7 @@ func (p Plan) Detail() string {
 	case p.Listed:
 		parts = append(parts, "As the request listed them")
 	case p.Given > len(p.Ideas) && p.Compared != "":
-		parts = append(parts, fmt.Sprintf("Kept %d of %d ideas, compared by meaning with %s", len(p.Ideas), p.Given, modelnames.FromID(p.Compared)))
+		parts = append(parts, fmt.Sprintf("Kept %d of %d ideas, "+ByMeaning+" with %s", len(p.Ideas), p.Given, modelnames.FromID(p.Compared)))
 	case p.Given > len(p.Ideas):
 		parts = append(parts, fmt.Sprintf("Kept %d of %d ideas, compared by words", len(p.Ideas), p.Given))
 	}
@@ -272,11 +275,11 @@ func (b Brief) messages(asked int, overused []string) []radiance.ChatMessage {
 	what := map[string]string{"image": "a still picture, one moment in a single frame", "video": "a few seconds of moving footage in which something happens"}[b.Kind]
 	guide := ""
 	if b.Kind == "video" && b.Guide != "" {
-		guide = "Its prompting guide, only for what it can show and move; write no prompt yet:\n" + b.Guide
+		guide = "Its prompting guide, only for what it can show and move:\n" + b.Guide
 	}
-	particular, start, yours := "what this person and this request call for that no other would", "each from a different starting point in what they like, what is asked for or what the model does well", "the ideas are yours, for this person"
+	particular, yours := "this person and this request", "the ideas are yours, for this person"
 	if b.Opens != "" {
-		particular, start, yours = "what is particular to what the ideas start from, and what the request calls for, that no other would have", "each growing out of something different in what they start from", "what happens next is yours to choose"
+		particular, yours = "what the ideas start from and this request", "what happens next is yours to choose"
 	}
 	listed := `Where the request itself lists the separate things to make, name exactly those, in its order, and set "listed" to true.`
 	if b.Whole {
@@ -287,10 +290,10 @@ func (b Brief) messages(asked int, overused []string) []radiance.ChatMessage {
 		counted, count = fmt.Sprintf(`Where the request says how many it wants, set "count" to that number and name %d times as many ideas; otherwise leave "count" at 0.`, perIdea), ` "count": 0,`
 	}
 	system := prompts.Lines(
-		fmt.Sprintf("Name %d ideas for what the person asks for. Another writer turns some of them into finished prompts, each alone, so write no prompt yet: give each in at most 40 particular words, complete without the others.", asked),
+		fmt.Sprintf("Name %d ideas for what the person asks for, each in at most 40 particular words. Another writer turns some of them into prompts, each alone, so each is complete without the others.", asked),
 		prompts.Lines(b.Goal, line("Each idea is for ", what)),
-		`Think first, briefly, in "notes": `+particular+`, and which first answers anyone would be given, to set aside. Read the register from the request, the pictures and their taste, from quiet to wild, and keep to it.`,
-		"Keep everything the request settles in every idea, and nothing it rules out. Make the ideas as unlike one another as it leaves room for, "+start+", and each something that would really happen there or in the world the request imagines. Anyone shown is an adult unless the request says otherwise.",
+		`Think first, briefly, in "notes": what is particular to `+particular+`, and which answers anyone would be given, to set aside.`,
+		"Every idea keeps all the request settles, in its own register, from quiet to wild. Make them as unlike one another as that leaves room for, each something that would really happen there or in the world the request imagines. Anyone shown is an adult unless the request says otherwise.",
 		listed,
 		counted,
 		prompts.Data("the request, what the ideas start from, the prompt to vary, its context, their taste and their liked and recent work"),
@@ -308,7 +311,7 @@ func (b Brief) messages(asked int, overused []string) []radiance.ChatMessage {
 	if text := prompts.Taste(b.Taste); text != "" {
 		user = append(user, text)
 	}
-	add("Work they liked, as evidence of their taste and never a scene to repeat:", b.Likes, shownLikes)
+	add("Work they liked, for their taste and never to repeat:", b.Likes, shownLikes)
 	habits := "Their recent work overuses these, so go elsewhere wherever the request leaves it open, without mentioning them:"
 	if b.Opens != "" {
 		habits = "These keep happening in their recent clips, so have something else happen wherever the request leaves it open, without mentioning them:"

@@ -31,13 +31,13 @@ func (b builder) history(w *writer.Writing) error {
 			}
 		}
 	}
-	if w.Recent, err = core.Column(b.ctx, b.tx, `SELECT prompt FROM dream_cards WHERE account_id=? AND source IN ('explore','taste','project','steer')
+	if w.Recent, err = core.Column(b.ctx, b.tx, `SELECT prompt FROM dream_cards WHERE account_id=? AND source IN ('explore','taste','project','steer','comparison')
 		AND status!='withdrawn' ORDER BY id DESC LIMIT ?`, b.account.ID, writer.RecentIdeas); err != nil {
 		return err
 	}
 	if w.Project != nil {
 		// The project's own come first, as ideas are kept furthest from the latest shown.
-		own, err := core.Column(b.ctx, b.tx, `SELECT prompt FROM dream_cards WHERE account_id=? AND project_id=? AND source IN ('explore','taste','project','steer')
+		own, err := core.Column(b.ctx, b.tx, `SELECT prompt FROM dream_cards WHERE account_id=? AND project_id=? AND source IN ('explore','taste','project','steer','comparison')
 			AND status!='withdrawn' ORDER BY id DESC LIMIT ?`, b.account.ID, w.Project.ID, projects.ProjectIdeas)
 		if err != nil {
 			return err

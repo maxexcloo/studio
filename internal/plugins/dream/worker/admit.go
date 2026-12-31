@@ -49,9 +49,7 @@ func (s *Service) admit(ctx context.Context, a accounts.Account, version int64, 
 		var actual int64
 		err = tx.QueryRowContext(ctx, `UPDATE dream_cards SET status='generating',error='' WHERE id=?1 AND account_id=?2
 		    AND status='pending' AND (?3=0 OR (SELECT count(*) FROM dream_cards c WHERE c.account_id=?2 AND c.status='ready'
-		    AND `+core.Apart+`=?4 AND (?4 OR c.kind=?5)) < ?3)
-		    AND (NOT ?4 OR ?5!='video' OR (SELECT count(*) FROM dream_cards c WHERE c.account_id=?2 AND c.status='ready'
-		    AND c.kind='video' AND `+core.Apart+`=1) < ?6) RETURNING id`, pending.ID, id, lane, comparison, pending.Kind, core.VideoComparisonUnseen).Scan(&actual)
+		    AND `+core.Apart+`=?4 AND (?4 OR c.kind=?5)) < ?3) RETURNING id`, pending.ID, id, lane, comparison, pending.Kind).Scan(&actual)
 		if errors.Is(err, sql.ErrNoRows) {
 			return core.ErrConflict
 		}
@@ -84,6 +82,7 @@ func (s *Service) admit(ctx context.Context, a accounts.Account, version int64, 
 		}
 		return s.admissionFailed(ctx, id, pending.ID, err)
 	}
+	s.passed.Delete(kindOf{id, pending.Kind})
 	// The next step fills another GPU or writes ahead.
 	s.Signal(id)
 	if err := s.tellGenerating(ctx, id, pending.ID); err != nil {

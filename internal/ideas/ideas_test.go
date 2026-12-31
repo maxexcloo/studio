@@ -356,7 +356,7 @@ func TestIdeasStartFromWhatTheBriefOpensOn(t *testing.T) {
 		if _, err := (Compiler{Ask: w.ask}).Choose(t.Context(), Brief{Opens: opens}, 1); err != nil {
 			t.Fatal(err)
 		}
-		if system, user := w.asked[0].Content, w.asked[1].Content; !strings.HasSuffix(user, want) || strings.Contains(system, "a different starting point in what they like") != (opens == "") {
+		if system, user := w.asked[0].Content, w.asked[1].Content; !strings.HasSuffix(user, want) || strings.Contains(system, "this person and this request") != (opens == "") {
 			t.Errorf("opening on %q asked:\n%s\n%s", opens, system, user)
 		}
 	}

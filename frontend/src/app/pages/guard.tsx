@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { createSignal, Errored, Match, onCleanup, Switch } from "solid-js";
+import { createEffect, createSignal, Errored, Match, onCleanup, Switch } from "solid-js";
 
 import { StudioError } from "../../api/client";
 import { chunkFailed, reloadForChunk, update } from "../../pwa/register";
@@ -80,7 +80,8 @@ function newBuild(look: Look = {}) {
 /**
  * Catches a failed query below it with a line and Try Again, which refetches what failed; `compact`
  * is one small line for toolbars and footers, `bare` Try Again alone where a line beside it has no
- * room, and `gone` what a 404 shows instead.
+ * room, `gone` what a 404 shows instead, and `of` which one is shown, where another may take its
+ * place in the same boundary.
  */
 export function Guard(props: {
   what: string;
@@ -88,6 +89,7 @@ export function Guard(props: {
   class?: string;
   compact?: boolean;
   gone?: JSX.Element;
+  of?: string;
   children: JSX.Element;
 }) {
   return (
@@ -96,6 +98,12 @@ export function Guard(props: {
         // The one place a caught failure is named, for a person's console and a test's trace.
         // oxlint-disable-next-line no-console
         console.error(error());
+        createEffect(
+          () => props.of,
+          (_now, was) => {
+            if (was !== undefined) reset();
+          },
+        );
         if (props.gone && error() instanceof StudioError && (error() as StudioError).status === 404)
           return props.gone;
         const { again, show } = recovery(error(), reset);

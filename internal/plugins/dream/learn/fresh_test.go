@@ -11,16 +11,30 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
 )
 
-func shelfBases(g dreamtest.Shelf, kind, source string) (ids []int64) {
+func shelfBases(g dreamtest.Shelf) (ids []int64) {
 	g.T.Helper()
 	g.Read(func(ctx context.Context, tx *sql.Tx) error {
-		bases, err := LikedBases(ctx, tx, g.A.ID, kind, source, 100, true)
+		bases, err := LikedBases(ctx, tx, g.A.ID, 100)
 		for _, b := range bases {
 			ids = append(ids, b.ID)
 		}
 		return err
 	})
 	return ids
+}
+
+// A picture an idea under way follows starts no clip until that idea is made; one its writer was only shown does.
+func TestAPictureAndAClipNeverStartFromOneLikeTogether(t *testing.T) {
+	t.Parallel()
+	for status, waits := range map[string]bool{"pending": true, "generating": true, "ready": false, "withdrawn": false} {
+		g := dreamtest.NewShelf(t)
+		followed, other := g.Image("a pier ", dreamtest.Star), g.Image("a reef", dreamtest.Star)
+		g.Card("image", "taste", status, map[string]any{"inputs": `{"likes":["a pier","a reef"]}`})
+		got := shelfBases(g)
+		if slices.Contains(got, followed) == waits || !slices.Contains(got, other) {
+			t.Errorf("with the idea %s, clips may start from %v, of %d and %d", status, got, followed, other)
+		}
+	}
 }
 
 // A picture counts as animated through any picture it was made from or that was made from it, a new scene
@@ -78,7 +92,7 @@ func TestAnAnimatedPictureIsNeverAnimatedAgain(t *testing.T) {
 			g := dreamtest.NewShelf(t)
 			picture := g.Image("a lantern", map[string]any{"verdict": "star"})
 			c.animate(g, picture)
-			if got := shelfBases(g, "image", "animate"); slices.Contains(got, picture) != c.again {
+			if got := shelfBases(g); slices.Contains(got, picture) != c.again {
 				t.Errorf("animated again: %t, want %t", !c.again, c.again)
 			}
 		})
@@ -90,7 +104,7 @@ func TestAnAnimatedPictureIsNeverAnimatedAgain(t *testing.T) {
 				g := dreamtest.NewShelf(t)
 				picture := g.Image("a lantern", map[string]any{"verdict": "star"})
 				g.Card("video", source, status, map[string]any{"inputs": fmt.Sprintf(`{"referenceIds":[%d]}`, picture)})
-				if got := shelfBases(g, "image", "animate"); slices.Contains(got, picture) != again {
+				if got := shelfBases(g); slices.Contains(got, picture) != again {
 					t.Errorf("animated again: %t, want %t", !again, again)
 				}
 			})
@@ -138,35 +152,11 @@ func TestEachSourceIsUsedOnce(t *testing.T) {
 	g.Choose(g.Card("image", "explore", "decided", nil), g.Image("discarded", nil), "pass")
 
 	pair := func(ids []int64) []int64 { slices.Sort(ids); return ids }
-	got := shelfBases(g, "image", "animate")
+	got := shelfBases(g)
 	if len(got) != 9 || got[0] != liked || !slices.Equal(pair(got[1:3]), pair([]int64{accepted, collection})) ||
 		!slices.Equal(pair(got[3:5]), pair([]int64{composed, imported})) || !slices.Equal(got[5:], []int64{once, onceLately, twice, often}) {
 		t.Fatalf("bases %v, want liked %d, accepted %d and collected %d, composed %d and imported %d, then %v", got,
 			liked, accepted, collection, composed, imported, []int64{once, onceLately, twice, often})
-	}
-	// An import has neither the model nor the settings a comparison runs on.
-	if got := shelfBases(g, "image", "comparison"); len(got) != 8 || slices.Contains(got, imported) {
-		t.Fatalf("a comparison may start from %v", got)
-	}
-}
-
-// A side of a comparison, once liked, starts no other comparison, nor does a side of one made from it; it may
-// still get its first video.
-func TestAComparisonsSideStartsNoOther(t *testing.T) {
-	t.Parallel()
-	g := dreamtest.NewShelf(t)
-	source := g.Image("a pier", dreamtest.Star)
-	if got := shelfBases(g, "image", "comparison"); !slices.Equal(got, []int64{source}) {
-		t.Fatalf("a liked picture should be compared: %v", got)
-	}
-	g.Card("image", "comparison", "decided", map[string]any{"source_id": source, "created_at": 1})
-	side := g.Image("a side", map[string]any{"verdict": "star", "origin": "dream", "parent_id": source})
-	g.Image("a side's side", map[string]any{"verdict": "star", "origin": "dream", "parent_id": side})
-	if got := shelfBases(g, "image", "comparison"); len(got) != 0 {
-		t.Errorf("a comparison would start from %v, of a line already compared", got)
-	}
-	if got := shelfBases(g, "image", "animate"); !slices.Contains(got, side) {
-		t.Errorf("a liked side should still get its video: %v", got)
 	}
 }
 
@@ -180,7 +170,7 @@ func TestPlainImagesAreNotStarved(t *testing.T) {
 	plain := []int64{g.Image("plain", dreamtest.Star), g.Image("plainer", dreamtest.Star)}
 	led := 0
 	for range 30 {
-		got := shelfBases(g, "image", "animate")
+		got := shelfBases(g)
 		if !slices.Contains(got[:4], plain[0]) || !slices.Contains(got[:4], plain[1]) {
 			t.Fatalf("the plain images wait behind the chat's: %v", got[:4])
 		}

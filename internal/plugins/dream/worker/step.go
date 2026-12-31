@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/generate"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
@@ -30,7 +31,7 @@ const yieldPoll = 30 * time.Second
 type snapshot struct {
 	state wire.AccountState
 	// pending are the cards waiting to run, and savedLately the kinds that made a saved card lately, whose
-	// saved cards let the rest go ahead. stale are the saved cards to withdraw.
+	// saved cards let the rest go ahead. stale are the saved cards and outdated picks to withdraw.
 	pending     []wire.Card
 	savedLately map[string]bool
 	stale       []int64
@@ -38,7 +39,10 @@ type snapshot struct {
 	lapsed     []int64
 	deck       wire.DeckCounts
 	generating int
-	allowance  map[string]wire.Quota
+	// queued are the jobs of the cards generating, where Radiance has been sent none of them yet and the cloud
+	// has none.
+	queued    []int64
+	allowance map[string]wire.Quota
 	// peopleJob is when anyone's non-Dream work last changed, and peopleActive whether any such
 	// job still waits or runs.
 	peopleJob    int64
@@ -98,6 +102,9 @@ func (s *Service) read(ctx context.Context, a accounts.Account) (snapshot, error
 		    FROM dream_cards WHERE account_id=?1`, account).Scan(&v.generating, &v.peopleJob, &v.peopleActive); err != nil {
 			return err
 		}
+		if v.queued, err = onlyQueued(ctx, tx, account); err != nil {
+			return err
+		}
 		// Someone writing in the composer or Chat is here as much as their last job.
 		v.peopleJob = max(v.peopleJob, s.Queue.Attended())
 		if v.run, err = s.learn.ReadRun(ctx, tx, account); err != nil {
@@ -115,6 +122,11 @@ func (s *Service) read(ctx context.Context, a accounts.Account) (snapshot, error
 		if v.stale, err = staleSaved(ctx, tx, account, s.SavedSites(v.state.Settings)); err != nil {
 			return err
 		}
+		outdated, err := outdatedPicks(ctx, tx, account)
+		if err != nil {
+			return err
+		}
+		v.stale = append(v.stale, outdated...)
 		// Each kind, provider and the saved cards have their own room, so many of one never hide the others.
 		// A clip written without a picture goes after those that animate one they like (card.plain).
 		rows, err := tx.QueryContext(ctx, `SELECT id,format,members,source,kind,prompt,reason,source_id,parent_card,project_id,provider,inputs
@@ -161,6 +173,50 @@ func (v snapshot) idleDue(delay time.Duration, now time.Time) time.Time {
 		return due
 	}
 	return time.Time{}
+}
+
+// onlyQueued are the jobs of the cards generating while every one still waits in Studio's queue for Radiance, so
+// nothing is being made; none otherwise.
+func onlyQueued(ctx context.Context, tx *sql.Tx, account int64) ([]int64, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT j.id,j.status='queued' AND j.provider='radiance' FROM dream_cards c JOIN dream_jobs d ON d.card_id=c.id JOIN jobs j ON j.id=d.job_id
+	    WHERE c.account_id=? AND c.status='generating' AND d.active=1 AND j.status IN ('queued','running','cancelling')`, account)
+	if err != nil {
+		return nil, err
+	}
+	busy := false
+	ids, err := database.Collect(rows, func(rows *sql.Rows) (id int64, err error) {
+		var waits bool
+		err = rows.Scan(&id, &waits)
+		busy = busy || !waits
+		return id, err
+	})
+	if busy {
+		return nil, err
+	}
+	return ids, err
+}
+
+// heldUntil is when the first of the jobs that wait in the queue may start, zero where people don't hold them.
+func (s *Service) heldUntil(ctx context.Context, v snapshot, now time.Time) (time.Time, error) {
+	var first time.Time
+	for _, job := range v.queued {
+		until, err := s.Queue.QuietUntil(ctx, job)
+		if err != nil {
+			return time.Time{}, err
+		}
+		if first.IsZero() || until.Before(first) {
+			first = until
+		}
+	}
+	if len(v.queued) > 0 {
+		if due := v.idleDue(s.Settings.Idle(), now); due.After(first) {
+			first = due
+		}
+	}
+	if !first.After(now) {
+		return time.Time{}, nil
+	}
+	return first, nil
 }
 
 // savedEvery is how many cards of a kind Dream makes for each saved card, while it has others to make.
@@ -252,6 +308,18 @@ func (s *Service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 	// card ahead for each kind, so the next starts as soon as one finishes.
 	ahead := v.generating > 0 && v.generating >= s.Slots(ctx)
 	now := time.Now()
+	// It says so while all it has started waits for people, rather than look busy.
+	var idle time.Time
+	if ahead {
+		if idle, err = s.heldUntil(ctx, v, now); err == nil && !idle.IsZero() {
+			err = s.wait(ctx, id, state.Version, idle, queue.WaitingForIdle)
+		} else if err == nil && state.Status == core.Waiting && state.Error == queue.WaitingForIdle {
+			err = s.transition(ctx, id, state.Version, core.Learning, "", time.Time{})
+		}
+		if err != nil {
+			return err
+		}
+	}
 	if err := s.review.UpscaleNext(ctx, a, state, v.idleDue(s.Settings.Idle(), now).IsZero(), now); err != nil {
 		return err
 	}
@@ -310,8 +378,17 @@ func (s *Service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 	// Judging what waits lets a kind with nothing else to make go on.
 	blocked := comparisonsFull && state.Effective.MixComparisons > 0 || slices.ContainsFunc(kinds, kindFull)
 	if comparisonsFull || state.Effective.MixComparisons == 0 {
-		open := slices.DeleteFunc(slices.Clone(kinds), kindFull)
+		open := slices.DeleteFunc(slices.Clone(kinds), func(kind string) bool {
+			if kindFull(kind) {
+				s.passesOver(id, kind, waitsUnseen)
+			}
+			return kindFull(kind)
+		})
 		if len(kinds) > 0 && len(open) == 0 {
+			// What it has started still waits for people, whatever it can't add.
+			if !idle.IsZero() {
+				return nil
+			}
 			return s.transition(ctx, id, state.Version, core.Waiting, unseen, time.Time{})
 		}
 		kinds = open
@@ -330,18 +407,13 @@ func (s *Service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 			return s.poll(ctx, id, state.Version, bareRetry, "Nothing to Make")
 		}
 	}
-	// Kinds with a card already waiting go first, or last while Dream writes ahead; an unfinished
-	// run keeps its kind first.
+	// The kind furthest behind goes first, whichever has a card waiting, so one never holds back the other;
+	// while Dream writes ahead, those with none written do.
 	has := func(kind string) bool {
 		return slices.ContainsFunc(v.pending, func(c wire.Card) bool { return c.Kind == kind })
 	}
-	if ahead || len(kinds) == 0 || kinds[0] != v.run.Kind || !v.run.Continues(v.run.Kind) || s.Home(ctx, state, v.run.Kind) != provenance.ProviderRadiance {
-		slices.SortStableFunc(kinds, func(x, y string) int {
-			if ahead {
-				return boolOrder(has(x)) - boolOrder(has(y))
-			}
-			return boolOrder(has(y)) - boolOrder(has(x))
-		})
+	if ahead {
+		slices.SortStableFunc(kinds, func(x, y string) int { return boolOrder(has(x)) - boolOrder(has(y)) })
 	}
 	if len(kinds) == 0 {
 		for _, kind := range []string{"image", "video"} {
@@ -391,7 +463,7 @@ func (s *Service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 	allowance := v.allowance[kind]
 	full := func(source string) bool {
 		if source == "comparison" {
-			return comparisonsFull || (kind == "video" && v.deck.Video.Comparisons >= core.VideoComparisonUnseen)
+			return comparisonsFull
 		}
 		return kindFull(kind)
 	}
@@ -439,40 +511,6 @@ func (s *Service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 		return s.generate.Propose(ctx, a, state, kind, provider, selected, extra, cards, available, catalogue, families, confirmed,
 			s.generate.Shapes(ctx, a, kind, provider, selected, cards), *lean, full, before)
 	}
-	// While nobody is here and a Radiance model writes, Dream writes a run before making it.
-	if writer := s.localWriter(ctx, a); writer != "" && !ahead && provider == provenance.ProviderRadiance {
-		written := 0
-		for _, c := range v.pending {
-			if fits(c) {
-				written++
-			}
-		}
-		// The run's model is chosen as it is written, so the one that needs the longest run decides.
-		want := learn.ShortestRun
-		for _, model := range selected {
-			want = max(want, s.learn.RunLength(ctx, kind, model))
-		}
-		if s.writesRun(id, kind, written, min(want, allowance.Available()), now) {
-			_, err := propose(wire.Card{})
-			if err == nil {
-				s.Signal(id)
-				message := "Writing Ideas on " + s.writerName(ctx, a, writer)
-				if mix, err := s.sessionMix(ctx, id, v.peopleJob); err != nil {
-					return err
-				} else if mix != "" {
-					message += " · This Session: " + mix
-				}
-				return s.transition(ctx, id, state.Version, core.Waiting, message, time.Time{})
-			}
-			if !errors.Is(err, generate.ErrNothing) && !errors.Is(err, generate.ErrUnwritten) {
-				return err
-			}
-			s.endPhase(id)
-			if errors.Is(err, generate.ErrUnwritten) && written == 0 {
-				return s.poll(ctx, id, state.Version, writerRetry, unwrittenStatus(err))
-			}
-		}
-	}
 	var pending wire.Card
 	if i >= 0 {
 		pending = v.pending[i]
@@ -504,9 +542,23 @@ func (s *Service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 			}
 		}
 		if errors.Is(err, generate.ErrUnwritten) {
+			// A card of another kind that is already written, and has room today, needn't wait for this one's writer.
+			if slices.ContainsFunc(v.pending, func(c wire.Card) bool {
+				return c.Kind != kind && slices.Contains(kinds, c.Kind) && c.Members <= v.allowance[c.Kind].Available()
+			}) {
+				s.passesOver(id, kind, err.Error())
+				// The writer is asked again soon, however long the other waits.
+				s.Schedule(id, now.Add(writerRetry))
+				return s.stepWithout(ctx, id, append(bare, kind), tight)
+			}
 			return s.poll(ctx, id, state.Version, writerRetry, unwrittenStatus(err))
 		}
 		if errors.Is(err, generate.ErrNothing) {
+			why := err.Error()
+			if kindFull(kind) {
+				why = waitsUnseen
+			}
+			s.passesOver(id, kind, why)
 			large := func(c wire.Card) bool { return c.Kind == kind && c.Members > allowance.Available() }
 			return s.stepWithout(ctx, id, append(bare, kind), tight || errors.Is(err, generate.ErrTight) || slices.ContainsFunc(v.pending, large))
 		}

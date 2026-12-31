@@ -71,8 +71,8 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		},
 		Migrations: migrations.Files, Tasks: tasks,
 		Observe: map[string]func(int64, any){plugin.ChatDeleted.Name(): s.projects.ChatDeleted, jobs.JobDone.Name(): s.worker.JobFinished, jobs.JobFailed.Name(): s.worker.JobFinished, jobs.JobCancelled.Name(): s.worker.JobFinished,
-			plugin.SavesChanged.Name(): s.worker.SavesChanged,
-			items.MediaDeleted.Name():  func(account int64, _ any) { s.Signal(account) }, items.MediaVerdict.Name(): func(account int64, _ any) { s.Signal(account) },
+			plugin.SavesChanged.Name(): s.worker.SavesChanged, plugin.TasteChanged.Name(): s.worker.TasteChanged,
+			items.MediaDeleted.Name(): func(account int64, _ any) { s.Signal(account) }, items.MediaVerdict.Name(): func(account int64, _ any) { s.Signal(account) },
 			items.MediaMarked.Name(): s.proposals.ObserveMark, items.MediaEmbedded.Name(): func(account int64, _ any) { s.Signal(account) }, settings.WorkSaved.Name(): func(account int64, _ any) {
 				s.Signal(account)
 				s.Quality.Signal(account)

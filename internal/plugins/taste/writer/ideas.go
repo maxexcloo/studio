@@ -18,7 +18,7 @@ func Goal(prompt string, references int) string {
 		goal = "The request is a starting prompt: each idea keeps its subject and intent and takes it a way of its own."
 	}
 	if references > 0 {
-		goal += fmt.Sprintf(" The generation also uses %d reference image(s), attached when you can see images: build every idea around them, and a prompt may refer to them as reference image 1 and so on.", references)
+		goal += fmt.Sprintf(" The generation also uses %d reference image(s), attached when you can see images: every idea is built around them, and a prompt may call them reference image 1 and so on.", references)
 	}
 	return goal
 }

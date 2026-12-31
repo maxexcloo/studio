@@ -386,7 +386,7 @@ func (s *Service) PreloadNextSteps(account int64, payload any) {
 func nextStepsInstruction(item items.Media, mode ChangeAction, motion *motionAsk, seeing bool, extraContext string) string {
 	lead := "You suggest changes to a finished " + item.Kind + " a person made in a media studio, drawn from its details below, including what it shows and its tags, and its prompt (the user message)."
 	if seeing {
-		lead = "You suggest changes to the attached finished " + item.Kind + " a person made in a media studio. Ground every idea in what you actually see in the image—subject, pose, expression, clothing, props, setting, light, and style—using its details and prompt (the user message) as extra context."
+		lead = "You suggest changes to the attached finished " + item.Kind + " a person made in a media studio. Go by what you see in it, with its details and prompt (the user message) as extra context."
 	}
 	parts := []string{lead}
 	add := func(text string) { parts = append(parts, text) }
@@ -412,16 +412,16 @@ func nextStepsInstruction(item items.Media, mode ChangeAction, motion *motionAsk
 	case motion != nil:
 		// The motion ideas below are the whole reply.
 	case item.Kind == "video":
-		add("Suggest twelve genuinely contrasting ways to remake this clip; Studio shows the person the four that differ most. Build each organically from what is already in the clip, preserving its emotional register rather than forcing cheerfulness or a theatrical energy, and keep the same people, outfits, and setting.")
+		add("Suggest twelve contrasting ways to remake this clip, each grown from what is already in it and in its own register, with the same people, outfits and setting. Studio shows the person the four that differ most.")
 	default:
-		add("Suggest twelve distinct changes the person will want to click at once. Keep the subject's identity. " + specificChanges)
+		add("Suggest twelve changes the person will want to click at once, with the subject's identity kept. " + specificChanges)
 		switch mode {
 		case ActionEdit:
-			add("Every idea is an in-place edit of this exact image that preserves the viewpoint, framing, subject identity, and core setting. Tailor each to what is visible in this picture. Leave reframing and new locations to Recreate.")
+			add("Every idea is an edit of this very image that keeps its framing and its place; leave reframing and new locations to Recreate.")
 		case ActionRecreate:
-			add("Every idea is a fresh recreation keeping the recognizable subject while taking the picture somewhere distinctly different. ")
+			add("Every idea makes the picture anew, taking its recognizable subject somewhere distinctly different.")
 		default:
-			add("Mix grounded edits that keep the composition with fresh recreations that reimagine the scene, each tailored specifically to this picture.")
+			add("Mix edits that keep the composition with recreations that reimagine the scene.")
 		}
 	}
 	format := `{"steps": [{"label": "<label>", "brief": "<short brief>", "request": "<the change>"}]}`
@@ -429,7 +429,7 @@ func nextStepsInstruction(item items.Media, mode ChangeAction, motion *motionAsk
 		add(menuItems + "\n" + motion.instruction())
 		format = `{"motion": [{"label": "<label>", "brief": "<short brief>", "beats": ["<what happens>", "<what that causes>"], "camera": "<camera move>"}]}`
 	} else {
-		add(menuItems + " Write each request as one sentence of 14 to 35 words naming what is done, with what, and what visibly changes; Studio writes the full prompt when the person chooses one.")
+		add(menuItems + " Each request is one sentence of 14 to 35 words saying what visibly changes; Studio writes the full prompt when the person chooses one.")
 	}
 	add("Reply with JSON only: " + format + ".")
 	return strings.Join(parts, "\n")

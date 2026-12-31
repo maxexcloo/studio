@@ -56,4 +56,13 @@ func TestEachModelReadsItsOwnFamilysGuide(t *testing.T) {
 			t.Errorf("%s reads %q, %v; want %q", model, got, err, family)
 		}
 	}
+	off := Following(ctx, false)
+	texts, err := Texts(off, db, accounts.Account{}, []string{"wan"})
+	name, nameErr := Name(off, db, accounts.Account{}, []string{"wan"})
+	if err != nil || nameErr != nil || len(texts) != 0 || name != "" {
+		t.Errorf("work that follows no guide reads %q as %q: %v, %v", texts, name, err, nameErr)
+	}
+	if texts, _ = Texts(Following(off, true), db, accounts.Account{}, []string{"wan"}); len(texts) != 1 {
+		t.Error("work asked to follow guides again reads none")
+	}
 }

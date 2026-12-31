@@ -80,14 +80,18 @@ type Preferences struct {
 }
 
 // ChatPreset is a saved setup of a text model, for chats and Studio's own writing: its model,
-// thinking, standing instructions, Variety, sampling and, for chats alone, outside servers.
+// thinking, standing instructions, Variety, sampling and, for chats alone, Enhance and outside servers.
 type ChatPreset struct {
-	Name         string   `json:"name"`
-	Model        string   `json:"model"`
-	Thinking     string   `json:"thinking,omitempty"`
-	Instructions string   `json:"instructions,omitempty"`
-	Variety      string   `json:"variety,omitempty"`
-	Servers      []string `json:"servers,omitempty"`
+	Name         string `json:"name"`
+	Model        string `json:"model"`
+	Thinking     string `json:"thinking,omitempty"`
+	Instructions string `json:"instructions,omitempty"`
+	Variety      string `json:"variety,omitempty"`
+	// Enhance and EnhanceAddOns are, for chats alone, how what they write is enhanced (see ChatAddOns):
+	// an empty level is off, and unset add-ons follow the account's Follow Guides.
+	Enhance       string    `json:"enhance,omitempty"`
+	EnhanceAddOns *[]string `json:"enhanceAddOns,omitempty"`
+	Servers       []string  `json:"servers,omitempty"`
 	// FallbackModel answers in the model's place, set up the same, where it fails or refuses.
 	FallbackModel string `json:"fallbackModel,omitempty"`
 	// Temperature, 0 to 2, and TopP, above 0 to 1, are how freely it writes; unset leaves each to
@@ -297,13 +301,12 @@ const (
 )
 
 func (p Preferences) menusValid() bool {
-	short := func(v string) bool { return len(v) <= 256 && strings.TrimSpace(v) == v }
 	return (p.ChatInstructions == nil || len(*p.ChatInstructions) <= MaxChatInstructions) && (p.ChatMemory == nil || len(*p.ChatMemory) <= MaxChatInstructions) && (p.ChatDraft == nil || len(*p.ChatDraft) <= MaxChatDraft) &&
 		(p.ChatPresets == nil || PresetsValid(*p.ChatPresets)) &&
-		(p.UpscaleSize == nil || short(*p.UpscaleSize)) &&
+		(p.UpscaleSize == nil || shortID(*p.UpscaleSize)) &&
 		(p.UpscaleStrength == nil || *p.UpscaleStrength >= 0 && *p.UpscaleStrength <= 1) &&
-		(p.Modifiers == nil || len(*p.Modifiers) <= 100 && !slices.ContainsFunc(*p.Modifiers, func(m string) bool { return !short(m) })) &&
-		(p.EnhanceAddOns == nil || len(*p.EnhanceAddOns) <= 100 && !slices.ContainsFunc(*p.EnhanceAddOns, func(m string) bool { return !short(m) }))
+		(p.Modifiers == nil || len(*p.Modifiers) <= 100 && !slices.ContainsFunc(*p.Modifiers, func(m string) bool { return !shortID(m) })) &&
+		(p.EnhanceAddOns == nil || len(*p.EnhanceAddOns) <= 100 && !slices.ContainsFunc(*p.EnhanceAddOns, func(m string) bool { return !shortID(m) }))
 }
 
 // The Enhance add-ons that aren't Library styles: AddOnGuides follows the model's prompting guide,
@@ -312,11 +315,58 @@ func (p Preferences) menusValid() bool {
 const (
 	AddOnGuides   = "guides"
 	AddOnNegative = "negative"
+	// AddOnGuideNegative keeps a guide's negative prompt on work that doesn't follow the guide. Studio
+	// adds it to the work of a chat with Follow Guides off; nobody picks it.
+	AddOnGuideNegative = "guide-negative"
 )
+
+// AddOnWrites reports whether an add-on has the writer write something; the guides' only steer.
+func AddOnWrites(id string) bool { return id != AddOnGuides && id != AddOnGuideNegative }
+
+// Rewrites reports whether an Enhance level and add-ons rewrite prompts, rather than only give them
+// negative prompts.
+func Rewrites(level string, addOns []string) bool {
+	return level != "" && level != EnhanceOff || slices.ContainsFunc(addOns, func(id string) bool { return AddOnWrites(id) && id != AddOnNegative })
+}
+
+// ChatAddOns are the Enhance add-ons a chat runs with: its own, else Follow Guides alone where the
+// account has it. Chat's model has written its prompts already, so nothing that writes starts on.
+func (p Preferences) ChatAddOns(own *[]string) []string {
+	switch {
+	case own != nil:
+		return append([]string{}, *own...)
+	case p.FollowsGuides(nil):
+		return []string{AddOnGuides}
+	}
+	return []string{}
+}
+
+// shortID reports whether an ID is one a setting may hold.
+func shortID(v string) bool { return len(v) <= 256 && strings.TrimSpace(v) == v }
+
+// AddOnsValid reports whether Enhance add-ons, nil for none chosen, are few and named by ID.
+func AddOnsValid(addOns *[]string) bool {
+	return addOns == nil || len(*addOns) <= 100 && !slices.ContainsFunc(*addOns, func(id string) bool { return id == "" || !shortID(id) })
+}
+
+// EnhanceValid reports whether a chat's Enhance level and add-ons are ones it may hold.
+func EnhanceValid(level string, addOns *[]string) bool { return shortID(level) && AddOnsValid(addOns) }
+
+// FollowsGuides reports whether what is written for the account follows prompting guides, where own
+// are the add-ons a chat chose for itself, nil for the account's.
+func (p Preferences) FollowsGuides(own *[]string) bool {
+	if own == nil {
+		own = p.EnhanceAddOns
+	}
+	return own == nil || slices.Contains(*own, AddOnGuides)
+}
 
 // EnhanceGuides is the Enhance level that isn't a Library style: it keeps a finished prompt's scene and
 // adapts only its form to the model's prompting guide.
 const EnhanceGuides = "guides"
+
+// EnhanceOff is the Enhance level that sends a prompt as written.
+const EnhanceOff = "off"
 
 // DefaultEnhance and DefaultAddOns, comma-separated, are the Enhance level and add-ons of an
 // account that never chose.
@@ -361,7 +411,7 @@ func PresetsValid(presets []ChatPreset) bool {
 		name := strings.ToLower(p.Name)
 		if p.Name == "" || len(p.Name) > 60 || strings.TrimSpace(p.Name) != p.Name || names[name] || len(p.Model) > 256 ||
 			len(p.Instructions) > MaxChatInstructions || len(p.Servers) > 50 ||
-			!slices.Contains(Thinkings, p.Thinking) || !slices.Contains(Varieties, p.Variety) || !p.samples() ||
+			!slices.Contains(Thinkings, p.Thinking) || !slices.Contains(Varieties, p.Variety) || !EnhanceValid(p.Enhance, p.EnhanceAddOns) || !p.samples() ||
 			!validModel(p.FallbackModel) || IsPreset(p.Model) || IsPreset(p.FallbackModel) {
 			return false
 		}

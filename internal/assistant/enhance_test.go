@@ -147,7 +147,7 @@ func TestAComparisonsLoRAsShareARewriteUnlessTheyGuideIt(t *testing.T) {
 // Adapting a prompt changes its form, never where it is set or who is in it.
 func TestAdaptingInventsNoSetting(t *testing.T) {
 	t.Parallel()
-	for _, want := range []string{"each one's age, appearance, clothing", "Never invent an age, outfit, prop, location, room or background the prompt doesn't state"} {
+	for _, want := range []string{"every fact stays as specific as it is", "nothing is dropped or added", "unsaid stays unsaid"} {
 		if !strings.Contains(assistantInstructions["adapt"], want) {
 			t.Errorf("the adapt instruction doesn't say %q", want)
 		}

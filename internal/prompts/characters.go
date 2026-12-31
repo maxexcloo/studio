@@ -69,7 +69,7 @@ var Cards = CharacterCards{
 		{Role: "expressions", Aspect: "3:2", Stage: 2, ByHand: true, Views: 6, Shows: "six head-and-shoulders views of one person in a grid",
 			Prompt: "Character expression sheet of one person: a grid of exactly six equal close-up head-and-shoulders portraits facing the camera, three across and two down, neutral, smiling and surprised in the top row, angry, sad and frightened in the bottom row, with the same face, hair and clothing in each." + cardLight},
 		{Role: "scene", Aspect: "3:4", Stage: 2, Views: 1, Shows: "one view of one person outdoors, from the waist up or longer",
-			Prompt: "Medium environmental portrait of one person alone, standing naturally in soft daylight outdoors on a quiet city street, relaxed natural posture, candid documentary photography, sharp focus."},
+			Prompt: "Medium environmental portrait of one person alone, outdoors somewhere they would really be, standing naturally in soft daylight, sharp focus."},
 	},
 }
 
@@ -86,6 +86,6 @@ func CheckCharacter(card Card, appearance string) string {
 
 // WriteCharacter asks for a character's name and appearance from what is known of them.
 var WriteCharacter = Lines(`Write a character: a reusable description from the words, pictures, or both (where they disagree, the words win).`,
-	`"appearance" is one concrete 30 to 70 word line naming lasting physical traits (apparent age, build, skin, facial features, eyes, hair, marks) and usual clothing/accessories; leave out pose, expression, setting, lighting, camera and style.`,
-	`State apparent age accurately as shown or described. "name" is the given name or a fitting invented first name; never identify real people.`,
+	`"appearance" is one concrete line of 30 to 70 words with everything lasting about how they look, from apparent age to what they usually wear, and nothing that belongs to one picture alone.`,
+	`"name" is the given name or a fitting invented first name; never identify real people.`,
 	Data("the words and any description of a picture"), JSON(`{"name": "<name>", "appearance": "<appearance>"}`))

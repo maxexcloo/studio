@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
+
+	"github.com/maxexcloo/studio/internal/tools"
 )
 
 // Tidied tidies a call: "model" becomes the models generate takes, and where the
@@ -53,13 +55,14 @@ func Tidied(name string, raw json.RawMessage) json.RawMessage {
 // order it offers them, last of all: repeat and same_person, which only Chat reads, and those that keep
 // each prompt apart and let it queue as it is written.
 var chatArguments = []struct{ name, schema, description string }{
+	{"enhance", "", "Only when the user asks for it in this request, as this chat's settings already say how its prompts are enhanced: off runs them word for word; guides only adapts their form to each model's prompting guide; or " + tools.ImproveStyles + ", which rewrites the call's prompts together."},
 	{"characters", "", "Saved characters the results show, by name, whose appearance and pictures Studio adds. Omit for those this chat keeps, if any; [] for none."},
 	{"count", "", "Copies of each prompt on each model, so a call makes prompts × models × count results. For several different images pass one prompt each and count 1; a higher count only when this request asks for copies of the same image. Never copy a count from an earlier call."},
 	{"repeat", `{"type":"boolean"}`, "True only when the user asks for the same prompt again; otherwise Studio rewrites any prompt that repeats an earlier one of the chat."},
 	{"same_person", `{"type":"boolean"}`, "True when one person who isn't saved runs through all the prompts. Studio gives the first picture to the rest as their reference, so it shows that person alone, face plain to see. Further calls for them take the same title."},
 	{"prompt", "", "For one picture: a finished, standalone prompt (never referring to earlier prompts or turns). Several pictures go together in prompts, never in a call each."},
-	{"total", "", "With prompts: how many images they make in all, counting other calls for the same request. Give it after every other argument and before prompts."},
-	{"prompts", "", "Several distinct, standalone prompts, always the last argument: each starts as soon as you finish writing it."},
+	{"total", "", "With prompts: how many images they make in all, counting other calls for the same request, which take the same title. Give it after every other argument and before prompts."},
+	{"prompts", "", "Several distinct, standalone prompts, at most 20 a call, always the last argument: each starts as soon as you finish writing it."},
 }
 
 // chatSchema is generate's schema as Chat offers it, with chatArguments after its other arguments,

@@ -1,17 +1,19 @@
 package briefing
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/maxexcloo/studio/internal/assistant"
+	libraryguides "github.com/maxexcloo/studio/internal/library/guides"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/characters"
+	"github.com/maxexcloo/studio/internal/store/settings"
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
@@ -28,6 +30,28 @@ type Brief struct {
 	Outside map[string]plugin.Tool
 }
 
+// Guided has what is written with ctx follow prompting guides or not, as the chat says, or the account
+// where it doesn't.
+func (s *Service) Guided(ctx context.Context, account int64, c wire.Conversation) (context.Context, error) {
+	prefs, err := s.Store.Settings.Preferences(ctx, account)
+	return libraryguides.Following(ctx, prefs.FollowsGuides(c.EnhanceAddOns)), err
+}
+
+// enhances reports whether Studio rewrites the chat's prompts, which it doesn't by a style that has gone or
+// that the account may not use.
+func (s *Service) enhances(ctx context.Context, account int64, c wire.Conversation) (bool, error) {
+	addOns := *cmp.Or(c.EnhanceAddOns, new([]string{}))
+	if !settings.Rewrites(c.Enhance, addOns) {
+		return false, nil
+	}
+	a, err := s.Store.Accounts.EnabledAccount(ctx, account)
+	if err != nil {
+		return false, err
+	}
+	level, addOns, err := s.Styled(ctx, a, c.Enhance, addOns)
+	return settings.Rewrites(level, addOns), err
+}
+
 // Compose gathers all that steers a turn's reply: the person's own instructions and memory, the project the
 // chat is attached to, the characters it keeps, their taste, their services and where the chat's work stands.
 // It returns the ctx the turn's rounds run with.
@@ -38,8 +62,8 @@ func (s *Service) Compose(ctx context.Context, account int64, c wire.Conversatio
 		return ctx, b, err
 	}
 	b.TasteOn = tasteOn
-	if steering != "" {
-		steering += "\nWhat the person asks for in this chat wins over their taste."
+	if ctx, err = s.Guided(ctx, account, c); err != nil {
+		return ctx, b, err
 	}
 	video := AboutVideo(c, records)
 	models, guides, err := s.GenerationModels(ctx, account, video)
@@ -74,11 +98,24 @@ func (s *Service) Compose(ctx context.Context, account int64, c wire.Conversatio
 		keeps = keptHolds
 	}
 	holds := ""
-	if s.Enabled("taste") {
-		holds = tasteHolds
-		if !b.TasteOn {
-			holds += tasteOff
-		}
+	if !libraryguides.Followed(ctx) {
+		holds = guidesOff
+	}
+	if on, err := s.enhances(ctx, account, c); err != nil {
+		return ctx, b, err
+	} else if on {
+		holds += enhanceOn
+	}
+	wins := ""
+	if steering != "" || liked != "" {
+		wins = requestWins
+	}
+	switch {
+	case !s.Enabled("taste"):
+	case !b.TasteOn:
+		holds += tasteOff
+	case wins != "":
+		holds += tasteHolds
 	}
 	var outsideNote string
 	b.Outside, outsideNote, err = s.outside(ctx, account, c, model)
@@ -91,12 +128,11 @@ func (s *Service) Compose(ctx context.Context, account int64, c wire.Conversatio
 	}
 	// The system prompt stays the same from turn to turn so Radiance and cloud prefix caches hit;
 	// what changes between turns follows the person's latest message instead (live).
-	b.system = radiance.ChatMessage{Role: "system", Content: own + s.instruction() + outsideNote + holds + keeps + models + filming + steering + varied(c)}
-	today := "\nToday is " + time.Now().In(s.Zone(ctx)).Format("Monday, 2 January 2006") + " where they are."
-	b.live, b.made = today+liked+work, made
+	b.system = radiance.ChatMessage{Role: "system", Content: own + s.instruction() + outsideNote + holds + keeps + models + filming + steering + wins + varied(c)}
+	b.live, b.made = liked+work, made
 	// A model that can't call tools would otherwise only say no tool is offered to it.
 	if !model.Capabilities.Tools {
-		b.system.Content, b.live = own+noTools+filming+steering, today+liked
+		b.system.Content, b.live = own+noTools+filming+steering+wins, liked
 	}
 	return ctx, b, nil
 }

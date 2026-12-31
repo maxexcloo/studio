@@ -10,29 +10,43 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 )
 
-// Chat mentions a plugin's tools in its system instruction only while that plugin is on.
+func instructed(enabled ...string) string {
+	return New(assistant.New(plugin.Services{Enabled: func(id string) bool { return slices.Contains(enabled, id) }})).instruction()
+}
+
+// Chat mentions a plugin in its system instruction only while that plugin is on.
 func TestChatInstructionMentionsPluginsOnlyWhenEnabled(t *testing.T) {
 	t.Parallel()
-	check := func(enabled ...string) string {
-		s := New(assistant.New(plugin.Services{Enabled: func(id string) bool { return slices.Contains(enabled, id) }}))
-		return s.instruction()
+	for id, word := range map[string]string{"taste": "Taste", "dream": "projects"} {
+		if strings.Contains(instructed(), word) || !strings.Contains(instructed(id), word) {
+			t.Errorf("the instruction should speak of %s only while it is on: %q", word, instructed(id))
+		}
 	}
-	none := strings.ToLower(check())
-	// Taste's tool isn't offered while Taste is off.
-	if strings.Contains(none, "call taste") || !strings.Contains(check("taste"), "call taste") {
-		t.Fatalf("the instruction should send Chat to Taste only while it is on: %q", none)
+}
+
+// Chat's model writes every prompt itself, by the rules every writer shares, with what is asked of a person
+// ahead of what it adds, as a scene put first shrinks them in the picture.
+func TestChatInstructionSaysHowPromptsAreWritten(t *testing.T) {
+	t.Parallel()
+	got := instructed()
+	if strings.Count(got, prompts.Craft) != 1 {
+		t.Errorf("the instruction should say how every prompt is written once: %q", got)
 	}
-	// What the person asks of who is shown leads a prompt, as a scene put first shrinks it in the picture.
-	first := "name that person in the first sentence and give all of it there"
-	if at := strings.Index(none, first); at < 0 || at > strings.Index(none, "word and frame each in its own way") {
-		t.Errorf("the instruction should put what is asked of a person first: %q", none)
+	last := -1
+	for _, rule := range []string{"opens every prompt", "how someone is built or looks", "unlike the others", "word for word the same"} {
+		at := strings.Index(got, rule)
+		if at <= last {
+			t.Errorf("the instruction leaves out %q, or says it out of order: %q", rule, got)
+		}
+		last = at
 	}
-	// How such a wish shows is every writer's rule, which Chat takes as it is.
-	if !strings.Contains(check(), prompts.Craft) {
-		t.Errorf("the instruction leaves out how every prompt is written: %q", none)
-	}
-	// Chat's model writes every prompt itself, so nothing sends it to another writer.
-	if strings.Contains(none, "scenes left open") || strings.Contains(none, "with scenes") {
-		t.Errorf("the instruction should leave no prompt to another writer: %q", none)
+}
+
+// Rules added to a long instruction are lost, so one is added only where another goes.
+func TestChatInstructionStaysShort(t *testing.T) {
+	t.Parallel()
+	const most = 450
+	if words := len(strings.Fields(instructed("taste", "dream"))); words > most {
+		t.Errorf("Chat's instruction is %d words, more than %d: say it shorter, or drop another rule", words, most)
 	}
 }

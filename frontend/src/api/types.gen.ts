@@ -3618,9 +3618,9 @@ export type CapabilityVideoLength = { "fps": number; "frameStep": number; "maxFr
 
 export type ChatAllowRequestInput = { "always": boolean; };
 
-export type ChatConversation = { "characters"?: Array<number>; "contextFrom"?: number; "cover"?: number; "error"?: string; "fallbackModel"?: string; "id": string; "instructions"?: string; "match"?: ChatMatch; "model": string; "next"?: Array<string>; "pinned"?: boolean; "preview"?: string; "servers"?: Array<string>; "status": string; "temperature"?: number; "thinking"?: string; "title": string; "topP"?: number; "turn"?: string; "unsent"?: string; "updatedAt": number; "variety"?: string; "waiting"?: string; };
+export type ChatConversation = { "characters"?: Array<number>; "contextFrom"?: number; "cover"?: number; "enhance"?: string; "enhanceAddOns"?: Array<string> | null; "error"?: string; "fallbackModel"?: string; "id": string; "instructions"?: string; "match"?: ChatMatch; "model": string; "next"?: Array<string>; "pinned"?: boolean; "preview"?: string; "servers"?: Array<string>; "status": string; "temperature"?: number; "thinking"?: string; "title": string; "topP"?: number; "turn"?: string; "unsent"?: string; "updatedAt": number; "variety"?: string; "waiting"?: string; };
 
-export type ChatConversationEditInput = { "characters"?: Array<number> | null; "fallbackModel"?: string | null; "instructions"?: string | null; "model"?: string | null; "pinned"?: boolean | null; "servers"?: Array<string> | null; "temperature"?: number | null; "thinking"?: string | null; "title"?: string | null; "topP"?: number | null; "variety"?: string | null; };
+export type ChatConversationEditInput = { "characters"?: Array<number> | null; "enhance"?: string | null; "enhanceAddOns"?: Array<string> | null; "enhanceDefault"?: boolean; "fallbackModel"?: string | null; "instructions"?: string | null; "model"?: string | null; "pinned"?: boolean | null; "servers"?: Array<string> | null; "temperature"?: number | null; "thinking"?: string | null; "title"?: string | null; "topP"?: number | null; "variety"?: string | null; };
 
 export type ChatConversationFacets = { "hasMedia": boolean; "hasPinned": boolean; "models": Array<string> | null; };
 
@@ -3646,13 +3646,13 @@ export type ChatMatch = { "line": string; "messageId": number; };
 
 export type ChatMessage = { "content"?: string; "files"?: Array<ChatFile>; "id": number; "images"?: Array<number>; "queue"?: string; "role": string; "stats"?: ChatStats; "timeZone"?: string; "tool_call_id"?: string; "tool_calls"?: Array<RadianceChatCall>; "turn": string; "versions"?: ChatVersions; "writers"?: Array<string>; };
 
-export type ChatNewConversationInput = { "characters"?: Array<number> | null; "fallbackModel"?: string | null; "id"?: string; "instructions"?: string | null; "message"?: ChatOpeningMessageInput | null; "model": string; "servers"?: Array<string> | null; "temperature"?: number | null; "thinking"?: string | null; "title"?: string; "topP"?: number | null; "variety"?: string | null; };
+export type ChatNewConversationInput = { "characters"?: Array<number> | null; "enhance"?: string | null; "enhanceAddOns"?: Array<string> | null; "enhanceDefault"?: boolean; "fallbackModel"?: string | null; "id"?: string; "instructions"?: string | null; "message"?: ChatOpeningMessageInput | null; "model": string; "servers"?: Array<string> | null; "temperature"?: number | null; "thinking"?: string | null; "title"?: string; "topP"?: number | null; "variety"?: string | null; };
 
 export type ChatNewMessageInput = { "content": string; "files"?: Array<number> | null; "images"?: Array<number> | null; "model"?: string; "steer"?: boolean; "timeZone"?: string; };
 
 export type ChatOpeningMessageInput = { "content": string; "files"?: Array<number> | null; "images"?: Array<number> | null; "timeZone"?: string; };
 
-export type ChatPresetFormInput = { "fallbackModel"?: string; "instructions"?: string; "model": string; "name": string; "servers"?: Array<string> | null; "temperature"?: number | null; "thinking"?: string; "topP"?: number | null; "uncensored"?: boolean; "variety"?: string; };
+export type ChatPresetFormInput = { "enhance"?: string; "enhanceAddOns"?: Array<string> | null; "fallbackModel"?: string; "instructions"?: string; "model": string; "name": string; "servers"?: Array<string> | null; "temperature"?: number | null; "thinking"?: string; "topP"?: number | null; "uncensored"?: boolean; "variety"?: string; };
 
 export type ChatRead = { "at": number; "message": number; };
 
@@ -4426,9 +4426,9 @@ export type StoreBenchmarkMetricsInput = { "decodeAverage"?: number | null; "dec
 
 export type StoreCharacter = { "angle"?: number; "appearance": string; "body"?: number; "expressions"?: number; "face"?: number; "id": number; "name": string; "scene"?: number; "turnaround"?: number; };
 
-export type StoreChatPreset = { "fallbackModel"?: string; "instructions"?: string; "model": string; "name": string; "servers"?: Array<string>; "temperature"?: number; "thinking"?: string; "topP"?: number; "uncensored"?: boolean; "variety"?: string; };
+export type StoreChatPreset = { "enhance"?: string; "enhanceAddOns"?: Array<string> | null; "fallbackModel"?: string; "instructions"?: string; "model": string; "name": string; "servers"?: Array<string>; "temperature"?: number; "thinking"?: string; "topP"?: number; "uncensored"?: boolean; "variety"?: string; };
 
-export type StoreChatPresetInput = { "fallbackModel"?: string; "instructions"?: string; "model": string; "name": string; "servers"?: Array<string> | null; "temperature"?: number | null; "thinking"?: string; "topP"?: number | null; "uncensored"?: boolean; "variety"?: string; };
+export type StoreChatPresetInput = { "enhance"?: string; "enhanceAddOns"?: Array<string> | null; "fallbackModel"?: string; "instructions"?: string; "model": string; "name": string; "servers"?: Array<string> | null; "temperature"?: number | null; "thinking"?: string; "topP"?: number | null; "uncensored"?: boolean; "variety"?: string; };
 
 export type StoreCleared = { "cleared": number; };
 

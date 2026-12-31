@@ -141,6 +141,10 @@ func (s *Service) Early(ctx context.Context, a accounts.Account, c wire.Conversa
 	if err != nil {
 		return nil
 	}
+	// A batch rewritten together waits for the whole of it.
+	if how, err := s.writer.Enhancing(ctx, a, c, args); err != nil || how != nil {
+		return nil
+	}
 	var own struct {
 		Repeat     bool
 		SamePerson bool `json:"same_person"`

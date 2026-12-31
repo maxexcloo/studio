@@ -167,7 +167,7 @@ func TestComparisonsDrawTheOtherModel(t *testing.T) {
 	seen := map[string]bool{}
 	rng := dreamtest.Seeded()
 	for range 50 {
-		for _, x := range ComparisonAxes(source, []string{"a", "b", "c", "d"}, nil, nil, Learnt{}, rng) {
+		for _, x := range ComparisonAxes(source, []string{"a", "b", "c", "d"}, nil, Learnt{}, rng) {
 			if x.Name == "model" {
 				if x.sides[0].Model != "a" || x.third == nil || x.third.Model == x.sides[1].Model || x.third.Model == "a" {
 					t.Fatalf("a model comparison pits the base against two other models: %+v", x)

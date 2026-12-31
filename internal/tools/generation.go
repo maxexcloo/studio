@@ -28,8 +28,14 @@ import (
 // LoRASchema is the tool argument that names LoRAs.
 const LoRASchema = `"loras":{"type":"array","description":"The LoRAs it runs with, from the loras tool for the model; [] for none.","items":{"type":"object","additionalProperties":false,"properties":{"name":{"type":"string"},"strength":{"type":"number","description":"Omit for its Library default."}},"required":["name"]}}`
 
+// ImproveStyles and EnhanceAddOns say what an Enhance level and its add-ons may be, wherever a tool takes them.
+const (
+	ImproveStyles = "an Improve Prompt style: improve:tidy, improve:enhance, improve:creative, or another improve style ID from library"
+	EnhanceAddOns = "guides (follow each model's prompting guide), negative (write a negative prompt), or an improve add-on style ID from library"
+)
+
 // enhanceSchema is the enhance argument of the tools that queue prompts, each saying what leaving it out does.
-const enhanceSchema = `"enhance":{"type":"string","description":"%s; guides only adapts the prompt's form to each model's prompting guide, keeping its scene; or an Improve Prompt style: improve:tidy, improve:enhance, improve:creative, or another improve style ID from library."},
+const enhanceSchema = `"enhance":{"type":"string","description":"%s; guides only adapts the prompt's form to each model's prompting guide, keeping its scene; or ` + ImproveStyles + `."},
 "enhance_add_ons":{"type":"array","items":{"type":"string"},"description":"Enhance add-ons (run alone when enhance is off): guides (default), negative, or an improve add-on style ID from library."}`
 
 // recipeSchema is the recipe argument of the tools that run one.
@@ -219,12 +225,19 @@ func queued(ctx context.Context, report *generation.Report) map[string]any {
 	if jobrequest.From(ctx).Kind != "chat" {
 		give = ", and give them " + where + ", where the results show as they finish"
 	}
-	result["note"] = "Queued, not made yet. Tell the user what you queued, never that it is made" + give + ". Don't poll; read a job with queue only when asked. Queue nothing further the user didn't ask for: no extra batch, copies or variations of your own."
+	result["note"] = notMade(give)
 	// The assistant hears when cloud work already went to a local model.
 	if slices.ContainsFunc(report.Jobs, queue.HitCloudLimit) {
 		result["cloud"] = "Jobs with a fallback switched to a local model for the reason it gives. Tell the user this in plain words, without model IDs."
 	}
 	return result
+}
+
+// NotMade tells an assistant what a tool that queues work has done, beside the jobs.
+var NotMade = notMade("")
+
+func notMade(give string) string {
+	return "Queued, not made yet. Tell the user what you queued, never that it is made" + give + ". Don't poll; read a job with queue only when asked. Queue nothing further the user didn't ask for: no extra batch, copies or variations of your own."
 }
 
 func (s services) reuse(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {

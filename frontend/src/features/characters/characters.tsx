@@ -122,7 +122,15 @@ function CharacterCard(props: { character: StoreCharacter; onEdit: () => void })
         </Show>
       </button>
       <div class="min-w-0 flex-1">
-        <h3 class="truncate text-base font-medium">{c().name}</h3>
+        <h3 class="truncate text-base font-medium">
+          <button
+            type="button"
+            onClick={() => props.onEdit()}
+            class="inline-block max-w-full cursor-pointer truncate rounded-sm text-left align-top hover:underline focus-visible:status-focused pointer-coarse:leading-11"
+          >
+            {c().name}
+          </button>
+        </h3>
         <p class="line-clamp-2 text-sm wrap-break-word text-muted">{c().appearance}</p>
       </div>
       <Menu

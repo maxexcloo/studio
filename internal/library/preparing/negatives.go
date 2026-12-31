@@ -19,7 +19,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
-// negatives adds the negative prompts of the model's guide, unless the job doesn't follow guides,
+// negatives adds the negative prompts of the model's guide, unless the job leaves it out,
 // and of each LoRA the job names, in stack order, to the job's own, for a Radiance model that
 // applies one. Each comma-separated entry is added once, skipping any the negative already says.
 func (s *Service) negatives(ctx context.Context, a accounts.Account, job *jobs.Job, params map[string]json.RawMessage) error {
@@ -36,7 +36,7 @@ func (s *Service) negatives(ctx context.Context, a accounts.Account, job *jobs.J
 	}
 	var guided string
 	var added []string
-	if job.FollowsGuides() {
+	if job.TakesGuideNegative() {
 		g, name, err := guides.For(ctx, s.Store, a, radiance.Kin(models, job.Model))
 		if err != nil {
 			return err

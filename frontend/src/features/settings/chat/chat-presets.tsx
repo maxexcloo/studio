@@ -2,6 +2,14 @@ import { Pencil, Trash2 } from "lucide";
 import { createSignal, Show } from "solid-js";
 
 import { MAX_CHAT_INSTRUCTIONS, type StoreChatPreset } from "../../../api/types.gen";
+import {
+  CHAT_OFF,
+  chatAddOns,
+  OFF,
+  sameAddOns,
+  useEnhanceChoices,
+} from "../../../app/enhance/enhance";
+import { EnhanceFields } from "../../../app/enhance/enhance-fields";
 import { sortedBy } from "../../../lib/lists/sort";
 import { usePreferences, useSavePreferences } from "../../../queries/account/settings";
 import { ready } from "../../../queries/client/client";
@@ -192,6 +200,10 @@ function SetupFields(props: {
 }) {
   const lists = useChatModelLists();
   const models = useChatModels();
+  const preferences = usePreferences();
+  const enhance = useEnhanceChoices();
+  const addOnsDefault = () => chatAddOns(undefined, preferences.data?.enhanceAddOns);
+  const addOns = () => props.preset.enhanceAddOns ?? addOnsDefault();
   const writers = () => [...lists.local(), ...lists.cloud()];
   const levels = () => ready(models)?.find((m) => m.id === props.preset.model)?.thinking ?? [];
   return (
@@ -249,6 +261,23 @@ function SetupFields(props: {
             />
           </Row>
         </Show>
+        <EnhanceFields
+          hint="Rewrites a chat's prompts together before they run."
+          levels={enhance.levels(CHAT_OFF)}
+          level={enhance.known(props.preset.enhance || OFF)}
+          onLevel={(id) => props.onChange({ enhance: id === OFF ? undefined : id })}
+          onLevelDefault={
+            props.preset.enhance ? () => props.onChange({ enhance: undefined }) : undefined
+          }
+          addOns={enhance.addOns()}
+          on={addOns()}
+          onAddOns={(enhanceAddOns) => props.onChange({ enhanceAddOns })}
+          onAddOnsDefault={
+            sameAddOns(addOns(), addOnsDefault())
+              ? undefined
+              : () => props.onChange({ enhanceAddOns: undefined })
+          }
+        />
         <Row label="Variety" stack>
           <Select
             hideLabel

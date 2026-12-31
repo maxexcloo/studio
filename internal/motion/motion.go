@@ -23,13 +23,12 @@ import (
 )
 
 // Natural keeps a clip's movement believable and its picture alive from its first frame to its last, as
-// quiet or as wild as the scene, for every writer of a video prompt. The faults it names are the
-// writer's to avoid, not the prompt's to list.
-const Natural = `Unless the theme or request asks otherwise, keep every video's movement physically real. Anyone walking or running takes smooth, grounded, alternating strides, each foot landing heel to toe and staying planted as the weight shifts onto it, in continuous contact with the ground at a walk: never double steps, sliding feet, hops or a bouncy, elastic gait; animals keep their own natural gait. Give each beat one clear, achievable path, without abrupt turns, quick reversals or competing limb actions, and match the camera's speed to the subject's rather than stacking pans and zooms on it. Hands, fingers, limbs, clothing, held props and where things stand stay consistent, with nothing morphing, duplicating or vanishing. The picture lives from its first frame to its last, never a freeze that starts late or stops early: someone who holds still, waits or comes to rest still breathes, and the scene around them goes on. How much moves is the scene's to say, and so is a pause, a quiet opening or a calm end. Word all this in the prompt as the movement seen, never as a list of faults to avoid.`
+// quiet or as wild as the scene, for every writer of a video prompt.
+const Natural = `Movement is physically real unless the request asks otherwise: walking or running, each foot lands in its turn and holds as the weight shifts onto it, an animal's in its own gait; each action takes one clear path a body can follow, the camera keeps to its subject's pace, and bodies, clothing, held props and where things stand stay whole and consistent. The picture is alive from its first frame to its last, as quiet or as wild as the scene: someone who holds still still breathes, and the world around them goes on. Say this as the movement seen.`
 
 // Speaking says when someone speaks in a clip whose model has sound, for whoever decides what happens in it.
 // It leaves the answer to the scene: neither who is there nor how many decides it, and silence is as good.
-const Speaking = `The clip has sound, so what someone says can be what the moment turns on. Anyone there may say it, a person on their own included, where this moment gives them a reason to say it aloud. Judge that by the scene alone: where words would only tell what is already seen, or fill a moment that is better without them, nobody speaks, and that is just as good a clip.`
+const Speaking = `The clip has sound, so the moment may turn on what someone says, a person on their own included, where it gives them a reason to say it aloud. Where words would only tell what is already seen, nobody speaks, and that is just as good.`
 
 // Sound is what whoever names a clip's idea is told of its sound, where nothing they were asked settles who
 // speaks.
@@ -223,146 +222,140 @@ func (b Brief) Instruction() string {
 	opening := b.opening()
 	switch {
 	case b.Opening == nil:
-		add("You direct a short video clip for the video model " + b.Model + ". It receives only your prompt, with no image, so the prompt sets up the opening scene below in full (who is there, the place, the light and the style) before anything moves. Write that prompt.")
-		add("The opening scene below is where the clip begins. Keep everything it establishes; everything that happens grows out of it.")
+		add("You direct a short video clip for the video model " + b.Model + ". It receives only your prompt, so open on the scene below in full; everything that happens grows out of it.")
 	case b.Closing != nil:
-		add("You direct a short video clip for the video model " + b.Model + ". It receives the opening image as the clip's first frame, the closing image as its last frame and your prompt, nothing else. Write that prompt.")
-		add("The clip travels from the opening image to the closing image: make whatever differs between them happen on screen as one natural, continuous action paced across the whole clip, reaching the closing image exactly at the final frame, never arriving early.")
+		add("You direct a short video clip for the video model " + b.Model + ". It receives your prompt, the opening image as its first frame and the closing image as its last frame. Whatever differs between them happens on screen as one continuous action, paced to reach the closing image exactly at the final frame, never arriving early.")
 	default:
-		add("You direct a short video clip for the video model " + b.Model + ". It receives the opening image as the clip's first frame and your prompt, nothing else. Write that prompt.")
+		add("You direct a short video clip for the video model " + b.Model + ". It receives your prompt and the opening image as its first frame.")
 	}
 	if b.Opening != nil {
-		item := *b.Opening
-		if item.Kind == "video" {
-			add("This continues an existing clip from its final frame (the opening image). The clip so far was made from the source prompt below—do not replay, repeat, or echo its action, pose, or framing. Advance directly from that last frame into the next new beat or plain consequence with a fresh camera behavior.")
+		if b.Opening.Kind == "video" {
+			add("This continues an existing clip from its last frame, the opening image. The source prompt below says what has already happened: carry on into what comes next, filmed afresh.")
 		}
-		switch {
-		case b.Seeing:
-			add("The opening image is attached as the clip's first frame. Start directly from what you actually see in it—who or what is present, their build, proportions and silhouette, pose, expression, clothing, props within reach, the setting, light, shot size, angle, and visual style—using the caption, tags, notes and source prompt below only as extra context.")
+		if b.Seeing {
+			seen := "The opening image is attached. Go by what you see in it, with the source below as extra context."
 			if b.SeeingEnd {
-				add("The closing image is attached after it, as the clip's last frame: what you see in it is where everyone and everything ends up.")
+				seen += " The closing image is attached after it."
 			}
-		case strings.TrimSpace(item.Caption) != "":
-			add("You can't see the image, but its caption, tags and source prompt below say what it shows. First pick out who and what is in it, the setting, the props within reach, the light, the shot size and angle, and the style (photographic, 3D, anime, painting). Everything that happens grows out of those.")
-		case strings.TrimSpace(item.Prompt) != "":
-			add("You can't see the image, but its source prompt below says what it shows. First pick out who and what is in it, the setting, the props within reach, the light, the framing and the style. Everything that happens grows out of those.")
-		default:
-			add("You can't see the image: use only what its title and notes below establish.")
+			add(seen)
+		} else {
+			add("You can't see the image: go by what the source below says of it.")
 		}
+		add("The prompt opens on exactly that first frame: its view, everyone where and as they are, and nobody and nothing it doesn't show, or the model cuts away from the image at once. Whatever else the clip needs comes in after.")
 	}
-	if b.Opening != nil {
-		add("The clip's first frame is the opening image itself, so the prompt opens on exactly that: its own distance, angle and framing, everyone where they are and as they are, and nobody and nothing it doesn't show. The camera and the people move on from there, and whoever or whatever else the clip needs comes in or comes about after. A prompt that opens on any other view or moment makes the model cut away from the image at once.")
+	wins := "What the theme, a modifier or the request asks for wins over the rest of this"
+	switch {
+	case b.Closing != nil:
+		wins += ", but the clip still opens and ends on its images as they are"
+	case b.Opening != nil:
+		wins += ", but the clip still opens on its image as it is"
 	}
+	add(wins + ".")
 	guided := len(b.Guides) > 0
 	asksTelling := b.asksViewer(tellingAsk)
 	telling, viewer := asksTelling && !b.Decided.Silent, asksTelling || b.asksViewer(facingAsk)
-	add("Name each person, animal or object by its visible features, in the same few words each time, never as \"the subject\". " + prompts.Footage)
-	possible := "Let nothing impossible happen: no morphing, and nothing appearing from nowhere."
+	add("Name each person, animal or object by its visible features, in the same few words each time. " + prompts.Footage)
+	possible := "Let nothing impossible happen."
 	if len(b.requested(impossibleAsk)) > 0 {
-		possible = "Where the theme asks for something that could not happen, show it happening in full view; let nothing else impossible happen."
+		possible = "What the theme asks for that could not happen is shown happening in full view; nothing else impossible does."
 	}
-	add("Keep everyone's identity, face, build, proportions and outfit, the place, the style and the light as " + opening + " has them, unless the theme or request changes them, and name any distinctive build once so it holds through the motion. " + possible + " Show one readable action at a time, and add no on-screen text the scene lacks.")
+	add("Everyone's look, build and outfit, the place, the style and the light stay as " + opening + " has them. " + possible + " Show one readable action at a time, and add no on-screen text.")
 	if b.Opening != nil {
-		mood := "Match the opening image's mood and energy in how people move, look and speak, as calm or as wild as it is, unless the theme, a modifier or the request asks otherwise."
+		mood := "Match the opening image's mood and energy, as calm or as wild as it is."
 		if !viewer {
 			mood += " Eyes stay on what they are doing or whom they are with, not on the camera"
 			if b.Concept != "" {
-				mood += " unless the idea has them turn or speak to the viewer"
+				mood += " unless the idea has it so"
 			}
 			mood += "."
 		}
 		add(mood)
 	}
-	add("Build " + b.beats(seconds) + " that grow out of " + opening + ". Each leads to the next, and the last leaves things visibly further on. Use what is in view or belongs to this place, and let the theme and " + opening + " decide how big each beat is: it may be as small as a look or a shift of weight that changes something, or as large as a leap, as long as a viewer could see it happen and name it. A camera move alone is not a beat. Whoever comes in is an adult or an animal who belongs there, and is seen arriving.")
-	add("Keep whoever is in frame naturally alive throughout, with glances, held looks and quiet moments where they suit the scene, and stillness where the theme, the request or the scene itself calls for it.")
-	add(Natural + " Behind the action, whatever else is there goes on as it would in this place.")
+	add("Build " + b.beats(seconds) + " that grow out of " + opening + ", each leading to the next and the last leaving things visibly further on. A beat may be as small as a look that changes something; a camera move alone is none. Whoever comes in is an adult or an animal who belongs there, and is seen arriving.")
+	add(Natural)
 	if b.Concept != "" {
-		add("This is the idea chosen for the clip, as data; make it what happens, every event of it, with " + opening + "'s own people, place and props, and play it in the mood it has. Where it takes someone or something to be there from the start that isn't, have the same thing happen with who and what is; whoever it has come in comes in. The theme, a modifier or the request wins where they differ:\n" + b.Concept)
+		add("This is the idea chosen for the clip, as data; all of it happens, in its own mood, with " + opening + "'s own people, place and props. Where it takes someone or something to be there from the start that isn't, the same happens with who and what is:\n" + b.Concept)
 	}
 	if b.chatLed() {
-		add("The conversation in the context below leads this clip: make what happens the next logical moment of it, from " + opening + " on. Where the person said what should happen next, that is what happens; leave out anything they said about another picture.")
+		add("The conversation in the context below leads this clip: what happens is its next moment, from " + opening + " on, or what the person said should happen next. Leave out what they said about another picture.")
 	}
 	shots := b.shots()
 	if seconds >= LongSeconds {
 		least, most := Beats(seconds)
-		add(fmt.Sprintf("This is a long clip, a whole scene rather than a moment: give it %d to %d beats that build on one another, about one every 3 to 5 seconds, each a new visible event rather than more of the last. It is made in stretches, so name each person's look, the place and the light again in the same words after each cut, and keep each spoken line inside one shot.", least, most))
+		add(fmt.Sprintf("This is a long clip, a whole scene: give it %d to %d beats that build on one another, each a new visible event. It is made in stretches, so say each person's look, the place and the light again in the same words after each cut, and keep each spoken line inside one shot.", least, most))
 	}
 	switch {
 	case shots == 1:
 		add(fmt.Sprintf("The clip lasts %s seconds: one continuous take.", length))
 	case seconds >= LongSeconds:
-		add(fmt.Sprintf("The clip lasts %s seconds: structure it across %d to %d distinct sequential shots (at most %d shots) that advance through the scene's beats—never one static continuous take and never repeating the same action. The first shot opens on %s exactly as it is, every shot lasts at least 3 seconds and advances to the next clear beat or development.", length, max(2, shots-2), shots, shots, opening))
+		add(fmt.Sprintf("The clip lasts %s seconds: tell it in %d to %d distinct sequential shots (at most %d shots), each at least 3 seconds long and on to the next beat. The first opens on %s exactly as it is.", length, max(2, shots-2), shots, shots, opening))
 	case b.mayCut():
-		add(fmt.Sprintf("The clip lasts %s seconds. It may cut once to a new angle on the same action, on a movement or a line, where that shows a reaction or a detail the first shot can't; one continuous take is fine too. The first shot opens on %s exactly as it is, and each shot lasts at least 3 seconds.", length, opening))
+		add(fmt.Sprintf("The clip lasts %s seconds. It may cut once to a new angle on the same action, where that shows what the first shot can't; one continuous take is fine too. The first shot opens on %s exactly as it is, and each lasts at least 3 seconds.", length, opening))
 	default:
-		add(fmt.Sprintf("The clip lasts %s seconds: plan it as up to %d shots, using at least two unless the theme or request asks for one continuous take. The first shot opens on %s exactly as it is and lasts at least 2 seconds; every later shot lasts at least 2 seconds and shows, from where it is best seen, something of the same action the shot before couldn't. Cut on an action or a line.", length, shots, opening))
+		add(fmt.Sprintf("The clip lasts %s seconds: up to %d shots, at least two unless one continuous take is asked for, each at least 2 seconds long. The first opens on %s exactly as it is, and each later one, cut to on an action or a line, shows what the shot before couldn't.", length, shots, opening))
 	}
-	add("Everything moves at normal, real-time 1x speed, as gentle or as brisk as the scene and the request have it, and in slow motion only where the theme, a modifier or the request asks for that. What happens fills the clip.")
+	pace := "Everything moves at normal, real-time 1x speed, and in slow motion only where that is asked for."
+	if b.Closing == nil {
+		pace += " What happens fills the clip."
+	}
+	add(pace)
 	add(b.camera(shots, guided))
 	if b.Audio {
-		words := "Where someone speaks, write lines of 3 to 10 words that only this person would say just then, never small talk"
+		words := "Where someone speaks, they say what only this person would just then, in 3 to 10 words"
 		if b.Concept != "" {
-			words = "Say the words the idea gives, as it gives them; where it only says that someone speaks, write them a line of 3 to 10 words that only they would say just then, never small talk"
+			words = "Say the words the idea gives, as it gives them; where it gives none, what only this person would say just then, in 3 to 10 words"
 		}
-		facing := " and is not addressed to the camera"
+		facing := ", and is not addressed to the camera"
 		switch {
 		case telling:
 			facing = ""
 		case b.Concept != "":
 			facing += " unless the idea has it so"
 		}
-		music := " Leave out music unless the theme, a modifier or the request asks for it."
-		add(fmt.Sprintf("This model makes sound and lip-synced speech with the picture. %s %s. Each line starts after the first second and ends before the last%s. Attribute each line to a visible speaker with a natural voice suited to the person and setting (naming an accent only when implied). Use at most two speakers and about %d spoken words total. Describe the room ambience and physical sounds of each action.%s", b.speechRule(telling), words, facing, Speech(seconds), music))
+		add(fmt.Sprintf("This model makes sound and lip-synced speech with the picture. %s %s. Each line comes from a visible speaker in a voice that suits them, starts after the first second and ends before the last%s: at most two speakers and about %d spoken words in all. Say what is heard of the place and of each action, and leave out music unless it is asked for.", b.speechRule(telling), words, facing, Speech(seconds)))
 	} else {
-		add("This model makes no sound: describe only what is seen, with no quoted dialogue, sound or music, and show anyone talking by their lips and gestures.")
+		add("This model makes no sound: describe only what is seen, and show anyone talking by their lips and gestures.")
 	}
 	if sectioned {
-		firstFrame, shotOne := " Studio adds H3's first-frame line itself, so don't write it.", "a brief anchor to <Picture 1> in one short clause (style, who is there, and any distinctive build or silhouette traits that must stay consistent, in the form \"[Shot 1] {style}, {shot size} of {who or what} shown in <Picture 1>.\")—do not re-describe routine outfit, hair, room, or lighting details—then immediately describe the motion"
+		firstFrame, shotOne := " Studio adds H3's first-frame line itself, so don't write it.", "one short clause that ties it to <Picture 1> (\"[Shot 1] {style}, {shot size} of {who or what} shown in <Picture 1>.\"), with any distinctive build that must stay and nothing else the picture already shows, then the motion"
 		if b.Opening == nil {
 			firstFrame, shotOne = "", "the style and the opening composition in full (\"[Shot 1] {style}, {shot size} of {who or what, and where} ...\")"
 		}
 		if b.Closing != nil {
-			shotOne += ", and end it on the composition <Picture 2> shows, the motion carrying into it right at the final frame"
+			shotOne += ", and end it on the composition <Picture 2> shows"
 		}
-		later := "It is one shot, so write no later shot markers or cuts."
+		later := "It is one shot, so write no later shot markers."
 		if shots > 1 {
 			later = fmt.Sprintf(`Begin each later shot with its number and its cut time in MM:SS.mmm, strictly increasing and inside the %s seconds: "[Shot 2] At %s, the camera cuts to {shot size} of {what it shows}".`, length, h3CutTime(seconds))
 		}
-		add(fmt.Sprintf(`Write in MiniMax H3's own format: the sections below in this order, each label followed by a colon and its text on the same line, with a blank line between them. Text in {braces} below stands for your own words; write no braces.%s
-integrated_multimodal_description: the timeline, in the present tense. Begin with "[Shot 1]", %s. %s Write each camera move as a clear action (mentioning amplitude or speed only where it matters; "at slow speed" makes slow motion, so only where that is asked for). Only where someone speaks, mark each speaker with a stable ID right after the phrase that first introduces them and their voice, then exactly one "says:" and the words in <d> tags after a language tag: {who they are and their voice} (S1) says: <d>[{language}] {their words}.</d> The language is the one the words are in: English, unless the theme, a modifier, the request, the idea or the scene has them speak another. Inside <d> put only the language tag and the words, ending with one period, question mark or exclamation mark; keep the delivery outside.
+		add(fmt.Sprintf(`Write in MiniMax H3's own format: these sections in this order, each label followed by a colon and its text on the same line, with a blank line between them. {Braces} stand for your own words.%s
+integrated_multimodal_description: the timeline, in the present tense. Begin with "[Shot 1]", %s. %s Write each camera move as a clear action; "at slow speed" makes slow motion, so only where that is asked for. Only where someone speaks, mark each speaker with a stable ID right after the phrase that first introduces them and their voice, then exactly one "says:" and the words in <d> tags after a language tag: {who they are and their voice} (S1) says: <d>[{language}] {their words}.</d> The language is the one the words are in, English unless something asks for another. Inside <d> put only the language tag and the words, ending with one period, question mark or exclamation mark.
 overall_soundscape: one to four sentences of ambience, the sounds of the actions and non-verbal human sounds, without dialogue.
-non_diegetic_music: N/A, unless the theme, a modifier or the request asks for music or a score; only then one to three sentences of its instruments, tempo and dynamics, without mood words.`, firstFrame, shotOne, later))
+non_diegetic_music: N/A, or, where music is asked for, one to three sentences of its instruments, tempo and dynamics.`, firstFrame, shotOne, later))
 	} else {
-		cuts := ""
-		if shots > 1 {
-			cuts = " Name each cut in the prose with the new shot's size and angle, and what it shows."
-		}
-		speech := ""
-		if b.Audio {
-			speech = " Put each spoken line in double quotes right after its speaker and voice and weave each sound in where it happens. The model makes only the sound the prompt names, so say what is heard even where nobody speaks."
-		}
-		from := ""
+		lead := "Write one paragraph in the present tense, in time order."
 		switch {
 		// The guide says how much of a picture the model already sees to describe.
-		case b.Opening != nil && guided:
-		case b.Opening != nil:
-			from = " Describe what moves and changes, not what the opening image already shows."
-		default:
-			from = ", opening on " + opening + " as it is."
+		case b.Opening != nil && !guided:
+			lead += " Describe what moves and changes, not what the opening image already shows."
+		case b.Opening == nil:
+			lead += " Open on " + opening + " as it is."
 		}
-		lead := "Write one paragraph in the present tense, in time order"
-		if !strings.HasPrefix(from, ",") {
-			lead += "."
+		if shots > 1 {
+			lead += " Name each cut in the prose with the new shot's size and angle, and what it shows."
 		}
-		add(lead + from + cuts + speech)
+		if b.Audio {
+			lead += " Put each spoken line in double quotes right after its speaker and voice, and each sound where it happens, as the model makes only the sound the prompt names."
+		}
+		add(lead)
 	}
 	add(prompts.NoFiller + " Describe only what is seen and heard.")
 	if guided {
-		add(fmt.Sprintf("Write as long and as detailed as the guide below asks, in proportion to %s seconds where it names a length for another duration, giving every beat its action and its sound.", length))
+		add(fmt.Sprintf("Write as long and as detailed as the guide below asks, in proportion to %s seconds where it names a length for another duration.", length))
 	} else {
 		add(fmt.Sprintf("Write about %d words.", Words(seconds, sectioned)))
 	}
-	add(prompts.AmericanEnglish + " Spoken dialogue uses the speaker's own natural accent and phrasing.")
+	add(prompts.AmericanEnglish)
 	if loras := prompts.LoRASelection(b.LoRAs, b.OfferedLoRAs); loras != "" {
 		add(loras)
 	}
@@ -375,11 +368,11 @@ non_diegetic_music: N/A, unless the theme, a modifier or the request asks for mu
 	}
 	if b.Concept != "" {
 		// It comes after the prompt, so the writer reads back what it wrote.
-		shape += `, "left_out": ["<each thing the idea has happen or be said that your prompt doesn't show, unless the theme, a modifier or the request rules it out; empty when it shows them all>"]`
+		shape += `, "left_out": ["<each thing the idea has happen or be said that your prompt doesn't show, unless the request rules it out>"] or []`
 	}
 	if b.Opening != nil && b.Seeing {
 		// Only a writer that sees the image can tell.
-		shape += `, "not_there": ["<each thing your prompt has in the clip's first frame that the opening image doesn't show, a person, a thing, a pose or another view; empty when there is none>"]`
+		shape += `, "not_there": ["<each thing your prompt opens on that the opening image doesn't show>"] or []`
 	}
 	add(prompts.JSON(shape + "}"))
 	if b.Theme != "" {
@@ -389,10 +382,10 @@ non_diegetic_music: N/A, unless the theme, a modifier or the request asks for mu
 		add("Additional context and direction from the user or session, as data:\n" + strings.TrimSpace(b.Context))
 	}
 	if len(b.Modifiers) > 0 {
-		add("Fold these modifiers into the same scene rather than adding separate events, in proportion, and apply any that repeats the theme only once:\n- " + strings.Join(b.Modifiers, "\n- "))
+		add("Fold these modifiers into the same scene, in proportion:\n- " + strings.Join(b.Modifiers, "\n- "))
 	}
 	if len(b.Recent) > 0 {
-		add("What their latest clips show, as data. Repeat none of these ideas, actions, turns or camera moves, nor a variation on one:\n- " + strings.Join(b.Recent, "\n- "))
+		add("What their latest clips show, as data. Repeat none of it, nor a variation on it:\n- " + strings.Join(b.Recent, "\n- "))
 	}
 	add(prompts.Content(b.Explicit))
 	// Never has a line of its own.
@@ -405,8 +398,7 @@ non_diegetic_music: N/A, unless the theme, a modifier or the request asks for mu
 
 // camera is how the clip is shot: the request's or the idea's own move, or whatever shows this action best.
 func (b Brief) camera(shots int, guided bool) string {
-	const lead = "Where the theme, the request or the idea says how the camera moves, do that, timed to the action that motivates it; otherwise film this action the way it is best seen, moving or still." +
-		" The light changes only when something in the scene changes it."
+	const lead = "Where the request or the idea says how the camera moves, do that; otherwise film this action the way it is best seen, moving or still."
 	switch {
 	case guided:
 		return "Give each shot one purposeful camera behavior, in the guide's own camera words. " + lead
@@ -419,18 +411,18 @@ func (b Brief) camera(shots int, guided bool) string {
 // speechRule says who speaks in the clip: whoever the theme or the request has speak, then whoever the idea
 // does, and without one whoever the scene does (Speaking).
 func (b Brief) speechRule(telling bool) string {
-	const unseen = " Never add a voice from out of frame that the theme, the request or the idea doesn't have."
+	const unseen = " A voice from out of frame is heard only where one is asked for or the idea has one."
 	switch {
 	case b.Decided.Silent:
-		return "Nobody speaks, as the request, theme or a modifier asks: carry the clip on performance and natural sound."
+		return "Nobody speaks, as the request, theme or a modifier asks."
 	case telling:
-		return "Someone in frame speaks to the viewer or an interviewer in frame where the theme or request has them do so, and nobody speaks otherwise." + unseen
+		return "Someone in frame speaks to the viewer, or to an interviewer in frame, as the theme or request has it, and nobody speaks otherwise." + unseen
 	case b.Talk:
-		return "People speak, as the theme or a modifier asks. A person on their own speaks too, as the scene gives them reason to, and someone comes in to answer only where the theme needs two. With nobody in frame, let its animals or objects play it out without words." + unseen
+		return "People speak, as the theme or a modifier asks. A person on their own speaks too, and someone comes in to answer only where the theme needs two; with nobody in frame, it plays out without words." + unseen
 	case b.Decided.Speech:
 		return "Speech is as the theme, request or modifiers ask, and none where they rule it out." + unseen
 	case b.Concept != "":
-		return "The idea decides who speaks: whoever it has say something says it, a person on their own included, and where it has nobody speak, nobody does." + unseen
+		return "The idea decides who speaks, a person on their own included, and where it has nobody speak, nobody does." + unseen
 	}
 	return Speaking + unseen
 }
@@ -456,15 +448,15 @@ func (b Brief) beats(seconds float64) string {
 	least, most := Beats(seconds)
 	switch {
 	case b.Concept != "" && !b.Directed && seconds < LongSeconds:
-		return fmt.Sprintf("the events of the idea chosen below, in its order and none left out, each a clear beat (up to %d connected physical beats where it names only one),", most)
+		return fmt.Sprintf("the events of the idea chosen below, in its order and none left out, each a clear beat (up to %d connected beats where it names only one),", most)
 	case b.Directed:
-		return fmt.Sprintf("every event the person's instruction names, in its order and none left out, each a clear beat that sets off the next (up to %d connected physical beats where it names only one),", most)
+		return fmt.Sprintf("every event the person's instruction names, in its order and none left out, each a clear beat (up to %d connected beats where it names only one),", most)
 	case seconds < 5 && len(b.Guides) > 0:
-		return "as many connected physical beats as the guide gives a clip this short,"
+		return "as many connected beats as the guide gives a clip this short,"
 	case least == most:
-		return fmt.Sprintf("%d connected physical beats", least)
+		return fmt.Sprintf("%d connected beats", least)
 	}
-	return fmt.Sprintf("%d to %d connected physical beats", least, most)
+	return fmt.Sprintf("%d to %d connected beats", least, most)
 }
 
 // h3CutTime is an example cut time for a clip of seconds, in H3's MM:SS.mmm: about two fifths in

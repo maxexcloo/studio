@@ -23,6 +23,13 @@ func TestAnimateTemplatesKeepClipsMoving(t *testing.T) {
 		if s.Modifier {
 			continue
 		}
+		if !strings.Contains(s.Video, "real-time speed") {
+			t.Errorf("%s has no speed in its fallback: %s", s.ID, s.Video)
+		}
+		// Pick for Me only chooses which of the others runs.
+		if s.Pick {
+			continue
+		}
 		for _, want := range []string{"first frame", "real-time speed"} {
 			if !strings.Contains(s.Instruction, want) {
 				t.Errorf("%s doesn't ask for %q: %s", s.ID, want, s.Instruction)
@@ -33,9 +40,6 @@ func TestAnimateTemplatesKeepClipsMoving(t *testing.T) {
 		}
 		if !regexp.MustCompile(`visibly different from the opening|what the action changed|End with something`).MatchString(s.Instruction) {
 			t.Errorf("%s has no changed ending: %s", s.ID, s.Instruction)
-		}
-		if !strings.Contains(s.Video, "real-time speed") {
-			t.Errorf("%s has no speed in its fallback: %s", s.ID, s.Video)
 		}
 		// The template's own words mustn't switch on what only a request may ask for.
 		b := motion.Brief{Model: "M", Audio: true, Seconds: 8, Theme: s.Instruction, Opening: &items.Media{Kind: "image"}}

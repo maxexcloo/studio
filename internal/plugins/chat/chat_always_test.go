@@ -131,3 +131,49 @@ func TestABatchLeavesOutWhatItsRequestGoesAgainst(t *testing.T) {
 		})
 	}
 }
+
+// With Enhance on, a word Taste always includes is asked of the rewriter and queues, unless the request goes
+// against it, when neither its rewriter nor its prompts have it.
+func TestEnhanceLeavesOutWhatItsRequestGoesAgainst(t *testing.T) {
+	t.Parallel()
+	const phrase = "eye-level camera"
+	for name, test := range map[string]struct {
+		aside []string
+		want  string
+	}{
+		"set aside": {[]string{phrase}, "Better light."},
+		"kept":      {nil, "Better light, " + phrase},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := &script{}
+			var told string
+			s.enhance = func(system string, prompts []string) []map[string]string {
+				s.mu.Lock()
+				defer s.mu.Unlock()
+				told = system
+				return slices.Repeat([]map[string]string{{"text": "Better light."}}, len(prompts))
+			}
+			s.reply = func(round int, _ []said, st *stream) {
+				if round > 0 {
+					st.text("Queued.")
+					return
+				}
+				st.call("one", generateArgs(map[string]any{"set_aside": test.aside, "prompts": pictures[:1], "enhance": "improve:enhance"}))
+				st.end()
+			}
+			f := apitest.PluginStudioIn(t, t.TempDir(), s.serve(t), map[string]plugin.Plugin{"chat": chat.Plugin{}, "library": library.Plugin{}, "taste": taste.Plugin{}},
+				map[string]config.Plugin{"chat": {Enabled: true}, "taste": {Enabled: true}})
+			apitest.Exec(t, f, `INSERT INTO taste_profiles VALUES (1,'{"likes":{"text":"","refs":[{"kind":"words","id":"`+phrase+`","always":true}]},"dislikes":{"text":"","refs":[]},"areas":["dream"]}')`)
+			settled(t, f, ask(t, f))
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			if got := strings.Contains(told, phrase); told == "" || got != (test.aside == nil) {
+				t.Errorf("the rewriter told of %q: %v, in %q", phrase, got, told)
+			}
+			if got := promptsOf(jobsOf(t, f)); !slices.Equal(got, []string{test.want}) {
+				t.Errorf("queued %q, want %q", got, test.want)
+			}
+		})
+	}
+}

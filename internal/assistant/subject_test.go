@@ -147,10 +147,7 @@ func TestAChangeKeepsTheSubject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	direction, err := paparazzi.Direction(t.Context(), s.Store, a, string(ActionRecreate), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	direction := paparazzi.Direction()
 	for _, prompt := range []string{redShed, "A ginger cat asleep on a windowsill"} {
 		if _, err := s.askChange(t.Context(), a, Input{Model: "cloud/talker", Mode: ActionRecreate, Prompt: prompt, Change: direction, template: paparazzi},
 			nil, capability.Set{Kind: "image"}); err != nil {
@@ -158,9 +155,9 @@ func TestAChangeKeepsTheSubject(t *testing.T) {
 		}
 	}
 	first, second := (*asked)[0], (*asked)[1]
-	lead, err := templates.Template{Kind: "change"}.Direction(t.Context(), s.Store, a, "", nil)
-	if err != nil || lead == "" {
-		t.Fatalf("a change with no words of its own leads with %q: %v", lead, err)
+	lead := templates.Template{Kind: "change"}.Direction()
+	if lead == "" {
+		t.Fatal("a change with no words of its own has no lead")
 	}
 	if first[1].Content != direction || !strings.HasPrefix(direction, lead) || strings.Count(first[0].Content, prompts.KeepSubject) != 1 {
 		t.Fatalf("the writer wasn't told once whose picture it is and how they act: %+v", first)

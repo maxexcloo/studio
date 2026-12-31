@@ -23,6 +23,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/tools"
 )
 
 // testChat is a Chat service with one conversation, "c", on the cloud model "cloud/talker", which
@@ -57,20 +58,22 @@ func say(t *testing.T, s *Service, a accounts.Account, turns <-chan plugin.ChatT
 	}
 }
 
-// Taste is for what the person wants generated: Chat is told other facts stay in the
-// conversation.
+// Taste is for what the person wants generated: Chat is offered memory for other facts.
 func TestChatKeepsOtherFactsOutOfTaste(t *testing.T) {
 	t.Parallel()
 	type asked struct {
-		system string
+		memory string
 		tools  []string
 	}
 	requests := make(chan asked, 4)
 	turns := make(chan plugin.ChatTurn, 8)
-	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, tools []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
-		r := asked{system: messages[0].Content}
+	s, a := testChat(t, func(_ context.Context, _ string, _ []radiance.ChatMessage, tools []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
+		var r asked
 		for _, tool := range tools {
 			r.tools = append(r.tools, tool.Function.Name)
+			if tool.Function.Name == "memory" {
+				r.memory = tool.Function.Description
+			}
 		}
 		requests <- r
 		return radiance.ChatMessage{Role: "assistant", Content: "Noted."}, nil
@@ -85,7 +88,7 @@ func TestChatKeepsOtherFactsOutOfTaste(t *testing.T) {
 	const words = "Remember this for later: my favourite colour is teal"
 	say(t, s, a, turns, words)
 	r := <-requests
-	if !strings.Contains(r.system, "Anything else they ask you to remember for later chats, save with memory") || !slices.Contains(r.tools, "edit_taste") {
+	if !strings.Contains(r.memory, "Never for what they want in pictures or video, which is Taste's") || !slices.Contains(r.tools, "edit_taste") {
 		t.Fatalf("a generating chat was not told taste is only for generation: %+v", r)
 	}
 }
@@ -94,17 +97,20 @@ func TestChatKeepsOtherFactsOutOfTaste(t *testing.T) {
 // conversation's cards show it, so its reply says what is true.
 func TestChatSaysGenerationIsQueued(t *testing.T) {
 	t.Parallel()
-	type asked struct {
-		system string
-		last   radiance.ChatMessage
+	for _, name := range []string{"generate", "edit", "animate", "more_like_this"} {
+		t.Run(name, func(t *testing.T) { t.Parallel(); saysQueued(t, name) })
 	}
+}
+
+func saysQueued(t *testing.T, name string) {
+	type asked struct{ last radiance.ChatMessage }
 	requests := make(chan asked, 4)
 	turns := make(chan plugin.ChatTurn, 8)
 	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
-		requests <- asked{system: messages[0].Content, last: messages[len(messages)-1]}
+		requests <- asked{last: messages[len(messages)-1]}
 		if len(requests) == 1 {
 			call := radiance.ChatCall{ID: "call", Type: "function"}
-			call.Function.Name, call.Function.Arguments = "generate", `{"prompts":["A heron at dawn"],"title":"Heron at Dawn","notes":"A heron, as asked."}`
+			call.Function.Name, call.Function.Arguments = name, `{"id":1,"prompts":["A heron at dawn"],"title":"Heron at Dawn","notes":"A heron, as asked."}`
 			return radiance.ChatMessage{Role: "assistant", Calls: []radiance.ChatCall{call}}, nil
 		}
 		return radiance.ChatMessage{Role: "assistant", Content: "I queued one picture of a heron."}, nil
@@ -113,20 +119,16 @@ func TestChatSaysGenerationIsQueued(t *testing.T) {
 			turns <- value.(plugin.ChatTurn)
 		}
 	})
-	s.Tools = map[string]plugin.Tool{"generate": {Mutates: true, InputSchema: json.RawMessage(`{"type":"object"}`),
+	s.Tools = map[string]plugin.Tool{name: {Mutates: true, InputSchema: json.RawMessage(`{"type":"object"}`),
 		Call: func(context.Context, accounts.Account, json.RawMessage) (any, error) {
-			return map[string]any{"jobs": []map[string]any{{"id": 1, "status": "queued"}}, "note": "Queued, not made yet"}, nil
+			return map[string]any{"jobs": []map[string]any{{"id": 1, "status": "queued"}}, "note": tools.NotMade}, nil
 		}}}
 
 	say(t, s, a, turns, "Make a picture of a heron")
 	<-requests
 	r := <-requests
-	if !strings.Contains(r.system, "A generation tool only queues the work") || r.last.Role != "tool" || !strings.Contains(r.last.Content, "Queued, not made yet") {
+	if r.last.Role != "tool" || !strings.Contains(r.last.Content, tools.NotMade) {
 		t.Fatalf("the assistant was not told its pictures are queued: %+v", r)
-	}
-	if !strings.Contains(r.system, "loras or suggest_loras") ||
-		!strings.Contains(r.system, "then total, then prompts") {
-		t.Fatalf("the assistant was not told to batch generate calls and call LoRA tools only before generate: %q", r.system)
 	}
 }
 
@@ -856,16 +858,39 @@ func TestChatDefersInfrequentBuiltinTools(t *testing.T) {
 	}
 }
 
-// Chat is told the day where the person is and runs its tools in that time zone, which the message
-// carries, so a queued or resumed turn keeps it.
-func TestChatKnowsThePersonsDay(t *testing.T) {
+// Nothing a reply's model is sent says what day it is, as it set scenes on that day, until the model asks. It then
+// searches by a day the person means, in their time zone, which the message carries, so a queued or resumed turn
+// keeps it.
+func TestChatHearsTheDayOnlyWhenItAsks(t *testing.T) {
 	t.Parallel()
-	asked := make(chan string, 8)
+	const zone = "Pacific/Kiritimati"
+	// 14 hours ahead of UTC, it is already tomorrow there for most of the day.
+	there, err := time.LoadLocation(zone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var first string
 	turns := make(chan plugin.ChatTurn, 16)
-	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
-		if messages[len(messages)-1].Role == "user" && strings.HasPrefix(messages[0].Content, "You are the Studio assistant.") {
-			asked <- messages[len(messages)-1].Content
-			return radiance.ChatMessage{Role: "assistant", Calls: []radiance.ChatCall{{ID: "1", Type: "function", Function: radiance.ChatFunction{Name: "search", Arguments: "{}"}}}}, nil
+	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, tools []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
+		call := func(name, arguments string) (radiance.ChatMessage, error) {
+			return radiance.ChatMessage{Role: "assistant", Calls: []radiance.ChatCall{{ID: name, Type: "function", Function: radiance.ChatFunction{Name: name, Arguments: arguments}}}}, nil
+		}
+		last := messages[len(messages)-1]
+		switch {
+		case !strings.HasPrefix(messages[0].Content, "You are the Studio assistant."):
+		case last.Role == "user":
+			sent, _ := json.Marshal(map[string]any{"messages": messages, "tools": tools})
+			first = string(sent)
+			return call("today", `{}`)
+		case last.ToolCallID == "today":
+			var now struct{ Date string }
+			_ = json.Unmarshal([]byte(last.Content), &now)
+			day, err := time.Parse(time.DateOnly, now.Date)
+			if err != nil {
+				t.Errorf("today answered %q", last.Content)
+			}
+			yesterday := day.AddDate(0, 0, -1).Format(time.DateOnly)
+			return call("search", fmt.Sprintf(`{"from":%q,"until":%q}`, yesterday, yesterday))
 		}
 		return radiance.ChatMessage{Role: "assistant", Content: "Two pictures."}, nil
 	}, func(kind string, value any) {
@@ -873,22 +898,19 @@ func TestChatKnowsThePersonsDay(t *testing.T) {
 			turns <- value.(plugin.ChatTurn)
 		}
 	})
-	zones := make(chan string, 1)
+	type search struct{ zone, from string }
+	searches := make(chan search, 1)
 	s.Tools = map[string]plugin.Tool{"search": {InputSchema: json.RawMessage(`{"type":"object"}`),
-		Call: func(ctx context.Context, _ accounts.Account, _ json.RawMessage) (any, error) {
-			zones <- s.Zone(ctx).String()
+		Call: func(ctx context.Context, _ accounts.Account, raw json.RawMessage) (any, error) {
+			var args struct{ From string }
+			_ = json.Unmarshal(raw, &args)
+			searches <- search{s.Zone(ctx).String(), args.From}
 			return []string{}, nil
 		}}}
-	// 14 hours ahead of UTC, it is already tomorrow there for most of the day.
-	const zone = "Pacific/Kiritimati"
-	there, err := time.LoadLocation(zone)
-	if err != nil {
-		t.Fatal(err)
-	}
-	day := func() string { return time.Now().In(there).Format("Monday, 2 January 2006") }
-	before := day()
+	yesterday := func() string { return time.Now().In(there).AddDate(0, 0, -1).Format(time.DateOnly) }
+	before := yesterday()
 	if _, err := s.begin(t.Context(), a, "c", "", nil, func(context.Context, *sql.Tx, wire.Conversation) (*int64, []wire.Message, error) {
-		return nil, []wire.Message{{ChatMessage: radiance.ChatMessage{Role: "user", Content: "What did I make today?"}, TimeZone: zone}}, nil
+		return nil, []wire.Message{{ChatMessage: radiance.ChatMessage{Role: "user", Content: "What did I make yesterday?"}, TimeZone: zone}}, nil
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -897,10 +919,13 @@ func TestChatKnowsThePersonsDay(t *testing.T) {
 			break
 		}
 	}
-	if said := <-asked; !strings.Contains(said, before) && !strings.Contains(said, day()) {
-		t.Errorf("Chat was not told it is %s: %q", before, said)
+	now := time.Now().In(there)
+	for _, told := range []string{fmt.Sprint(now.Year()), now.Format("2 January"), now.Format("January 2"), now.Weekday().String()} {
+		if strings.Contains(first, told) {
+			t.Errorf("the model was sent %q before it asked for the day: %s", told, first)
+		}
 	}
-	if got := <-zones; got != zone {
-		t.Errorf("the tool ran in %s", got)
+	if got := <-searches; got.zone != zone || got.from != before && got.from != yesterday() {
+		t.Errorf("searched %+v, want %s in %s", got, before, zone)
 	}
 }

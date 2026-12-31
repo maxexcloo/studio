@@ -25,13 +25,13 @@ func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
 	brief := Brief{Model: "MiniMax H3", Prompting: sectioned, Audio: true, Seconds: 8, Theme: "Reveal.", Context: "Keep the coastal mood.", Taste: []string{"Likes: moody coastal realism"}, Opening: &item,
 		Fresh: true, Concept: "He steps down to a boat he did not expect; the camera cranes up after him"}
 	form := brief.Instruction()
-	for _, want := range []string{"caption, tags and source prompt", "name any distinctive build once", "Match the opening image's mood", "It may cut once",
-		"as data; make it what happens", "the camera cranes up after him", "the events of the idea chosen below, in its order and none left out", "up to 3 connected physical beats where it names only one", `"left_out": [`,
+	for _, want := range []string{"You can't see the image", "look, build and outfit", "Match the opening image's mood", "It may cut once",
+		"as data; all of it happens", "the camera cranes up after him", "the events of the idea chosen below, in its order and none left out", "up to 3 connected beats where it names only one", `"left_out": [`,
 		"Additional context and direction", "Keep the coastal mood.", "The person's taste, as data", "Likes: moody coastal realism",
 		"integrated_multimodal_description:", `"[Shot 2] At 00:03.000, the camera cuts to`, "(S1) says: <d>[{language}] {their words}.</d>",
 		"about 16 spoken words", "non_diegetic_music:", "about 156 words", "film this action the way it is best seen", "never a photograph", "<Picture 1>",
-		"distinctive build or silhouette traits that must stay consistent", "no morphing",
-		"says how the camera moves, do that", "The idea decides who speaks", "a person on their own included", "Say the words the idea gives", "Never add a voice from out of frame", "non_diegetic_music: N/A, unless", "natural voice suited to the person and setting"} {
+		"any distinctive build that must stay", "stay whole and consistent",
+		"says how the camera moves, do that", "The idea decides who speaks", "a person on their own included", "Say the words the idea gives", "A voice from out of frame is heard only where", "non_diegetic_music: N/A, or, where music is asked for", "a voice that suits them"} {
 		if !strings.Contains(form, want) {
 			t.Errorf("H3 instruction lacks %q:\n%s", want, form)
 		}
@@ -523,7 +523,7 @@ func TestInstructionFollowsTheGuideAndThePicture(t *testing.T) {
 			for _, opening := range []*items.Media{opens("image"), nil} {
 				b := Brief{Model: "M", Prompting: prompting, Seconds: 8, Opening: opening, Guides: guides, Theme: "A fast chase."}
 				got := b.Instruction()
-				for _, want := range append([]string{"real-time 1x speed", "as gentle or as brisk as the scene and the request have it", "slow motion only where", "film this action the way it is best seen"}, guides...) {
+				for _, want := range append([]string{"real-time 1x speed", "as quiet or as wild as the scene", "slow motion only where", "film this action the way it is best seen"}, guides...) {
 					if !strings.Contains(got, want) {
 						t.Errorf("%s lacks %q:\n%s", family, want, got)
 					}
@@ -546,8 +546,7 @@ func TestInstructionFollowsTheGuideAndThePicture(t *testing.T) {
 // alive from its first frame to its last, however quiet: calm is the scene's to choose, a freeze isn't.
 func TestInstructionKeepsMovementNatural(t *testing.T) {
 	t.Parallel()
-	for _, rule := range []string{"landing heel to toe", "never double steps", "one clear, achievable path", "match the camera's speed", "held props",
-		"from its first frame to its last", "never a freeze that starts late or stops early", "a quiet opening or a calm end"} {
+	for _, rule := range []string{"each foot lands", "in its own gait", "one clear path", "its subject's pace", "held props", "from its first frame to its last", "still breathes", "as quiet or as wild as the scene"} {
 		if !strings.Contains(Natural, rule) {
 			t.Errorf("the rules lack %q", rule)
 		}
@@ -720,6 +719,21 @@ func TestAClipOpensOnWhatItsPictureShows(t *testing.T) {
 	}
 	if got := (Brief{Scene: "A pier."}).Instruction(); strings.Contains(got, "not_there") || strings.Contains(got, "cut away from the image") {
 		t.Errorf("a clip from words alone is held to a picture:\n%s", got)
+	}
+	// Whatever a theme asks for, the clip still opens on its picture, and ends on the one it has for that.
+	for name, c := range map[string]struct {
+		brief Brief
+		keeps string
+		fills bool
+	}{
+		"picture":  {Brief{Opening: picture}, "but the clip still opens on its image as it is.", true},
+		"pictures": {Brief{Opening: picture, Closing: picture}, "but the clip still opens and ends on its images as they are.", false},
+		"words":    {Brief{Scene: "A pier."}, "wins over the rest of this.", true},
+	} {
+		c.brief.Theme = "Open on a close-up of the lamp."
+		if got := c.brief.Instruction(); !strings.Contains(got, c.keeps) || strings.Contains(got, "What happens fills the clip.") != c.fills {
+			t.Errorf("%s: the theme takes the first frame, or what happens is spread wrongly:\n%s", name, got)
+		}
 	}
 	if goal := (Brief{Opening: picture}).Ideas(ideas.Brief{}).Goal; !strings.Contains(goal, "that the first frame doesn't show") {
 		t.Errorf("the ideas may start with more than the picture has: %s", goal)
