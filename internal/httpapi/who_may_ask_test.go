@@ -1,7 +1,6 @@
 package httpapi_test
 
 import (
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,19 +8,14 @@ import (
 	"maps"
 	"net/http"
 	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
-	"github.com/maxexcloo/studio/internal/auth"
-	"github.com/maxexcloo/studio/internal/benchmark"
-	"github.com/maxexcloo/studio/internal/config"
-	"github.com/maxexcloo/studio/internal/httpapi"
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/store/accounts"
-	"github.com/maxexcloo/studio/internal/updater"
 )
 
 // Who may ask a route or call a tool.
@@ -38,12 +32,17 @@ const (
 	administrator   = "an administrator"
 	anotherPage     = "a page of another account's"
 	anotherOrigin   = "another origin"
+	anotherSite     = "another site's page, whose browser names no origin"
+	siblingSite     = "a page of a site beside Studio's, whose browser names no origin"
 	anotherComputer = "another computer"
 	served          = "one it serves"
+	broken          = "no one, being broken"
 )
 
 // routesFor are Studio's routes by who may ask them, by address. What a caller is then shown may still differ:
-// an item must be their own, a group may not grant a feature, and an administrator sees more.
+// an item must be their own, a group may not grant a feature, and an administrator sees more. The routes
+// for anyone sign in no one, yet /mcp and its files take a token of the account's own, and /share/{token}
+// and /api/shares the link someone was sent: their packages' own tests hold those.
 var routesFor = map[string][]string{
 	anyone: {
 		"GET /",
@@ -369,8 +368,14 @@ var routesFor = map[string][]string{
 	},
 	administrators: {
 		"GET /admin/radiance",
+		"DELETE /admin/radiance/",
 		"GET /admin/radiance/",
 		"POST /admin/radiance/",
+		"PUT /admin/radiance/",
+		"DELETE /admin/radiance/{path...}",
+		"GET /admin/radiance/{path...}",
+		"POST /admin/radiance/{path...}",
+		"PUT /admin/radiance/{path...}",
 		"GET /api/admin",
 		"POST /api/admin/accounts",
 		"DELETE /api/admin/accounts/{id}",
@@ -466,72 +471,59 @@ var routesFor = map[string][]string{
 	},
 }
 
-// unlisted are what Studio serves beside the contract's routes: the web app and Radiance's dashboard.
-var unlisted = []string{"GET /", "GET /admin/radiance", "GET /admin/radiance/", "POST /admin/radiance/"}
+// unlisted are what Studio serves beside the contract's routes: the web app and Radiance's dashboard, whose
+// every address goes on to Radiance with Studio's key.
+var unlisted = []string{"GET /", "GET /admin/radiance",
+	"DELETE /admin/radiance/", "GET /admin/radiance/", "POST /admin/radiance/", "PUT /admin/radiance/",
+	"DELETE /admin/radiance/{path...}", "GET /admin/radiance/{path...}", "POST /admin/radiance/{path...}", "PUT /admin/radiance/{path...}"}
 
-// askedWith are the values and bodies some routes need before they come to who is asking.
+// askedWith are the values some routes need before they come to who is asking.
 var askedWith = strings.NewReplacer("{kind}", "models", "{service}", "images")
 
-var bodiesAsked = map[string]string{"POST /api/admin/jobs": `{"action":"retry","ids":[999]}`}
-
-// Every route is asked by every kind of caller, and refuses those it should before anything is changed.
-// The routes come from the contract, so a new one fails here until routesFor says who may ask it.
+// Every route is asked by every kind of caller, and refuses those it should before anything is changed or
+// anyone outside Studio is asked. The routes come from the contract, so a new one fails here until routesFor
+// says who may ask it, and one of an administrator's that changes something until it has something to change.
 func TestWhoMayAskEachRoute(t *testing.T) {
 	t.Parallel()
-	single, _ := everyTool(t)
-	file, err := config.Read("")
-	if err != nil {
-		t.Fatal(err)
-	}
-	settings := &httpapi.Settings{File: file, List: config.Settings(nil), Restart: func() {}}
-	settings.Running = file.Values(settings.List, nil)
-	local, err := auth.New(t.Context(), single.DB, config.Auth{Mode: "local"}, "http://localhost")
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Studio with every part a route needs, so none is left out, and accounts to sign in to.
-	f := single.Again(t, func(api *httpapi.API) {
-		api.Auth, api.Settings = local, settings
-		api.Benchmarks = benchmark.NewRunner(t.Context(), single.DB, api.Radiance, "http://127.0.0.1:1", "", nil)
-		api.Updater = updater.New(updater.Options{ExecutablePath: filepath.Join(t.TempDir(), "studio"), Version: "fixture", ReleaseURL: "http://127.0.0.1:1"})
-	})
-	f.Client.Jar = nil
-	for _, c := range []*http.Client{f.Client, single.Client} {
+	f := newSomethingToChange(t)
+	for _, c := range []*http.Client{f.Client, f.single.Client} {
 		c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	}
-	ada, err := auth.CreateAdmin(t.Context(), f.DB, "ada", "correct horse")
-	if err != nil {
-		t.Fatal(err)
 	}
 	signIn := func(name string) string {
 		t.Helper()
-		res := apitest.Request(t, f, "POST", "/api/sign-in", `{"username":"`+name+`","password":"correct horse"}`, nil, 204)
+		res := apitest.Request(t, f.Fixture, "POST", "/api/sign-in", `{"username":"`+name+`","password":"correct horse"}`, nil, 204)
 		res.Body.Close()
 		return res.Cookies()[0].String()
 	}
 	adas := signIn("ada")
-	apitest.Request(t, f, "POST", "/api/admin/accounts", `{"name":"Ben","subject":"ben","role":"user","password":"correct horse"}`, map[string]string{"Cookie": adas}, 201).Body.Close()
+	apitest.Request(t, f.Fixture, "POST", "/api/admin/accounts", `{"name":"Ben","subject":"ben","role":"user","password":"correct horse"}`, map[string]string{"Cookie": adas}, 201).Body.Close()
 	headers := map[string]map[string]string{
 		nobody:        nil,
 		user:          {"Cookie": signIn("ben")},
 		administrator: {"Cookie": adas},
-		anotherPage:   {"Cookie": adas, "Studio-Account": fmt.Sprint(ada.ID + 1)},
+		anotherPage:   {"Cookie": adas, "Studio-Account": fmt.Sprint(f.ada.ID + 1)},
 		anotherOrigin: {"Cookie": adas, "Origin": "https://elsewhere.example"},
+		anotherSite:   {"Cookie": adas, "Sec-Fetch-Site": "cross-site"},
+		siblingSite:   {"Cookie": adas, "Sec-Fetch-Site": "same-site"},
 	}
 	parameter := regexp.MustCompile(`\{[^}]+\}`)
-	// ask is what a caller is refused as, or served.
-	ask := func(route, caller string) string {
+	// ask is the status a caller is answered with and what they are refused as, or served. A user is told by
+	// the word administrator, as each part words its own refusal. A 404 counts as served, for most IDs here
+	// are no one's, but not one for the route itself, nor a 500.
+	ask := func(route, caller, path, body string) (int, string) {
 		t.Helper()
-		method, path, _ := strings.Cut(route, " ")
-		at := f
+		method, address, _ := strings.Cut(route, " ")
+		at := f.Fixture
 		if caller == anotherComputer {
-			at = single
+			at = f.single
 		}
-		body := bodiesAsked[route]
+		if path == "" {
+			path = parameter.ReplaceAllString(askedWith.Replace(address), "999")
+		}
 		if body == "" {
 			body = "{}"
 		}
-		r, err := http.NewRequest(method, at.URL+parameter.ReplaceAllString(askedWith.Replace(path), "999"), strings.NewReader(body))
+		r, err := http.NewRequest(method, at.URL+path, strings.NewReader(body))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -547,7 +539,7 @@ func TestWhoMayAskEachRoute(t *testing.T) {
 		}
 		defer res.Body.Close()
 		if res.StatusCode < 400 {
-			return served
+			return res.StatusCode, served
 		}
 		answer, err := io.ReadAll(res.Body)
 		if err != nil {
@@ -555,19 +547,22 @@ func TestWhoMayAskEachRoute(t *testing.T) {
 		}
 		var said struct{ Code, Error string }
 		_ = json.Unmarshal(answer, &said)
+		refused := served
 		switch {
 		case res.StatusCode == 401 && said.Error == "Sign in to Studio":
-			return nobody
+			refused = nobody
 		case res.StatusCode == 403 && strings.Contains(strings.ToLower(said.Error), "administrator"):
-			return user
+			refused = user
 		case res.StatusCode == 403 && said.Error == "Request must come from Studio's origin":
-			return anotherOrigin
+			refused = anotherOrigin
 		case res.StatusCode == 403 && said.Error == "Single-user Studio opens only on the computer it runs on":
-			return anotherComputer
+			refused = anotherComputer
 		case res.StatusCode == 409 && said.Code == "other-account":
-			return anotherPage
+			refused = anotherPage
+		case res.StatusCode == 500, said.Error == "API route not found":
+			refused = broken
 		}
-		return served
+		return res.StatusCode, refused
 	}
 
 	contract, err := os.ReadFile("../../frontend/src/api/types.gen.ts")
@@ -580,60 +575,89 @@ func TestWhoMayAskEachRoute(t *testing.T) {
 	}
 	who := listed(t, "Studio serves", routes, routesFor)
 
-	// Studio's own work ends first, so whatever is written after it is a request's.
-	f.Stop()
-	changed := func() (rows int64) {
-		t.Helper()
-		if err := f.DB.Write(t.Context(), func(tx *sql.Tx) error {
-			return tx.QueryRowContext(t.Context(), "SELECT total_changes()").Scan(&rows)
-		}); err != nil {
-			t.Fatal(err)
+	for route := range f.asks {
+		if !slices.Contains(routes, route) {
+			t.Errorf("%s has something to change, which Studio no longer serves", route)
 		}
-		return rows
 	}
-	check := func(route, caller, want string) {
+	refuses := func(route, caller, want string) {
 		t.Helper()
-		before := changed()
-		if got := ask(route, caller); got != want {
+		path, body := f.ask(t, route)
+		before, outside := f.state(t), f.outside.Load()
+		if _, got := ask(route, caller, path, body); got != want {
 			t.Errorf("%s is for %s; asked by %s, it answered as to %s, not as to %s", route, who[route], caller, got, want)
 		}
-		if now := changed(); want != served && now != before {
-			t.Errorf("%s changed %d rows before it refused %s", route, now-before, caller)
+		if now := f.state(t); now != before {
+			t.Errorf("%s changed something before it refused %s: %+v, which was %+v", route, caller, now, before)
+		}
+		if asked := f.outside.Load() - outside; asked != 0 {
+			t.Errorf("%s asked Radiance or another server %d times before it refused %s", route, asked, caller)
+		}
+	}
+	serves := func(route, caller string) {
+		t.Helper()
+		path, body := f.ask(t, route)
+		before := f.state(t)
+		status, got := ask(route, caller, path, body)
+		if got != served {
+			t.Errorf("%s is for %s; asked by %s, it answered as to %s", route, who[route], caller, got)
+		}
+		if who[route] != administrators || strings.HasPrefix(route, "GET ") {
+			return
+		}
+		// Radiance answers for its own dashboard.
+		if status >= 400 && !strings.Contains(route, " /admin/radiance/") {
+			t.Errorf("%s answered %s %d: give it something to do in newSomethingToChange", route, caller, status)
+		}
+		if changesNothing[route] != "" {
+			return
+		}
+		now := f.state(t)
+		// Studio restarts just after it answers.
+		for deadline := time.Now().Add(2 * time.Second); route == "POST /api/admin/restart" && now == before && time.Now().Before(deadline); now = f.state(t) {
+			time.Sleep(time.Millisecond)
+		}
+		if now == before {
+			t.Errorf("%s changed nothing for %s, so a refusal after its work would not show: give it something to change in newSomethingToChange, or say in changesNothing why it has nothing", route, caller)
 		}
 	}
 	for _, route := range routes {
-		changes := !strings.HasPrefix(route, "GET ")
-		if changes {
-			check(route, anotherOrigin, anotherOrigin)
+		if !strings.HasPrefix(route, "GET ") {
+			for _, elsewhere := range []string{anotherOrigin, anotherSite, siblingSite} {
+				refuses(route, elsewhere, anotherOrigin)
+			}
 		}
 		if route == "GET /api/ping" || route == "GET /api/ready" {
-			check(route, anotherComputer, served)
+			serves(route, anotherComputer)
 		} else {
-			check(route, anotherComputer, anotherComputer)
+			refuses(route, anotherComputer, anotherComputer)
 		}
 		if who[route] != anyone {
-			check(route, nobody, nobody)
-			check(route, anotherPage, anotherPage)
+			refuses(route, nobody, nobody)
+			refuses(route, anotherPage, anotherPage)
 		}
 		if who[route] == administrators {
-			check(route, user, user)
+			refuses(route, user, user)
 		}
 	}
+	// Signing out ends the others' sessions and an update goes on after its answer, so they are asked last.
+	last := []string{"POST /api/admin/update", "POST /api/auth/logout"}
 	for _, route := range routes {
-		if route == "POST /api/auth/logout" {
-			continue // It would sign the others out, so it is asked last.
+		if slices.Contains(last, route) {
+			continue
 		}
 		if who[route] == anyone {
-			check(route, nobody, served)
-			check(route, anotherPage, served)
+			serves(route, nobody)
+			serves(route, anotherPage)
 		}
 		if who[route] != administrators {
-			check(route, user, served)
+			serves(route, user)
 		}
-		check(route, administrator, served)
+		serves(route, administrator)
 	}
+	serves(last[0], administrator)
 	for _, caller := range []string{nobody, user, anotherPage} {
-		check("POST /api/auth/logout", caller, served)
+		serves(last[1], caller)
 	}
 }
 

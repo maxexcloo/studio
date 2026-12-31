@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/radiancefake"
@@ -38,4 +39,30 @@ func TestPausedServiceHoldsItsWork(t *testing.T) {
 	apitest.Until(t, events, func(e apitest.Event) bool {
 		return e.Kind == "job.failed" && apitest.ReadJSONBytes[jobs.Job](t, e.Data).ID == job.ID
 	})
+}
+
+// Stopping a Radiance service stops its running work, for an administrator alone.
+func TestOnlyAdministratorsStopAService(t *testing.T) {
+	t.Parallel()
+	upstream := httptest.NewServer(radiancefake.New())
+	defer upstream.Close()
+	f := apitest.Studio(t, t.TempDir(), upstream.URL)
+	events := apitest.Stream(t, f, "")
+	job := apitest.ReadJSON[jobs.Job](t, apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"image","model":%q,"request":{"prompt":"fixture:wait to be stopped"}}`, radiancefake.ImageModel), nil, 202))
+	for deadline := time.Now().Add(5 * time.Second); !f.Queue.Sent(job.ID); time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the job never ran")
+		}
+	}
+
+	apitest.Exec(t, f, "UPDATE accounts SET role='user' WHERE id=1")
+	apitest.Request(t, f, "POST", "/api/admin/services/images/stop", "", nil, 403).Body.Close()
+	if now := apitest.ReadJSON[jobs.Job](t, apitest.Request(t, f, "GET", fmt.Sprint("/api/jobs/", job.ID), "", nil, 200)); now.Status == "cancelled" || !f.Queue.Sent(job.ID) {
+		t.Fatalf("a user's refused stop left the job %s", now.Status)
+	}
+	apitest.Exec(t, f, "UPDATE accounts SET role='administrator' WHERE id=1")
+	if stopped := apitest.ReadJSON[[]jobs.Job](t, apitest.Request(t, f, "POST", "/api/admin/services/images/stop", "", nil, 200)); len(stopped) != 1 || stopped[0].ID != job.ID {
+		t.Fatalf("an administrator stopped %+v", stopped)
+	}
+	apitest.EventOf(t, events, "job.cancelled")
 }
