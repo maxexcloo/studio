@@ -1,14 +1,5 @@
 import { History } from "lucide";
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  createStore,
-  For,
-  Show,
-  snapshot,
-  untrack,
-} from "solid-js";
+import { createEffect, createSignal, createStore, For, Show, snapshot, untrack } from "solid-js";
 
 import {
   type JSONValue,
@@ -31,9 +22,11 @@ import { Button } from "../../../ui/buttons/button";
 import { SwitchRow } from "../../../ui/fields/switch";
 import { TextArea, TextField } from "../../../ui/fields/text-field";
 import { DialogFooter } from "../../../ui/layers/modal";
+import { EachOpening } from "../../../ui/layers/opening";
 import { Sheet } from "../../../ui/layers/sheet";
 import { ErrorMessage } from "../../../ui/marks/error-message";
 import { Icon } from "../../../ui/marks/icon";
+import { toast } from "../../../ui/notices/toast";
 import { Group, RecordRow } from "../../../ui/rows/group";
 import { Locked } from "../../../ui/rows/row";
 import { reviewedLine, waiting } from "../list/review";
@@ -66,15 +59,11 @@ export const blank = (kind: string, from?: LibraryEntry): LibraryEntry => ({
 });
 
 /** The record editor: Name, ID, Description, the kind's form and Advanced JSON. */
-export function Editor() {
-  // Kept while its sheet slides away.
-  const shown = createMemo((prev?: EditorRequest) => request() ?? prev);
-  return (
-    <Show when={shown()} keyed>
-      {(r) => <Form open={!!request()} request={r} onClose={() => setRequest(undefined)} />}
-    </Show>
-  );
-}
+export const Editor = () => (
+  <EachOpening of={request()} onClose={() => setRequest(undefined)}>
+    {(asked, opening) => <Form {...opening} request={asked} />}
+  </EachOpening>
+);
 
 function Form(props: { open: boolean; request: EditorRequest; onClose: () => void }) {
   const save = useSaveItem(true);
@@ -135,9 +124,10 @@ function Form(props: { open: boolean; request: EditorRequest; onClose: () => voi
   const reviewing = () => !isNew() && waiting(props.request.entry);
   const submit = (review = isNew() ? !props.request.imported : !waiting(props.request.entry)) => {
     if (ready())
-      void save
-        .mutate({ ...snapshot(entry), id: id(), review })
-        .then(props.request.step ? move : props.onClose, () => {});
+      void save.mutate({ ...snapshot(entry), id: id(), review }).then(
+        () => (props.request.step ? move() : props.onClose()),
+        (e: Error) => props.open || toast.error(`${entry.name} wasn't saved. ${e.message}`),
+      );
   };
   const verb = () => (isNew() ? "New" : "Edit");
   const title = () =>

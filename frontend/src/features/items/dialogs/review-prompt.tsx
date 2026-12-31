@@ -1,8 +1,9 @@
 // Check Prompt: the assistant writes an item's prompt (a motion to animate, a change to recreate)
 // in the open dialog, which also holds the menu's settings, and Run queues exactly the prompt shown.
-import { createSignal, lazy, Loading, Show } from "solid-js";
+import { createSignal, lazy, Loading } from "solid-js";
 
 import type { StoreJobInputInput } from "../../../api/types.gen";
+import { EachOpening } from "../../../ui/layers/opening";
 import type { MenuItem } from "../../../ui/menus/menu";
 import type { PromptSteps, StepMade } from "../../composer/draft/prompt-steps";
 
@@ -32,23 +33,16 @@ export type Review = {
 
 const ReviewDialog = lazy(() => import("./review-dialog"));
 
-// Kept mounted with the last review, so the sheet plays its exit.
 const [review, setReview] = createSignal<Review>();
-const [open, setOpen] = createSignal(false);
 /** Opens Check Prompt, which writes the prompt at once and queues it on Run. */
-export const reviewPrompt = (r: Review) => {
-  setReview(() => r);
-  setOpen(true);
-};
+export const reviewPrompt = (r: Review) => void setReview(r);
 
-export function ReviewPrompt() {
-  return (
-    <Show when={review()}>
-      {(r) => (
-        <Loading fallback={null}>
-          <ReviewDialog review={r()} open={open()} onClose={() => setOpen(false)} />
-        </Loading>
-      )}
-    </Show>
-  );
-}
+export const ReviewPrompt = () => (
+  <EachOpening of={review()} onClose={() => setReview(undefined)}>
+    {(asked, opening) => (
+      <Loading fallback={null}>
+        <ReviewDialog {...opening} review={asked} />
+      </Loading>
+    )}
+  </EachOpening>
+);

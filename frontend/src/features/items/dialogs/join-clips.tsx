@@ -1,20 +1,24 @@
 import { useMutation } from "@tanstack/solid-query";
-import { createEffect, createSignal, For, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 
 import { api } from "../../../api/client";
 import { mediaLabel, shown, thumbUrl } from "../../../api/media";
 import type { StoreMedia } from "../../../api/types.gen";
 import { duration } from "../../../lib/values/format";
-import { noop } from "../../../queries/client/client";
 import { Button } from "../../../ui/buttons/button";
 import { DialogFooter, Modal } from "../../../ui/layers/modal";
 import { ErrorMessage } from "../../../ui/marks/error-message";
+import { toast } from "../../../ui/notices/toast";
 import { RecordRow } from "../../../ui/rows/group";
 import { createReorder, Grip, MoveButtons } from "../../../ui/rows/reorder";
-import { joinOpen, setJoinOpen } from "./dialogs";
 
 /** Join Clips: the chosen clips in playing order, to rearrange before they become one new video. */
-export function JoinClips(props: { clips: StoreMedia[]; done: () => void }) {
+export function JoinClips(props: {
+  open: boolean;
+  clips: StoreMedia[];
+  done: () => void;
+  onClose: () => void;
+}) {
   const join = useJoinClips();
   const [clips, setClips] = createSignal(() => props.clips);
   const ids = () => clips().map((m) => String(m.id));
@@ -30,24 +34,23 @@ export function JoinClips(props: { clips: StoreMedia[]; done: () => void }) {
     order.splice(to, 0, ...order.splice(at, 1));
     arrange(order);
   };
-  // An earlier failure doesn't show on the next opening.
-  createEffect(joinOpen, (open) => void (open && !join.isPending && join.reset()));
-  const run = () => {
-    const { done } = props;
-    void join.mutate(clips().map((m) => m.id)).then(() => {
-      done();
-      setJoinOpen(false);
-    }, noop);
-  };
+  const run = () =>
+    void join.mutate(clips().map((m) => m.id)).then(
+      () => {
+        props.done();
+        props.onClose();
+      },
+      (e: Error) => props.open || toast.error(`The clips weren't joined. ${e.message}`),
+    );
   return (
     <Modal
-      open={joinOpen()}
-      onOpenChange={setJoinOpen}
+      open={props.open}
+      onOpenChange={(open) => !open && props.onClose()}
       title="Join Clips"
       size="lg"
       footer={
         <DialogFooter>
-          <Button variant="tertiary" onClick={() => setJoinOpen(false)}>
+          <Button variant="tertiary" onClick={() => props.onClose()}>
             Cancel
           </Button>
           <Button pending={join.isPending} onClick={run}>

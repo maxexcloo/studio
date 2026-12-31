@@ -10,7 +10,7 @@ import { Icon } from "../../../ui/marks/icon";
 import { undoable } from "../../../ui/notices/undo";
 import { PickerHeading } from "../../../ui/pickers/grouped-picker";
 import { CHOICES, Choice, PickerChip } from "../../../ui/pickers/picker-chip";
-import { changeDraft, draft, updateDraft } from "../draft/draft";
+import { changeDraft, composer, draft, updateDraft } from "../draft/draft";
 import { shortened, stepped } from "../draft/prompt-steps";
 import { NEGATIVE, useEnhance } from "../prompt/enhance";
 import { applyPatch, busy, propose, setBusy } from "../prompt/proposal";
@@ -42,14 +42,15 @@ function Tools() {
   const current = gen.current;
   const model = useAssistantModel();
   const change = (ask: { change?: string; templateId?: string }, name = ask.change) =>
-    askChange(model(), current(), ask, (out) => {
+    askChange(model(), current(), ask, (out, kind) => {
       applyPatch(out, {
+        kind,
         review: review.first() || gen.reasons().length > 0,
         summary: out.summary,
         made: { step: "changed", model: out.writer, detail: shortened(name) },
       });
-      // With Check Prompt First off the change runs at once.
-      if (!review.first()) {
+      // With Check Prompt First off the change runs at once, unless another output is open by now.
+      if (!review.first() && composer.kind === kind) {
         setBusy("");
         flush();
         void gen.run();
@@ -64,22 +65,29 @@ function Tools() {
         description="Writes what to keep out."
         onClick={() => {
           close();
-          void assist("Writing Negative…", draftInput("negative", model(), current()), (out) => {
-            if (!out.text) return;
-            const { negative, prompt, history } = snapshot(draft()),
-              written = out.text.trim();
-            const undo = changeDraft({
-              negative: written,
-              history: prompt.trim()
-                ? stepped(
-                    { negative, prompt, history },
-                    { step: "negative", model: out.writer },
-                    { negative: written },
-                  )
-                : undefined,
-            });
-            if (negative.trim()) undoable("Negative prompt replaced.", undo);
-          });
+          void assist(
+            "Writing Negative…",
+            draftInput("negative", model(), current()),
+            (out, kind) => {
+              if (!out.text) return;
+              const { negative, prompt, history } = snapshot(composer[kind]),
+                written = out.text.trim();
+              const undo = changeDraft(
+                {
+                  negative: written,
+                  history: prompt.trim()
+                    ? stepped(
+                        { negative, prompt, history },
+                        { step: "negative", model: out.writer },
+                        { negative: written },
+                      )
+                    : undefined,
+                },
+                kind,
+              );
+              if (negative.trim()) undoable("Negative prompt replaced.", undo);
+            },
+          );
         }}
       >
         Write Negative

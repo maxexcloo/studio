@@ -13,7 +13,7 @@ import { undoable } from "../../../ui/notices/undo";
 import { PickerChip } from "../../../ui/pickers/picker-chip";
 import { PickerColumns, PickerSwitch } from "../../../ui/pickers/picker-columns";
 import { editing, useCurrent } from "../draft/current";
-import { draft, MAX_LORAS, updateDraft } from "../draft/draft";
+import { changeDraft, composer, draft, MAX_LORAS, updateDraft } from "../draft/draft";
 import { Recipes } from "../settings/recipes";
 import { LoraChoices } from "./lora-choices";
 import { LoraStack } from "./lora-stack";
@@ -117,7 +117,6 @@ function Picker(props: {
   const [finding, setFinding] = createSignal(false);
   const stack = () => draft().loras;
   const chosen = (name: string) => stack().some((s) => s.name === name);
-  const enabled = () => stack().filter((l) => l.enabled && usable(l.name)).length;
   // The stacked LoRA the next choice takes the place of, keeping its strength and switch.
   const [replace, setReplace] = createSignal<string>();
   const replacing = () => stack().find((s) => s.name === replace());
@@ -138,7 +137,12 @@ function Picker(props: {
     else addLoraToDraft(l, fits.data ?? all.data ?? [], usable);
   };
   const suggest = async () => {
-    const prompt = draft().prompt.trim();
+    const prompt = draft().prompt.trim(),
+      // What the model asked for takes, as another output's may be open by the answer.
+      { kind } = composer,
+      library = fits.data ?? all.data ?? [],
+      fitting = fits.data;
+    const runs = (name: string) => !fitting || fitting.some((l) => l.name === name);
     setFinding(true);
     try {
       const { loras = [] } = await askAssistant({
@@ -149,24 +153,21 @@ function Picker(props: {
         referenceIds: editing(draft(), current()) ? draft().references : undefined,
         sourceId: draft().parentId,
       });
-      const before = stack();
+      const before = composer[kind].loras;
+      const on = before.filter((l) => l.enabled && runs(l.name)).length;
       const added = (loras ?? [])
-        .filter((p) => usable(p.name) && !before.some((s) => s.name === p.name))
-        .slice(0, Math.max(0, MAX_LORAS - enabled()));
+        .filter((p) => runs(p.name) && !before.some((s) => s.name === p.name))
+        .slice(0, Math.max(0, MAX_LORAS - on));
       if (!added.length) return void toast("No new LoRAs fit this prompt.");
-      updateDraft({
-        loras: [
-          ...before,
-          ...added.map((p) => ({
-            name: p.name,
-            strength: p.strength,
-            enabled: true,
-            triggers: (fits.data ?? all.data ?? []).find((l) => l.name === p.name)?.triggers,
-          })),
-        ],
-      });
-      undoable(added.length === 1 ? "LoRA added" : "LoRAs added", () =>
-        updateDraft({ loras: before }),
+      const chosen = added.map((p) => ({
+        name: p.name,
+        strength: p.strength,
+        enabled: true,
+        triggers: library.find((l) => l.name === p.name)?.triggers,
+      }));
+      undoable(
+        added.length === 1 ? "LoRA added" : "LoRAs added",
+        changeDraft({ loras: [...before, ...chosen] }, kind),
       );
     } catch (e) {
       reportError(e);

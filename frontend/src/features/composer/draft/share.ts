@@ -3,7 +3,7 @@ import { createEffect } from "solid-js";
 
 import { fetchItem } from "../../../queries/media/media";
 import { toast } from "../../../ui/notices/toast";
-import { addItemReference } from "./draft";
+import { addItemReference, composer } from "./draft";
 
 /** A picture shared to the installed app arrives as `?shared=<id>`, or `?shareFailed=<why>`: it becomes a reference. */
 export function useSharedImage() {
@@ -16,8 +16,9 @@ export function useSharedImage() {
       navigate("/create", { replace: true });
       const fail = (why: string) => toast.error(`Couldn't add the shared picture: ${why}`);
       if (failed) return void fail(String(failed));
+      const { kind } = composer;
       void fetchItem(Number(shared))
-        .then(addItemReference)
+        .then((m) => addItemReference(m, undefined, kind))
         .catch((e: Error) => fail(e.message));
     },
   );

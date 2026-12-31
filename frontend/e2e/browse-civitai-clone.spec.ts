@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, isPhone, test } from "./fixtures";
+import { expect, holdFirst, isPhone, test } from "./fixtures";
 import {
   browser,
   civitaiPictures,
@@ -86,4 +86,25 @@ test("Clone puts a character in the subject's place @shared", async ({ page }) =
   expect((await asked).postDataJSON()).toMatchObject({
     request: { prompt: "a tall woman in ink wash" },
   });
+});
+
+test("A Clone still being sent doesn't close the next one @shared", async ({ page }) => {
+  const clone = await openClone(page);
+  await expect(clone.getByText("Installs first")).toBeVisible();
+  const sending = await holdFirst(page, (url) => url.pathname === "/api/plugins/civitai/runs", {
+    items: [],
+  });
+  await clone.getByRole("button", { name: "Generate When Ready", exact: true }).click();
+  await sending.asked;
+  await clone.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(clone).toBeHidden();
+  await page
+    .locator("[data-chrome]")
+    .getByRole("toolbar")
+    .getByRole("button", { name: "Recreate", exact: true })
+    .click();
+  await expect(clone).toBeVisible();
+  await sending.answer();
+  await expect(page.getByText("Starts once its LoRA installs", { exact: true })).toBeVisible();
+  await expect(clone).toBeVisible();
 });

@@ -98,10 +98,11 @@ export function useEnhanceReview(
   const enhance = useEnhance(),
     writer = useAssistantModel();
   return async () => {
-    const prompt = draft().prompt.trim();
+    const prompt = draft().prompt.trim(),
+      { kind } = composer;
     // Audio's words are spoken as typed, as the queue leaves them too.
-    if (composer.kind === "audio") return false;
-    if (composer.kind === "video" && finished(draft())) return false;
+    if (kind === "audio") return false;
+    if (kind === "video" && finished(draft())) return false;
     // A typed negative is sent as typed; Negative Prompt writes one only where none was.
     const addOns = enhance
       .addOnsOn()
@@ -128,6 +129,7 @@ export function useEnhanceReview(
       );
       if (!out?.text) return !out;
       propose(out.text.trim(), {
+        kind,
         enhanced: true,
         negative: out.negative?.trim(),
         made: { step: "enhanced", model: out.writer, detail: out.guide },

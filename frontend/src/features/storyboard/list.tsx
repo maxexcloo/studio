@@ -9,6 +9,7 @@ import { matches } from "../../lib/lists/search";
 import { ago } from "../../lib/values/format";
 import { Toolbar } from "../../ui/bars/toolbar";
 import { Button } from "../../ui/buttons/button";
+import { EachOpening } from "../../ui/layers/opening";
 import { Empty } from "../../ui/marks/empty";
 import { Icon } from "../../ui/marks/icon";
 import { Page } from "../../ui/pages/page";
@@ -63,11 +64,15 @@ export function Storyboards(props: { back: () => void }) {
           </Show>
         </Page>
       </div>
-      <StoryboardForm
-        from={drafting()}
-        onClose={() => setDrafting(undefined)}
-        onSaved={(b) => navigate(`/storyboard/${b.id}`)}
-      />
+      <EachOpening of={drafting()} onClose={() => setDrafting(undefined)}>
+        {(from, opening) => (
+          <StoryboardForm
+            {...opening}
+            from={from}
+            onSaved={(b) => navigate(`/storyboard/${b.id}`)}
+          />
+        )}
+      </EachOpening>
     </>
   );
 }

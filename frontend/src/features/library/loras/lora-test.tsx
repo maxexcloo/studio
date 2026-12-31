@@ -47,6 +47,7 @@ export function LoraTest(props: { open: boolean; lora: LibraryEntry; onClose: ()
         },
       })
       .then(({ id }) => {
+        if (!props.open) return;
         props.onClose();
         navigate(`/compare/${id}`);
       }, noop);

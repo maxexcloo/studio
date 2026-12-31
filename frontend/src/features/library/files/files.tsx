@@ -34,6 +34,7 @@ import { FacetChips } from "../../../ui/filters/active-filters";
 import { type FilterFacet, FilterFacets } from "../../../ui/filters/filter-facets";
 import { FilterPopup } from "../../../ui/filters/filter-popup";
 import { DialogFooter, Modal } from "../../../ui/layers/modal";
+import { EachOpening } from "../../../ui/layers/opening";
 import { Empty } from "../../../ui/marks/empty";
 import { Icon } from "../../../ui/marks/icon";
 import { Meter } from "../../../ui/marks/progress";
@@ -85,9 +86,6 @@ export function Files() {
   const [added, setAdded] = createSignal(0);
   const [renaming, setRenaming] = createSignal<AgentFile>();
   const [fleetEdit, setFleetEdit] = createSignal<FleetEdit>();
-  // Each dialog keeps what it showed while it closes.
-  const renamed = createMemo((prev?: AgentFile) => renaming() ?? prev);
-  const fleetEdited = createMemo((prev?: FleetEdit) => fleetEdit() ?? prev);
   const familyName = useFamilyName(),
     distinctName = useDistinctFamilyName();
   const modelName = useModelNameOrId();
@@ -423,14 +421,12 @@ export function Files() {
       <Show when={added()} keyed>
         {(_run) => <AddFile open={adding()} onClose={() => setAdding(false)} />}
       </Show>
-      <Show when={renamed()} keyed>
-        {(f) => <Rename open={!!renaming()} file={f} onClose={() => setRenaming(undefined)} />}
-      </Show>
-      <Show when={fleetEdited()} keyed>
-        {(edit) => (
-          <FleetDialog open={!!fleetEdit()} edit={edit} onClose={() => setFleetEdit(undefined)} />
-        )}
-      </Show>
+      <EachOpening of={renaming()} onClose={() => setRenaming(undefined)}>
+        {(file, opening) => <Rename {...opening} file={file} />}
+      </EachOpening>
+      <EachOpening of={fleetEdit()} onClose={() => setFleetEdit(undefined)}>
+        {(edit, opening) => <FleetDialog {...opening} edit={edit} />}
+      </EachOpening>
     </>
   );
 }
@@ -470,7 +466,10 @@ function Rename(props: { open: boolean; file: AgentFile; onClose: () => void }) 
               name: props.file.name,
               to: name().trim(),
             })
-            .then(props.onClose, (err: Error) => setError(err.message));
+            .then(
+              () => props.onClose(),
+              (err: Error) => setError(err.message),
+            );
         }}
       >
         <TextField

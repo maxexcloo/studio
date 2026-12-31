@@ -1,8 +1,9 @@
 // The Check Prompt dialog, loaded when first opened.
 import { useMutation } from "@tanstack/solid-query";
 import { Plus, X } from "lucide";
-import { createEffect, createSignal, For, Show } from "solid-js";
+import { createSignal, For, onSettled, Show } from "solid-js";
 
+import { afterPaint } from "../../../lib/screen/after-paint";
 import { desktop } from "../../../lib/screen/viewport";
 import { Button } from "../../../ui/buttons/button";
 import { Select } from "../../../ui/fields/select";
@@ -12,6 +13,7 @@ import { Sheet } from "../../../ui/layers/sheet";
 import { LoadingState } from "../../../ui/marks/empty";
 import { Icon } from "../../../ui/marks/icon";
 import type { MenuItem } from "../../../ui/menus/menu";
+import { toast } from "../../../ui/notices/toast";
 import type { Checked, Review, Written } from "./review-prompt";
 
 function Failure(props: { title: string; error: Error | null }) {
@@ -58,19 +60,17 @@ export default function ReviewDialog(props: {
     mutationFn: (list: Checked[]) => props.review.run(list, writer.data?.shape),
     meta: { inlineError: true },
     onSuccess: () => props.onClose(),
+    onError: (e: Error) => props.open || toast.error(`${failed()}. ${e.message}`),
   }));
+  const failed = () =>
+    props.review.kind === "video" ? "Couldn't Start the Video" : "Couldn't Start the Image";
   const write = () => {
     queue.reset();
     setPrompts([{ text: "" }]);
     writer.mutate();
   };
-  // Each opening writes afresh.
-  createEffect(
-    () => props.open,
-    (o) => {
-      if (o) write();
-    },
-  );
+  // Once it shows: a mutation under way holds back what was written with it, the opening included.
+  onSettled(() => afterPaint(write));
   const readyPrompts = () =>
     prompts()
       .filter((p) => p.text.trim())
@@ -131,12 +131,7 @@ export default function ReviewDialog(props: {
           {(summary) => <p class="rounded-md bg-default px-3 py-2 text-sm">{summary()}</p>}
         </Show>
         <Failure title="Couldn't Write the Prompt" error={writer.error} />
-        <Failure
-          title={
-            props.review.kind === "video" ? "Couldn't Start the Video" : "Couldn't Start the Image"
-          }
-          error={queue.error}
-        />
+        <Failure title={failed()} error={queue.error} />
         {/* The field stays while the prompt is written, so the dialog keeps its size. */}
         <Show
           when={prompts().length > 1}

@@ -88,7 +88,7 @@ export const PARTS: Record<string, Record<string, Part>> = {
     },
     layers: {
       job: "What opens over the page: dialogs, sheets, popups and full screens, how each closes and what it covers.",
-      open: ["backdrop", "modal", "overlay", "popup", "screen", "sheet"],
+      open: ["backdrop", "modal", "opening", "overlay", "popup", "screen", "sheet"],
     },
     // `menu-rows.fixture` is open to other areas' tests alone.
     menus: {
