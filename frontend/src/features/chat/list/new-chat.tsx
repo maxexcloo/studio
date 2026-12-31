@@ -43,7 +43,7 @@ export function New(props: { kind: Kind }) {
             },
             {
               label: "New Session",
-              description: "Refine a picture a step at a time.",
+              description: "Refine a picture in steps.",
               icon: <Icon of={IterationCw} />,
               onSelect: () => openTrail(newTrailPath()),
             },
