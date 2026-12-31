@@ -54,6 +54,7 @@ var generateSchema = `"kind":{` + plugin.Enum(provenance.Kinds...) + `,"descript
 "notes":{"type":"string","maxLength":2000,"description":"One or two sentences on what this group explores, shown in the gallery."},
 "titles":{"type":"array","items":{"type":"string"},"maxItems":100,"description":"Per-prompt result titles, in the order of prompts; the results stay in the call's group, which title names."},
 "negative_prompt":{"type":"string","description":"What to keep out of the result."},
+"set_aside":{"type":"array","items":{"type":"string"},"maxItems":20,"description":"Words the user's taste always includes that what they ask for now goes against, as where they ask for that very thing to vary, each exactly as their taste gives it. The prompts may then leave them out. Never words can't be set aside."},
 "references":{"type":"array","items":{"type":"integer"},"maxItems":4,"description":"Gallery IDs to edit from or reference; for audio, clips whose voice it clones, up to the model's audioReferences."},
 "transcripts":{"type":"array","items":{"type":"string"},"maxItems":4,"description":"Audio only: what each reference says, word for word, in the order of references; omit or leave empty for one Studio made, which has its own words."},
 "characters":{"type":"array","items":{"type":"string"},"maxItems":4,"description":"Saved character names from characters (prepends each appearance and attaches their pictures where the model takes references)."},
