@@ -41,13 +41,21 @@ export function Links(props: { name: string; result?: string }) {
   );
 }
 
-/** Named lines, as a call's arguments or what it read. */
+/** Longer than this, a line's text wraps beside its label on a phone. */
+const LONG = 36;
+
+/** Named lines, as a call's arguments or what it read. On a phone a long one goes under its label, at full width. */
 export const Lines = (props: { lines: [string, string][] }) => (
   <Show when={props.lines.length}>
     <dl class="space-y-0.5 text-xs">
       <For each={props.lines}>
         {([key, value]) => (
-          <div class="flex gap-3">
+          <div
+            class={[
+              "flex gap-3",
+              { "max-md:flex-col max-md:gap-0.5 max-md:py-1": value.length > LONG },
+            ]}
+          >
             <dt class="w-24 shrink-0 text-muted">{key}</dt>
             <dd class="min-w-0 break-words whitespace-pre-wrap">{value}</dd>
           </div>

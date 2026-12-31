@@ -4,6 +4,7 @@ import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 import { thumbUrl } from "../../../api/media";
 import type { AssistantArea, RadianceChatCall } from "../../../api/types.gen";
 import { toolTitle } from "../../../app/tools/words";
+import { useModelNameOrId } from "../../../queries/models/models";
 import { Button } from "../../../ui/buttons/button";
 import { Icon } from "../../../ui/marks/icon";
 import { Markdown } from "../../../ui/text/markdown";
@@ -141,6 +142,7 @@ function Place(props: { id: number; area: AssistantArea }) {
 function Held(props: { call: RadianceChatCall; conversation: string; answerable: boolean }) {
   const allow = useAllowCall();
   const tools = useChatTools();
+  const modelName = useModelNameOrId();
   const [sending, setSending] = createSignal(false);
   const title = () =>
     (tools.isSuccess ? tools.data?.[props.call.function.name]?.title : undefined) ??
@@ -154,7 +156,7 @@ function Held(props: { call: RadianceChatCall; conversation: string; answerable:
     <div class="space-y-2 rounded-lg border border-border bg-surface p-3 text-sm">
       <p class="font-medium">{title()}</p>
       <Show when={place()}>{(at) => <Place id={at().id} area={at().area} />}</Show>
-      <Show when={place()?.change || toolLine(props.call.function.arguments)}>
+      <Show when={place()?.change || toolLine(props.call.function.arguments, modelName)}>
         {(line) => <p class="text-xs break-words text-muted">{line()}</p>}
       </Show>
       <Show when={props.answerable}>
