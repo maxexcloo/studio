@@ -2,6 +2,7 @@ package queue
 
 import (
 	"context"
+	"log/slog"
 	"slices"
 	"time"
 
@@ -116,6 +117,60 @@ func (q *Queue) BetweenDream(ctx context.Context) (done func(), ok bool) {
 		}
 		timer.Stop()
 	}
+}
+
+// holdsDream reports whether Dream's next run waits for text, Upkeep or a gap; q.mu is held.
+func (q *Queue) holdsDream() bool {
+	return q.textHolds > 0 || q.gapHolds > 0 && !q.dreamInFlight()
+}
+
+// DreamGap waits for the gap between Dream's run under way and its next, and holds that until done, but not before
+// the one under way ends. It returns false as soon as no gap is coming: with nothing of Dream's waiting behind the
+// run the GPUs would stand idle, with two runs side by side the first to end would leave its GPU so, and someone's
+// own work goes first.
+func (q *Queue) DreamGap(ctx context.Context) (done func(), ok bool) {
+	hold := func(by int) {
+		q.mu.Lock()
+		q.gapHolds += by
+		q.mu.Unlock()
+	}
+	hold(1)
+	release := func() { hold(-1); q.releaseNext() }
+	for began := false; ; began = true {
+		q.mu.Lock()
+		runs := 0
+		for _, r := range q.active {
+			if r.dream && r.paced {
+				runs++
+			}
+		}
+		own, wake := q.ownWorkInFlight(), q.textWakeLocked()
+		q.mu.Unlock()
+		switch {
+		case ctx.Err() != nil || own || runs > 1 || q.ownWorkWaitsDB() || !began && runs == 0 || !q.dreamWaitsDB():
+			release()
+			return nil, false
+		case runs == 0:
+			return release, true
+		}
+		timer := time.NewTimer(textPoll)
+		select {
+		case <-ctx.Done():
+		case <-wake:
+		case <-timer.C:
+		}
+		timer.Stop()
+	}
+}
+
+// dreamWaitsDB reports whether Dream's own work waits unheld in the database. Callers must not hold q.mu. When the
+// queue can't be read, none counts, so nothing holds the GPUs for it.
+func (q *Queue) dreamWaitsDB() bool {
+	waits, err := q.db.Jobs.DreamWaits(q.ctx, q.pausedModels())
+	if err != nil && q.ctx.Err() == nil {
+		slog.Error("read Dream's waiting work; no gap is counted on", "error", err)
+	}
+	return waits && err == nil
 }
 
 func (q *Queue) textWakeLocked() <-chan struct{} {
