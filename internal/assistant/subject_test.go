@@ -11,6 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/domains/domainstest"
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/library/templates"
+	"github.com/maxexcloo/studio/internal/library/writer"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/prompts"
@@ -158,7 +159,7 @@ func TestAChangeKeepsTheSubject(t *testing.T) {
 		}
 	}
 	first, second := (*asked)[0], (*asked)[1]
-	if first[1].Content != direction || !strings.HasPrefix(direction, "First see who or what the picture shows") || strings.Count(first[0].Content, prompts.KeepSubject) != 1 {
+	if first[1].Content != direction || !strings.HasPrefix(direction, writer.Direction(writer.Template{Change: true})) || strings.Count(first[0].Content, prompts.KeepSubject) != 1 {
 		t.Fatalf("the writer wasn't told once whose picture it is and how they act: %+v", first)
 	}
 	// Two prompts changed the same way share all but themselves, for prefix caching.

@@ -12,12 +12,12 @@ const (
 	timed   = `Time the move to what is really happening, which is under way from the first frame at real-time speed and at the picture's own energy. The move never drifts past a scene where nothing happens, and the last frame shows what the action changed.`
 	shared  = `Both take part from the first frame, at real-time speed and at the picture's own energy. Give them one or two short quoted lines about what is in front of them. With one person in the picture, an adult who belongs there comes in and joins them. With nobody, let its animals or objects play it out in what they do. End with something changed between or around them, however small.`
 
-	relit      = `Say where the light sits and its color, which side of the face, which folds of clothing, and which surfaces it catches, and where the shadows fall. Use only that one light logic and make the change plain at a glance. ` + keepLit
-	keepLit    = `Change nothing else: the face, hair, build, expression, pose, outfit, place, and framing stay exactly as they are.`
-	redressed  = `Name each garment with its fabric, cut, and color, plus shoes and one accessory, fitted to the pose with real folds. Change nothing else: the face, hair, build, expression, pose, place, lighting, and framing stay exactly as they are.`
-	resettled  = `Give the place its ground, its nearest wall or horizon, a few things that belong there, and its own light on the subject, who touches it by leaning, sitting, holding, or standing in it. Change nothing else: the face, hair, build, outfit, visual style, and shot size stay exactly as they are.`
-	reposed    = `They are caught in the act, not posing: show where their weight is, what each hand does, and how hair and clothing follow. Change nothing else: the face, hair, build, outfit, place, lighting, and style stay exactly as they are.`
-	reframed   = `State the shot size, the camera's height, how wide or long the lens feels, and what is sharp and what is soft. Change nothing else: the subject, outfit, action, place, and lighting stay exactly as they are.`
+	relit      = `Say where the light sits, its color, what it falls on, and what it leaves dark. ` + keepLit
+	keepLit    = `Change nothing else.`
+	redressed  = `Describe only the clothing this framing shows, by its finished look, worn naturally in this pose. Change nothing else.`
+	resettled  = `Give the place its own depth and light, and put the subject in it as they would really be there. Who or what they are, what they wear, and the style stay as they are.`
+	reposed    = `Show them caught in it, with their weight where a real body would put it. Change nothing else.`
+	reframed   = `Say how near and how high the camera is, and what is in focus. Change nothing else.`
 	remade     = `Commit to that one craft and let it simplify the detail the way the medium really would. Keep the subject, pose, composition, place, and action recognizable.`
 	shot       = `Keep real skin and surface texture. Keep the subject's identity, pose, outfit, setting, and action, and add no borders, date stamps, or text.`
 	unlettered = `Add no logos, buttons, captions, or made-up lettering.`
@@ -202,13 +202,13 @@ var systemTemplates = []Template{
 	{ID: "change:pick-outfit", Name: "Pick for Me", Description: "What suits this picture best.", Kind: "change", Group: GroupOutfit, Dynamic: true, Pick: true,
 		Instruction: choose},
 	{ID: "change:wardrobe-swap", Name: "Evening Wear", Description: "Dressed for later tonight.", Kind: "change", Group: GroupOutfit, Dynamic: true,
-		Instruction: `Dress the subject head to toe for an occasion later tonight that suits them and this place, led by one saturated color the scene does not have yet. ` + redressed},
+		Instruction: `Dress the subject for an occasion later tonight that suits them and this place, led by one saturated color the scene does not have yet. ` + redressed},
 	{ID: "change:retro-look", Name: "Retro Look", Description: "A past decade that suits them.", Kind: "change", Group: GroupOutfit, Dynamic: true,
-		Instruction: `Dress the subject head to toe in a real outfit from the past decade that suits them best, in two of that decade's colors, with hair to match. ` + `Name each garment with its fabric, cut, and color, plus shoes and one accessory, fitted to the pose with real folds. Change nothing else: the face, build, expression, pose, place, lighting, and framing stay exactly as they are.`},
+		Instruction: `Dress the subject in a real outfit from the past decade that suits them best, in two of that decade's colors, with hair to match. ` + redressed},
 	{ID: "change:sports-gear", Name: "Sports Gear", Description: "Kitted out and in use.", Kind: "change", Group: GroupOutfit, Dynamic: true,
-		Instruction: `Dress the subject head to toe in gear for a sport or outdoor pursuit that suits this place, showing signs of use, with one bright color. ` + redressed},
+		Instruction: `Dress the subject in gear for a sport or outdoor pursuit that suits this place, showing signs of use, with one bright color. ` + redressed},
 	{ID: "change:streetwear", Name: "Streetwear", Description: "Layered, current, worn their way.", Kind: "change", Group: GroupOutfit, Dynamic: true,
-		Instruction: `Dress the subject head to toe in current streetwear chosen for them: a strong outer layer, a relaxed cut, sneakers, and one piece that stands out. ` + redressed},
+		Instruction: `Dress the subject in current streetwear chosen for them: a strong outer layer, a relaxed cut, sneakers, and one piece that stands out. ` + redressed},
 
 	// Edit & Recreate: Outfit & Pose, poses
 	{ID: "change:mid-laugh", Name: "Laughing", Description: "The whole face in it.", Kind: "change", Group: GroupOutfit, Dynamic: true,
@@ -264,19 +264,19 @@ var systemTemplates = []Template{
 	{ID: "change:movie-poster", Name: "Movie Poster", Description: "One dramatic scene from a film.", Kind: "change", Group: GroupSocial, Dynamic: true,
 		Instruction: `Make the picture one dramatic scene from a film it could belong to: the subject at the height of a crisis or a triumph, a looming background, heavy atmosphere, and two strong contrasting colors. ` + themselves + " " + titled},
 	{ID: "change:paparazzi", Name: "Paparazzi", Description: "Caught by a long lens and flash.", Kind: "change", Group: GroupSocial, Dynamic: true, Aspect: "9:16",
-		Instruction: `Catch the subject on the move by a paparazzi photographer: a long lens from across the street, hard flash, one hand half raised, a blurred shoulder or car door in the foreground, and slightly missed framing. ` + themselves + " " + unlettered},
+		Instruction: `Catch the subject on the move by a paparazzi photographer: a long lens from across the street, hard flash, one hand half raised, something close and blurred at the edge of the frame, and slightly missed framing. ` + themselves + " " + unlettered},
 	{ID: "change:thumbnail", Name: "Thumbnail", Description: "Readable at a tiny size.", Kind: "change", Group: GroupSocial, Dynamic: true, Aspect: "16:9",
 		Instruction: `Make it a video thumbnail that reads at a tiny size: the subject's face large with a huge expression, one clear object that tells the story held up or pointed at, strong contrast, saturated color, and a simple background. ` + themselves + " " + unlettered},
 
 	// Edit & Recreate: Social & Creative, recreate only
 	{ID: "change:mirror-selfie", Name: "Mirror Selfie", Description: "Phone in hand, room and all.", Kind: "change", Actions: []string{"recreate"}, Group: GroupSocial, Dynamic: true, Aspect: "9:16",
-		Instruction: `Make it a mirror selfie, and say plainly that the whole picture is a reflection in a mirror this place would have. The mirror's frame runs around all four sides of the picture. Inside it the subject faces the glass and holds up a phone at chest height, its back and camera facing the lens and its screen turned toward them, their eyes on that screen, with the room reflected behind them and a few smudges on the glass. Show only one of them, and nobody in front of the mirror. ` + themselves + " " + unlettered},
+		Instruction: `Make it a mirror selfie, and say plainly that the whole picture is a reflection in a mirror this place would have. The mirror's frame runs around all four sides of the picture. Inside it the subject faces the glass and holds up a phone at chest height, its back and camera facing the lens and its screen turned toward them, their eyes on that screen, with the room reflected behind them. Show only one of them, and nobody in front of the mirror. ` + themselves + " " + unlettered},
 
 	// Edit & Recreate: Style, photographs
 	{ID: "change:black-and-white", Name: "Black & White Photo", Description: "Deep blacks, visible grain.", Kind: "change", Group: GroupStyle,
 		Instruction: `Render the same scene as a black-and-white photograph with deep blacks, bright highlights, a full range of grays, and visible grain. ` + shot},
 	{ID: "change:cinema-film", Name: "Cinematic Still", Description: "A frame from a film.", Kind: "change", Group: GroupStyle,
-		Instruction: `Render the same scene as a still from a feature film: 35mm film, cool shadows against warm lamps, a red glow around bright lights, fine grain, and shallow focus. ` + shot},
+		Instruction: `Render the same scene as a still from a feature film on 35mm, lit and colored as a film of this scene would be, with fine grain and shallow focus. ` + shot},
 	{ID: "change:film-look", Name: "Film Photo", Description: "Warm, soft 35mm.", Kind: "change", Group: GroupStyle,
 		Instruction: `Render the same scene as a candid 35mm photograph on warm color negative film: soft pastel highlights, visible grain, and corners that fall softer and dimmer. ` + shot},
 	{ID: "change:phone-snapshot", Name: "Phone Snapshot", Description: "Ordinary, sharp, unposed.", Kind: "change", Group: GroupStyle,
