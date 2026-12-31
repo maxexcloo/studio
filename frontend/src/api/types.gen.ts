@@ -127,7 +127,7 @@ export interface StudioRoutes {
     query: { "version"?: string; };
     headers: Record<string, never>;
     request: void;
-    response: void;
+    response: LibraryDeleted;
     transport: "json";
   };
   "DELETE /api/library/loras/activation": {
@@ -4135,6 +4135,8 @@ export type JobrequestUpscaleOptions = { "engines": Array<JobrequestUpscaleEngin
 export type LibraryAdapterFormInput = { "id": string; };
 
 export type LibraryChecksum = { "sha256": string; };
+
+export type LibraryDeleted = { "warning"?: string; };
 
 export type LibraryDownloadFormInput = { "directory": string; "modelDir"?: string; "name"?: string; "sha256"?: string; "url": string; };
 

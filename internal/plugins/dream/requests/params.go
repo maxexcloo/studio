@@ -20,8 +20,7 @@ import (
 )
 
 func Labels(c wire.Card) []string {
-	var in wire.Inputs
-	_ = json.Unmarshal(c.Inputs, &in)
+	in := wire.ReadInputs(c.Inputs)
 	out := make([]string, c.Members)
 	for i := range out {
 		if i < len(in.Sides) {

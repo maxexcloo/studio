@@ -64,23 +64,9 @@ func (s *Service) Upload(w http.ResponseWriter, r *http.Request, a accounts.Acco
 		plugin.Problem(w, 400, errFile.Error())
 		return
 	}
-	now := time.Now()
-	if prev := s.lastCleaned.Load(); now.UnixMilli()-prev >= time.Hour.Milliseconds() && s.lastCleaned.CompareAndSwap(prev, now.UnixMilli()) {
-		if err := s.Store.Write(r.Context(), func(tx *sql.Tx) error { return ClearUnattached(r.Context(), tx) }); !respond(w, err) {
-			return
-		}
-		s.Sweep(r.Context())
-	}
-	if f.ID, err = s.keepFile(r.Context(), a.ID, f, data, now); respond(w, err) {
+	if f.ID, err = s.keepFile(r.Context(), a.ID, f, data, time.Now()); respond(w, err) {
 		plugin.JSON(w, 201, f)
 	}
-}
-
-// ClearUnattached removes files uploaded over a day ago that no message attaches.
-func ClearUnattached(ctx context.Context, tx *sql.Tx) error {
-	_, err := tx.ExecContext(ctx, `DELETE FROM chat_files WHERE created_at<?
-		AND NOT EXISTS (SELECT 1 FROM chat_message_files m WHERE m.file_id=chat_files.id)`, time.Now().Add(-24*time.Hour).UnixMilli())
-	return err
 }
 
 func (s *Service) Serve(w http.ResponseWriter, r *http.Request, a accounts.Account) {

@@ -122,7 +122,7 @@ func (q *Queue) retryAfter(job jobs.Job, delay time.Duration) {
 		var account accounts.Account
 		if account, err = q.db.Accounts.EnabledAccount(ctx, job.AccountID); err == nil {
 			// A job a person already retried or cleared is archived, so its claim fails.
-			if _, err = q.retry(ctx, account, job.ID, job.RetryAttempts+1, switches); err == nil {
+			if _, err = q.retry(ctx, account, job.ID, job.RetryAttempts+1, switches, false); err == nil {
 				return
 			}
 		}

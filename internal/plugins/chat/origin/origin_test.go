@@ -22,7 +22,7 @@ import (
 func testOrigin(t *testing.T) (*Service, accounts.Account) {
 	shared, a := chattest.New(t, nil, func(string, any) {})
 	f := files.New(shared)
-	return New(shared, conversations.New(shared, f), f), a
+	return New(shared, conversations.New(shared), f), a
 }
 
 // told tells the story in "c", which an item's context then reads, and returns the picture it made.

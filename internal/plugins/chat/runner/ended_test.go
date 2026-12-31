@@ -63,7 +63,7 @@ func TestChatEndsAStreamedBatchWithItsTurn(t *testing.T) {
 		Call: func(context.Context, accounts.Account, json.RawMessage) (any, error) { return map[string]any{}, nil }}}
 
 	f := files.New(s)
-	c := conversations.New(s, f)
+	c := conversations.New(s)
 	k, w := calls.New(s, c), writer.New(s, c)
 	calling = runner.New(s, c, k, w)
 	service := turn.New(s, turn.Parts{Files: f, Conversations: c, Calls: k, Origin: origin.New(s, c, f), Writer: w, Briefing: briefing.New(s),

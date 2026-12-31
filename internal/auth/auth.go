@@ -34,6 +34,8 @@ type Service struct {
 	// mode is single-user, local or oidc; local means the single-user account.
 	mode  string
 	local bool
+	// localID is the single-user account's.
+	localID int64
 	// passwords lets an administrator with a password sign in beside single sign-on.
 	passwords bool
 	secure    bool
@@ -47,6 +49,7 @@ type Service struct {
 	sessions sessions
 }
 
+// Session is who a request is from. Its Key is empty for one to single-user Studio that keeps no session.
 type Session struct {
 	Account accounts.Account
 	Key     string
@@ -58,8 +61,8 @@ func New(ctx context.Context, db *store.Store, cfg config.Auth, publicURL string
 	s.mode, s.passwords = cfg.Mode, cfg.Mode == "oidc" && cfg.PasswordSignIn
 	switch cfg.Mode {
 	case "single-user":
-		_, err := db.Accounts.Account(ctx, "local", "Studio")
-		s.local = true
+		account, err := db.Accounts.Account(ctx, "local", "Studio")
+		s.local, s.localID = true, account.ID
 		return s, err
 	case "local":
 		return s, nil
@@ -118,15 +121,43 @@ func (s *Service) Authenticate(w http.ResponseWriter, r *http.Request) (Session,
 	if !s.local {
 		return Session{}, sql.ErrNoRows
 	}
-	account, err := s.db.Accounts.Account(r.Context(), "local", "Studio")
+	account, err := s.db.Accounts.EnabledAccount(r.Context(), s.localID)
 	if err != nil {
 		return Session{}, err
+	}
+	// A script that keeps no cookies would leave a session behind with every request.
+	if !opensPage(r) {
+		return Session{Account: account}, nil
 	}
 	return s.start(w, r, account)
 }
 
-// Active reads the session itself, as an open page asks it only now and then to learn it has ended.
+// Open starts single-user Studio's session as a browser opens one of its pages. Without one the page works
+// all the same.
+func (s *Service) Open(w http.ResponseWriter, r *http.Request) {
+	if !s.local || !opensPage(r) {
+		return
+	}
+	if _, err := s.Authenticate(w, r); err != nil {
+		slog.Warn("Start a session", "error", err)
+	}
+}
+
+// opensPage reports whether a browser is opening a page, rather than a page or a script asking for something.
+func opensPage(r *http.Request) bool {
+	if mode := r.Header.Get("Sec-Fetch-Mode"); mode != "" {
+		return mode == "navigate"
+	}
+	// A browser leaves that out at an address it doesn't trust.
+	return strings.Contains(r.Header.Get("Accept"), "text/html")
+}
+
+// Active reads the session itself, or the account of one that keeps none, as an open page asks it only now and then to learn it has ended.
 func (s *Service) Active(ctx context.Context, session Session) bool {
+	if session.Key == "" {
+		a, err := s.db.Accounts.EnabledAccount(ctx, session.Account.ID)
+		return err == nil && a.Local && s.local
+	}
 	a, _, err := s.db.Accounts.Session(ctx, session.Key)
 	return err == nil && a.Local == s.local
 }

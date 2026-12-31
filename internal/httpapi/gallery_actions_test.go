@@ -236,6 +236,7 @@ func TestHeldJobsRetryAndPromptHistory(t *testing.T) {
 		t.Fatalf("Sign Out Others left %+v", left)
 	}
 	apitest.Request(t, f, "DELETE", "/api/sessions/"+sessions[0].ID, "", nil, 204).Body.Close()
+	apitest.OpenPage(t, f)
 	res := apitest.Request(t, f, "GET", "/api/sessions", "", nil, 200)
 	var next []accounts.SessionDevice
 	err := json.NewDecoder(res.Body).Decode(&next)

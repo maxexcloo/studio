@@ -22,5 +22,19 @@ func RadianceParams(job jobs.Job) (map[string]json.RawMessage, error) {
 		// Radiance admits Dream's requests after what people wait for.
 		request["priority"] = json.RawMessage("-1")
 	}
+	if job.Kind == "video" {
+		holdClipSeed(request)
+	}
 	return request, err
+}
+
+// holdClipSeed brings a clip's seed Radiance can't hold down to one it can: it reads one as a double,
+// exact only below 2^53. Each part takes the next seed, so the last part's must be exact too. A seed
+// always comes down to the same one, and a run's record says it.
+func holdClipSeed(request map[string]json.RawMessage) {
+	const inexact, lowered = 1 << 53, 1 << 52
+	var seed uint64
+	if json.Unmarshal(request["seed"], &seed) == nil && seed >= inexact-uint64(len(ClipParts(request))) {
+		request["seed"], _ = json.Marshal(seed % lowered)
+	}
 }

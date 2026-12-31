@@ -10,7 +10,7 @@ import (
 
 func TestThreadsOpenedMidReplyGetTheDraftSoFar(t *testing.T) {
 	t.Parallel()
-	s := newService(assistant.New(plugin.Services{Publish: func(int64, string, any) error { return nil }}))
+	s := New(assistant.New(plugin.Services{Publish: func(int64, string, any) error { return nil }}))
 	c := wire.Conversation{ID: "c1", Turn: "t1"}
 	s.Stream(1, c, ThinkingStreamed, "Greet ")
 	s.Stream(1, c, ReplyStreamed, "Hel")

@@ -343,13 +343,11 @@ func (s *Service) turn(ctx context.Context, account int64, c wire.Conversation, 
 }
 
 // Resume restarts the turns a shutdown cut, from their saved messages. One that can't restart fails with Retry.
-// Starting, it also clears files never attached.
 func (s *Service) Resume(ctx context.Context) {
 	cuts, err := s.conversations.CutTurns(ctx)
 	if err != nil {
 		slog.Error("Find chat replies to resume", "error", err)
 	}
-	s.files.Sweep(ctx)
 	for _, c := range cuts {
 		a, err := s.Store.Accounts.EnabledAccount(ctx, c.Account)
 		if err == nil {

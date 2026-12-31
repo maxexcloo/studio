@@ -48,6 +48,24 @@ func TestSingleUserSession(t *testing.T) {
 	if len(f.Client.Jar.Cookies(u)) != 0 {
 		t.Fatal("logout left a session cookie")
 	}
+	// A script that keeps no cookies is answered without a session; a page the browser opens starts one.
+	written := f.DB.Writes()
+	apitest.Request(t, f, "GET", "/api/me", "", map[string]string{"Accept": "*/*"}, 200).Body.Close()
+	apitest.Request(t, f, "GET", "/api/me", "", map[string]string{"Accept": "text/html", "Sec-Fetch-Mode": "cors"}, 200).Body.Close()
+	if len(f.Client.Jar.Cookies(u)) != 0 || f.DB.Writes() != written {
+		t.Fatal("a request that opens no page started a session")
+	}
+	opened, err := http.NewRequest("GET", f.URL+"/images", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opened.Header.Set("Accept", "text/html,*/*;q=0.8")
+	// Its answer is the web app where that is built in.
+	page, err := f.Client.Do(opened)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page.Body.Close()
 	second := apitest.ReadJSON[accounts.Account](t, apitest.Request(t, f, "GET", "/api/me", "", nil, 200))
 	if first.ID == 0 || second.ID != first.ID || f.Client.Jar.Cookies(u)[0].Value == cookies[0].Value {
 		t.Fatal("single-user mode did not create a fresh session for the local account")

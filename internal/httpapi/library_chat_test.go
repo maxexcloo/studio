@@ -67,7 +67,7 @@ func TestLibraryVersionsInboxAndRadiance(t *testing.T) {
 	if len(list.Items) != 1 || list.Items[0].ID != "scene" {
 		t.Fatalf("guide search found %+v", list.Items)
 	}
-	apitest.Request(t, f, "DELETE", base+"/items/guides/scene?version=1", "", nil, 204).Body.Close()
+	apitest.Request(t, f, "DELETE", base+"/items/guides/scene?version=1", "", nil, 200).Body.Close()
 	apitest.Request(t, f, "GET", base+"/loras?model=qwen-image-2.1-iq8r", "", nil, 200).Body.Close()
 	apitest.Request(t, f, "PUT", base+"/items/models/aaa-fixture", `{"name":"Restricted","uncensored":true,"data":{"kind":"image"}}`, nil, 201).Body.Close()
 	apitest.Request(t, f, "PUT", "/api/me/features", `{"uncensoredModels":false}`, nil, 200).Body.Close()

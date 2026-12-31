@@ -163,9 +163,9 @@ func BasesIn(ctx context.Context, tx *sql.Tx, account int64, limit int, chats []
 		}
 		b.vector = items.DecodeVector(vector)
 		_ = json.Unmarshal(tags, &b.Tags)
-		_ = json.Unmarshal(refs, &b.References)
-		_ = json.Unmarshal(roles, &b.Roles)
-		_ = json.Unmarshal(muted, &b.Muted)
+		if err := errors.Join(json.Unmarshal(refs, &b.References), json.Unmarshal(roles, &b.Roles), json.Unmarshal(muted, &b.Muted)); err != nil {
+			return b, err
+		}
 		if strings.TrimSpace(b.Prompt) == "" {
 			b.Prompt = strings.TrimSpace(b.Caption)
 		}
@@ -234,11 +234,11 @@ func BaseOf(ctx context.Context, tx *sql.Tx, account, id int64, kind string) (Ba
 	if errors.Is(err, sql.ErrNoRows) {
 		return Base{}, nil
 	}
-	_ = json.Unmarshal(refs, &b.References)
-	_ = json.Unmarshal(roles, &b.Roles)
-	_ = json.Unmarshal(muted, &b.Muted)
+	if err != nil {
+		return b, err
+	}
 	b.Params = RequestOf(settings, kind)
-	return b, err
+	return b, errors.Join(json.Unmarshal(refs, &b.References), json.Unmarshal(roles, &b.Roles), json.Unmarshal(muted, &b.Muted))
 }
 
 // RequestOf reads an item's settings as the request fields of a local job of the kind.
