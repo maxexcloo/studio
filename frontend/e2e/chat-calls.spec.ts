@@ -256,7 +256,7 @@ test("A prompt Chat writes suggests LoRAs that suit it, and one opens the prompt
   await page.route("**/api/assistant", (route) => {
     asked.push(route.request().postDataJSON());
     return route.fulfill({
-      json: { action: "loras", loras: [{ name: "ink-wash", strength: 0.7, reason: "Suits ink." }] },
+      json: { action: "loras", loras: [{ name: "ink-wash", strength: 0.5, reason: "Suits ink." }] },
     });
   });
   const { id, title } = await createChat(request, "Suggests");
@@ -272,9 +272,12 @@ test("A prompt Chat writes suggests LoRAs that suit it, and one opens the prompt
   await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(
     asked[0]!.prompt!,
   );
-  await expect(
-    page
-      .getByRole("group", { name: "Generation Inputs", exact: true })
-      .getByRole("button", { name: /^LoRAs/ }),
-  ).toContainText("1");
+  await page
+    .getByRole("group", { name: "Generation Inputs", exact: true })
+    .getByRole("button", { name: /^LoRAs/ })
+    .click();
+  const chosen = page.getByRole("list", { name: "LoRA Stack", exact: true });
+  await expect(chosen.getByRole("listitem")).toHaveCount(1);
+  await expect(chosen).toContainText("Ink Wash");
+  await expect(chosen.getByRole("textbox", { name: "Strength", exact: true })).toHaveValue("0.50");
 });
