@@ -26,6 +26,11 @@ export function createDeck<C extends Dealt>(o: {
   active: () => boolean;
   /** Likes or unlikes what shows in the card's place, answering which, or nothing where it can't. */
   onDoubleTap?: () => boolean | undefined;
+  /**
+   * Shows what the top card holds full screen in a way of its own, as a comparison's sides do in the
+   * viewer, answering whether it did; else the card itself fills the screen.
+   */
+  onFullScreen?: () => boolean;
   /** Loads the pictures of the cards past the mounted ones, once the top card has settled. */
   warm: (ahead: C[]) => void;
   /** Called as another card takes the top, or this one is judged. */
@@ -80,6 +85,9 @@ export function createDeck<C extends Dealt>(o: {
     setLiked(on);
     return on;
   };
+  const toggleBare = () => {
+    if (bare() || !o.onFullScreen?.()) setBare((b) => !b);
+  };
   let stack: StackControl | undefined;
   return {
     active: o.active,
@@ -94,13 +102,13 @@ export function createDeck<C extends Dealt>(o: {
     setRested,
     /** What lies over the media shows, except in Full Screen. */
     controls: () => !bare(),
-    toggleBare: () => setBare((b) => !b),
+    toggleBare,
     toggleLiked,
     tapImage: (e: MouseEvent) => {
       if (tap === undefined) {
         tap = window.setTimeout(() => {
           tap = undefined;
-          setBare((b) => !b);
+          toggleBare();
         }, DOUBLE_TAP);
         return;
       }

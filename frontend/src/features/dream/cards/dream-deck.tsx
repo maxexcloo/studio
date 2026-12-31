@@ -1,9 +1,9 @@
-import { createEffect, createMemo, onCleanup, Show } from "solid-js";
+import { createEffect, createMemo, onCleanup, Show, untrack } from "solid-js";
 
 import type { DreamCard, DreamFeedbackInput, StoreMedia } from "../../../api/types.gen";
-import { ROLES } from "../../../app/openers/characters";
 import { page } from "../../../app/pages/pages";
-import { setKeeping } from "../../../app/viewer/viewer-link";
+import { useOverViewer } from "../../../app/viewer/over";
+import { lastShown, setKeeping, setLastShown, setSideNames } from "../../../app/viewer/viewer-link";
 import { named } from "../../../data/models/models";
 import { useLoraTitles } from "../../../queries/library/library";
 import { useMarks } from "../../../queries/media/media";
@@ -27,7 +27,18 @@ import {
   useCards,
   useDreamCount,
 } from "../queries/deck";
-import { axisOf, captionOf, hasSides, headingOf, lorasOf, sideDetail, sideLabels } from "./card";
+import {
+  axisOf,
+  captionOf,
+  hasSides,
+  headingOf,
+  idsOf,
+  lorasOf,
+  picturesOf,
+  sideDetail,
+  sideLabelOf,
+  sideLabels,
+} from "./card";
 import { deal } from "./deal";
 import { DeckEmpty, readyOf } from "./deck-empty";
 import { takeCard, undoLast } from "./deck-head";
@@ -119,11 +130,8 @@ export function DreamDeck() {
         caption: who.appearance,
         loras: "",
         source: e.card.source,
-        pictures: ROLES.flatMap(({ role, label }) => {
-          const media = mediaOf(e.card).find((m) => m.id === who[role]);
-          const whole = ["body", "expressions", "turnaround"].includes(role);
-          return media ? [{ label, media, whole }] : [];
-        }),
+        pictures: picturesOf(e.card),
+        ids: idsOf(e.card),
       };
     // A comparison's base isn't one of its sides, so it offers no Original.
     const parent = e.card.axis ? undefined : e.card.parent;
@@ -134,6 +142,7 @@ export function DreamDeck() {
       caption: captionOf(e.card, modelName, loraTitle, e.media, e.several),
       loras: lorasOf(e.card, modelName, loraTitle, e.media, e.several),
       media: e.media,
+      ids: idsOf(e.card),
       source: e.card.source,
       parent,
       parentTitle: parent ? parent.title || titleOf(parent) : undefined,
@@ -224,6 +233,26 @@ export function DreamDeck() {
   };
   setKeeping(() => keep);
   onCleanup(() => setKeeping());
+  // One collected from its viewer has left the deck, but keeps its name there.
+  const sideName = (id: number) => {
+    const card =
+      shown().find((c) => mediaOf(c).some((m) => m.id === id)) ?? collected.get(id)?.card;
+    const media = card && hasSides(card) && mediaOf(card).find((m) => m.id === id);
+    return media ? sideLabelOf(card, media, modelName, loraTitle) : undefined;
+  };
+  setSideNames(() => sideName);
+  onCleanup(() => setSideNames());
+  // Once a viewer over the deck closes, the card shows the result it was on, if that waits to be judged.
+  const overViewer = useOverViewer();
+  createEffect(
+    () => (overViewer() ? undefined : lastShown()),
+    (last) => {
+      if (!last?.from.startsWith("/dream")) return;
+      setLastShown(undefined);
+      const waiting = untrack(entries).filter((e, _, [top]) => e.card === top!.card && e.several);
+      if (waiting.some((e) => e.media!.id === last.id)) setFront(waiting[0]!.card.id, last.id);
+    },
+  );
   // Gated on a flag rather than on the cards, so a refetch never remounts the deck under the finger.
   return (
     <Deck
