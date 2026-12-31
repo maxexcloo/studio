@@ -2,9 +2,11 @@ package cloud
 
 import (
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -84,4 +86,73 @@ func TestASlowCloudVideoIsNeverBoughtAgain(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Polls that fail are logged once each time they start to, and wait as long as the provider asks. Not
+// parallel: it changes videoPoll and Studio's log.
+func TestAnUnansweredCloudVideoIsLoggedOnce(t *testing.T) {
+	poll := videoPoll
+	t.Cleanup(func() { videoPoll = poll })
+	videoPoll = time.Millisecond
+	var logs lockedLog
+	defer slog.SetDefault(slog.Default())
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	var polls atomic.Int32
+	var asked, returned time.Time
+	var gateway *httptest.Server
+	gateway = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost:
+			fmt.Fprint(w, `{"request_id":"video-1"}`)
+		case strings.HasSuffix(r.URL.Path, ".mp4"):
+			http.ServeFile(w, r, "../../radiancefake/testdata/video.mp4")
+		default:
+			switch polls.Add(1) {
+			case 1, 2, 3, 5:
+				w.WriteHeader(http.StatusBadGateway)
+			case 4:
+				fmt.Fprint(w, `{"status":"processing"}`)
+			case 6:
+				asked = time.Now()
+				w.Header().Set("Retry-After", "1")
+				w.WriteHeader(http.StatusTooManyRequests)
+			default:
+				returned = time.Now()
+				fmt.Fprintf(w, `{"status":"done","video":{"url":"%s/result.mp4"}}`, gateway.URL)
+			}
+		}
+	}))
+	defer gateway.Close()
+	q, db, account, _ := cloudVideos(t, t.TempDir(), gateway.URL, time.Minute)
+	job, err := q.Admit(t.Context(), account, jobs.Job{Kind: "video", Provider: provenance.ProviderCloud, Model: "grok-imagine-video-1.5", Request: []byte(`{"prompt":"a gum tree"}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if job = settle(t, db, job); job.Status != "done" {
+		t.Fatalf("the video ended %s (%q)", job.Status, job.Error)
+	}
+	if said := strings.Count(logs.String(), "can't be followed for now"); said != 2 {
+		t.Errorf("two failing spells were logged %d times: %s", said, logs.String())
+	}
+	if waited := returned.Sub(asked); waited < time.Second {
+		t.Errorf("asked again after %s, want the second the provider asked for", waited)
+	}
+}
+
+// lockedLog keeps what several goroutines log.
+type lockedLog struct {
+	mu sync.Mutex
+	strings.Builder
+}
+
+func (l *lockedLog) Write(b []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.Builder.Write(b)
+}
+
+func (l *lockedLog) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.Builder.String()
 }

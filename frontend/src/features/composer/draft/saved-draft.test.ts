@@ -53,6 +53,12 @@ async function openTab() {
       own.updateDraft({ prompt });
       solid.flush();
     },
+    /** Types a prompt, as `write` puts one there. */
+    type(kind: Kind, prompt: string) {
+      own.noteTyped(kind);
+      this.write(kind, prompt);
+    },
+    sent: (kind: Kind) => own.noteSent(kind),
     prompt: (kind: Kind) => {
       solid.flush();
       return own.composer[kind].prompt;
@@ -106,6 +112,44 @@ test("a prompt is saved as it's written, so another tab's after it stands", asyn
   newer.write("image", "a jetty");
   newer.close();
   expect((await openTab()).prompt("image")).toBe("a jetty");
+});
+
+test("a tab typed in keeps its prompt until it is sent, and one that wasn't follows", async () => {
+  const mine = await openTab(),
+    other = await openTab(),
+    idle = await openTab();
+  mine.type("image", "first tab");
+  other.type("image", "second tab");
+  expect(mine.prompt("image")).toBe("first tab");
+  expect(other.prompt("image")).toBe("second tab");
+  expect(idle.prompt("image")).toBe("second tab");
+  // Closing them saves nothing over the newest.
+  mine.close();
+  expect((await openTab()).prompt("image")).toBe("second tab");
+  other.sent("image");
+  idle.type("image", "third tab");
+  expect(other.prompt("image")).toBe("third tab");
+});
+
+test("a prompt emptied in one tab stays in the tab it was typed in, and saved", async () => {
+  const mine = await openTab(),
+    other = await openTab();
+  mine.type("image", "first tab");
+  other.type("image", "second tab");
+  mine.type("image", "");
+  expect(mine.prompt("image")).toBe("");
+  expect(other.prompt("image")).toBe("second tab");
+  expect((await openTab()).prompt("image")).toBe("second tab");
+  // With nothing of its own, it follows again.
+  other.type("image", "second tab, longer");
+  expect(mine.prompt("image")).toBe("second tab, longer");
+});
+
+test("a prompt emptied is saved so where no other tab wrote one", async () => {
+  const mine = await openTab();
+  mine.type("image", "a harbour");
+  mine.type("image", "");
+  expect((await openTab()).prompt("image")).toBe("");
 });
 
 test("a prompt stays while storage refuses it, and is saved once it takes it", async () => {

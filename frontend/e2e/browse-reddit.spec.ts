@@ -127,7 +127,7 @@ test("A pasted subreddit link opens it, and a new feed keeps it among the places
 test("Typing suggests subreddits to jump to @shared", async ({ page }) => {
   await openSource(page, "Reddit");
   await (await search(page)).fill("hero");
-  await browser(page).getByRole("button", { name: "r/herons 2.4K", exact: true }).click();
+  await browser(page).getByRole("option", { name: "r/herons 2.4K", exact: true }).click();
   await expect(browser(page).getByText("r/herons", { exact: true }).first()).toBeVisible();
   await expect(browser(page).getByRole("button", { name: /^Places: r\/herons/ })).toBeVisible();
 });
@@ -597,4 +597,25 @@ test("A profile that lists nothing shows its user's posts from a search, and say
   ).toBeVisible();
   await expect(browser(page).locator("[data-post]").first()).toBeVisible();
   await expect(page).toHaveURL(/\/browse\/reddit\/user\/hidden\/submitted/);
+});
+
+test("Reddit's search says which suggestion the arrows are on @shared", async ({ page }) => {
+  await openSource(page, "Reddit");
+  const field = await search(page);
+  await field.fill("heron");
+  const options = browser(page)
+    .getByRole("listbox", { name: "Suggestions", exact: true })
+    .getByRole("option");
+  await expect(options.first()).toHaveAttribute("aria-selected", "true");
+  await expect(field).toHaveAttribute("aria-expanded", "true");
+  await field.press("ArrowDown");
+  await expect(options.nth(1)).toHaveAttribute("aria-selected", "true");
+  await expect(options.first()).toHaveAttribute("aria-selected", "false");
+  await expect(field).toHaveAttribute(
+    "aria-activedescendant",
+    (await options.nth(1).getAttribute("id"))!,
+  );
+  await field.press("Escape");
+  await expect(options).toHaveCount(0);
+  await expect(field).not.toHaveAttribute("aria-activedescendant");
 });

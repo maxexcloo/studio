@@ -116,6 +116,27 @@ function Steps(props: {
     if (!making()!.name.trim()) change({ name: said.name });
     return said.appearance;
   };
+  /** Writes the appearance from the start, one typed meanwhile staying, then runs `done`. */
+  const writeFrom = (now: Making, done?: () => void) => {
+    from = start();
+    setWriting(true);
+    // An appearance written from the last start isn't the person's own, so it isn't kept.
+    change({ appearance: "" });
+    void write({ ...now, appearance: "" })
+      .then((appearance) => {
+        if (appearance && !making()?.appearance) {
+          wrote = appearance;
+          change({ appearance });
+          flush();
+        }
+        done?.();
+      })
+      .catch((e: Error) => {
+        from = "";
+        toast.error(e.message);
+      })
+      .finally(() => setWriting(false));
+  };
   const go = (to: Step) => {
     const now = m(),
       was = step();
@@ -123,21 +144,7 @@ function Steps(props: {
     const stale = !now.appearance.trim() || (now.appearance === wrote && from !== start());
     change({ step: to });
     if (was !== "start" || !given || !stale || writing() || !writes()) return;
-    from = start();
-    setWriting(true);
-    // An appearance written from the last start isn't the person's own, so it isn't kept.
-    change({ appearance: "" });
-    void write({ ...now, appearance: "" })
-      .then((appearance) => {
-        if (!appearance || making()?.appearance) return;
-        wrote = appearance;
-        change({ appearance });
-      })
-      .catch((e: Error) => {
-        from = "";
-        toast.error(e.message);
-      })
-      .finally(() => setWriting(false));
+    writeFrom(now);
   };
 
   // The text model makes someone up, unlike whoever the description now names.
@@ -192,6 +199,9 @@ function Steps(props: {
   // Each opening of the chooser is its own, so what an earlier one waited for doesn't close it.
   const [choosing, setChoosing] = createSignal<{ at: Role | "source" }>();
   const [preview, setPreview] = createSignal<number | null>(null);
+  /** The pictures shown together, which one opened from among them pages through. */
+  const together = () =>
+    last() ? [...new Set(ROLES.flatMap(({ role }) => m().pictures[role] || []))] : undefined;
   // The picture it starts from is their face until another takes its place.
   const put = (at: Role | "source", id: number) => {
     if (at !== "source") return place(at, id);
@@ -232,33 +242,13 @@ function Steps(props: {
   const generateAll = () => {
     const now = m();
     if (!now.source && !now.words.trim()) return;
-    const runCards = () => {
-      change({ step: "pictures" });
-      cards.makeAll();
-    };
-    if (!writes() || (now.appearance.trim() && (now.appearance !== wrote || from === start()))) {
-      runCards();
-      return;
-    }
-    from = start();
-    setWriting(true);
-    change({ step: "pictures", appearance: "" });
-    void write({ ...now, appearance: "" })
-      .then((appearance) => {
-        const still = making();
-        if (still?.run !== now.run || still.ended) return;
-        if (appearance && !still.appearance) {
-          wrote = appearance;
-          change({ appearance });
-          flush();
-        }
-        cards.makeAll();
-      })
-      .catch((e: Error) => {
-        from = "";
-        toast.error(e.message);
-      })
-      .finally(() => setWriting(false));
+    change({ step: "pictures" });
+    if (!writes() || (now.appearance.trim() && (now.appearance !== wrote || from === start())))
+      return cards.makeAll();
+    writeFrom(now, () => {
+      const still = making();
+      if (still?.run === now.run && !still.ended) cards.makeAll();
+    });
   };
 
   return (
@@ -470,7 +460,12 @@ function Steps(props: {
         onPick={choose(m().run, choosing())}
         onClose={() => setChoosing(undefined)}
       />
-      <ReferencePreview id={preview()} onClose={() => setPreview(null)} onDeleted={forget} />
+      <ReferencePreview
+        id={preview()}
+        ids={together()}
+        onClose={() => setPreview(null)}
+        onDeleted={forget}
+      />
     </>
   );
 }

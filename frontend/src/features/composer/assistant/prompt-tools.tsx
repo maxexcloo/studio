@@ -7,7 +7,7 @@ import { usePreferences } from "../../../queries/account/settings";
 import { Button } from "../../../ui/buttons/button";
 import { Spinner } from "../../../ui/marks/empty";
 import { CopyButton } from "../../../ui/notices/copy-button";
-import { composer, draft, updateDraft } from "../draft/draft";
+import { composer, draft, noteTyped, updateDraft } from "../draft/draft";
 import { busy, proposal, settleProposal, stopAssistance, undoProposal } from "../prompt/proposal";
 import { likePrompt } from "../prompt/queries";
 import { cancelEdit, cancelVary, editingPrompt, iterating, varyingPrompt } from "../prompt/trail";
@@ -16,8 +16,9 @@ const ProposalReview = lazy(() =>
   import("./proposal-review").then((m) => ({ default: m.ProposalReview })),
 );
 
-/** Typing over a proposal keeps it, as Undo no longer applies. */
+/** Takes what is typed. Typing over a proposal keeps it, as Undo no longer applies. */
 export const changePrompt = (text: string) => {
+  noteTyped(composer.kind);
   if (proposal() && text !== proposal()!.after) settleProposal();
   updateDraft({ prompt: text });
 };

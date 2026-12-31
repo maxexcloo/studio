@@ -61,21 +61,18 @@ export const redditQueries = {
     queryOptions({
       queryFn: () => api.request("GET /api/plugins/reddit/site"),
       queryKey: redditKeys.site,
-      staleTime: Infinity,
     }),
   /** The generation metadata (Automatic1111 or ComfyUI) a post's image carries, if any. */
   metadata: (path: string) =>
     queryOptions({
       queryFn: () => api.request("GET /api/plugins/reddit/metadata", { query: { path } }),
       queryKey: redditKeys.metadata(path),
-      staleTime: Infinity,
     }),
   /** Subreddits matching a few typed letters, best first. */
   subreddits: (q: string) =>
     queryOptions({
       queryFn: () => api.request("GET /api/plugins/reddit/subreddits", { query: { q } }),
       queryKey: redditKeys.subreddits(q),
-      staleTime: Infinity,
     }),
   /** Whether a subreddit still lists: available, banned, private, restricted or unknown. */
   status: (name: string) =>

@@ -14,6 +14,7 @@ import {
   listing,
   opening,
   setAcceptable,
+  setLastShown,
   viewerPath,
   viewerScope,
 } from "../../app/viewer/viewer-link";
@@ -40,7 +41,7 @@ import { keptSeed } from "../items/menus/recreate-menu";
 import { useUpscaleVersions } from "../items/menus/upscales";
 import { useCompared, useComparing } from "./bars/strip";
 import { ViewerChrome } from "./chrome";
-import { sideShortcuts } from "./compare/compare";
+import { sideShortcuts, useSideName } from "./compare/compare";
 import { warmDetails } from "./details/queries";
 import { useListed } from "./paging/listed";
 import { useLiveItem } from "./paging/live-item";
@@ -55,6 +56,7 @@ import {
   type Source,
 } from "./paging/paging";
 import { usePosition, viewerFilter } from "./paging/position";
+import { keepPlace } from "./stage/keep-place";
 import { bars, stripShown, togglePanel, toggleStrip, wide } from "./stage/layout";
 import { PANEL, placeArrow, useViewerLayout } from "./stage/shell";
 import {
@@ -180,6 +182,7 @@ export default function Viewer() {
   const id = () => Number(params.id);
   const position = usePosition(kind, paged, id, () => source.hasNextPage, scopedList?.place);
   const item = useLiveItem(id, list);
+  const sideName = useSideName(over?.from);
   const compared = useCompared();
   const comparing = useComparing();
   const together = () => !!item() && comparing(item()!);
@@ -312,10 +315,13 @@ export default function Viewer() {
     pswp = viewer;
     zoomAtOnce(viewer);
     swipeToPage(viewer);
+    const isSide = (i: number) => !!items[i] && !!untrack(() => sideName(items[i].id));
+    keepPlace(viewer, (from, to) => isSide(from) && isSide(to));
     slideContent(viewer, () => items, setVideo);
     onSlide(viewer, (i) => {
       navigate(viewerPath(items[i], scope()), { replace: true, scroll: false });
       followTile(items[i].id, !!scope());
+      if (over) setLastShown({ from: over.from, id: items[i].id });
       setLast(i === items.length - 1);
       loadNear(source, i, items.length);
       // The items either side are read once the viewer rests on one, so a step finds them whole.
@@ -517,6 +523,7 @@ export default function Viewer() {
         <ViewerChrome
           item={it()}
           list={list()}
+          side={closing() ? undefined : sideName(it().id)}
           position={position()}
           models={ready(models)}
           actions={actions}

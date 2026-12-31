@@ -15,7 +15,7 @@ import { Show } from "solid-js";
 import { thumbUrl } from "../../api/media";
 import type { StoreJob } from "../../api/types.gen";
 import { usePreviews } from "../../queries/jobs/jobs";
-import { Icon } from "../../ui/marks/icon";
+import { Icon, icon } from "../../ui/marks/icon";
 import { GeneratingPreview } from "../../ui/media/generating-preview";
 import { Menu, type MenuItem } from "../../ui/menus/menu";
 
@@ -43,7 +43,6 @@ export function PictureTile(props: {
   onUndo?: () => void;
 }) {
   let input!: HTMLInputElement;
-  const icon = (of: Parameters<typeof Icon>[0]["of"]) => <Icon of={of} />;
   const items = (): MenuItem[] =>
     props.running
       ? props.onStop

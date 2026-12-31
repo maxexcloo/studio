@@ -56,6 +56,8 @@ export function ViewerShell(props: {
   layer?: string;
   topLayer?: boolean;
   heading: JSX.Element;
+  /** Names the media while the bars are hidden, as a comparison's sides are told apart by name. */
+  name?: string;
   /** Keeps the header three lines tall, so the media stays put between items with fewer. */
   threeLines?: boolean;
   position?: string;
@@ -144,6 +146,23 @@ export function ViewerShell(props: {
               {(render) => render()()}
             </Show>
           </div>
+        </Show>
+        {/* In the header's place, which a phone's media leaves free. */}
+        <Show when={!props.ui && props.name}>
+          {(name) => (
+            <div
+              data-theme="dark"
+              data-preset={preset()}
+              data-viewer
+              data-kb-top-layer={topLayer()}
+              class="pointer-events-none fixed top-0 left-0 flex justify-center px-3 pt-[calc(env(safe-area-inset-top)+--spacing(2))] text-on-media"
+              style={{ right: mediaRight(), "z-index": layer() }}
+            >
+              <span class="min-w-0 truncate rounded-full bg-scrim px-3 py-1 text-sm font-medium">
+                {name()}
+              </span>
+            </div>
+          )}
         </Show>
         {/* Dark, as the viewer is in either scheme. */}
         <div

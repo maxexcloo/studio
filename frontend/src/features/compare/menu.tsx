@@ -18,7 +18,7 @@ import { canRun } from "../../data/models/models";
 import { noop, reportError } from "../../queries/client/client";
 import { type MediaModel, offered, useMediaModels } from "../../queries/models/models";
 import { askText } from "../../ui/dialogs/dialogs";
-import { Icon } from "../../ui/marks/icon";
+import { icon } from "../../ui/marks/icon";
 import type { MenuItem } from "../../ui/menus/menu";
 import { byHeading, menuSection } from "../../ui/menus/menu-items";
 import { recreate } from "../composer/draft/draft";
@@ -31,8 +31,6 @@ import {
   useCompareAgain,
   useRenameComparison,
 } from "./queries";
-
-const icon = (of: Parameters<typeof Icon>[0]["of"]) => <Icon of={of} />;
 
 /** A comparison's own actions: Add Variant, then Compare Again, Recreate in Composer and the page's `own`, A–Z; Rename; Archive or Restore. */
 export function useComparisonMenu() {

@@ -13,10 +13,25 @@ export const options = (within: HTMLElement) => [
   ...within.querySelectorAll<HTMLElement>("[data-option]:not(:disabled)"),
 ];
 
-/** Highlights one option, as the arrows do. */
-export function highlight(list: HTMLElement[], at: number) {
-  list.forEach((o, i) => o.toggleAttribute("data-highlighted", i === at));
-  list[at]?.scrollIntoView({ block: "nearest" });
+let named = 0;
+/**
+ * Highlights one option, as the arrows do. Focus stays in the search field, which names the option
+ * so a screen reader says it.
+ */
+export function highlight(within: HTMLElement, at: number) {
+  const list = options(within);
+  list.forEach((o, i) => {
+    o.toggleAttribute("data-highlighted", i === at);
+    if (o.getAttribute("role") === "option") o.setAttribute("aria-selected", String(i === at));
+  });
+  const field = within.querySelector("input"),
+    lit = list[at];
+  if (!lit) return void field?.removeAttribute("aria-activedescendant");
+  lit.scrollIntoView({ block: "nearest" });
+  field?.setAttribute("aria-activedescendant", (lit.id ||= `option-${++named}`));
+  // One that names its list keeps it; elsewhere the picker holds both.
+  if (!field?.hasAttribute("aria-controls"))
+    field?.setAttribute("aria-controls", (within.id ||= `picker-${++named}`));
 }
 
 /** The frame that highlights what a search found, once it is drawn; 0 when none waits. */
@@ -24,7 +39,7 @@ let settling = 0;
 const settle = (within: HTMLElement) => {
   cancelAnimationFrame(settling);
   settling = 0;
-  highlight(options(within), 0);
+  highlight(within, 0);
 };
 
 /** Spread on the element that holds a picker's search field and its options. */
@@ -44,7 +59,7 @@ export const pickerKeys = {
       e.preventDefault();
       const by = e.key === "ArrowDown" ? 1 : -1;
       highlight(
-        list,
+        e.currentTarget,
         at < 0 ? (by > 0 ? 0 : list.length - 1) : (at + by + list.length) % list.length,
       );
     } else if (e.key === "Enter" && list.length) {

@@ -9,17 +9,20 @@ beforeAll(async () => {
 });
 afterAll(() => DRAWN.forEach((path) => vi.doUnmock(path)));
 
-class Input {}
+/** An element as far as its attributes go. */
+class Element {
+  id = "";
+  held = new Map<string, string>();
+  getAttribute = (name: string) => this.held.get(name) ?? null;
+  hasAttribute = (name: string) => this.held.has(name);
+  setAttribute = (name: string, value: string) => void this.held.set(name, value);
+  removeAttribute = (name: string) => void this.held.delete(name);
+  toggleAttribute = (name: string, on: boolean) =>
+    on ? this.setAttribute(name, "") : this.removeAttribute(name);
+}
+class Input extends Element {}
 /** An option that keeps its highlight and whether it was picked. */
-const option = () => {
-  let lit = false;
-  return {
-    click: vi.fn(),
-    hasAttribute: () => lit,
-    scrollIntoView() {},
-    toggleAttribute: (_: string, on: boolean) => (lit = on),
-  };
-};
+const option = () => Object.assign(new Element(), { click: vi.fn(), scrollIntoView() {} });
 let frames: Map<number, () => void>;
 const draw = () => {
   const due = [...frames.values()];
@@ -39,13 +42,19 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 const picker = () => {
-  const rows = [option(), option(), option()];
+  let rows = [option(), option(), option()];
+  const field = new Input();
   const on = {
-    currentTarget: { querySelectorAll: () => rows } as unknown as HTMLElement,
-    target: new Input() as EventTarget,
+    currentTarget: Object.assign(new Element(), {
+      querySelector: () => field,
+      querySelectorAll: () => rows,
+    }) as unknown as HTMLElement,
+    target: field as unknown as EventTarget,
   };
   return {
-    lit: () => rows.findIndex((o) => o.hasAttribute()),
+    field,
+    find: (found: typeof rows) => (rows = found),
+    lit: () => rows.findIndex((o) => o.hasAttribute("data-highlighted")),
     press: (key: string) =>
       pickerKeys.onKeyDown({ ...on, key, preventDefault() {} } as unknown as KeyboardEvent &
         typeof on),
@@ -83,4 +92,20 @@ test("once the first match is highlighted, the arrows move on from it", () => {
   expect(lit()).toBe(0);
   press("ArrowDown");
   expect(lit()).toBe(1);
+});
+
+test("the search field names the option highlighted, and none once nothing matches", () => {
+  const { field, find, press, rows, type } = picker();
+  type();
+  draw();
+  expect(rows[0]!.id).not.toBe("");
+  expect(field.getAttribute("aria-activedescendant")).toBe(rows[0]!.id);
+  expect(field.hasAttribute("aria-controls")).toBe(true);
+  press("ArrowDown");
+  expect(rows[1]!.id).not.toBe(rows[0]!.id);
+  expect(field.getAttribute("aria-activedescendant")).toBe(rows[1]!.id);
+  find([]);
+  type();
+  draw();
+  expect(field.hasAttribute("aria-activedescendant")).toBe(false);
 });

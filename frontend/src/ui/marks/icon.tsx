@@ -40,5 +40,8 @@ export function Icon(props: { of: IconNode; class?: JSX.ClassValue }) {
   );
 }
 
+/** An icon as a menu row or an action holds it. */
+export const icon = (of: IconNode) => <Icon of={of} />;
+
 /** Like and Dislike's icons everywhere (stored as star and hide). */
 export { ThumbsDown as DISLIKE, ThumbsUp as LIKE } from "lucide";

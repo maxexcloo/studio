@@ -75,59 +75,55 @@ func TestNewClipsExploreWhilePicturesWait(t *testing.T) {
 	}
 }
 
-// A taste idea leaves off the LoRAs its basis loaded once Dream has shown them enough, and has the
-// writer choose from others.
-func TestTasteIdeasRotateOverusedLoRAs(t *testing.T) {
+// A taste idea made as its basis was leaves the basis's LoRAs behind, and has the writer choose from those in
+// line only when its turn comes.
+func TestTasteIdeasLeaveTheirBasissLoRAs(t *testing.T) {
 	t.Parallel()
 	g := dreamtest.NewShelf(t)
 	if err := library.Migrate(t.Context(), g.DB); err != nil {
 		t.Fatal(err)
 	}
 	id := g.Image("a harbour", map[string]any{"model": "theirs", "verdict": "star", "settings": `{"loras":[{"name":"grain","strength":0.6}]}`})
-	for _, used := range []int{0, learn.OverusedAfter} {
+	for _, plain := range []int{0, 2} {
 		var draft writer.Writing
 		var in wire.Inputs
 		g.Read(func(ctx context.Context, tx *sql.Tx) error {
 			c, err := builder{s: New(&core.Service{Store: g.DB, Core: dreamtest.Tasted(g.DB, nil)}), tx: tx, ctx: ctx, account: g.A, kind: "image", provider: provenance.ProviderRadiance,
 				models: []string{"other", "theirs"}, count: 1, draft: &draft, rng: dreamtest.Seeded(), steering: taste.Steering{On: true},
-				mix:     learn.Mix{Kind: "image", Used: map[string]int{"lora:grain": used}, Made: 10},
+				mix:     learn.Mix{Kind: "image", Turns: learn.Turns{Plain: plain, Loaded: map[string]int{"grain": 1}}},
 				prompts: []taste.Liked{{ID: id, Prompt: "a harbour"}}, catalogue: map[string][]string{"theirs": {"grain", "ink", "glow"}}}.idea()
 			_ = json.Unmarshal(c.Inputs, &in)
 			return err
 		})
-		if !draft.Sized {
-			t.Fatal("the idea should be made as its basis was")
+		if !draft.Sized || in.Params["loras"] != nil {
+			t.Fatalf("the idea should be made as its basis was but for its LoRAs: %+v", in)
 		}
-		loaded, offered := learn.Names(learn.StackOf(in.Params["loras"])), learn.Names(draft.Offered)
-		if used == 0 && (!slices.Equal(loaded, []string{"grain"}) || len(offered) != 0) {
-			t.Errorf("a rested LoRA should be kept: %v, offered %v", loaded, offered)
-		}
-		if used > 0 && (len(loaded) != 0 || len(offered) != 2 || slices.Contains(offered, "grain")) {
-			t.Errorf("an overused LoRA should give way to others: %v, offered %v", loaded, offered)
+		offered := learn.Names(draft.Offered)
+		slices.Sort(offered)
+		if want := map[int][]string{0: {}, 2: {"glow", "ink"}}[plain]; !slices.Equal(offered, want) || len(in.Offered) != len(want) {
+			t.Errorf("after %d plain cards its writer was offered %v, and the card keeps %v", plain, offered, in.Offered)
 		}
 	}
 }
 
-// A less liked model is tried by turns clean, at another guidance within its range, and with other LoRAs.
+// A less liked model is tried by turns as it is and at another guidance within its range.
 func TestExperimentsVaryHowAModelRuns(t *testing.T) {
 	t.Parallel()
 	b := builder{rng: dreamtest.Seeded(), learnt: learn.Learnt{Guidance: map[string]float64{"m": 3}}, cards: map[string]capability.Set{"m": {GuidanceRange: []float64{2.5, 3.5}}}}
 	seen := map[string]int{}
 	for range 200 {
 		params := map[string]any{}
-		offered := b.experiment("m", []string{"ink"}, params)
+		b.experiment("m", params)
 		switch cfg, set := core.Number(params["guidance_scale"]); {
-		case set && (cfg != 2.5 && cfg != 3.5 || len(offered) > 0):
-			t.Fatalf("guidance %v, offered %v", cfg, offered)
+		case set && cfg != 2.5 && cfg != 3.5:
+			t.Fatalf("guidance %v", cfg)
 		case set:
 			seen["guidance"]++
-		case len(offered) > 0:
-			seen["loras"]++
 		default:
 			seen["clean"]++
 		}
 	}
-	if len(seen) != 3 {
+	if len(seen) != 2 {
 		t.Errorf("experiments should vary: %v", seen)
 	}
 }
