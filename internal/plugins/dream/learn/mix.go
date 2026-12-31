@@ -132,8 +132,8 @@ func (s *Service) ReadLeaning(ctx context.Context, account int64) (Leaning, erro
 
 // ReadMix reads the mix for an account's kind. Judged results are the person's own likes and
 // dislikes of ordinary cards (an accepted result counts for neither): comparisons and series are alike by design. A
-// pass as too similar or a glitch, theirs or Dream's own, counts against the model and LoRAs that keep making them, but for a picture Dream
-// made again, whose place the next one takes.
+// pass as too similar or a glitch, theirs or Dream's own, counts against the model and LoRAs that keep making them,
+// but for a picture Dream made again, whose place the next one takes.
 func ReadMix(ctx context.Context, tx *sql.Tx, account int64, kind string) (Mix, error) {
 	m := Mix{Kind: kind, Judged: map[string]Tally{}, Used: map[string]int{}, runs: map[string]int{}}
 	rows, err := tx.QueryContext(ctx, `SELECT x.model,dm.choice='like',(SELECT json_group_array(l.name) FROM media_loras l WHERE l.media_id=x.id)
