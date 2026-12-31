@@ -192,7 +192,7 @@ func (s *Service) boardLook(ctx context.Context, a accounts.Account, models []ra
 	told := make([]made, len(items))
 	images := make([]string, 0, len(items))
 	for i, m := range items {
-		told[i] = made{MenuText(m.Caption, 600), MenuText(m.Prompt, 1200)}
+		told[i] = made{prompts.MenuText(m.Caption, 600), prompts.MenuText(m.Prompt, 1200)}
 		if image, err := s.Media.ThumbnailURL(m, 1<<20); err == nil {
 			images = append(images, image)
 		}
@@ -211,13 +211,13 @@ func (s *Service) boardLook(ctx context.Context, a accounts.Account, models []ra
 		about) + steering
 	type reply struct{ Name, Brief, Look, Prompt string }
 	check := func(r *reply) string {
-		r.Name, r.Brief, r.Look, r.Prompt = MenuText(r.Name, 80), MenuText(r.Brief, 1000), MenuText(r.Look, 600), strings.TrimSpace(r.Prompt)
+		r.Name, r.Brief, r.Look, r.Prompt = prompts.MenuText(r.Name, 80), prompts.MenuText(r.Brief, 1000), prompts.MenuText(r.Look, 600), strings.TrimSpace(r.Prompt)
 		if r.Name == "" || r.Brief == "" || r.Look == "" || r.Prompt == "" || len(r.Prompt) > 16384 {
 			return `Your reply needs a usable "name", "brief", "look" and "prompt".`
 		}
 		return unwanted(r.Look + ". " + r.Prompt)
 	}
-	blind := Written(a, instruction, string(text))
+	blind := prompts.Written(a, instruction, string(text))
 	seeing := slices.Clone(blind)
 	seeing[1].Images = images
 	if len(images) == 0 {

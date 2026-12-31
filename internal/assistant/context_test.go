@@ -9,6 +9,7 @@ import (
 	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/domains/domainstest"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
+	"github.com/maxexcloo/studio/internal/llm/rewriting"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
@@ -51,7 +52,7 @@ func TestEveryWriterReadsTheWholeContext(t *testing.T) {
 	t.Parallel()
 	for name, write := range map[string]func(*Service, accounts.Account, items.Media) error{
 		"next steps": func(s *Service, a accounts.Account, item items.Media) error {
-			_, err := s.writeNextSteps(t.Context(), a, item, savedKey{account: a.ID, media: item.ID, mode: ActionRecreate}, 0, "", true)
+			_, err := s.writeNextSteps(t.Context(), a, item, savedKey{account: a.ID, media: item.ID, mode: rewriting.ActionRecreate}, 0, "", true)
 			return err
 		},
 		"animate": func(s *Service, a accounts.Account, item items.Media) error {
@@ -147,11 +148,11 @@ func TestTheirOwnDirectionFollowsAnItemsContext(t *testing.T) {
 func TestMenusShareTheirStart(t *testing.T) {
 	t.Parallel()
 	item := items.Media{Kind: "image", Model: "m", Caption: "a keeper"}
-	start := nextStepsInstruction(item, ActionEdit, nil, true, "Source chat: Talk")
+	start := nextStepsInstruction(item, rewriting.ActionEdit, nil, true, "Source chat: Talk")
 	end := strings.Index(start, "Source chat: Talk") + len("Source chat: Talk")
 	for _, other := range []string{
-		nextStepsInstruction(item, ActionRecreate, nil, true, "Source chat: Talk"),
-		nextStepsInstruction(item, ActionAnimate, &motionAsk{seconds: 5}, true, "Source chat: Talk"),
+		nextStepsInstruction(item, rewriting.ActionRecreate, nil, true, "Source chat: Talk"),
+		nextStepsInstruction(item, rewriting.ActionAnimate, &motionAsk{seconds: 5}, true, "Source chat: Talk"),
 	} {
 		if !strings.HasPrefix(other, start[:end]) {
 			t.Errorf("a menu starts differently:\n%s", other)

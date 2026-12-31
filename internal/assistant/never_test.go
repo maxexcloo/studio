@@ -6,6 +6,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/domains/domainstest"
+	"github.com/maxexcloo/studio/internal/llm/rewriting"
 	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -37,7 +38,7 @@ func TestNeverCoversWhatStudioWrites(t *testing.T) {
 		plain  = `{"prompt":"a sailor at dusk"}`
 	)
 	image := capability.Set{Kind: "image"}
-	change := func(mode ChangeAction) func(*Service, accounts.Account, Input) (string, error) {
+	change := func(mode rewriting.Action) func(*Service, accounts.Account, Input) (string, error) {
 		return func(s *Service, a accounts.Account, input Input) (string, error) {
 			input.Mode = mode
 			draft, err := s.askChange(t.Context(), a, input, nil, image)
@@ -45,8 +46,8 @@ func TestNeverCoversWhatStudioWrites(t *testing.T) {
 		}
 	}
 	for name, write := range map[string]func(*Service, accounts.Account, Input) (string, error){
-		"recreate": change(ActionRecreate),
-		"edit":     change(ActionEdit),
+		"recreate": change(rewriting.ActionRecreate),
+		"edit":     change(rewriting.ActionEdit),
 	} {
 		for _, c := range []struct {
 			name, prompt, change string

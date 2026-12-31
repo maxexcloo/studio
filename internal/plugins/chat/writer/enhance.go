@@ -9,6 +9,7 @@ import (
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/library/guides"
 	"github.com/maxexcloo/studio/internal/llm/asking"
+	"github.com/maxexcloo/studio/internal/llm/rewriting"
 	"github.com/maxexcloo/studio/internal/plugins/chat/promptlist"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -76,7 +77,7 @@ func (s *Service) Enhancing(ctx context.Context, a accounts.Account, c wire.Conv
 
 // Enhanced rewrites prompts of a generate call together, by the chat's own model, so that they stay as unlike
 // as they were. It returns each with its negative prompt, and the guide they were written to.
-func (s *Service) Enhanced(ctx context.Context, a accounts.Account, c wire.Conversation, arguments json.RawMessage, how Enhancing, list, said []string) (out []assistant.Enhanced, guide []string, err error) {
+func (s *Service) Enhanced(ctx context.Context, a accounts.Account, c wire.Conversation, arguments json.RawMessage, how Enhancing, list, said []string) (out []rewriting.Written, guide []string, err error) {
 	var args struct {
 		LoRAs      []struct{ Name string }
 		References []int64

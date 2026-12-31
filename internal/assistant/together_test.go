@@ -9,33 +9,12 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/llm/asking"
+	"github.com/maxexcloo/studio/internal/llm/rewriting"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
-
-// Prompts a rewrite pads with the same words are named, and those alike as given are left alone.
-func TestDrawnTogetherNamesPromptsMadeAlike(t *testing.T) {
-	t.Parallel()
-	before := []string{
-		"A baker lifts sourdough from a brick oven before dawn",
-		"Two surfers run into grey winter waves with yellow boards",
-		"An old violin maker sands a spruce plate beside a stove",
-	}
-	const padding = ", candid documentary photograph, soft window light, visible pores, natural asymmetry, shallow focus, muted palette, quiet mood"
-	if got := drawnTogether(before, []string{before[0] + padding, before[1] + padding, before[2]}, ""); !slices.Equal(got, []string{"1", "2"}) {
-		t.Errorf("padded alike: %q", got)
-	}
-	same := []string{before[0], before[0] + " in snow", before[2]}
-	if got := drawnTogether(same, same, ""); len(got) != 0 {
-		t.Errorf("alike as given: %q", got)
-	}
-	// What the person asks of who is shown is in each, and isn't padding.
-	if got := drawnTogether(before, []string{before[0] + padding, before[1] + padding, before[2]}, "Candid"+padding); len(got) != 0 {
-		t.Errorf("alike as asked: %q", got)
-	}
-}
 
 // batchWriter is a service whose text model answers each request with the next reply, and what it was asked and
 // how long a reply it was allowed.
@@ -88,7 +67,7 @@ func TestABatchsNegativesAreWrittenTogether(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, _, err := s.EnhanceTogether(t.Context(), a, Input{Model: "cloud/talker", GenerationModel: radiancefake.ImageModel, AddOns: &[]string{settings.AddOnNegative}}, []string{"A pier", "A lamp"}, "", nil)
-	if want := []Enhanced{{"A pier", "blur"}, {"A lamp", "text"}}; err != nil || !slices.Equal(out, want) {
+	if want := []rewriting.Written{{Prompt: "A pier", Negative: "blur"}, {Prompt: "A lamp", Negative: "text"}}; err != nil || !slices.Equal(out, want) {
 		t.Errorf("wrote %q, want %q: %v", out, want, err)
 	}
 	// The second ask is for the one the first reply left out.
