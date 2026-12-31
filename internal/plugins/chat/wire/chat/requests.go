@@ -179,6 +179,8 @@ type ConversationEdit struct {
 	Title  *string `json:"title,omitempty"`
 	Model  *string `json:"model,omitempty"`
 	Pinned *bool   `json:"pinned,omitempty"`
+	// Summary corrects what the model is told of the messages left out, once its turn has ended.
+	Summary *string `json:"summary,omitempty"`
 	ConversationSettings
 }
 

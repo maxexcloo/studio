@@ -35,6 +35,9 @@ type Conversation struct {
 	UpdatedAt int64  `json:"updatedAt"`
 	// ContextFrom is the oldest message the last turn sent its model; any before it fell outside.
 	ContextFrom int64 `json:"contextFrom,omitempty"`
+	// RoomLeft is the percent of its model's context the whole chat leaves free, 0 once it no longer
+	// fits, and nil until a turn has counted it or where the context isn't known.
+	RoomLeft *int `json:"roomLeft,omitempty"`
 	// Instructions are the person's own, sent to the model before Studio's.
 	Instructions string `json:"instructions,omitempty"`
 	// Thinking is how hard a reasoning model thinks: off, low, medium or high; empty leaves it to
@@ -72,6 +75,18 @@ type Conversation struct {
 	Match *Match `json:"match,omitempty"`
 	// Unsent is the message the person is writing, read only when the conversation opens.
 	Unsent string `json:"unsent,omitempty"`
+	// Summary is what the model is told of the messages before the one with ID SummaryTo, on the branch
+	// that holds it. It is read only when the conversation opens and told of as it changes.
+	Summary   string `json:"summary,omitempty"`
+	SummaryTo int64  `json:"summaryTo,omitempty"`
+}
+
+// Summary is the gist of a conversation's messages before the one with ID To. Corrected says the
+// person has changed it.
+type Summary struct {
+	Text      string
+	To        int64
+	Corrected bool
 }
 
 type Message struct {

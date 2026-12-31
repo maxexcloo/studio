@@ -57,7 +57,8 @@ function ChatEnhance(props: {
 /**
  * The chat's own settings beside its model: the Standing Instructions every reply follows, which
  * the assistant also saves as the person sets them, the Variety of the pictures it asks for, how their
- * prompts are enhanced, and presets: saved setups to start from, made from the chat's own.
+ * prompts are enhanced, and presets: saved setups to start from, made from the chat's own. It also says
+ * how much of the chat its model still has room for.
  */
 export function ChatSettingsChip(props: {
   instructions: string;
@@ -72,6 +73,11 @@ export function ChatSettingsChip(props: {
   /** What Save as Preset saves. */
   setup: Setup;
   onSavePreset: (preset: StoreChatPreset, everyone: boolean) => Promise<unknown>;
+  /** The percent of its model's context the chat leaves free, where it's known. */
+  room?: number;
+  /** What the model is told of the messages that no longer fit it. */
+  summary?: string;
+  onSummary: () => void;
 }) {
   /** Save as Preset's opening, a new one each time. */
   const [saving, setSaving] = createSignal<object>();
@@ -159,6 +165,36 @@ export function ChatSettingsChip(props: {
                 )}
               </For>
             </div>
+            <Show when={props.room !== undefined || props.summary}>
+              <div role="group" aria-label="Room" class="mt-1 border-t border-separator pt-1">
+                <Show when={props.room !== undefined}>
+                  <div class="flex min-h-9 items-center gap-3 px-3 py-2 text-sm">
+                    <span class="min-w-0 flex-1">
+                      Room Left
+                      <span class="block text-xs text-muted">
+                        {props.room
+                          ? "Until earlier messages are shortened"
+                          : `Earlier messages are ${props.summary ? "summarised" : "shortened"}`}
+                      </span>
+                    </span>
+                    <span class="shrink-0 text-xs text-muted tabular-nums">{props.room}%</span>
+                  </div>
+                </Show>
+                <Show when={props.summary}>
+                  {(summary) => (
+                    <Choice
+                      description={summary().split("\n").join(" · ")}
+                      onClick={() => {
+                        const { onSummary } = props;
+                        closeThen(close, onSummary);
+                      }}
+                    >
+                      Summary of Earlier Messages…
+                    </Choice>
+                  )}
+                </Show>
+              </div>
+            </Show>
             <div class="mt-1 border-t border-separator pt-1">
               <Choice
                 onClick={() => {

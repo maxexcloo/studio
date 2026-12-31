@@ -22,7 +22,7 @@ import (
 	"github.com/maxexcloo/studio/internal/wording"
 )
 
-const fields = `id,title,model,status,error,turn,updated_at,context_from,instructions,thinking,variety,temperature,top_p,fallback_model,servers,enhance,enhance_add_ons,next,pinned,
+const fields = `id,title,model,status,error,turn,updated_at,context_from,nullif(room_left,-1),instructions,thinking,variety,temperature,top_p,fallback_model,servers,enhance,enhance_add_ons,next,pinned,
 	(SELECT json_group_array(k.character_id ORDER BY k.id) FROM chat_characters k WHERE k.conversation_id=chat_conversations.id),
 	preview,
 	coalesce((SELECT r.id FROM media r WHERE r.account_id=chat_conversations.account_id AND r.origin_ref=chat_conversations.id
@@ -31,7 +31,7 @@ const fields = `id,title,model,status,error,turn,updated_at,context_from,instruc
 func scan(row interface{ Scan(...any) error }, extra ...any) (wire.Conversation, error) {
 	var c wire.Conversation
 	var servers, addOns, next, characters []byte
-	err := row.Scan(append([]any{&c.ID, &c.Title, &c.Model, &c.Status, &c.Error, &c.Turn, &c.UpdatedAt, &c.ContextFrom, &c.Instructions,
+	err := row.Scan(append([]any{&c.ID, &c.Title, &c.Model, &c.Status, &c.Error, &c.Turn, &c.UpdatedAt, &c.ContextFrom, &c.RoomLeft, &c.Instructions,
 		&c.Thinking, &c.Variety, &c.Temperature, &c.TopP, &c.FallbackModel, &servers, &c.Enhance, &addOns, &next, &c.Pinned, &characters, &c.Preview, &c.Cover}, extra...)...)
 	if err == nil {
 		err = errors.Join(json.Unmarshal(servers, &c.Servers), json.Unmarshal(next, &c.Next), json.Unmarshal(characters, &c.Characters))
@@ -610,13 +610,13 @@ func (s *Service) Save(ctx context.Context, account int64, c wire.Conversation, 
 }
 
 // MarkContext records the oldest message a turn sent its model, so the thread can show where
-// earlier ones fell outside the model's context.
-func (s *Service) MarkContext(ctx context.Context, account int64, id string, from int64) {
+// earlier ones fell outside the model's context, and the percent of it left, -1 for not known.
+func (s *Service) MarkContext(ctx context.Context, account int64, id string, from int64, left int) {
 	var c wire.Conversation
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		var err error
-		c, err = scan(tx.QueryRowContext(ctx, `UPDATE chat_conversations SET context_from=? WHERE id=? AND account_id=? RETURNING `+fields,
-			from, id, account))
+		c, err = scan(tx.QueryRowContext(ctx, `UPDATE chat_conversations SET context_from=?,room_left=? WHERE id=? AND account_id=? RETURNING `+fields,
+			from, left, id, account))
 		return err
 	})
 	if err != nil {
