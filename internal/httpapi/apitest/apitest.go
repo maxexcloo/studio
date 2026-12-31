@@ -96,8 +96,14 @@ func Studio(t *testing.T, dir, upstream string) Fixture {
 	})
 	t.Cleanup(stop)
 	f := Fixture{URL: server.URL, Client: NewClient(server), Stop: stop, DB: db, Files: files, Queue: jobs, api: api}
-	Request(t, f, "GET", "/api/me", "", nil, 200).Body.Close()
+	OpenPage(t, f)
 	return f
+}
+
+// OpenPage asks as a browser opening a page does, which starts single-user Studio's session.
+func OpenPage(t *testing.T, f Fixture) {
+	t.Helper()
+	Request(t, f, "GET", "/api/me", "", map[string]string{"Sec-Fetch-Mode": "navigate"}, 200).Body.Close()
 }
 
 // NewClient signs in with its own cookies over the server's own transport, since

@@ -52,6 +52,8 @@ func (a API) logout(w http.ResponseWriter, r *http.Request) {
 		plugin.Internal(w, err)
 		return
 	}
-	a.Events.Disconnect(key)
+	if key != "" {
+		a.Events.Disconnect(key)
+	}
 	w.WriteHeader(http.StatusNoContent)
 }

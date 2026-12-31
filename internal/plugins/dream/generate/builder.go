@@ -96,8 +96,7 @@ type builder struct {
 
 // Unwanted reports whether any prompt a card would run names what the account's Taste never includes.
 func Unwanted(c wire.Card, never []string) bool {
-	var in wire.Inputs
-	_ = json.Unmarshal(c.Inputs, &in)
+	in := wire.ReadInputs(c.Inputs)
 	return slices.ContainsFunc(append(in.Prompts, c.Prompt), func(prompt string) bool { return core.Excluded(prompt, never) })
 }
 

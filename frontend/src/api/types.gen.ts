@@ -127,7 +127,7 @@ export interface StudioRoutes {
     query: { "version"?: string; };
     headers: Record<string, never>;
     request: void;
-    response: void;
+    response: LibraryDeleted;
     transport: "json";
   };
   "DELETE /api/library/loras/activation": {
@@ -2386,6 +2386,14 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
+  "POST /api/plugins/chat/conversations/{id}/summary": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: ChatWholeSummary;
+    transport: "json";
+  };
   "POST /api/plugins/chat/files": {
     params: Record<string, never>;
     query: { "name"?: string; };
@@ -3680,6 +3688,8 @@ export type ChatUnsentMessageInput = { "unsent": string; "was"?: string | null; 
 
 export type ChatVersions = { "count": number; "ids": Array<number> | null; "index": number; };
 
+export type ChatWholeSummary = { "summary": string; };
+
 export type ChoosingAssistantStatus = { "away": boolean; "done": number; "model": string; "name"?: string; };
 
 export type CivitaiBaseModels = { "baseModels": Array<string> | null; };
@@ -4125,6 +4135,8 @@ export type JobrequestUpscaleOptions = { "engines": Array<JobrequestUpscaleEngin
 export type LibraryAdapterFormInput = { "id": string; };
 
 export type LibraryChecksum = { "sha256": string; };
+
+export type LibraryDeleted = { "warning"?: string; };
 
 export type LibraryDownloadFormInput = { "directory": string; "modelDir"?: string; "name"?: string; "sha256"?: string; "url": string; };
 

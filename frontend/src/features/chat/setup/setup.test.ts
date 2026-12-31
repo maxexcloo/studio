@@ -66,7 +66,7 @@ vi.mock("./queries", () => ({
   useSharedPresets: () => ({ data: [], isSuccess: true }),
 }));
 
-const { useSetup } = await import("./setup");
+const { startAs, useSetup } = await import("./setup");
 
 beforeEach(() => {
   resetAccountState();
@@ -146,6 +146,33 @@ test("New Chat starts on the last model picked in this session until Use Default
   } finally {
     dispose();
   }
+});
+
+test("a chat carried on starts New Chat on its own model and settings", () => {
+  const { fresh, dispose } = createRoot((dispose) => ({
+    dispose,
+    fresh: useSetup(
+      () => undefined,
+      () => true,
+    ),
+  }));
+  startAs({
+    id: "chat-1",
+    model: "second-chat",
+    variety: "high",
+    servers: ["srv-extra"],
+    enhanceAddOns: ["guides"],
+  } as ChatConversation);
+  flush();
+  expect(fresh.model()).toBe("second-chat");
+  expect(fresh.setup).toMatchObject({
+    variety: "high",
+    servers: ["srv-extra"],
+    enhanceAddOns: ["guides"],
+    // The chat had none, whatever new chats start with.
+    instructions: "",
+  });
+  dispose();
 });
 
 test("a chat model turned off or unreviewed is dropped from the session pick", () => {

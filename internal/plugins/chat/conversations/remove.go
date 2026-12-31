@@ -62,7 +62,6 @@ func (s *Service) Remove(ctx context.Context, a accounts.Account, in wire.Messag
 	if err != nil {
 		return plugin.None{}, err
 	}
-	s.files.Sweep(ctx)
 	MessagesDeleted.Publish(s.Publish, a.ID, wire.DeletedMessages{ConversationID: c.ID, IDs: removed})
 	if settled {
 		s.Changed(a.ID, c)

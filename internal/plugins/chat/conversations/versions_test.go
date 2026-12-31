@@ -57,7 +57,7 @@ func TestVersionsKeepFlatChats(t *testing.T) {
 	if err := db.MigratePlugin(ctx, "chat", source); err != nil {
 		t.Fatal(err)
 	}
-	s := newService(assistant.New(plugin.Services{Store: db}))
+	s := New(assistant.New(plugin.Services{Store: db}))
 	after, err := s.Records(ctx, account, "c", 0, false)
 	if err != nil || !reflect.DeepEqual(after, before) {
 		t.Fatalf("after versions:\n%+v\nwant\n%+v (%v)", after, before, err)

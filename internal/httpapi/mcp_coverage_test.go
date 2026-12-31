@@ -145,6 +145,7 @@ var reach = map[string]string{
 	"POST /api/plugins/chat/conversations/{id}/messages/{messageId}/version": "no: Chat's own conversation; an MCP client keeps its own",
 	"POST /api/plugins/chat/conversations/{id}/regenerate":                   "no: Chat's own conversation; an MCP client keeps its own",
 	"POST /api/plugins/chat/conversations/{id}/stop":                         "no: Chat's own conversation; an MCP client keeps its own",
+	"POST /api/plugins/chat/conversations/{id}/summary":                      "no: Chat's own conversation; an MCP client keeps its own",
 	"POST /api/plugins/chat/conversations/{id}/calls/{callId}/run":           "no: the person approving a tool call in Chat",
 	"POST /api/plugins/chat/conversations/{id}/calls/{callId}/allow":         "no: the person's own answer to an outside tool call held for them in the thread (#4555)",
 

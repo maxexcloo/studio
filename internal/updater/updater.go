@@ -35,8 +35,10 @@ const (
 	StateRestarting  = "restarting"
 	StateError       = "error"
 
-	DefaultReleaseURL   = "https://api.github.com/repos/maxexcloo/studio/releases/latest"
-	DefaultInterval     = 6 * time.Hour
+	DefaultReleaseURL = "https://api.github.com/repos/maxexcloo/studio/releases/latest"
+	DefaultInterval   = 6 * time.Hour
+	// retryAfter is how soon a check that failed is made again, as most do only for a moment.
+	retryAfter          = 15 * time.Minute
 	DefaultStartupDelay = 30 * time.Second
 	DefaultIdlePoll     = 30 * time.Second
 
@@ -823,7 +825,7 @@ func (u *Updater) Run(ctx context.Context) {
 					slog.Warn("Studio update check failed", "error", err)
 				}
 				u.mu.Lock()
-				u.lastChecked = time.Now()
+				u.lastChecked = time.Now().Add(min(retryAfter, u.interval) - u.interval)
 				lastChecked = u.lastChecked
 				u.mu.Unlock()
 			} else {

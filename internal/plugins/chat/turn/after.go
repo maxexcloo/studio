@@ -8,6 +8,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/plugins/chat/writer"
 	"github.com/maxexcloo/studio/internal/safety"
@@ -102,6 +103,35 @@ func (s *Service) holds(a accounts.Account, c wire.Conversation) writer.Hold {
 			}
 		},
 	}
+}
+
+// Summarise writes the gist of a whole conversation, for a new one to carry on from. The conversation
+// stays as it is.
+func (s *Service) Summarise(ctx context.Context, a accounts.Account, in wire.ConversationPath) (wire.WholeSummary, error) {
+	c, err := s.conversations.Lookup(ctx, a.ID, in.ID)
+	if err != nil {
+		return wire.WholeSummary{}, err
+	}
+	if c.Status == "running" {
+		return wire.WholeSummary{}, conversations.ErrRunning
+	}
+	records, err := s.conversations.Records(ctx, a.ID, c.ID, 0, true)
+	if err != nil {
+		return wire.WholeSummary{}, err
+	}
+	if len(records) == 0 {
+		return wire.WholeSummary{}, conversations.ErrNoMessage
+	}
+	// What Studio refused stays out, the last message too.
+	if _, err = withhold(records); err != nil && !errors.Is(err, safety.ErrRefused) {
+		return wire.WholeSummary{}, err
+	}
+	sofar, err := s.conversations.Summary(ctx, a.ID, c.ID, records)
+	if err != nil {
+		return wire.WholeSummary{}, err
+	}
+	whole, err := s.writer.Whole(ctx, a.ID, c, records, sofar)
+	return wire.WholeSummary{Summary: whole}, err
 }
 
 // summarise folds the messages a turn leaves out of its model's context into the rolling summary and saves

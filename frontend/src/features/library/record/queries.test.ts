@@ -12,13 +12,13 @@ afterEach(() => {
 });
 
 test("deleting a record names the version shown, and a LoRA without one deletes its file", async () => {
-  expect(await sent(useDeleteItem, { id: "ink/wash", kind: "loras", version: 3 })).toEqual([
+  expect(await sent(useDeleteItem, { id: "ink/wash", kind: "loras", version: 3 }, {})).toEqual([
     ["DELETE /api/library/items/loras/ink/wash?version=3"],
   ]);
   expect(await sent(useDeleteItem, { id: "ink/wash", kind: "loras", version: 0 })).toEqual([
     ["DELETE /api/library/files/loras/ink/wash.safetensors"],
   ]);
-  expect(await sent(useDeleteItem, { id: "gums", kind: "guides", version: 0 })).toEqual([
+  expect(await sent(useDeleteItem, { id: "gums", kind: "guides", version: 0 }, {})).toEqual([
     ["DELETE /api/library/items/guides/gums?version=0"],
   ]);
 });

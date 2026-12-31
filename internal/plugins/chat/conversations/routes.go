@@ -195,7 +195,6 @@ func (s *Service) Delete(ctx context.Context, a accounts.Account, in wire.Conver
 		return err
 	})
 	if err == nil {
-		s.files.Sweep(ctx)
 		plugin.ChatDeleted.Publish(s.Publish, a.ID, events.Removed{ID: in.ID})
 	}
 	return plugin.None{}, err

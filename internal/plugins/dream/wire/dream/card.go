@@ -92,8 +92,7 @@ func CharacterOf(c Card) *characters.Character {
 	if c.Source != "character" {
 		return nil
 	}
-	var in Inputs
-	_ = json.Unmarshal(c.Inputs, &in)
+	in := ReadInputs(c.Inputs)
 	if in.Character == nil {
 		return nil
 	}
@@ -153,8 +152,7 @@ type Card struct {
 // Rests reports whether the card must run on a model that is resting (MakeJobs): its results' own,
 // not one drawn for a new idea.
 func (c Card) Rests(resting map[string]time.Time) bool {
-	var in Inputs
-	_ = json.Unmarshal(c.Inputs, &in)
+	in := ReadInputs(c.Inputs)
 	models := []string{}
 	if slices.Contains([]string{"remaster", "comparison", "extend"}, c.Source) {
 		models = append(models, in.Model)
