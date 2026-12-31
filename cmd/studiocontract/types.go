@@ -32,7 +32,7 @@ func (w *wire) typeScript(t reflect.Type, request bool) string {
 		return "JSONValue"
 	case t == reflect.TypeFor[time.Time]():
 		return "string"
-	case t.Kind() != reflect.Interface && t.Implements(reflect.TypeFor[typed]()):
+	case t.Kind() != reflect.Interface && t.Kind() != reflect.Pointer && t.Implements(reflect.TypeFor[typed]()):
 		return reflect.Zero(t).Interface().(typed).TypeScript()
 	}
 	switch t.Kind() {

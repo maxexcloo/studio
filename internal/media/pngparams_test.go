@@ -18,7 +18,7 @@ func TestParametersWrittenIntoAPNGReadBack(t *testing.T) {
 	if err := png.Encode(&picture, image.NewGray(image.Rect(0, 0, 2, 2))); err != nil {
 		t.Fatal(err)
 	}
-	steps, guidance, seed := int64(20), 4.5, uint64(42)
+	steps, guidance, seed := int64(20), 4.5, provenance.Seed(42)
 	record := items.Media{Prompt: "a fox", Model: "flux-dev-q8", Width: 1024, Height: 768, Settings: provenance.Settings{
 		Sent: "a red fox, café at dawn", Negative: "blurry", Steps: &steps, Guidance: &guidance, Seed: &seed, Sampler: "euler", Size: "512x512",
 		LoRAs: []provenance.LoRA{{Name: "film-grain-v2", Strength: 0.8}},

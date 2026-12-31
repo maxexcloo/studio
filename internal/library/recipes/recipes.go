@@ -473,7 +473,9 @@ func (s *Service) Tools() map[string]plugin.Tool {
 }
 
 func (s *Service) deleteRecipeTool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
-	var args struct{ Name string }
+	var args struct {
+		Name string `json:"name"`
+	}
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}

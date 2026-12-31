@@ -17,7 +17,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
-	"strings"
 	"syscall"
 	"time"
 
@@ -71,7 +70,7 @@ func (s *Server) startMove(w http.ResponseWriter, r *http.Request) {
 	}
 	// An entry that sees the folder at another path gives no way to tell what the new path would be.
 	if i := slices.IndexFunc(named, func(p string) bool {
-		return p != from.file(req.Name) && strings.HasSuffix(filepath.ToSlash(p), "/"+req.Name) && !s.fleet.inAnother(from.path, req.Name, p)
+		return !samePath(p, from.file(req.Name)) && endsIn(p, req.Name) && !s.fleet.inAnother(from.path, req.Name, p)
 	}); i >= 0 {
 		problem(w, http.StatusConflict, "Radiance's fleet file names this file "+named[i]+"; mount the models folders at the same paths for both")
 		return
@@ -122,7 +121,7 @@ func (s *Server) move(ctx context.Context, d *download, from folder) error {
 	}
 	// Whatever Studio says, a file the fleet file names stays, as does the only copy left.
 	named, err := s.fleet.paths()
-	if err == nil && slices.Contains(named, remove.file(d.Name)) {
+	if err == nil && slices.ContainsFunc(named, func(p string) bool { return samePath(p, remove.file(d.Name)) }) {
 		err = errors.New("the fleet file names it")
 	}
 	if err == nil {
@@ -254,7 +253,7 @@ func (s *Server) repointMove(w http.ResponseWriter, r *http.Request) {
 	}
 	s.change(w, r, func(models *yaml.Node, _ []byte) (int, error) {
 		eachModel(models, func(model *yaml.Node) {
-			if filepath.Clean(model.Value) == filepath.Join(d.From, d.Name) {
+			if samePath(model.Value, filepath.Join(d.From, d.Name)) {
 				model.Value = d.Path
 			}
 		})

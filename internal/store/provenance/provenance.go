@@ -16,7 +16,7 @@ type Settings struct {
 	Steps      *int64   `json:"steps,omitempty"`
 	Guidance   *float64 `json:"guidance,omitempty"`
 	Negative   string   `json:"negative,omitempty"`
-	Seed       *uint64  `json:"seed,omitempty"`
+	Seed       *Seed    `json:"seed,omitempty"`
 	Size       string   `json:"size,omitempty"`
 	Aspect     string   `json:"aspect,omitempty"`
 	Seconds    *float64 `json:"seconds,omitempty"`
@@ -125,8 +125,8 @@ func boolOf(raw json.RawMessage) *bool {
 
 // seedOf reads a seed. Radiance draws one below 2^53, but an older item, an import or a person's own may be any
 // unsigned number; a request's -1 for a random seed is none.
-func seedOf(raw json.RawMessage) *uint64 {
-	var seed uint64
+func seedOf(raw json.RawMessage) *Seed {
+	var seed Seed
 	if json.Unmarshal(raw, &seed) != nil {
 		return nil
 	}
@@ -215,7 +215,7 @@ func (s Settings) Fields(kind string, provider Provider) map[string]json.RawMess
 		set("guidance_scale", *s.Guidance)
 	}
 	if s.Seed != nil {
-		set("seed", *s.Seed)
+		set("seed", uint64(*s.Seed))
 	}
 	if kind == "image" {
 		if s.Count != nil {

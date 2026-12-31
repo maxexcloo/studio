@@ -42,7 +42,7 @@ func (m matrix) variants(provider func(kind, model string) provenance.Provider) 
 	}
 	var seed uint64
 	if m.Base.Settings.Seed != nil {
-		seed = *m.Base.Settings.Seed
+		seed = uint64(*m.Base.Settings.Seed)
 	} else {
 		seed = uint64(rand.Uint32())
 	}
@@ -58,7 +58,7 @@ func (m matrix) variants(provider func(kind, model string) provenance.Provider) 
 	one := int64(1)
 	out := make([]variantInput, 0, rounds*len(m.Models))
 	for i := range rounds {
-		prompt, at := m.Prompts[i%len(m.Prompts)], seed+uint64(i/len(m.Prompts))
+		prompt, at := m.Prompts[i%len(m.Prompts)], provenance.Seed(seed+uint64(i/len(m.Prompts)))
 		if strings.TrimSpace(prompt) == "" || len(prompt) > 16384 {
 			return nil, 0, errInput
 		}

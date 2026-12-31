@@ -43,7 +43,11 @@ type ReuseRequest struct {
 	Set         int64         `json:"set"`
 	Only        string        `json:"only"`
 	Add         string        `json:"add"`
-	Swap        *struct{ From, To string }
+	Swap        *struct {
+		From string `json:"from"`
+		To   string `json:"to"`
+	} `json:"swap"`
+	SetAside []string `json:"set_aside"`
 }
 
 // Reuse runs gallery items, or a set's, again with the changes asked, and names the items it skipped.
@@ -58,6 +62,10 @@ func (s Service) Reuse(ctx context.Context, a accounts.Account, args ReuseReques
 	if !items.ValidSelection(args.IDs) || len(args.IDs) > jobrequest.MaxReuse {
 		return nil, nil, invalid(fmt.Sprintf("give 1 to %d distinct gallery item IDs", jobrequest.MaxReuse))
 	}
+	if args.SetAside, err = s.aside(ctx, a, args.SetAside); err != nil {
+		return nil, nil, err
+	}
+	ctx = settingAside(ctx, args.SetAside)
 	parts := []string{args.Add}
 	if args.Swap != nil {
 		parts = append(parts, args.Swap.To)
@@ -106,7 +114,7 @@ func (s Service) Reuse(ctx context.Context, a accounts.Account, args ReuseReques
 	if err := s.wantedReuse(ctx, a, args.IDs, args.Kind, args.Model, args.Settings.Settings); err != nil {
 		return nil, nil, err
 	}
-	r := jobrequest.Reuse{Recipe: whole, LoRAs: named, Prompt: args.Prompt, Model: args.Model, Kind: args.Kind, Count: args.Count, Settings: args.Settings.Settings, Enhance: args.Enhance, EnhanceAddOns: args.AddOns}
+	r := jobrequest.Reuse{Recipe: whole, LoRAs: named, Prompt: args.Prompt, Model: args.Model, Kind: args.Kind, Count: args.Count, Settings: args.Settings.Settings, Enhance: args.Enhance, EnhanceAddOns: args.AddOns, SetAside: args.SetAside}
 	if r.Change, err = s.change(ctx, a, args); err != nil {
 		return nil, nil, err
 	}

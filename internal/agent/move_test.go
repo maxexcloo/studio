@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -207,6 +208,52 @@ func TestMoveKeepsWhatRadianceLoads(t *testing.T) {
 		t.Fatalf("stopped after the entry moved: %+v %v", d, err)
 	}
 	noTemps(t, f.models, slow)
+}
+
+// Windows ignores a path's case, so an entry and a request may each write it their own way.
+func TestPathsInAnotherCaseAreOneOnWindows(t *testing.T) {
+	windows := runtime.GOOS == "windows"
+	if got := samePath("/Models/a.rad", "/models/A.rad"); got != windows {
+		t.Errorf("paths in another case are the same: %v", got)
+	}
+	if got := endsIn("/models/sub/A.rad", "Sub/a.rad"); got != windows {
+		t.Errorf("a file in another case is found by its last part: %v", got)
+	}
+	for p, want := range map[string]bool{"/models/a.rad": true, "/models/ba.rad": false, "a.rad": false} {
+		if endsIn(p, "a.rad") != want {
+			t.Errorf("%s ends in a.rad: %v", p, !want)
+		}
+	}
+	if !windows {
+		return
+	}
+	f, slow, fleet := newDisks(t)
+	upper := strings.ToUpper(filepath.Join(f.models, "model.rad"))
+	if err := os.WriteFile(fleet, []byte("models:\n  chat:\n    model: "+upper+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	move := Move{Name: "model.rad", From: strings.ToUpper(f.models), To: strings.ToUpper(slow)}
+	// The entry still names the old file, so finishing removes neither.
+	if d, err := f.client.FinishMove(t.Context(), copied(t, f, move).ID, ""); err != nil || d.State != Failed || !exists(upper) {
+		t.Fatalf("finished before the entry moved: %+v %v", d, err)
+	}
+	if err := os.Remove(filepath.Join(slow, "model.rad")); err != nil {
+		t.Fatal(err)
+	}
+	d := copied(t, f, move)
+	current, err := f.client.Fleet(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.client.RepointMove(t.Context(), current.Version, d.ID); err != nil {
+		t.Fatal(err)
+	}
+	if raw, _ := os.ReadFile(fleet); !strings.Contains(string(raw), filepath.Join(slow, "model.rad")) {
+		t.Fatalf("the entry didn't follow its file:\n%s", raw)
+	}
+	if d, err := f.client.FinishMove(t.Context(), d.ID, ""); err != nil || d.State != Done || exists(upper) {
+		t.Fatalf("finished: %+v %v", d, err)
+	}
 }
 
 func TestMoveRefusals(t *testing.T) {

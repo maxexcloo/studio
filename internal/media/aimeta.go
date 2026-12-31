@@ -20,6 +20,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // AIMetadata is what an image says about the tool that made it: Automatic1111 (and Forge) write a
@@ -858,7 +859,7 @@ func applyAIMetadata(record *items.Media, meta AIMetadata) {
 	}
 	record.Settings.Negative = cmp.Or(record.Settings.Negative, meta.Negative)
 	if seed, err := strconv.ParseUint(meta.Seed, 10, 64); err == nil && record.Settings.Seed == nil {
-		record.Settings.Seed = &seed
+		record.Settings.Seed = (*provenance.Seed)(&seed)
 	}
 	record.Prompt = meta.Prompt
 }

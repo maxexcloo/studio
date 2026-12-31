@@ -82,7 +82,7 @@ func (s Service) requestSettings(ctx context.Context, args Request, model string
 	if args.Seed != nil {
 		settings.Seed = nil
 		if *args.Seed >= 0 {
-			seed := uint64(*args.Seed)
+			seed := provenance.Seed(*args.Seed)
 			settings.Seed = &seed
 		}
 	}
