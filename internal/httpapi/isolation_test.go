@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"io"
 	"maps"
@@ -77,6 +78,9 @@ var everyones = []string{
 	"/api/plugins/reddit/file/{path...}", "/api/plugins/reddit/posts/{id}", "/api/plugins/reddit/subreddits/{name}", "/api/plugins/reddit/users/{name}",
 }
 
+// sharedServer is the one administrators' route for a thing of the account's own.
+const sharedServer = "PUT /api/plugins/mcp/servers/{id}/shared"
+
 // notRefused are the routes that answer without a 404 though the thing is another's, having done nothing to
 // it, with why.
 var notRefused = map[string]string{
@@ -85,7 +89,7 @@ var notRefused = map[string]string{
 	"DELETE /api/plugins/dream/chats/{chat}":        "a chat attached to nothing is as good as detached",
 	"DELETE /api/plugins/push/subscriptions/{id}":   "a device not subscribed is as good as unsubscribed",
 	"DELETE /api/queue/groups/{group}/failed":       "clears the account's own jobs in the group, which are none",
-	"GET /api/media/{id}/derived":                   "a list, as empty for an item that doesn't exist",
+	"GET /api/media/{id}/derived":                   "a list, as empty for an item that doesn't exist, though theirs has something made from it",
 	"POST /api/queue/groups/{group}/cancel":         "stops the account's own jobs in the group, which are none",
 	"POST /api/queue/groups/{group}/cancel-waiting": "stops the account's own jobs in the group, which are none",
 	"POST /api/queue/groups/{group}/retry-failed":   "retries the account's own jobs in the group, which are none",
@@ -145,55 +149,66 @@ var itemBodies = map[string]string{
 	"PUT /api/plugins/dream/chats/{chat}":                                    `{"projectId":2}`,
 	"PUT /api/plugins/dream/inbox/{id}/decision":                             `{"action":"dismiss"}`,
 	"PUT /api/plugins/dream/projects/{id}":                                   `{"name":"Taken","brief":{"description":"Taken"},"constraints":{},"enabled":true,"version":1}`,
-	"POST /api/plugins/dream/projects/{id}/sources":                          `{"kind":"image","site":"gallery","media":[2]}`,
+	"POST /api/plugins/dream/projects/{id}/sources":                          `{"kind":"image","site":"gallery","media":[3]}`,
 	"PUT /api/plugins/mcp/servers/{id}":                                      `{"name":"Taken","address":"https://127.0.0.1:1"}`,
+	sharedServer:                                                             `{"shared":true}`,
 	"PUT /api/plugins/mcp/servers/{id}/default":                              `{"default":true}`,
 	"PUT /api/plugins/mcp/servers/{id}/tools":                                `{"tools":{}}`,
 	"PATCH /api/plugins/taste/notes/{id}":                                    `{"text":"Taken"}`,
 	"PUT /api/plugins/taste/suggestions/{id}":                                `{"action":"accept"}`,
 }
 
-// Another account's things answer as if they weren't there, on every route that names one, even to an
-// administrator, and stay as they are. The routes come from the contract, so a new one fails until it is said
-// whose the thing it names is.
-func TestAnotherAccountsWorkIsNotFound(t *testing.T) {
-	t.Parallel()
+// besideAnother is a Studio that holds another account's things of every kind, each with Private among its words,
+// and asks as account 1, which has none.
+type besideAnother struct {
+	apitest.Fixture
+	t *testing.T
+	// other is the other account's ID, and token its MCP token's.
+	other int64
+	token string
 	// found is once the things are the account's own; until then nothing of theirs is shown or sent anywhere.
-	var found atomic.Bool
+	found atomic.Bool
+	// before is every row but the account's, as remembered after writes rows had changed.
+	before string
+	writes int64
+}
+
+// newBesideAnother calls early while the queue is at work, when the other account has two pictures and a character.
+// The rest comes once Studio's own work has ended, so whatever changes after it is a request's: the second picture
+// is then made with the first as its reference.
+func newBesideAnother(t *testing.T, early func(*besideAnother)) *besideAnother {
+	t.Helper()
+	s := &besideAnother{t: t}
 	radiance := radiancefake.New()
 	f, _ := everyToolOn(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		sent, _ := io.ReadAll(r.Body)
-		if !found.Load() && (strings.Contains(string(sent), "Private") || strings.Contains(string(sent), "data:image/")) {
+		if !s.found.Load() && (strings.Contains(string(sent), "Private") || strings.Contains(string(sent), "data:image/")) {
 			t.Errorf("%s %s was sent another account's: %.300s", r.Method, r.URL.Path, sent)
 		}
 		r.Body = io.NopCloser(bytes.NewReader(sent))
 		radiance.ServeHTTP(w, r)
 	}))
-	ctx := t.Context()
-	other, err := f.DB.Accounts.SignIn(ctx, "owner", "Owner", false)
+	s.Fixture = f
+	// A user may use every part, so none is refused before whose the thing is.
+	features := map[string]bool{}
+	for _, feature := range accounts.Features {
+		features[feature.Key] = true
+	}
+	granted, _ := json.Marshal(features)
+	apitest.Exec(t, f, "UPDATE account_groups SET features=?", string(granted))
+	account, err := f.DB.Accounts.SignIn(t.Context(), "owner", "Owner", false)
 	if err != nil {
 		t.Fatal(err)
 	}
+	s.other = account.ID
 	// A token's secret is sealed with its ID, so one made here becomes theirs. Asking for the models reads them in.
-	token := apitest.ReadJSON[struct{ ID string }](t, apitest.Request(t, f, "POST", "/api/plugins/mcp/tokens", `{"label":"Agent"}`, nil, 201)).ID
+	s.token = apitest.ReadJSON[struct{ ID string }](t, apitest.Request(t, f, "POST", "/api/plugins/mcp/tokens", `{"label":"Agent"}`, nil, 201)).ID
 	apitest.Request(t, f, "GET", "/api/models", "", nil, 200).Body.Close()
-	item, err := f.Files.Ingest(ctx, "owned", media.Input{Body: io.NopCloser(strings.NewReader("fixture picture")),
-		Record: items.Media{AccountID: other.ID, Kind: "image", MIME: "image/png", Prompt: "Private garden", Model: "fixture", Verdict: "neutral", Width: 1, Height: 1}})
-	if err != nil || item.ID != 1 {
-		t.Fatal(item.ID, err)
-	}
-	apitest.Exec(t, f, "INSERT INTO characters(id,account_id,name,appearance) VALUES (1,?,'Private','tall')", other.ID)
-	// Nothing is made from what is theirs, which a queue refuses only while it is at work. A job that says it
-	// shows their character is made without it.
-	apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"fixture-image","parentId":1,"action":"edit","request":{"prompt":"Mine"}}`, nil, 404).Body.Close()
-	apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"fixture-image","request":{"prompt":"Mine","references":[{"id":1,"role":"reference"}]}}`, nil, 400).Body.Close()
-	apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"fixture-image","request":{"prompt":"Mine","characters":[1]}}`, nil, 202).Body.Close()
-	var shows string
-	if err := f.DB.Read(ctx, func(tx *sql.Tx) error { return tx.QueryRowContext(ctx, "SELECT characters FROM jobs").Scan(&shows) }); err != nil || shows != "[]" {
-		t.Fatalf("a job shows another account's character: %s %v", shows, err)
-	}
+	s.picture(s.other, 1, "Private garden")
+	s.picture(s.other, 2, "Private garden at dusk")
+	apitest.Exec(t, f, "INSERT INTO characters(id,account_id,name,appearance) VALUES (1,?,'Private','tall')", s.other)
+	early(s)
 
-	// Studio's own work ends first, so whatever changes after it is a request's.
 	f.Stop()
 	for _, query := range []string{
 		"INSERT INTO gallery_collections(account_id,id,name) VALUES (?1,'theirs','Private')",
@@ -204,6 +219,9 @@ func TestAnotherAccountsWorkIsNotFound(t *testing.T) {
 		`INSERT INTO jobs(id,account_id,kind,model,request,status,created_at,updated_at,group_id,prompt) VALUES (11,?1,'image','fixture-image','{"prompt":"Private"}','queued',1,1,11,'Private')`,
 		`INSERT INTO jobs(id,account_id,kind,model,request,status,error,created_at,updated_at,group_id,prompt) VALUES (12,?1,'image','fixture-image','{"prompt":"Private"}','failed','Private',1,1,11,'Private')`,
 		"UPDATE media SET set_id=1 WHERE ?1",
+		`UPDATE media SET settings='{"references":[{"id":1,"role":"reference"}]}' WHERE id=2 AND ?1`,
+		"INSERT INTO account_preferences VALUES (?1,'{\"chatInstructions\":\"Private\"}') ON CONFLICT DO UPDATE SET value=excluded.value",
+		"INSERT INTO queue_controls VALUES (?1,1)",
 		"INSERT INTO queue_model_holds VALUES (?1,11,'fixture-image','Private')",
 		"INSERT INTO sessions(token_hash,account_id,used_at,public_id) VALUES ('theirs',?1,CAST(unixepoch('now') AS INTEGER),'theirs')",
 		"INSERT INTO chat_conversations(id,account_id,title,model,status,error,turn,updated_at,head) VALUES ('theirs',?1,'Private','fixture-chat','idle','','',1,1)",
@@ -234,6 +252,14 @@ func TestAnotherAccountsWorkIsNotFound(t *testing.T) {
 		"INSERT INTO dream_members(card_id,media_id,choice) SELECT 3,1,'pass' WHERE ?1",
 		"INSERT INTO dream_proposals(id,account_id,body,created_at,title) VALUES (1,?1,'{}',1,'Private')",
 		"INSERT INTO taste_discards(id,account_id,prompt,title,model,kind,width,height,loras,caption,tags,created_at) VALUES (1,?1,'Private','Private','fixture','image',1,1,'[]','','[]',1)",
+		`INSERT INTO taste_profiles VALUES (?1,'{"likes":{"text":"Private"}}')`,
+		"INSERT INTO dream_accounts(account_id,paused,status) VALUES (?1,0,'learning')",
+		"INSERT INTO dream_allocations VALUES (?1,7,7)",
+		"INSERT INTO dream_cards(id,account_id,format,kind,status,prompt,reason,error,created_at) VALUES (4,?1,'single','image','failed','Private','Private','Private',1)",
+		"INSERT INTO civitai_accounts(account_id,sealed,username) VALUES (?1,x'00','Private')",
+		"INSERT INTO civitai_bookmarks(account_id,kind,id,saved_at,note) VALUES (?1,'model',5,1,'Private')",
+		"INSERT INTO push_preferences(account_id,job_done,job_failed,dream_quota,dream_paused) VALUES (?1,1,1,1,1)",
+		"INSERT INTO reddit_feeds(account_id,id,name,subreddits,user,updated_at) VALUES (?1,'theirs','Private','[]','',1)",
 		"INSERT INTO taste_notes(id,account_id,text,created_at) VALUES (1,?1,'Private',1)",
 		"INSERT INTO taste_asks(id,account_id,kind,key,phrase,source,weight,created_at) VALUES (1,?1,'want','private','Private','chat',1,1)",
 		"INSERT INTO taste_suggestions(id,account_id,kind,key,title,why,change,evidence,preview,created_at) VALUES (1,?1,'always','private','Private','Private','{}',1,1,1)",
@@ -242,30 +268,98 @@ func TestAnotherAccountsWorkIsNotFound(t *testing.T) {
 		"INSERT INTO push_subscriptions(account_id,device_id,label,endpoint,auth,p256dh,subscribed_at) VALUES (?1,'00000000-0000-4000-8000-000000000001','Private','https://127.0.0.1:1','','',1)",
 		"INSERT INTO recipes(account_id,name,kind,model,settings) VALUES (?1,'theirs','image','Private','{}')",
 	} {
-		apitest.Exec(t, f, query, other.ID)
+		apitest.Exec(t, f, query, s.other)
 	}
+	return s
+}
 
-	ask := func(method, path, body string) (int, string) {
-		t.Helper()
-		r, err := http.NewRequest(method, f.URL+path, strings.NewReader(body))
-		if err != nil {
-			t.Fatal(err)
-		}
-		r.Header.Set("Content-Type", "application/json")
-		res, err := f.Client.Do(r)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer res.Body.Close()
-		answer, err := io.ReadAll(res.Body)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !found.Load() && strings.Contains(string(answer), "Private") {
-			t.Errorf("%s %s showed another account's: %s", method, path, answer)
-		}
-		return res.StatusCode, string(answer)
+// picture gives an account a picture, which takes the ID id.
+func (s *besideAnother) picture(account, id int64, prompt string) {
+	s.t.Helper()
+	item, err := s.Files.Ingest(s.t.Context(), fmt.Sprint("picture-", id), media.Input{Body: io.NopCloser(strings.NewReader("fixture picture")),
+		Record: items.Media{AccountID: account, Kind: "image", MIME: "image/png", Prompt: prompt, Model: "fixture", Verdict: "neutral", Width: 1, Height: 1}})
+	if err != nil || item.ID != id {
+		s.t.Fatal(item.ID, err)
 	}
+}
+
+func (s *besideAnother) ask(method, path, body string) (int, string) {
+	s.t.Helper()
+	r, err := http.NewRequest(method, s.URL+path, strings.NewReader(body))
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	r.Header.Set("Content-Type", "application/json")
+	res, err := s.Client.Do(r)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	answer, err := io.ReadAll(res.Body)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	if !s.found.Load() && strings.Contains(string(answer), "Private") {
+		s.t.Errorf("%s %s showed another account's: %s", method, path, answer)
+	}
+	return res.StatusCode, string(answer)
+}
+
+func (s *besideAnother) written() (rows int64) {
+	s.t.Helper()
+	if err := s.DB.Write(s.t.Context(), func(tx *sql.Tx) error {
+		return tx.QueryRowContext(s.t.Context(), "SELECT total_changes()").Scan(&rows)
+	}); err != nil {
+		s.t.Fatal(err)
+	}
+	return rows
+}
+
+// remember keeps every row but the account's, for unchanged.
+func (s *besideAnother) remember(but int64) {
+	s.t.Helper()
+	s.before, s.writes = rowsBut(s.t, s.Fixture, but), s.written()
+}
+
+// unchanged fails unless every row but the account's is as remembered, reading them only after a write. A row new to
+// a table that doesn't say whose it is, such as a project's first version, may be the account's.
+func (s *besideAnother) unchanged(but int64, by string) {
+	s.t.Helper()
+	now := s.written()
+	if now == s.writes {
+		return
+	}
+	s.writes = now
+	was, rows := strings.Split(s.before, "\n"), strings.Split(rowsBut(s.t, s.Fixture, but), "\n")
+	gone := slices.DeleteFunc(slices.Clone(was), func(row string) bool { return slices.Contains(rows, row) })
+	added := slices.DeleteFunc(rows, func(row string) bool { return slices.Contains(was, row) || but != 0 && strings.HasPrefix(row, unowned) })
+	if len(gone)+len(added) > 0 {
+		s.t.Errorf("%s changed %q\nto %q", by, gone, added)
+	}
+}
+
+// unowned marks the rows of a table that doesn't say whose they are.
+const unowned = "of no one: "
+
+// Another account's things answer as if they weren't there, on every route that names one, even to an
+// administrator, and stay as they are. The routes come from the contract, so a new one fails until it is said
+// whose the thing it names is.
+func TestAnotherAccountsWorkIsNotFound(t *testing.T) {
+	t.Parallel()
+	s := newBesideAnother(t, func(s *besideAnother) {
+		// Nothing is made from what is theirs, which a queue refuses only while it is at work. A job that says it
+		// shows their character is made without it.
+		apitest.Request(t, s.Fixture, "POST", "/api/jobs", `{"kind":"image","model":"fixture-image","parentId":1,"action":"edit","request":{"prompt":"Mine"}}`, nil, 404).Body.Close()
+		apitest.Request(t, s.Fixture, "POST", "/api/jobs", `{"kind":"image","model":"fixture-image","request":{"prompt":"Mine","references":[{"id":1,"role":"reference"}]}}`, nil, 400).Body.Close()
+		apitest.Request(t, s.Fixture, "POST", "/api/jobs", `{"kind":"image","model":"fixture-image","request":{"prompt":"Mine","characters":[1]}}`, nil, 202).Body.Close()
+		var shows string
+		if err := s.DB.Read(t.Context(), func(tx *sql.Tx) error {
+			return tx.QueryRowContext(t.Context(), "SELECT characters FROM jobs").Scan(&shows)
+		}); err != nil || shows != "[]" {
+			t.Fatalf("a job shows another account's character: %s %v", shows, err)
+		}
+	})
+	f, ctx := s.Fixture, t.Context()
 
 	contract, err := os.ReadFile("../../frontend/src/api/types.gen.ts")
 	if err != nil {
@@ -283,7 +377,7 @@ func TestAnotherAccountsWorkIsNotFound(t *testing.T) {
 	paths := map[string]string{}
 	for _, m := range regexp.MustCompile(`(?m)^  "([A-Z]+) (/api[^"]*\{[^"]*)": \{`).FindAllStringSubmatch(string(contract), -1) {
 		route := m[1] + " " + m[2]
-		if slices.Contains(routesFor[administrators], route) || slices.Contains(routesFor[anyone], route) ||
+		if slices.Contains(routesFor[administrators], route) && route != sharedServer || slices.Contains(routesFor[anyone], route) ||
 			slices.ContainsFunc(everyones, func(prefix string) bool { return strings.HasPrefix(m[2], prefix) }) {
 			continue
 		}
@@ -293,66 +387,36 @@ func TestAnotherAccountsWorkIsNotFound(t *testing.T) {
 		if paths[route] = filled(m[2], theirs); paths[route] == "" {
 			t.Fatalf("%s names a thing: say in theirs, named or everyones whose it is", route)
 		}
-		paths[route] = strings.Replace(paths[route], "/tokens/theirs", "/tokens/"+token, 1)
+		paths[route] = strings.Replace(paths[route], "/tokens/theirs", "/tokens/"+s.token, 1)
 		if strings.HasSuffix(route, "/frame") {
 			paths[route] += "?at=0"
 		}
 	}
 	routes := slices.Sorted(maps.Keys(paths))
-	// unchanged fails unless every row but the account's is as remembered, reading them only after a write.
-	var before string
-	var writes int64
-	written := func() (rows int64) {
-		t.Helper()
-		if err := f.DB.Write(ctx, func(tx *sql.Tx) error { return tx.QueryRowContext(ctx, "SELECT total_changes()").Scan(&rows) }); err != nil {
-			t.Fatal(err)
-		}
-		return rows
-	}
-	remember := func(but int64) { before, writes = rowsBut(t, f, but), written() }
-	unchanged := func(but int64, by string) {
-		t.Helper()
-		now := written()
-		if now == writes {
-			return
-		}
-		writes = now
-		if after := rowsBut(t, f, but); after != before {
-			was, now := strings.Split(before, "\n"), strings.Split(after, "\n")
-			gone := slices.DeleteFunc(slices.Clone(was), func(row string) bool { return slices.Contains(now, row) })
-			t.Errorf("%s changed %q\nto %q", by, gone, slices.DeleteFunc(now, func(row string) bool { return slices.Contains(was, row) }))
-		}
-	}
 	for _, role := range []string{accounts.Administrator, accounts.User} {
 		apitest.Exec(t, f, "UPDATE accounts SET role=? WHERE id=1", role)
 		// One made by an earlier request under the same ID would be found.
 		apitest.Exec(t, f, "DELETE FROM gallery_collections WHERE account_id=1")
 		apitest.Exec(t, f, "DELETE FROM gallery_views WHERE account_id=1")
-		remember(1)
+		s.remember(1)
 		for _, route := range routes {
 			method, address, _ := strings.Cut(route, " ")
 			// An administrator may read anyone's job, as Unfinished Items lists them.
 			if role == accounts.Administrator && route == "GET /api/jobs/{id}" {
 				continue
 			}
-			status, answer := ask(method, paths[route], itemBodies[route])
-			// A user's group may leave the whole part out, which is refused first.
-			if status != 404 && !(role == accounts.User && status == 403) && notRefused[route] == "" && filled(address, named) == "" {
+			status, answer := s.ask(method, paths[route], itemBodies[route])
+			if status != 404 && !(role == accounts.User && route == sharedServer) && notRefused[route] == "" && filled(address, named) == "" {
 				t.Errorf("%s answered %s %d: %s", route, role, status, answer)
 			}
-			unchanged(1, route+" asked by "+role)
+			s.unchanged(1, route+" asked by "+role)
 		}
 	}
 	apitest.Exec(t, f, "UPDATE accounts SET role='administrator' WHERE id=1")
 
 	// Nor can they be put to work through a thing of one's own.
-	for id := range int64(2) {
-		mine, err := f.Files.Ingest(ctx, fmt.Sprint("mine-", id), media.Input{Body: io.NopCloser(strings.NewReader("my picture")),
-			Record: items.Media{AccountID: 1, Kind: "image", MIME: "image/png", Prompt: "Mine", Model: "fixture", Verdict: "neutral", Width: 1, Height: 1}})
-		if err != nil || mine.ID != 2+id {
-			t.Fatal(mine.ID, err)
-		}
-	}
+	s.picture(1, 3, "Mine")
+	s.picture(1, 4, "Mine")
 	for _, query := range []string{
 		"INSERT INTO characters(id,account_id,name,appearance) VALUES (2,1,'Mine','tall')",
 		"INSERT INTO gallery_collections(account_id,id,name) VALUES (1,'mine','Mine')",
@@ -363,7 +427,7 @@ func TestAnotherAccountsWorkIsNotFound(t *testing.T) {
 	} {
 		apitest.Exec(t, f, query)
 	}
-	remember(0)
+	s.remember(0)
 	type through struct{ method, path, body string }
 	put := []through{
 		{"DELETE", "/api/library/recipes?name=theirs", ""},
@@ -371,7 +435,7 @@ func TestAnotherAccountsWorkIsNotFound(t *testing.T) {
 		{"POST", "/api/assistant/animate/prompts", `{"generationModel":"fixture-video","ids":[1]}`},
 		{"POST", "/api/assistant/edit", `{"id":1,"change":"Mine"}`},
 		{"POST", "/api/assistant/inspect", `{"mediaId":1}`},
-		{"POST", "/api/assistant/moodboard", `{"ids":[1,2,3]}`},
+		{"POST", "/api/assistant/moodboard", `{"ids":[1,3,4]}`},
 		{"POST", "/api/assistant/more", `{"id":1,"model":"fixture-chat"}`},
 		{"PUT", "/api/characters/2", `{"name":"Mine","appearance":"tall","face":1}`},
 		{"POST", "/api/gallery/collections/mine/media", `{"ids":[1]}`},
@@ -379,7 +443,7 @@ func TestAnotherAccountsWorkIsNotFound(t *testing.T) {
 		{"POST", "/api/plugins/chat/conversations", `{"id":"ABCDEFGHIJKLMNOPQRSTUVWXYZ","model":"fixture-chat","characters":[1]}`},
 		{"POST", "/api/plugins/chat/conversations/mine/messages", `{"content":"Read this","files":[1]}`},
 		{"POST", "/api/plugins/civitai/bookmarks", `{"add":1,"items":[{"kind":"model","id":5}]}`},
-		{"POST", "/api/plugins/compare/comparisons", `{"prompt":"Mine","mediaIds":[1,2]}`},
+		{"POST", "/api/plugins/compare/comparisons", `{"prompt":"Mine","mediaIds":[1,3]}`},
 		{"PUT", "/api/plugins/dream/chats/mine", `{"projectId":1}`},
 		{"POST", "/api/plugins/dream/projects/2/sources", `{"kind":"image","site":"gallery","media":[1]}`},
 		{"POST", "/api/plugins/storyboard/storyboards", `{"title":"Mine","characters":[1]}`},
@@ -389,25 +453,25 @@ func TestAnotherAccountsWorkIsNotFound(t *testing.T) {
 	}
 	refused := map[through]string{}
 	for _, r := range put {
-		status, answer := ask(r.method, r.path, r.body)
+		status, answer := s.ask(r.method, r.path, r.body)
 		if refused[r] = answer; status < 400 || status >= 500 {
 			t.Errorf("%s %s answered %d: %s", r.method, r.path, status, answer)
 		}
-		unchanged(0, r.method+" "+r.path)
+		s.unchanged(0, r.method+" "+r.path)
 	}
 	// Nor reached by the ID of something of one's own that it isn't part of, whoever owns it.
 	for _, r := range []through{
-		{"PUT", "/api/media/2/upscale", `{"upscaleId":1}`},
+		{"PUT", "/api/media/3/upscale", `{"upscaleId":1}`},
 		{"DELETE", "/api/plugins/chat/conversations/mine/messages/1", ""},
 		{"PUT", "/api/plugins/compare/comparisons/2/winner", `{"mediaId":1}`},
 		{"DELETE", "/api/plugins/dream/projects/2/sources/1", ""},
-		{"DELETE", "/api/plugins/shares/media/2/theirs", ""},
+		{"DELETE", "/api/plugins/shares/media/3/theirs", ""},
 		{"PATCH", "/api/plugins/storyboard/storyboards/2/shots/1", `{"prompt":"Taken"}`},
 	} {
-		if status, answer := ask(r.method, r.path, r.body); status < 400 || status >= 500 {
+		if status, answer := s.ask(r.method, r.path, r.body); status < 400 || status >= 500 {
 			t.Errorf("%s %s answered %d: %s", r.method, r.path, status, answer)
 		}
-		unchanged(0, r.method+" "+r.path)
+		s.unchanged(0, r.method+" "+r.path)
 	}
 	// These answer, having left what is theirs out: a writer is sent none of it, and a bulk action names each
 	// item asked for with what went wrong, where one that is gone is as good as deleted.
@@ -418,8 +482,8 @@ func TestAnotherAccountsWorkIsNotFound(t *testing.T) {
 		{"POST", "/api/media/bulk", `{"action":"star","ids":[1]}`},
 		{"POST", "/api/plugins/taste/prompts", `{"model":"fixture-chat","referenceIds":[1]}`},
 	} {
-		ask(r.method, r.path, r.body)
-		unchanged(0, r.method+" "+r.path)
+		s.ask(r.method, r.path, r.body)
+		s.unchanged(0, r.method+" "+r.path)
 	}
 
 	// Their own, the same requests find them. Deleting comes last, and what is within a thing before it.
@@ -438,7 +502,7 @@ func TestAnotherAccountsWorkIsNotFound(t *testing.T) {
 			return err
 		}
 		for _, table := range tables {
-			if _, err := tx.ExecContext(ctx, fmt.Sprintf("UPDATE OR IGNORE %q SET account_id=1 WHERE account_id=?", table), other.ID); err != nil {
+			if _, err := tx.ExecContext(ctx, fmt.Sprintf("UPDATE OR IGNORE %q SET account_id=1 WHERE account_id=?", table), s.other); err != nil {
 				return fmt.Errorf("%s: %w", table, err)
 			}
 		}
@@ -446,9 +510,12 @@ func TestAnotherAccountsWorkIsNotFound(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	found.Store(true)
+	s.found.Store(true)
+	if _, answer := s.ask("GET", "/api/media/1/derived", ""); !strings.Contains(answer, "Private garden at dusk") {
+		t.Errorf("what was made from an item was answered its owner %s", answer)
+	}
 	for _, r := range put {
-		if status, answer := ask(r.method, r.path, r.body); status == 404 || answer == refused[r] {
+		if status, answer := s.ask(r.method, r.path, r.body); status == 404 || answer == refused[r] {
 			t.Errorf("%s %s answered its owner %d as before: %s", r.method, r.path, status, answer)
 		}
 	}
@@ -462,9 +529,127 @@ func TestAnotherAccountsWorkIsNotFound(t *testing.T) {
 			continue
 		}
 		method, _, _ := strings.Cut(route, " ")
-		if status, answer := ask(method, paths[route], itemBodies[route]); status == 404 {
+		if status, answer := s.ask(method, paths[route], itemBodies[route]); status == 404 {
 			t.Errorf("%s answered its owner %d: %s", route, status, answer)
 		}
+	}
+}
+
+// toAsk are what the routes without an ID need so that they answer: a query, which starts with ?, or a body. Where
+// a thing is named, it takes the name of the other account's.
+var toAsk = map[string]string{
+	"POST /api/characters":                     `{"name":"Private","appearance":"tall"}`,
+	"POST /api/estimate":                       `{"kind":"image","model":"fixture-image","request":{"prompt":"Mine"}}`,
+	"POST /api/gallery/collections":            `{"name":"Private"}`,
+	"GET /api/gallery/collections/holding":     "?id=1",
+	"GET /api/gallery/counts":                  "?kind=image",
+	"POST /api/gallery/views":                  `{"name":"Private","filters":{}}`,
+	"POST /api/jobs/check":                     `{"kind":"image","model":"fixture-image","request":{"prompt":"Mine"}}`,
+	"GET /api/library/loras":                   "?model=fixture-image",
+	"GET /api/library/loras/info":              "?id=fixture-adapter&model=fixture-image",
+	"DELETE /api/library/recipes":              "?name=theirs",
+	"PUT /api/library/recipes":                 `{"name":"theirs","kind":"image","model":"fixture-image","settings":{}}`,
+	"PATCH /api/me":                            `{"name":"Mine"}`,
+	"PUT /api/me/features":                     `{"uncensoredModels":false}`,
+	"POST /api/media/bulk":                     `{"action":"delete","query":"kind=image"}`,
+	"POST /api/plugins/civitai/bookmarks":      `{"items":[{"kind":"model","id":5}],"remove":true}`,
+	"POST /api/plugins/civitai/lists":          `{"name":"Private"}`,
+	"PUT /api/plugins/dream/allocation":        `{"imageLimit":3}`,
+	"DELETE /api/plugins/dream/discarded":      "?all=true",
+	"POST /api/plugins/dream/projects":         `{"name":"Private","brief":{"description":"Mine"},"constraints":{},"enabled":true}`,
+	"PUT /api/plugins/dream/settings":          `{"pauseAfterUnseenImages":5}`,
+	"POST /api/plugins/mcp/tokens":             `{"label":"Private"}`,
+	"PUT /api/plugins/push/preferences":        `{"chatReply":false,"dreamPaused":false,"dreamQuota":false,"jobDone":false,"jobFailed":false}`,
+	"PUT /api/plugins/reddit/feeds":            `{"feeds":[{"id":"theirs","name":"Private","subreddits":["pics"]}]}`,
+	"POST /api/plugins/storyboard/storyboards": `{"title":"Private"}`,
+	"POST /api/plugins/taste/notes":            `{"text":"Private"}`,
+	"PATCH /api/plugins/taste/profile":         `{"likes":{"refs":[],"text":"Mine"}}`,
+	"POST /api/plugins/taste/prompts":          `{"model":"fixture-chat"}`,
+	"PATCH /api/preferences":                   `{"chatInstructions":"Mine"}`,
+	"POST /api/prompts":                        `{"prompt":"Private"}`,
+	"PUT /api/queue":                           `{"paused":false}`,
+}
+
+// notAsked are the routes without an ID that are asked, but not for an answer, with why.
+var notAsked = map[string]string{
+	"POST /api/assistant":                     "works on what its body names, which the other test asks",
+	"POST /api/assistant/animate":             "works on what its body names, which the other test asks",
+	"POST /api/assistant/animate/prompts":     "works on what its body names, which the other test asks",
+	"POST /api/assistant/edit":                "works on what its body names, which the other test asks",
+	"POST /api/assistant/inspect":             "works on what its body names, which the other test asks",
+	"POST /api/assistant/moodboard":           "works on what its body names, which the other test asks",
+	"POST /api/assistant/more":                "works on what its body names, which the other test asks",
+	"POST /api/assistant/trail-step":          "makes a job, which a queue does only at work",
+	"POST /api/characters/pictures":           "makes a job, which a queue does only at work",
+	"POST /api/jobs":                          "makes a job, which a queue does only at work: the other test asks one",
+	"PUT /api/me/password":                    "changes a password, and this account has none",
+	"PUT /api/me/username":                    "changes a password's username, and this account has none",
+	"POST /api/media/import":                  "takes in a file",
+	"POST /api/media/import/url":              "takes in a file",
+	"POST /api/media/join":                    "works on what its body names, which the other test asks",
+	"POST /api/plugins/chat/files":            "takes in a file",
+	"GET /api/plugins/civitai/comments":       "Civitai's own",
+	"GET /api/plugins/civitai/enums":          "Civitai's own",
+	"POST /api/plugins/civitai/sync":          "asks Civitai, where this account has no account",
+	"PUT /api/plugins/civitai/sync":           "asks Civitai, where this account has no account",
+	"GET /api/plugins/civitai/thumb":          "Civitai's own",
+	"POST /api/plugins/compare/comparisons":   "makes jobs, which a queue does only at work: the other test names an item",
+	"POST /api/plugins/dream/reset-limit":     "waits for a limit to be reached",
+	"POST /api/plugins/mcp/servers":           "connects to the server first",
+	"POST /api/plugins/push/subscriptions":    "takes a browser's keys",
+	"GET /api/plugins/reddit/listing":         "Reddit's own",
+	"GET /api/plugins/reddit/metadata":        "Reddit's own",
+	"GET /api/plugins/reddit/share":           "Reddit's own",
+	"GET /api/plugins/reddit/subreddits":      "Reddit's own",
+	"GET /api/plugins/reddit/thumb":           "Reddit's own",
+	"PATCH /api/queue/position":               "works on what its body names, which the other test asks",
+	"POST /api/reference-assets/from-gallery": "works on what its body names, which the other test asks",
+	"POST /api/reference-assets/upload":       "takes in a file",
+}
+
+// Nothing of another account's is in any list or count, and nothing done to everything of one's own reaches it. The
+// routes are the contract's for anyone signed in that name nothing by an ID.
+func TestListsAndChangesLeaveAnotherAccountOut(t *testing.T) {
+	t.Parallel()
+	s := newBesideAnother(t, func(*besideAnother) {})
+	var reads, changes []string
+	for _, route := range routesFor[signedIn] {
+		switch {
+		case strings.Contains(route, "{"), route == "GET /api/events": // TestAStreamEndsWithItsSession follows events.
+		case strings.HasPrefix(route, "GET "):
+			reads = append(reads, route)
+		default:
+			changes = append(changes, route)
+		}
+	}
+	ask := func(route, role string) {
+		t.Helper()
+		method, path, _ := strings.Cut(route, " ")
+		body := toAsk[route]
+		if strings.HasPrefix(body, "?") {
+			path, body = path+body, ""
+		}
+		if body == "" && method != "GET" {
+			body = "{}"
+		}
+		if status, answer := s.ask(method, path, body); status >= 400 && notAsked[route] == "" {
+			t.Errorf("%s answered %s %d: %s", route, role, status, answer)
+		}
+	}
+	for _, role := range []string{accounts.Administrator, accounts.User} {
+		apitest.Exec(t, s.Fixture, "UPDATE accounts SET role=? WHERE id=1", role)
+		for _, route := range reads {
+			ask(route, role)
+		}
+	}
+	// The user has an item to choose, and what the changes make of theirs has the words of the other's.
+	s.remember(1)
+	s.picture(1, 3, "Mine")
+	s.found.Store(true)
+	slices.SortStableFunc(changes, func(a, b string) int { return strings.Count(a, "DELETE ") - strings.Count(b, "DELETE ") })
+	for _, route := range changes {
+		ask(route, accounts.User)
+		s.unchanged(1, route)
 	}
 }
 
@@ -491,6 +676,9 @@ func rowsBut(t *testing.T, f apitest.Fixture, account int64) string {
 			if table.owned {
 				query += fmt.Sprint(" WHERE account_id<>", account)
 			}
+			if table.name == "accounts" {
+				query += fmt.Sprint(" WHERE id<>", account)
+			}
 			if rows, err = tx.QueryContext(t.Context(), query); err != nil {
 				return err
 			}
@@ -504,7 +692,11 @@ func rowsBut(t *testing.T, f apitest.Fixture, account int64) string {
 					into[i] = &values[i]
 				}
 				err := rows.Scan(into...)
-				return fmt.Sprintln(table.name, values), err
+				whose := ""
+				if !table.owned {
+					whose = unowned
+				}
+				return whose + fmt.Sprintln(table.name, values), err
 			})
 			if err != nil {
 				return err
