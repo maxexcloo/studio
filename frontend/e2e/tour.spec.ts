@@ -232,7 +232,7 @@ const SCREENS: Screen[] = [
       // The list beside it, where there is room for one, hears of a step after the trail does.
       const beside = trailList(c.page);
       if (await beside.isVisible())
-        await expect(beside.locator("[data-trail][aria-current]")).toContainText("2 Steps");
+        await expect(beside.locator("[data-trail]:has([aria-current])")).toContainText("2 Steps");
     },
   ],
   [

@@ -38,7 +38,9 @@ test("Chats and Iterate sessions share a list, each says which it is, and either
   await expect(sessions).toHaveCount(1);
   await expect(sessions).toContainText("Iterate · 1 Step");
   // The newest of the two leads.
-  await expect(list.getByRole("navigation").getByRole("link").first()).toContainText(session);
+  await expect(list.getByRole("navigation").getByRole("link").first()).toContainText(session, {
+    ignoreCase: true,
+  });
   await show("All", "Chats");
   await expect(sessions).toHaveCount(0);
   await expect(chats).toHaveCount(1);

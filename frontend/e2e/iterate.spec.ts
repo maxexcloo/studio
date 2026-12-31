@@ -477,7 +477,9 @@ test("Iterate's composer makes pictures whatever another page made last", async 
   await open(page, "/videos");
   await expect(prompt(page)).toHaveAttribute("placeholder", "Describe a video…");
   await tab(page, "Chat").click();
-  await newTrail(page);
+  // Chats and sessions list together, so New asks which.
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  await pick(page, "New Session");
   await expect(prompt(page)).toHaveAttribute("placeholder", "Describe an image…");
   await tab(page, "Videos").click();
   await expect(prompt(page)).toHaveAttribute("placeholder", "Describe a video…");
