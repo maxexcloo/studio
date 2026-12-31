@@ -230,12 +230,11 @@ func (s *Service) writeRecreation(ctx context.Context, a accounts.Account, item 
 	if err != nil {
 		return recreation{}, err
 	}
-	ctx, writers := asking.WithWriters(ctx)
 	out, err := s.writePrompt(ctx, a, models, item, description, model, capabilities)
 	if err != nil {
 		return recreation{}, err
 	}
-	out.MediaID, out.Model, out.Writer = item.ID, model, writers.Last()
+	out.MediaID, out.Model = item.ID, model
 	saved, err := json.Marshal(out)
 	if err != nil {
 		return recreation{}, err
@@ -314,7 +313,7 @@ func (s *Service) writePrompt(ctx context.Context, a accounts.Account, models []
 	if err != nil {
 		return recreation{}, err
 	}
-	out := recreation{Prompt: written.Prompt, Negative: written.Negative}
+	out := recreation{Prompt: written.Prompt, Negative: written.Negative, Writer: written.By}
 	if c.Kind == "video" {
 		out.Seconds = ask.Seconds
 	} else {

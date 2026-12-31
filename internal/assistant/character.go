@@ -56,7 +56,7 @@ func (s *Service) writeCharacter(ctx context.Context, a accounts.Account, input 
 	if err != nil {
 		return Draft{}, err
 	}
-	return Draft{Name: written.Name, Text: written.Appearance}, nil
+	return Draft{Name: written.Name, Text: written.Appearance, by: written.By}, nil
 }
 
 // inventPerson chooses someone new for a character (package ideas): for the person's taste, and unlike

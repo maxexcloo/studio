@@ -25,12 +25,18 @@ func Remade(description string) string {
 	return "Recreate the motion, camera movement, pacing and mood of this reference clip:\n" + strings.TrimSpace(description)
 }
 
+// written is what asking.Write returned of a clip, who wrote it with it.
+func written(w Written, by string, err error) (Written, error) {
+	w.By = by
+	return w, err
+}
+
 // Write writes the prompt of a clip somebody asked for, with images its opening picture for a writer that reads it. A
 // clip that carries on from another never replays it.
 func (b Brief) Write(ctx context.Context, images []string, ask ideas.Ask) (Written, error) {
 	messages := b.Messages()
 	messages[1].Images = images
-	return asking.Write(ctx, messages, ask, func(w *Written) string {
+	return written(asking.Write(ctx, messages, ask, func(w *Written) string {
 		problem := b.Check(w)
 		if w.Usable() && b.Opening != nil && b.Opening.Kind == "video" && b.Opening.Prompt != "" {
 			const repeats = "Your prompt repeats the previous clip's action; advance from the final frame into a new beat and camera move instead of replaying it."
@@ -43,12 +49,12 @@ func (b Brief) Write(ctx context.Context, images []string, ask ideas.Ask) (Writt
 			}
 		}
 		return problem
-	})
+	}))
 }
 
 // Rewrite writes a clip's prompt again in the form of the brief's model (Adapt).
 func (b Brief) Rewrite(ctx context.Context, prompt string, ask ideas.Ask) (Written, error) {
-	return asking.Write(ctx, b.Adapt(prompt), ask, b.CheckAdapted)
+	return written(asking.Write(ctx, b.Adapt(prompt), ask, b.CheckAdapted))
 }
 
 // Part is a stretch of a long clip made in Of parts, the one at At, from 0. Whole is the clip's prompt and Before that of
@@ -71,7 +77,7 @@ func (p Part) theme() string {
 // WritePart writes the prompt of a part of a long clip, which carries on from what the one before showed.
 func (b Brief) WritePart(ctx context.Context, p Part, ask ideas.Ask) (Written, error) {
 	b.Theme, b.Scene = p.theme(), p.Whole
-	return asking.Write(ctx, b.Messages(), ask, func(w *Written) string {
+	return written(asking.Write(ctx, b.Messages(), ask, func(w *Written) string {
 		if problem := b.Check(w); problem != "" {
 			return problem
 		}
@@ -79,5 +85,5 @@ func (b Brief) WritePart(ctx context.Context, p Part, ask ideas.Ask) (Written, e
 			return "Your prompt repeats the part before; carry on from its last frame into what happens next."
 		}
 		return ""
-	})
+	}))
 }

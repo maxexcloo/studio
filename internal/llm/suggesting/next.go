@@ -45,7 +45,7 @@ func (r menuReply) Usable() bool { return len(r.list) > 0 }
 // Next asks for the ideas a menu's are chosen from (Differing): motion ideas, asked for once more when they are too
 // few to fill it, or changes without Motion. A writer that reads images sees the item, so its suggestions follow what
 // actually rendered.
-func (w Writer) Next(ctx context.Context, m Menu) ([]Step, error) {
+func (w Writer) Next(ctx context.Context, m Menu) (list []Step, by string, err error) {
 	prompt := []rune(strings.TrimSpace(m.Item.Prompt))
 	text := string(prompt[:min(16384, len(prompt))])
 	if text == "" {
@@ -63,7 +63,7 @@ func (w Writer) Next(ctx context.Context, m Menu) ([]Step, error) {
 		request.Seeing = prompts.Written(w.Account, instruction(true), text)
 		request.Seeing[1].Images = []string{m.Image}
 	}
-	reply, err := choosing.InOrder(ctx, w.Texts, w.Account, request, func(parsed *menuReply) string {
+	reply, by, err := choosing.InOrder(ctx, w.Texts, w.Account, request, func(parsed *menuReply) string {
 		if m.Motion != nil {
 			ideas = append(ideas, slices.DeleteFunc(parsed.Motion, func(i MotionIdea) bool { return m.Unwanted(i.Step().Words()) != "" })...)
 			if parsed.list = m.Motion.Keep(ideas); len(parsed.list) < MotionShown && !asked {
@@ -78,7 +78,7 @@ func (w Writer) Next(ctx context.Context, m Menu) ([]Step, error) {
 		}
 		return ""
 	})
-	return reply.list, err
+	return reply.list, by, err
 }
 
 // Instruction is what the menu's writer is told, who sees the item's picture where seeing says so.

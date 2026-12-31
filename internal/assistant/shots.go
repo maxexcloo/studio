@@ -48,7 +48,7 @@ func (s *Service) writeShots(ctx context.Context, a accounts.Account, brief doma
 	ctx = asking.WithJob(ctx, "storyboard")
 	ctx = asking.WithPrompts(ctx, brief.Count)
 	list, err := board.Write(ctx, a, plan.Ideas[0], s.Texts().Asking(ctx, a, model))
-	return domains.ShotList{Title: list.Title, Shots: list.Shots, Idea: plan.Step(0)}, err
+	return domains.ShotList{Title: list.Title, Shots: list.Shots, Idea: plan.Step(0), Writer: list.By}, err
 }
 
 // shotModels are what a storyboard's writer is told of the models that make its stills and its clips. A
@@ -107,8 +107,7 @@ func (s *Service) Clip(ctx context.Context, a accounts.Account, clip domains.Cli
 	if err := s.steerMotion(ctx, a, &brief.Brief, clip.Prompt); err != nil {
 		return "", "", err
 	}
-	ctx, writers := asking.WithWriters(ctx)
 	ctx, brief = s.openOn(ctx, a, brief, still)
 	written, err := s.writeMotion(ctx, a, brief)
-	return written.Prompt, writers.Last(), Answer(err)
+	return written.Prompt, written.By, Answer(err)
 }

@@ -97,6 +97,8 @@ type Draft struct {
 	// and what was lost on the way, for Prompt History.
 	Writer string `json:"writer,omitempty"`
 	Guide  string `json:"guide,omitempty"`
+	// by is who wrote it for all who ask but the composer, which reads Writer.
+	by string
 	// together are the prompts EnhanceTogether rewrote.
 	together []rewriting.Written
 }
@@ -331,7 +333,7 @@ func (s *Service) rewritten(ctx context.Context, a accounts.Account, input Input
 		return draft, err
 	}
 	written, err := s.rewriter(a, input.Model).Prompt(ctx, request)
-	draft.Text, draft.Negative = written.Prompt, written.Negative
+	draft.Text, draft.Negative, draft.by = written.Prompt, written.Negative, written.By
 	return draft, err
 }
 
@@ -376,10 +378,10 @@ func (s *Service) drafted(ctx context.Context, a accounts.Account, input Input, 
 		}
 	}
 	if !changes {
-		text, err := s.suggester(a, input.Model).Project(ctx, input.Action, draft)
-		return Draft{Text: text}, err
+		text, by, err := s.suggester(a, input.Model).Project(ctx, input.Action, draft)
+		return Draft{Text: text, by: by}, err
 	}
-	list, err := s.suggester(a, input.Model).Changes(ctx, draft)
+	list, by, err := s.suggester(a, input.Model).Changes(ctx, draft)
 	if err != nil {
 		return Draft{}, err
 	}
@@ -388,7 +390,7 @@ func (s *Service) drafted(ctx context.Context, a accounts.Account, input Input, 
 		offered[i].Label = label
 	}
 	list, err = s.spread(ctx, a, area, "", input.Prompt, list, offered, suggesting.Shown, false)
-	return Draft{Steps: list}, err
+	return Draft{Steps: list, by: by}, err
 }
 
 // suggester is the text model as it suggests what to do next for the account.
@@ -397,9 +399,8 @@ func (s *Service) suggester(a accounts.Account, model string) suggesting.Writer 
 }
 
 func (s *Service) ServeAssist(ctx context.Context, a accounts.Account, in Input) (Draft, error) {
-	ctx, writers := asking.WithWriters(ctx)
 	draft, err := s.Assist(ctx, a, in)
-	draft.Writer = writers.Last()
+	draft.Writer = draft.by
 	if err == nil && in.Action == "ask-change" {
 		s.Heard(ctx, a.ID, "", in.Change)
 	}

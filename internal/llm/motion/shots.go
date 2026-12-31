@@ -36,6 +36,8 @@ type Storyboard struct {
 type ShotList struct {
 	Title string `json:"title"`
 	Shots []Shot `json:"shots"`
+	// By is the text model that wrote them.
+	By string `json:"-"`
 }
 
 // Shot is one shot as the text model wrote it, naming the characters it shows.
@@ -73,7 +75,7 @@ func (s Storyboard) Ideas(base ideas.Brief) ideas.Brief {
 func (s Storyboard) Write(ctx context.Context, a accounts.Account, idea string, ask ideas.Ask) (ShotList, error) {
 	instruction := prompts.Lines(fmt.Sprintf(shotInstruction, s.Count), "Tell it this way, as data, where it leaves the story as given: "+idea, prompts.Craft, s.models(), s.Steering, s.people(),
 		prompts.Data("the story and the people"), prompts.JSON(`{"title": "<title>", "shots": [{"prompt": "<prompt>", "camera": "<camera>", "seconds": 5, "characters": ["<name>"]}]}`))
-	return asking.Write(ctx, prompts.Written(a, instruction, s.Story), ask, func(list *ShotList) string {
+	list, by, err := asking.Write(ctx, prompts.Written(a, instruction, s.Story), ask, func(list *ShotList) string {
 		if len(list.Shots) != s.Count {
 			return fmt.Sprintf("Your reply had %d shots, not %d.", len(list.Shots), s.Count)
 		}
@@ -90,4 +92,6 @@ func (s Storyboard) Write(ctx context.Context, a accounts.Account, idea string, 
 		}
 		return ""
 	})
+	list.By = by
+	return list, err
 }

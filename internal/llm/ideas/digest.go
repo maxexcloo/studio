@@ -167,7 +167,7 @@ func (c Compiler) Overused(ctx context.Context, b Brief) (phrases []string, lost
 	for _, prompt := range b.Recent[:min(shownRecent, len(b.Recent))] {
 		shown = append(shown, "- "+wording.Line(prompt, most))
 	}
-	reply, err := asking.Write(asking.WithJob(ctx, "ideas-digest"), []radiance.ChatMessage{{Role: "system", Content: instruction}, {Role: "user", Content: strings.Join(shown, "\n")}},
+	reply, _, err := asking.Write(asking.WithJob(ctx, "ideas-digest"), []radiance.ChatMessage{{Role: "system", Content: instruction}, {Role: "user", Content: strings.Join(shown, "\n")}},
 		c.Ask, func(reply *struct{ Overused []string }) string {
 			if reply.Overused == nil {
 				return `Your reply had no "overused" list.`

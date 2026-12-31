@@ -48,8 +48,9 @@ func (s *Service) expand(ctx context.Context, a accounts.Account, job *jobs.Job,
 	if len(parts) == 0 || parts[0].Prompt != "" {
 		return nil
 	}
-	ctx, writers := asking.WithWriters(guides.Following(ctx, job.FollowsGuides()))
-	if err := s.writeParts(ctx, a, *job, params, parts); err != nil {
+	ctx = guides.Following(ctx, job.FollowsGuides())
+	by, err := s.writeParts(ctx, a, *job, params, parts)
+	if err != nil {
 		if ctx.Err() != nil {
 			return err
 		}
@@ -57,7 +58,7 @@ func (s *Service) expand(ctx context.Context, a accounts.Account, job *jobs.Job,
 		return nil
 	}
 	jobrequest.SetClipParts(params, parts)
-	prompthistory.Note(job, params, provenance.StepParts, writers.Last(), "")
+	prompthistory.Note(job, params, provenance.StepParts, by, "")
 	return nil
 }
 
@@ -188,9 +189,9 @@ func (s *Service) adapted(ctx context.Context, a accounts.Account, models []radi
 	key := enhanceKey{account: a.ID, run: job.RewriteRun(), model: strings.Join(b.Guides, "\x00"), prompt: prompt,
 		clip: clipKey{prompting, b.Audio, b.Seconds, mediaID(b.Opening), mediaID(b.Closing)}}
 	return s.enhanced.once(ctx, key, func() (enhancement, error) {
-		ctx, writers := asking.WithWriters(asking.WithUncensored(asking.WithJob(ctx, "motion"), a.Access.Features["uncensoredModels"]))
+		ctx := asking.WithUncensored(asking.WithJob(ctx, "motion"), a.Access.Features["uncensoredModels"])
 		written, err := b.Rewrite(ctx, prompt, s.Texts().Asking(ctx, a, writer))
-		return enhancement{prompt: written.Prompt, model: writers.Last()}, err
+		return enhancement{prompt: written.Prompt, model: written.By}, err
 	})
 }
 
@@ -202,38 +203,38 @@ func mediaID(item *items.Media) int64 {
 }
 
 // writeParts shares a long clip's prompt out between its parts, in turn, so each carries on from
-// what the one before showed.
-func (s *Service) writeParts(ctx context.Context, a accounts.Account, job jobs.Job, params map[string]json.RawMessage, parts []jobrequest.ClipPart) error {
+// what the one before showed. by is the text model that wrote the last.
+func (s *Service) writeParts(ctx context.Context, a accounts.Account, job jobs.Job, params map[string]json.RawMessage, parts []jobrequest.ClipPart) (by string, err error) {
 	var whole string
 	if err := json.Unmarshal(params["prompt"], &whole); err != nil {
-		return err
+		return "", err
 	}
 	writer, err := s.Texts().TextModel(ctx, a, "")
 	if err != nil {
-		return err
+		return "", err
 	}
 	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
 	if err != nil {
-		return err
+		return "", err
 	}
 	video, err := s.Generation(ctx, models, job.Model)
 	if err != nil {
-		return err
+		return "", err
 	}
 	prompting, err := s.Store.Models.Prompting(ctx, radiance.Kin(models, job.Model))
 	if err != nil {
-		return err
+		return "", err
 	}
 	brief := motion.Brief{Model: job.Model, Prompting: prompting, Audio: video.Audio, Explicit: a.Access.Features["uncensoredModels"]}
 	if brief.Guides, err = s.Guides(ctx, a, models, job.Model); err != nil {
-		return err
+		return "", err
 	}
 	if brief.Never, err = s.neverBut(ctx, a.ID, whole); err != nil {
-		return err
+		return "", err
 	}
 	opening, closing, err := s.partFrames(ctx, a.ID, job)
 	if err != nil {
-		return err
+		return "", err
 	}
 	ctx = asking.WithUncensored(asking.WithJob(ctx, "motion"), a.Access.Features["uncensoredModels"])
 	for i := range parts {
@@ -249,11 +250,11 @@ func (s *Service) writeParts(ctx context.Context, a accounts.Account, job jobs.J
 		}
 		written, err := b.WritePart(ctx, part, s.Texts().Asking(ctx, a, writer))
 		if err != nil {
-			return err
+			return "", err
 		}
-		parts[i].Prompt = written.Prompt
+		parts[i].Prompt, by = written.Prompt, written.By
 	}
-	return nil
+	return by, nil
 }
 
 // partFrames are what a long clip opens and ends on: the clip it extends or its start picture, and

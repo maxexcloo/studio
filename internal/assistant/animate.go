@@ -587,7 +587,6 @@ func (s *Service) Animate(ctx context.Context, a accounts.Account, input Animate
 				wg.Go(func() {
 					slots <- struct{}{}
 					defer func() { <-slots }()
-					ctx, writers := asking.WithWriters(ctx)
 					written, err := s.writeMotion(ctx, a, takeBrief)
 					if err == nil && bool(written.Open) {
 						// What happens is open after all, so it is chosen as any other clip's is.
@@ -608,7 +607,7 @@ func (s *Service) Animate(ctx context.Context, a accounts.Account, input Animate
 						failed(draft, err)
 						return
 					}
-					draft.Prompt, draft.Writer = written.Prompt, writers.Last()
+					draft.Prompt, draft.Writer = written.Prompt, written.By
 					step := provenance.PromptStep{Step: provenance.StepWritten, Model: draft.Writer, Detail: detail, Prompt: draft.Prompt}
 					if len(draft.Steps) > 0 {
 						written.Note(&draft.Steps[0])

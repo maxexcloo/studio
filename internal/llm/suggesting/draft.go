@@ -51,26 +51,26 @@ func (w Writer) messages(d Draft, task string) []radiance.ChatMessage {
 }
 
 // Changes suggests changes to a draft prompt, from which a menu's are chosen (Differing).
-func (w Writer) Changes(ctx context.Context, d Draft) (list []Step, err error) {
+func (w Writer) Changes(ctx context.Context, d Draft) (list []Step, by string, err error) {
 	task := changesTask + prompts.Offered(d.Offered)
 	if d.Kind != "" {
 		task += "\n" + prompts.Output(d.Kind)
 	}
-	_, err = choosing.WriteAs(ctx, w.Texts, w.Account, w.Model, w.messages(d, task), func(reply *struct{ Steps []Step }) string {
+	_, by, err = choosing.WriteAs(ctx, w.Texts, w.Account, w.Model, w.messages(d, task), func(reply *struct{ Steps []Step }) string {
 		if list = steps(reply.Steps, d.Unwanted); len(list) == 0 {
 			return "Your reply held no usable changes."
 		}
 		return ""
 	})
-	return list, err
+	return list, by, err
 }
 
 // OfProject reports whether what is one of a project's words Project writes.
 func OfProject(what string) bool { return projectTasks[what] != "" }
 
 // Project writes one of a project's words: its brief, its style, what to avoid or its name.
-func (w Writer) Project(ctx context.Context, what string, d Draft) (string, error) {
-	reply, err := choosing.WriteAs(ctx, w.Texts, w.Account, w.Model, w.messages(d, projectTasks[what]), func(reply *struct{ Text string }) string {
+func (w Writer) Project(ctx context.Context, what string, d Draft) (text, by string, err error) {
+	reply, by, err := choosing.WriteAs(ctx, w.Texts, w.Account, w.Model, w.messages(d, projectTasks[what]), func(reply *struct{ Text string }) string {
 		if strings.TrimSpace(reply.Text) == "" {
 			return `Your reply had no "text".`
 		}
@@ -81,7 +81,7 @@ func (w Writer) Project(ctx context.Context, what string, d Draft) (string, erro
 		return ""
 	})
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	return strings.TrimSpace(reply.Text), nil
+	return strings.TrimSpace(reply.Text), by, nil
 }

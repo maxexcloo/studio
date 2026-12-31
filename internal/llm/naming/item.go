@@ -21,7 +21,7 @@ Leave out weights, model names and generation settings. Use American English spe
 // a model write. It is asking.ErrUnusable without a caption, twice.
 func Item(ctx context.Context, prompt string, ask func(context.Context, []radiance.ChatMessage) (string, error)) (d items.Description, err error) {
 	messages := []radiance.ChatMessage{{Role: "system", Content: itemTask}, {Role: "user", Content: wording.Truncate(prompt, 1000)}}
-	_, err = asking.Write(ctx, messages, ask, func(raw *seeing.Outline) string {
+	_, _, err = asking.Write(ctx, messages, ask, func(raw *seeing.Outline) string {
 		var ok bool
 		if d, ok = raw.Description(); !ok {
 			return `Your reply had no "caption".`

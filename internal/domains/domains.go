@@ -138,6 +138,8 @@ type ShotList struct {
 	Shots []motion.Shot
 	// Idea is how the story was chosen to be told, as each shot's Prompt History says it.
 	Idea provenance.PromptStep
+	// Writer is the text model that wrote the shots.
+	Writer string
 }
 
 // ThreadMessage is a message in a chat's thread and the items it attaches, or lists as made.

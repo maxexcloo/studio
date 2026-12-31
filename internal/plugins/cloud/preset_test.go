@@ -95,13 +95,13 @@ func TestAPresetThinksAsItWritesOnlyWhereItSays(t *testing.T) {
 	}
 	ways := map[string]func(ctx context.Context) error{
 		"structured": func(ctx context.Context) error {
-			_, err := asking.Write(ctx, messages, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
+			_, _, err := asking.Write(ctx, messages, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
 				return cloud.Chat(ctx, "cloud/writer", messages)
 			}, func(*struct{ Text string }) string { return "" })
 			return err
 		},
 		"structured, streamed": func(ctx context.Context) error {
-			_, err := asking.Write(ctx, messages, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
+			_, _, err := asking.Write(ctx, messages, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
 				reply, err := cloud.Converse(fit(ctx), "cloud/writer", messages, nil, nil)
 				return reply.Content, err
 			}, func(*struct{ Text string }) string { return "" })

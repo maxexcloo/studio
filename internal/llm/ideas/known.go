@@ -45,7 +45,7 @@ func (k Known) Write(ctx context.Context, a accounts.Account, ask Ask) (Person, 
 	never := k.Taste.Allowing(text...).Phrases()
 	messages := prompts.Written(a, prompts.Lines(prompts.WriteCharacter, taste.Never(never)), strings.Join(text, "\n"))
 	messages[1].Images = k.Images
-	return asking.Write(ctx, messages, ask, func(p *Person) string {
+	person, by, err := asking.Write(ctx, messages, ask, func(p *Person) string {
 		p.Name, p.Appearance = wording.Line(p.Name, 80), wording.Line(p.Appearance, 1000)
 		if p.Appearance == "" {
 			return `Your reply had no "appearance".`
@@ -56,4 +56,6 @@ func (k Known) Write(ctx context.Context, a accounts.Account, ask Ask) (Person, 
 		}
 		return taste.Unwanted(p.Appearance, never)
 	})
+	person.By = by
+	return person, err
 }

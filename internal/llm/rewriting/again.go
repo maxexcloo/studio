@@ -106,15 +106,15 @@ type rewrites struct {
 
 func (r rewrites) Usable() bool { return r.usable }
 
-// Write is each of list written again, or "" for one that stays as it was.
-func (r Again) Write(ctx context.Context, w Writer, list []string) ([]string, error) {
+// Write is each of list written again, or "" for one that stays as it was, and the text model that wrote them.
+func (r Again) Write(ctx context.Context, w Writer, list []string) (fresh []string, by string, err error) {
 	repeating := make([]string, len(list))
 	for i, prompt := range list {
 		repeating[i] = strings.TrimPrefix(prompt, r.opening)
 	}
 	given, _ := json.Marshal(repeating)
 	ctx = asking.WithPrompts(asking.WithJob(ctx, "chat-prompts"), len(list))
-	reply, err := written(ctx, w, prompts.Written(w.Account, prompts.Lines(r.instruction, taste.Never(r.Never)), string(given)), func(reply *rewrites) string {
+	reply, by, err := written(ctx, w, prompts.Written(w.Account, prompts.Lines(r.instruction, taste.Never(r.Never)), string(given)), func(reply *rewrites) string {
 		if len(reply.Prompts) != len(list) {
 			return fmt.Sprintf(`Your reply's "prompts" should hold %d prompts, one for each given.`, len(list))
 		}
@@ -128,13 +128,13 @@ func (r Again) Write(ctx context.Context, w Writer, list []string) ([]string, er
 		return r.Flawed(reply.Prompts)
 	})
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	fresh := make([]string, len(list))
+	fresh = make([]string, len(list))
 	for i := range list {
 		if prompt := strings.TrimSpace(reply.Prompts[i]); prompt != "" && (r.opening == "" || prompt != strings.TrimSpace(repeating[i])) {
 			fresh[i] = r.opening + prompt
 		}
 	}
-	return fresh, nil
+	return fresh, by, nil
 }

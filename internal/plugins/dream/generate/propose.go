@@ -113,7 +113,6 @@ func (s *Service) Propose(ctx context.Context, a accounts.Account, state wire.Ac
 	// before is the card written ahead that a new one would run in place of: only the cards that go
 	// first are drafted then, and of those only More Like This builds on liked prompts.
 	firstOnly := before.ID != 0
-	ctx, writers := asking.WithWriters(ctx)
 	steering := !firstOnly
 	if firstOnly {
 		if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
@@ -297,7 +296,7 @@ func (s *Service) Propose(ctx context.Context, a accounts.Account, state wire.Ac
 			return wire.Card{}, ErrUnwritten
 		}
 	}
-	c.WroteBy(writers)
+	c.KeepWriter()
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 		current, err := s.ReadState(ctx, tx, a)
 		if err != nil {

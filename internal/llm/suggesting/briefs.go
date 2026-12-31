@@ -64,10 +64,11 @@ type BriefEdit struct {
 // brief asks for a proposal in a JSON object, checked by check, which is given what refuses the words of a brief
 // that name what the account never wants.
 func brief[T any](ctx context.Context, b Briefs, instruction string, check func(reply *T, unwanted func(brief ...string) string) string) (T, error) {
-	return asking.Write(asking.WithJob(ctx, "dream-proposal"), []radiance.ChatMessage{{Role: "user", Content: prompts.Lines(taste.Never(b.Never), instruction)}}, b.Ask,
+	made, _, err := asking.Write(asking.WithJob(ctx, "dream-proposal"), []radiance.ChatMessage{{Role: "user", Content: prompts.Lines(taste.Never(b.Never), instruction)}}, b.Ask,
 		func(reply *T) string {
 			return check(reply, func(brief ...string) string { return taste.Unwanted(strings.Join(brief, "\n"), b.Never) })
 		})
+	return made, err
 }
 
 // checkNew says why a new project can't be suggested, or "": it is incomplete, one of existing by name, too narrow
