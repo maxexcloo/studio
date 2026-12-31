@@ -343,3 +343,20 @@ func TestDeferredEmbeddingsHoldBackOnlyBackgroundWork(t *testing.T) {
 		}
 	}
 }
+
+// Where ideas start from something, they are asked of that, not of the person or what they like.
+func TestIdeasStartFromWhatTheBriefOpensOn(t *testing.T) {
+	t.Parallel()
+	for opens, want := range map[string]string{
+		"":                     "The request: (none: the ideas are yours, for this person)",
+		"A keeper on the pier": "in its place and with who and what is there:\nA keeper on the pier\nThe request: (none: what happens next is yours to choose)",
+	} {
+		w := &writer{}
+		if _, err := (Compiler{Ask: w.ask}).Choose(t.Context(), Brief{Opens: opens}, 1); err != nil {
+			t.Fatal(err)
+		}
+		if system, user := w.asked[0].Content, w.asked[1].Content; !strings.HasSuffix(user, want) || strings.Contains(system, "a different starting point in what they like") != (opens == "") {
+			t.Errorf("opening on %q asked:\n%s\n%s", opens, system, user)
+		}
+	}
+}
