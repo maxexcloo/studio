@@ -200,12 +200,12 @@ func (b builder) animating(bases []learn.Base, from string) (wire.Card, error) {
 				c.Reason += ": " + b.trying(other)
 			}
 		}
-		// A clip without a project's theme sometimes tries a modifier ticked in the Animate menu.
-		fitting := slices.DeleteFunc(slices.Clone(b.modifiers), func(t templates.Template) bool { return !t.Suits(b.cards[in.Model]) })
-		if theme.Instruction == "" && len(fitting) > 0 && b.rng.Float64() < modifierShare {
-			modifier := fitting[b.rng.IntN(len(fitting))]
-			c.Clip.Modifier = modifier.Instruction
-			c.Clip.Decided, c.Clip.Talk = modifier.Decides()
+		// A clip without a project's theme may take a modifier ticked in the Animate menu, as its writer chooses.
+		if theme.Instruction == "" {
+			never := b.steering.Phrases()
+			c.Clip.Modifiers = templates.Modifying(slices.DeleteFunc(slices.Clone(b.modifiers), func(t templates.Template) bool {
+				return !t.Suits(b.cards[in.Model]) || core.Excluded(t.Name+"\n"+t.Instruction, never)
+			}), b.rng)
 		}
 		params := map[string]any{}
 		// What comparisons taught steers the clip only while Dream's taste is on, and an experiment on a less

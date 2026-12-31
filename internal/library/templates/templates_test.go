@@ -217,6 +217,33 @@ func TestPickForMeOffersItsWholeFolder(t *testing.T) {
 	}
 }
 
+// A clip's modifier is chosen like a template, and None stands among them as one more, first as often as any.
+func TestNoModifierIsAsEasyToChooseAsOne(t *testing.T) {
+	t.Parallel()
+	if Modifying(nil, rand.New(rand.NewPCG(1, 0))).Open() {
+		t.Error("without modifiers there is nothing to choose")
+	}
+	music := Template{Name: "Music", Description: "Adds a score.", Instruction: "Add music."}
+	first := map[string]int{}
+	for seed := range uint64(100) {
+		choice := Modifying([]Template{music}, rand.New(rand.NewPCG(seed, 0)))
+		first[choice.Among[0].Name]++
+		for name, want := range map[string]string{"None": "", "Music": music.Instruction} {
+			asked := false
+			got, err := choice.Make(t.Context(), "A quiet pier", nil, func(_ context.Context, messages []radiance.ChatMessage) (string, error) {
+				asked = strings.Contains(messages[0].Content, "- None: ") && strings.Contains(messages[0].Content, "- Music: Adds a score.")
+				return `{"choice":"` + name + `"}`, nil
+			})
+			if err != nil || !asked || got.Name != name || got.Instruction != want {
+				t.Fatalf("choosing %s gave %+v, %v", name, got, err)
+			}
+		}
+	}
+	if first["None"] < 30 || first["Music"] < 30 {
+		t.Errorf("one leads the other: %v", first)
+	}
+}
+
 func TestEachModifierChangesTheWrittenInstruction(t *testing.T) {
 	t.Parallel()
 	theme, err := Find(t.Context(), nil, accounts.Account{}, "animate", "animate:mishap")

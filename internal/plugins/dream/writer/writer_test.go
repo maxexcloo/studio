@@ -428,13 +428,43 @@ func TestWriteClipWritesTheMotionPromptForTheModel(t *testing.T) {
 		t.Errorf("Prompt History doesn't name what Pick for Me chose: %+v", in.Ideas)
 	}
 
+	// A ticked modifier is chosen for the picture too, or none, and Prompt History says which. One that can't be
+	// chosen costs the clip nothing else.
+	music := templates.Template{Name: "Music", Description: "Adds a score.", Kind: "animate", Modifier: true, Instruction: "Add music that suits the scene."}
+	for reply, want := range map[string]struct {
+		note  string
+		folds bool
+		asks  int
+	}{
+		`{"choice":"Music"}`: {"Dream chose the Music modifier", true, 2},
+		`{"choice":"None"}`:  {"Dream chose no modifier", false, 2},
+		`{"choice":"Rain"}`:  {"Written without a modifier, as none could be chosen", false, 3},
+	} {
+		replies := []string{reply, dreamtest.H3Reply}
+		if want.asks == 3 {
+			replies = []string{reply, reply, dreamtest.H3Reply}
+		}
+		services, account, asked := dreamtest.FakeChat(t, "resident", replies...)
+		m := New(&core.Service{Services: services})
+		g := dreamtest.Shelf{T: t, DB: m.Store, A: account}
+		c = wire.Card{Kind: "video", Source: "animate", Prompt: "a pier", Inputs: json.RawMessage(`{"model":"h3"}`),
+			Clip: wire.ClipWriting{Opening: g.Image("a pier", nil), Modifiers: templates.Modifying([]templates.Template{music}, dreamtest.Seeded()), Taste: []string{taste.NeverLead + "gulls"}}}
+		if err := m.WriteClip(ctx, account, &c, cards, 8, "sometimes"); err != nil || len(*asked) != want.asks || !strings.Contains((*asked)[0], "gulls") ||
+			strings.Contains((*asked)[want.asks-1], music.Instruction) != want.folds {
+			t.Fatalf("%s: %v %v", reply, err, *asked)
+		}
+		if in := wire.ReadInputs(c.Inputs); !strings.Contains(in.Ideas[0].Detail, want.note) {
+			t.Errorf("%s: Prompt History should say %q: %+v", reply, want.note, in.Ideas)
+		}
+	}
+
 	// Once no model could look at the picture, the rest of the clip is written without waiting for one again.
 	models, err := p.Radiance.Catalogue(ctx, p.Store.Models, a2)
 	if err != nil {
 		t.Fatal(err)
 	}
 	*chosen = nil
-	if theme, pictures, err := p.pickTheme(ctx, a2, models, picking, motion.Brief{Opening: &items.Media{Kind: "image", Caption: "A quiet pier."}}, []string{"data:image/png;base64,AA=="}); err != nil ||
+	if theme, pictures, err := p.pick(ctx, a2, models, picking, motion.Brief{Opening: &items.Media{Kind: "image", Caption: "A quiet pier."}}, []string{"data:image/png;base64,AA=="}); err != nil ||
 		theme.Name != "Pause" || pictures != nil || len(*chosen) != 1 || strings.Contains((*chosen)[0], "base64") {
 		t.Fatalf("chose %q with %d pictures left, %v: %v", theme.Name, len(pictures), err, *chosen)
 	}

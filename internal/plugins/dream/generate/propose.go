@@ -353,9 +353,6 @@ const cloudShare = .1
 // cloudPreferredShare is cloudShare while Taste leans to cloud results.
 const cloudPreferredShare = .3
 
-// modifierShare of the clips animated without a project's theme try a ticked Animate modifier.
-const modifierShare = .25
-
 // modifiers are the Animate modifiers the account ticked.
 func (s *Service) modifiers(ctx context.Context, a accounts.Account) ([]templates.Template, error) {
 	p, err := s.Store.Settings.Preferences(ctx, a.ID)

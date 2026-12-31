@@ -4,15 +4,19 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"math/rand/v2"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/domains/domainstest"
+	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/templates"
 	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
+	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/plugins/dream/writer"
 	"github.com/maxexcloo/studio/internal/queue/capability"
@@ -72,6 +76,47 @@ func TestClipsStartFromLikedImagesOfRecentChats(t *testing.T) {
 	g.Clip(picture, nil)
 	if c, _ := drafting(g, recentChatsOf("recent"), single); c.Prompt != "" {
 		t.Errorf("an animated picture was used again: %+v", c)
+	}
+}
+
+// Every clip without a project's theme has the ticked modifiers its model can carry out to choose from, less those
+// Taste never allows, and a project's theme leaves nothing to choose.
+func TestAClipsWriterChoosesAmongTheTickedModifiers(t *testing.T) {
+	t.Parallel()
+	g := dreamtest.NewShelf(t)
+	if err := library.Migrate(t.Context(), g.DB); err != nil {
+		t.Fatal(err)
+	}
+	picture := g.Image("a quiet pier", dreamtest.Star)
+	project := g.Add("dream_projects", map[string]any{"account_id": g.A.ID, "name": "Harbour", "description": "", "styles": "[]", "avoid": "", "enabled": 1, "options": `{"animationTheme":"Run after it."}`})
+	ticked := []templates.Template{{Name: "Handheld", Instruction: "The camera is handheld."}, {Name: "Music", Instruction: "Add a score."},
+		{Name: "Dialogue", Instruction: "People speak.", Needs: templates.NeedSound}}
+	for name, c := range map[string]struct {
+		never   string
+		project *int64
+		want    []string
+	}{
+		"no theme":          {want: []string{"Handheld", "Music", "None"}},
+		"one is a Never":    {never: "music", want: []string{"Handheld", "None"}},
+		"a project's theme": {project: &project},
+	} {
+		for seed := range uint64(20) {
+			card, _ := drafting(g, nil, func(b builder) (wire.Card, error) {
+				b.modifiers, b.rng = ticked, rand.New(rand.NewPCG(seed, 0))
+				if c.never != "" {
+					b.steering.Never.Refs = []taste.Ref{{Kind: "words", ID: c.never, Never: true}}
+				}
+				return b.animating([]learn.Base{{ID: picture, Prompt: "a quiet pier", ProjectID: c.project}}, "")
+			})
+			var names []string
+			for _, t := range card.Clip.Modifiers.Among {
+				names = append(names, t.Name)
+			}
+			slices.Sort(names)
+			if !slices.Equal(names, c.want) || card.Clip.Modifiers.Open() != (c.want != nil) || (c.project != nil) != (card.Clip.Theme != "") {
+				t.Fatalf("%s: chooses among %v with theme %q, want %v", name, names, card.Clip.Theme, c.want)
+			}
+		}
 	}
 }
 
