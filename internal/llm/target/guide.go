@@ -42,7 +42,7 @@ func Guide(model string, guides []string) string {
 	if len(guides) == 0 {
 		return ""
 	}
-	return "Prompting guide for " + model + ", which decides the prompt's length, format and wording conventions:\n" + strings.Join(guides, "\n")
+	return "Prompting guide for " + model + ", which decides the prompt's length, format and conventions. Follow what it says, in words of your own but for the labels it requires:\n" + strings.Join(guides, "\n")
 }
 
 // GuideIn is Guide, whole and as its writer left it, and what the run makes, so a guide that covers several

@@ -155,7 +155,7 @@ func (s *Service) Early(ctx context.Context, a accounts.Account, c wire.Conversa
 	s.preloadGenerateModel(ctx, a, args)
 	before, theirs := promptlist.AskedBefore(records, nil)
 	return s.newBatch(ctx, a, c, batchCall{id: call.ID, tool: tool, args: args, asked: asked, said: theirs, before: before,
-		cut: queuedBeforeCut(records), repeat: own.Repeat, person: onePerson(own.SamePerson, args), halt: halt, settings: given.settings, shown: shown,
+		cut: queuedBeforeCut(records), repeat: own.Repeat, person: onePerson(own.SamePerson, args), same: samePeople(own.SamePerson, args), halt: halt, settings: given.settings, shown: shown,
 		answer: &wire.Message{ChatMessage: radiance.ChatMessage{Role: "assistant", Content: radiance.WithoutThinking(said)}}})
 }
 

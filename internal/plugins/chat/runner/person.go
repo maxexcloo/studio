@@ -59,6 +59,14 @@ func onePerson(said bool, args json.RawMessage) bool {
 		len(given.Characters) == 0 && len(given.References) == 0 && len(given.Models) < 2
 }
 
+// samePeople reports whether the same people run through a call's prompts, which may describe them alike: one
+// it says does, or its saved characters.
+func samePeople(said bool, args json.RawMessage) bool {
+	var given struct{ Characters []string }
+	_ = json.Unmarshal(args, &given)
+	return said || len(given.Characters) > 0
+}
+
 // sameRun names what a call's pictures are part of, which further calls of one request share, or "" without a title
 // or for a call run again, which makes a first picture of its own.
 func (b *Batch) sameRun() string {
