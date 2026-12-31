@@ -3568,7 +3568,7 @@ export type AssistantEditResult = { "jobs": Array<StoreJob> | null; "prompt": st
 
 export type AssistantInputInput = { "action": string; "addOns"?: Array<string> | null; "change"?: string; "context"?: string; "generationModel"?: string; "issue"?: string; "loras"?: Array<string> | null; "mediaId"?: number; "mode"?: AssistantChangeAction; "model": string; "offered"?: Array<string> | null; "prompt"?: string; "referenceIds"?: Array<number> | null; "settings"?: Record<string, JSONValue> | null; "sourceId"?: number; "templateId"?: string; "variants"?: number; };
 
-export type AssistantInspectRequestInput = { "fault"?: string; "mediaId": number; };
+export type AssistantInspectRequestInput = { "appearance"?: string; "fault"?: string; "mediaId": number; "role"?: string; };
 
 export type AssistantInspection = { "area"?: AssistantArea; "issue"?: string; "reason"?: string; "repair"?: string; "status": string; };
 
@@ -4462,7 +4462,7 @@ export type StoreLoRA = { "name": string; "strength": number; "triggers"?: Array
 
 export type StoreLoRAInput = { "name": string; "strength": number; "triggers"?: Array<string> | null; };
 
-export type StoreMedia = { "action"?: string; "caption": string; "characters"?: Array<number>; "comparisonId"?: number; "createdAt": number; "discard"?: string; "duration": number; "fallback"?: string; "fileName"?: string; "fileSize"?: number; "frameRate"?: number; "height": number; "hidden"?: boolean; "history"?: Array<StorePromptStep>; "id": number; "issue"?: string; "jobId"?: number; "kind": string; "loraNames": Record<string, string> | null; "mime": string; "model": string; "modelName": string; "notes": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "plain"?: string; "prompt": string; "review": string; "runTime"?: number; "setId"?: number; "setNotes"?: string; "setTitle"?: string; "settings": StoreSettings; "sourceMetadata"?: JSONValue; "stack"?: number; "tags": Array<string> | null; "thumbhash"?: string; "timing"?: StoreTiming; "title": string; "upscaleHeight"?: number; "upscaleId"?: number; "upscaleWidth"?: number; "verdict": string; "viewedAt"?: number; "width": number; };
+export type StoreMedia = { "action"?: string; "caption": string; "characters"?: Array<number>; "comparisonId"?: number; "createdAt": number; "discard"?: string; "duration": number; "fallback"?: string; "fault"?: string; "fileName"?: string; "fileSize"?: number; "frameRate"?: number; "height": number; "hidden"?: boolean; "history"?: Array<StorePromptStep>; "id": number; "issue"?: string; "jobId"?: number; "kind": string; "loraNames": Record<string, string> | null; "mime": string; "model": string; "modelName": string; "notes": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "plain"?: string; "prompt": string; "review": string; "runTime"?: number; "setId"?: number; "setNotes"?: string; "setTitle"?: string; "settings": StoreSettings; "sourceMetadata"?: JSONValue; "stack"?: number; "tags": Array<string> | null; "thumbhash"?: string; "timing"?: StoreTiming; "title": string; "upscaleHeight"?: number; "upscaleId"?: number; "upscaleWidth"?: number; "verdict": string; "viewedAt"?: number; "width": number; };
 
 export type StoreModelLoading = { "model": string; };
 
