@@ -19,6 +19,8 @@ type Body<R extends StudioRoute> = [Spec<R>["request"]] extends [void]
 type RequestOptions<R extends StudioRoute> = Params<R> &
   Body<R> & {
     headers?: Spec<R>["headers"];
+    /** Sent whole though the page leaves meanwhile, which otherwise drops it. The body is at most 64 KB. */
+    keepalive?: boolean;
     query?: Spec<R>["query"];
     signal?: AbortSignal;
   };
@@ -148,12 +150,14 @@ export function createClient(fetcher: typeof fetch) {
     route: R,
     ...[options]: Args<R>
   ): Promise<Spec<R>["response"]> {
-    const { body, headers, params, query, signal } = (options ?? {}) as RequestOptions<R>;
+    const { body, headers, keepalive, params, query, signal } = (options ??
+      {}) as RequestOptions<R>;
     const { method } = split(route);
     const init: RequestInit = {
       headers: { ...headers },
       method,
       redirect: "manual",
+      ...(keepalive ? { keepalive } : {}),
       ...(signal ? { signal } : {}),
     };
     // Uploads send their form or file as is, so fetch sets the multipart boundary or the file's type.

@@ -95,7 +95,7 @@ export const registeredShortcuts = () => scopes();
 export const activeShortcuts = () => scopes().at(-1);
 
 /** Whether a key goes to a field; a radio button keeps none, so arrows still page after a press. */
-export const isTyping = (t: EventTarget | null) =>
+const isTyping = (t: EventTarget | null) =>
   t instanceof HTMLElement &&
   !t.matches("[type=radio]") &&
   (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));

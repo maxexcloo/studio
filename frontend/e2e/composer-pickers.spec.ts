@@ -422,7 +422,7 @@ test("Enhance's add-ons tick on top of its level and go with the run @shared", a
   const sent = page.waitForRequest(
     (r) => r.url().endsWith("/api/assistant") && r.method() === "POST",
   );
-  await page.getByRole("button", { name: "Generate Image", exact: true }).click();
+  await page.getByRole("button", { name: "Check Prompt", exact: true }).click();
   const body = (await sent).postDataJSON();
   expect([body.templateId, body.addOns]).toEqual(["off", ["guides", "improve:fix"]]);
 });

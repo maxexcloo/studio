@@ -11,7 +11,7 @@ export { setWantedJob, stale, summary, timeLeft, UNHEALTHY, useNow, wantedJob };
 /** Activity's sections, in order: running work, waiting work, and failed. */
 export const SECTIONS = ["Running", "Waiting", "Failed"] as const;
 export type Section = (typeof SECTIONS)[number];
-export const sectionOf = (job: StoreJob): Section =>
+const sectionOf = (job: StoreJob): Section =>
   job.status === "failed" ? "Failed" : job.status === "queued" ? "Waiting" : "Running";
 const isDream = (job: StoreJob) => job.origin === "dream";
 // A job just sent has no place from the server yet, which puts it after the rest.

@@ -125,7 +125,7 @@ export function changeJobs(change: (job: StoreJob) => StoreJob | undefined): Und
 }
 
 /** Changes the queue's state, and puts back the fields it changed that still read as it left them. */
-export function changeState(fields: (state: StoreQueueState) => Partial<StoreQueueState>): Undo {
+function changeState(fields: (state: StoreQueueState) => Partial<StoreQueueState>): Undo {
   const before = queryClient.getQueryData<StoreQueueState>(keys.queue);
   if (!before) return () => {};
   const given = fields(before);
@@ -169,7 +169,7 @@ const replaced = (id: number) => setQueue((jobs) => jobs.filter((job) => job.id 
 const reread = () => void queryClient.invalidateQueries({ queryKey: keys.queueJobs });
 
 /** Moves waiting jobs together to `position` among the others, sharing out the places they all held. */
-export function moveJobs({ ids, position }: { ids: number[]; position: number }): Undo {
+function moveJobs({ ids, position }: { ids: number[]; position: number }): Undo {
   const place = (job: StoreJob) => job.line || Infinity;
   const line = (queryClient.getQueryData<StoreJob[]>(keys.queueJobs) ?? [])
     .filter((job) => job.status === "queued")

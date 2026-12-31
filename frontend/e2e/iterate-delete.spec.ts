@@ -1,5 +1,5 @@
 import { expect, isPhone, test, unique } from "./fixtures";
-import { pick } from "./helpers";
+import { pick, shown } from "./helpers";
 import { backToTrails, freshTrail, pictures, row, send } from "./helpers-iterate";
 
 // Both add to the account's list of trails, so they run one at a time.
@@ -42,8 +42,9 @@ test("Deleting the open trail deletes its disliked pictures too and opens a fres
     [first, next].map((name) => pictures(page, name).getAttribute("data-id")),
   );
   await request.put(`/api/media/${ids[0]}/verdict`, { data: { verdict: "hide" } });
-  // The trail's own More, in its header above the steps'.
-  await page.getByRole("button", { name: "More", exact: true }).first().click();
+  // The trail's own More, in its header, which can show after its steps'.
+  const header = page.locator(`.page-bar${shown}`);
+  await header.getByRole("button", { name: "More", exact: true }).click();
   await pick(page, "Delete");
   const dialog = page.getByRole("dialog", { name: "Delete Session", exact: true });
   await dialog.getByRole("button", { name: "Delete", exact: true }).click();

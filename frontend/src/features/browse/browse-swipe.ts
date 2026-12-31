@@ -22,7 +22,7 @@ const FOLLOWING = 4;
 
 /** Elements that own horizontal swipes themselves (cards, swipe decks, sliders). */
 const NO_SWIPE = "[data-no-page-swipe], [data-swipe-deck], [data-no-swipe]";
-export type SwipePages<T extends string = string> = {
+type SwipePages<T extends string = string> = {
   value: T;
   options: readonly { value: T }[];
   onChange: (value: T) => void;

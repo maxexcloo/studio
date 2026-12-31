@@ -53,7 +53,7 @@ const STATUSES: Record<string, string> = {
   stopped: "Stopped",
 };
 const RESULTS = ["betterbench", "mediabench", "microbenchmark", "qualitybench"] as const;
-export type ResultSuite = (typeof RESULTS)[number];
+type ResultSuite = (typeof RESULTS)[number];
 const underWay = (r: BenchmarkEntry) => r.status === "queued" || r.status === "running";
 const RunRow = (props: { run: BenchmarkEntry }) => (
   <RecordRow

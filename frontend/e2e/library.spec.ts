@@ -118,6 +118,8 @@ test("A phone's Library search clears and closes on Close Search", async ({ page
   await open(page, "/administration/models");
   await search(page, "Models", unique("Nothing"));
   await expect(page.getByText("No Matches", { exact: true })).toBeVisible();
+  // One × clears and closes it.
+  await expect(page.getByRole("button", { name: "Clear", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Close Search", exact: true }).click();
   await expect(page.getByRole("button", { name: "Sort", exact: true })).toBeVisible();
   await expect(page.getByText("No Matches", { exact: true })).toHaveCount(0);

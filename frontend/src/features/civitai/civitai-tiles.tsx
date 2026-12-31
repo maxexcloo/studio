@@ -14,7 +14,7 @@ import { CardLink } from "../browse/card-link";
 import { FeedActions } from "../browse/feed-actions";
 import { InlineGallery } from "../browse/inline-gallery";
 import { BrowseThumbs, ImportedMark, PromptMark } from "../browse/tile-thumbs";
-import { flush, reactions, shown, shownUrl, typeName } from "./civitai-options";
+import { flush, reactions, shown, shownUrl, typeName, view } from "./civitai-options";
 
 type TileProps = {
   selecting: boolean;
@@ -62,7 +62,7 @@ function Tile(props: {
         <Ring flat={flush()} />
       </Show>
       <Show when={props.selecting}>
-        <Tick on={props.selected} />
+        <Tick square={view.display === "grid"} on={props.selected} />
       </Show>
     </CardLink>
   );

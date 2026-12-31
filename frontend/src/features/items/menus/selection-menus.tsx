@@ -77,7 +77,9 @@ export const editItems = (sel: Selected): MenuItem[] => {
 export function upscaleItems(sel: Selected): MenuItem[] {
   const growable = sel.picked.filter((m) => sel.actions.menus.upscale.grows(m));
   const [smallest] = growable.toSorted((a, b) => a.width * a.height - b.width * b.height);
-  return smallest ? forSeveral(sel.actions.menus.upscale(smallest), batch(sel, growable)) : [];
+  return smallest
+    ? forSeveral(sel.actions.menus.upscale(smallest, growable), batch(sel, growable))
+    : [];
 }
 
 /** Recreate's rows, read from an item with a prompt, as one without greys them. */
