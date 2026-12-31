@@ -60,7 +60,7 @@ export const usePreviews = (job: () => number, enabled?: () => boolean) => {
     const on = enabled ? enabled() : true;
     const id = job();
     return {
-      queryKey: on && id ? keys.previews(id) : (["previews", "idle"] as const),
+      queryKey: on && id ? keys.previews(id) : keys.previewsIdle,
       queryFn: (): Preview[] => [],
       enabled: on && !!id,
       initialData: [] as Preview[],

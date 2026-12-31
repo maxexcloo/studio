@@ -49,6 +49,8 @@ export const keys = {
   /** A running job's latest partial image of each output, in output order. */
   previews: (job: number) => ["previews", job],
   previewLists: ["previews"],
+  /** What a reader of previews holds while it has no job to read. */
+  previewsIdle: ["previews", "idle"],
   queue: ["queue"],
   /** The jobs the queue lists: waiting, running, stopping and failed ones not cleared. */
   queueJobs: ["queue-jobs"],

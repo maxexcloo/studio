@@ -161,12 +161,13 @@ export const PARTS: Record<string, Record<string, Part>> = {
     },
     // The rule for cache keys and the reads that fill them. Each key has one home. Core ones are in
     // `src/data`, and so are a plugin's, in this folder, once something that can't import its
-    // feature needs them: `src/queries`, another plugin or a feature below it. Any other plugin
-    // keeps its own in its feature's one `cache.ts`, in whichever of its folders, which features
-    // above it may read too, as the Library does Civitai's. A read sits with its key, unless one
-    // feature alone makes it, which then keeps it beside its hooks. A home loads no hooks and
-    // nothing from `src/queries`, so a plugin's event handlers use it too. `studio/cache-keys`
-    // (`lint.js`) keeps every key in its home.
+    // feature needs them: `src/queries`, another plugin or a feature below it. The Library's are in
+    // `library`, beside its records. Any other plugin keeps its own in its feature's one `cache.ts`,
+    // in whichever of its folders, which features above it may read too, as the Library does
+    // Civitai's; a core feature has none. A read sits with its key, unless one feature alone makes
+    // it, which then keeps it beside its hooks. A home loads no hooks and nothing from
+    // `src/queries`, so a plugin's event handlers use it too. `studio/cache-keys` (`lint.js`) keeps
+    // every key it can see in its home.
     "plugin-cache": {
       job: "The keys of the plugins that `src/queries`, another plugin or a lower feature needs, and the reads they share.",
       open: ["cloud", "compare", "dream", "hides", "mcp", "shares", "taste"],

@@ -2,6 +2,7 @@
 import { expect, test } from "vitest";
 
 import { inward, PARTS, placeOf } from "../scripts/parts.ts";
+import { catalogue } from "./data/plugins/catalogue.ts";
 
 const sources = Object.entries(
   import.meta.glob<string>(["./**/*.{ts,tsx}", "../test/*.ts"], {
@@ -44,12 +45,13 @@ test("a front door opens only what another area imports", () => {
   expect(shut).toEqual([]);
 });
 
-test("a feature keeps its cache keys in one place", () => {
+test("only a plugin keeps its own cache keys, in one place", () => {
   const homes = sources.flatMap(
     ([path]) => /^\.\/features\/([^/]+)\/(?:[^/]+\/)?cache\.ts$/.exec(path)?.[1] ?? [],
   );
   expect(homes.length).toBeGreaterThan(3);
   expect(homes).toEqual([...new Set(homes)]);
+  expect(homes.filter((feature) => !(feature in catalogue))).toEqual([]);
 });
 
 test("a folder imports one way, and another area only what is open", () => {
