@@ -142,9 +142,9 @@ func (p videoProvider) part(ctx context.Context, job jobs.Job, request map[strin
 		delete(sent, "last_frame")
 	}
 	if i > 0 {
-		var seed int64
+		var seed uint64
 		if json.Unmarshal(sent["seed"], &seed) == nil {
-			sent["seed"], _ = json.Marshal(seed + int64(i))
+			sent["seed"], _ = json.Marshal(seed + uint64(i))
 		}
 		maps.DeleteFunc(sent, func(key string, _ json.RawMessage) bool {
 			return key == "first_frame" || key == "input_reference" || key == "task" || strings.HasPrefix(key, "ref_")

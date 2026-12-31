@@ -598,6 +598,7 @@ func (s *Service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 		case errors.Is(err, sql.ErrNoRows):
 			return s.failCard(ctx, id, pending.ID, generate.ErrSource.Error())
 		case err != nil:
+			slog.Warn("Dream could not write a card, so asks again soon", "account", id, "card", pending.ID, "error", err)
 			// Others go ahead of it until the writer is asked again, unless there were none.
 			s.unwritten.Store(id, now.Add(writerRetry))
 			if slices.ContainsFunc(loves, func(c wire.Card) bool { return c.ID == pending.ID }) {

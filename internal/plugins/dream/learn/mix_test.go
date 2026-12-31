@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 func TestMixWeighsLikeRateSpreadAndTheLastClip(t *testing.T) {
@@ -135,6 +136,35 @@ func TestReadMixSpreadsClipsAndReadsComparisonSides(t *testing.T) {
 		}
 		return err
 	})
+}
+
+// A read of the mix cut short fails, rather than drawing from the part that was read.
+func TestReadMixFailsWhenAReadIsCutShort(t *testing.T) {
+	t.Parallel()
+	for name, query := range map[string]string{
+		"verdicts": "dm.choice='like'", "latest results": "SELECT j.model,j.request", "runs": "SELECT j.model,count(*)",
+		"deck": "SELECT j.request", "deck's results": "SELECT DISTINCT l.name",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			g := dreamtest.NewShelf(t)
+			for _, status := range []string{"decided", "ready"} {
+				job := g.Add("jobs", map[string]any{"kind": "image", "model": "a", "request": "{}", "status": "done", "created_at": time.Now().UnixMilli(), "updated_at": 0})
+				card := g.Card("image", "taste", status, map[string]any{"decided_by": "you"})
+				g.Exec("INSERT INTO dream_jobs(card_id,job_id) VALUES (?,?)", card, job)
+				image := g.Image("a pier", map[string]any{"job_id": job})
+				g.Exec("INSERT INTO media_loras VALUES (?,?,'ink')", image, g.A.ID)
+				g.Choose(card, image, "like")
+			}
+			testsqlite.CutShort(t, g.DB, query)
+			g.Read(func(ctx context.Context, tx *sql.Tx) error {
+				if m, err := ReadMix(ctx, tx, g.A.ID, "image"); !errors.Is(err, testsqlite.ErrCut) {
+					t.Errorf("read %+v, %v", m, err)
+				}
+				return nil
+			})
+		})
+	}
 }
 
 func TestComparisonsDrawTheOtherModel(t *testing.T) {

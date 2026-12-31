@@ -100,9 +100,9 @@ func (p imageProvider) Run(ctx context.Context, job jobs.Job, reporter *queue.Re
 		keepDefaultLoRAs(chunk, cards[model])
 		nameNegative(chunk, cards[model])
 		chunk["n"] = json.RawMessage(strconv.Itoa(size))
-		var seed int64
+		var seed uint64
 		if saved > 0 && json.Unmarshal(request["seed"], &seed) == nil {
-			chunk["seed"] = json.RawMessage(strconv.FormatInt(seed+int64(saved), 10))
+			chunk["seed"], _ = json.Marshal(seed + uint64(saved))
 		}
 		body, err := json.Marshal(chunk)
 		if err != nil {

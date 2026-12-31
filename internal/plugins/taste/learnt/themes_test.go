@@ -8,11 +8,13 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/taste/preferences"
 	"github.com/maxexcloo/studio/internal/plugins/taste/tastetest"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 func setPreferences(t *testing.T, s *Service, account int64, e preferences.PreferenceEdit) {
@@ -170,5 +172,87 @@ func TestThemesSayWhatFellBack(t *testing.T) {
 	out := group()
 	if !strings.Contains(out.Lost, "go by their words") || !slices.Equal(themed(out.Liked), []string{"boats & harbor"}) {
 		t.Errorf("without a text model: %+v", out)
+	}
+}
+
+// An account whose work can't be grouped keeps its themes, says so, and waits for its next look, as any
+// other does, so the rest get theirs.
+func TestAFailedGroupingHoldsUpNoOtherAccount(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct{ kept, lost string }{
+		"never grouped": {``, "Studio learns from single words for now, as grouping your work failed."},
+		"grouped":       {`{"model":"embed","themes":[{"name":"Boats"}]}`, "These themes may be out of date, as grouping your work failed."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s, failing := service(t)
+			ctx := t.Context()
+			s.Embedder, s.model = &tastetest.SceneEmbedder{}, "embed"
+			other, err := s.Store.Accounts.Account(ctx, "other", "Other")
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, a := range []int64{failing.ID, other.ID} {
+				tastetest.JudgedNow(t, s.Store, a, "a harbor", 1, 0)
+			}
+			tastetest.Write(t, s.Store, func(tx *sql.Tx) error {
+				_, err := tx.ExecContext(ctx, "INSERT INTO taste_themes SELECT ?1,?2,-1 WHERE ?2<>''; INSERT OR IGNORE INTO taste_themes VALUES (?3,'{}',0)", failing.ID, c.kept, other.ID)
+				return err
+			})
+			said := func(account int64) string {
+				t.Helper()
+				out, err := s.Explanation(ctx, account)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return out.Lost
+			}
+			// The profile is already open, and is told to read again.
+			said(failing.ID)
+			told := 0
+			s.Publish = func(account int64, _ string, _ any) error {
+				if account == failing.ID {
+					told++
+				}
+				return nil
+			}
+			t.Run("fails", func(t *testing.T) {
+				testsqlite.CutShort(t, s.Store, "WITH state AS")
+				if grouped, _, err := s.ThemesNext(ctx); !grouped || err != nil {
+					t.Fatalf("grouped %t, %v", grouped, err)
+				}
+			})
+			if got := said(failing.ID); got != c.lost || told != 1 {
+				t.Errorf("the profile says %q and was told %d times to read it, want %q", got, told, c.lost)
+			}
+			if grouped, _, err := s.ThemesNext(ctx); !grouped || err != nil || told != 1 {
+				t.Errorf("the other account was grouped %t, %v", grouped, err)
+			}
+			if grouped, next, err := s.ThemesNext(ctx); grouped || err != nil || time.Until(next) < themeGap-time.Minute {
+				t.Errorf("both looks should be done until %v: %t, %v", next, grouped, err)
+			}
+		})
+	}
+}
+
+// Themes that can't be read are made afresh rather than failing at every look.
+func TestUnreadableThemesAreMadeAfresh(t *testing.T) {
+	t.Parallel()
+	s, a := service(t)
+	ctx := t.Context()
+	s.Embedder, s.model = &tastetest.SceneEmbedder{}, "embed"
+	tastetest.JudgedNow(t, s.Store, a.ID, "a harbor", 1, 0)
+	tastetest.Write(t, s.Store, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO taste_themes VALUES (?,'{"model":"embed","themes":"unread"}',0)`, a.ID)
+		return err
+	})
+	if out, err := s.Explanation(ctx, a.ID); err != nil || !has(out.Liked, "words") {
+		t.Errorf("the profile reads %+v, %v", out, err)
+	}
+	if grouped, _, err := s.ThemesNext(ctx); !grouped || err != nil {
+		t.Fatalf("grouped %t, %v", grouped, err)
+	}
+	if out, known, err := s.grouping(ctx, a.ID); !known || err != nil || !strings.Contains(out.Lost, "10 different prompts") {
+		t.Errorf("made %+v, %t, %v", out, known, err)
 	}
 }
