@@ -3,9 +3,7 @@ import { useMutation, useQuery } from "@tanstack/solid-query";
 
 import { api } from "../../../api/client";
 import { settingsKeys, settingsQueries } from "../../../data/cache/settings";
-import { cloudQueries } from "../../../data/plugin-cache/cloud";
 import { queryClient } from "../../../queries/client/client";
-import { useCloud } from "../../../queries/models/models";
 
 export const useUpkeep = () =>
   useQuery(() => ({ ...settingsQueries.descriptions(), refetchInterval: 60_000 }));
@@ -31,8 +29,6 @@ export const useNormalise = () =>
       if (result.applied && result.mapped?.length) void queryClient.invalidateQueries();
     },
   }));
-
-export const useTextCredits = () => useCloud(cloudQueries.credits, null);
 
 /** Asks one connection, or every one, whether it answers. */
 export const testConnections = async (id?: string) =>

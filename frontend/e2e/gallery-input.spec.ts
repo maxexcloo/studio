@@ -45,6 +45,31 @@ test("A tile tap opens the viewer without waiting for a second tap @shared", asy
   await expect(page).toHaveURL(new RegExp(`/images/${media}$`));
 });
 
+test("A double tap on a phone's tile likes it, and a single one opens it", async ({
+  page,
+  request,
+}) => {
+  test.skip(!isPhone(page), "A desktop's click opens at once");
+  const prompt = unique("A twice tapped reef");
+  const [media] = (await generate(request, { prompt })).results;
+  await open(page, "/images");
+  await searchFor(page, prompt, 1);
+  // Both clicks in one go, as a slow runner could spread two taps past the wait.
+  const twice = () =>
+    tile(page, media!).evaluate((el) => {
+      for (const detail of [1, 2])
+        el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail }));
+    });
+  await twice();
+  const like = tile(page, media!).getByRole("button", { name: "Undo Like", exact: true });
+  await expect(like).toBeVisible();
+  await expect(page).toHaveURL(/\/images(\?|$)/);
+  await twice();
+  await expect(like).toHaveCount(0);
+  await tile(page, media!).tap();
+  await expect(page).toHaveURL(new RegExp(`/images/${media}$`));
+});
+
 test("Back after closing the viewer leaves the page it opened over @shared", async ({
   page,
   request,

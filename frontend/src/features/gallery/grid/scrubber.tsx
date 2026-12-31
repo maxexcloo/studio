@@ -16,8 +16,8 @@ const label = (period: string) => shortDate(new Date(`${period}T12:00`));
  * The date scrubber: a density track of results per day down the right edge. Dragging moves only
  * the thumb and shows the day and its count; the gallery jumps there once it is let go or rests on
  * a day, as a click does at once on desktop; arrows, Page keys, Home and End
- * step through days. On a phone only the thumb takes a finger, so the tiles under the rest of the
- * track keep their taps, scrolls and swipes.
+ * step through days. A busy day's mark is longer and stronger than its neighbours'. On a phone only the thumb takes a finger, so the tiles under the rest of the
+ * track keep their taps, scrolls and swipes, and the marks show while it holds it.
  */
 export function Scrubber(props: {
   days: Day[];
@@ -205,12 +205,21 @@ export function Scrubber(props: {
       onBlur={release}
       class="group over-pane top-16 right-0 bottom-28 z-(--layer-raised) w-6 touch-none no-callout outline-none max-md:pointer-events-none md:w-8"
     >
-      <Show when={desktop()}>
+      <Show when={desktop() || active() !== undefined}>
         <For each={ticks()} keyed={false}>
           {(tick) => (
             <span
-              class="absolute right-1 h-px rounded-full bg-muted/40 group-hover:bg-muted"
-              style={{ top: `${tick().at * 100}%`, width: `${4 + (tick().items / max()) * 12}px` }}
+              class={[
+                "absolute right-1 rounded-full",
+                tick().busy
+                  ? "h-0.5 bg-foreground/60 group-hover:bg-foreground"
+                  : "h-px bg-muted/40 group-hover:bg-muted",
+              ]}
+              // By its square root, so one very busy day doesn't level the rest.
+              style={{
+                top: `${tick().at * 100}%`,
+                width: `${4 + Math.sqrt(tick().items / max()) * 12}px`,
+              }}
             />
           )}
         </For>

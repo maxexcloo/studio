@@ -313,17 +313,24 @@ html[data-phone] .chat-pane[data-beside] {
         }
       }
     }
-    /* The dock's prompt grows and shrinks with it. Only its classes change these, never its text, so
-       typing wraps at once. */
-    .composer-prompt {
-      interpolate-size: allow-keywords;
-      transition:
-        height var(--duration-base) var(--ease-out),
-        min-height var(--duration-base) var(--ease-out),
-        max-height var(--duration-base) var(--ease-out),
-        overflow 0s linear var(--duration-base) allow-discrete;
+    /* The dock takes its new height at once and slides there whole (`stand` in motion.ts), so what it
+       folds away only fades, in sight past its foot until it has gone. */
+    .composer-dock .fold {
+      transition: opacity var(--duration-base) var(--ease-out);
+      & > * {
+        transition: none;
+      }
+      &[data-folded] {
+        transform: none;
+        transition:
+          opacity var(--duration-base) var(--ease-out),
+          visibility 0s linear var(--duration-base);
+        & > * {
+          transition: overflow 0s linear var(--duration-base) allow-discrete;
+        }
+      }
     }
-    .composer-dock[data-still] :is(.fold, .fold > *, .composer-prompt) {
+    .composer-dock[data-still] :is(.fold, .fold > *) {
       transition: none;
     }
   }

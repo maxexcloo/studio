@@ -1,11 +1,14 @@
 import { useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { Pause, WandSparkles, WifiOff } from "lucide";
-import { For, Show } from "solid-js";
+import { Errored, For, Loading, Show } from "solid-js";
 
+import { sortedBy } from "../../lib/lists/sort";
+import { dayLabel } from "../../lib/values/format";
 import { connection } from "../../queries/account/events";
 import { hasPlugin, isAdmin, useMe } from "../../queries/account/settings";
 import { usePauseQueue, useQueueState } from "../../queries/jobs/jobs";
+import { moneyLeft, quotaLeft, useTextCredits } from "../../queries/models/credits";
 import { useServices } from "../../queries/models/models";
 import { Button } from "../../ui/buttons/button";
 import { Spinner } from "../../ui/marks/empty";
@@ -239,6 +242,60 @@ export function Health(props: { close: () => void }) {
         class="grid w-full grid-cols-2 items-center gap-x-3 gap-y-1 rounded-sm text-left text-xs text-muted outline-none hover:text-foreground focus-visible:status-focused pointer-coarse:min-h-11"
       >
         {rows()}
+      </button>
+      <Show when={hasPlugin(me, "cloud")}>
+        <Loading fallback={null}>
+          <Errored fallback={null}>
+            <CloudCredit close={props.close} />
+          </Errored>
+        </Loading>
+      </Show>
+    </Show>
+  );
+}
+
+/**
+ * What is left with each cloud provider that reports it, for administrators, under the services: a
+ * line that opens Connections, where each has its dashboard. It stays away until they answer.
+ */
+function CloudCredit(props: { close: () => void }) {
+  const credits = useTextCredits(),
+    navigate = useNavigate();
+  const report = () => (credits.isSuccess ? credits.data : undefined);
+  const accounts = () =>
+    sortedBy(report()?.providers ?? [], (p) => p.label).map((p) => ({
+      label: p.label,
+      left: p.reason
+        ? "Unavailable"
+        : p.used === undefined
+          ? moneyLeft(p) && `${moneyLeft(p)} Left`
+          : `${quotaLeft(p)}% Left`,
+      title:
+        p.reason ??
+        [
+          p.used !== undefined && "Weekly Quota",
+          p.used !== undefined && report()?.held && "Running Locally",
+          p.resetsAt && `Resets ${dayLabel(Date.parse(p.resetsAt))}`,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+    }));
+  return (
+    <Show when={accounts().length}>
+      <button
+        type="button"
+        aria-label="Open Cloud Credit"
+        onClick={() => (props.close(), navigate("/administration/connections"))}
+        class="mt-1.5 flex w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-sm text-left text-xs text-muted tabular-nums outline-none hover:text-foreground focus-visible:status-focused pointer-coarse:min-h-11"
+      >
+        <For each={accounts()} keyed={(p) => p.label}>
+          {(p) => (
+            <span title={p().title || undefined}>
+              <span class="text-foreground">{p().label}</span>
+              {p().left && ` · ${p().left}`}
+            </span>
+          )}
+        </For>
       </button>
     </Show>
   );

@@ -610,3 +610,27 @@ test("A run sharing GPUs in two ways says which on each of its jobs @shared", as
   await expect(queue.locator('[data-activity-job="97"]')).toContainText("Side by Side");
   await expect(queue.getByText("Full Speed")).toHaveCount(1);
 });
+
+test("Activity says what each cloud provider has left and opens Connections", async ({ page }) => {
+  await page.route("**/api/plugins/cloud/text-credits", (route) =>
+    route.fulfill({
+      json: {
+        dashboards: [],
+        held: false,
+        providers: [
+          { label: "Grok", provider: "grok", used: 38, resetsAt: "2027-01-04T00:00:00Z" },
+          {
+            amounts: [{ available: 4.2, currency: "AUD" }],
+            label: "DeepSeek",
+            provider: "deepseek",
+          },
+        ],
+      },
+    }),
+  );
+  const queue = await openActivity(page);
+  const credit = queue.getByRole("button", { name: "Open Cloud Credit", exact: true });
+  await expect(credit).toHaveText(/DeepSeek · \$4\.20 Left.*Grok · 62% Left/);
+  await credit.click();
+  await expect(page).toHaveURL(/\/administration\/connections$/);
+});

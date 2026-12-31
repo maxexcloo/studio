@@ -23,7 +23,7 @@ import { type useItemJobs } from "../runs/item-jobs";
 import { useUpscaleVersions } from "./upscales";
 
 /**
- * An item's Upscale menu: a model that upscales at once, or Choose… for several; the size
+ * An item's Upscale menu: a model that upscales at once, All Models, or Choose… for several; the size
  * they upscale to, and the strength where the chosen model takes one; the original and each upscale, ticking the one shown in the item's place; then
  * Compare and Run Again on the upscale shown, else the latest. `keys` hints U on what it
  * does: Original once the item has upscales, else the remembered model.
@@ -144,7 +144,8 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>, keys = fals
       (m) => jobs.upscale(m, choices.sizeRequest(), id),
       (m) => engines(m).some((e) => e.id === id),
     );
-  // Each model upscales at once, remembered for next time; Choose… runs several, remembering none.
+  // Each model upscales at once, remembered for next time; All Models runs every one and Choose…
+  // several, remembering none.
   const models = (m: StoreMedia): MenuItem[] => {
     const all = engines(m);
     // The model U runs, on an item with no upscale to show instead.
@@ -180,8 +181,20 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>, keys = fals
       onSelect: () => jobs.upscale(m, choices.sizeRequest(), e.id),
       several: on(e.id),
     }));
+    const every = (rows: MenuItem[]) => {
+      const usable = rows.filter((r) => !r.disabled);
+      return {
+        disabled: !usable.length,
+        onSelect: () => usable.forEach((r) => r.onSelect?.()),
+      };
+    };
     return [
       ...rows,
+      {
+        label: "All Models",
+        ...every(runs),
+        several: (batch) => every(forSeveral(runs, batch)),
+      },
       {
         ...chooseModels("Upscale", runs),
         several: (batch) => chooseModels("Upscale", forSeveral(runs, batch)),

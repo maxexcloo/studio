@@ -2,10 +2,10 @@ import { For, Show } from "solid-js";
 
 import { sortedBy } from "../../../lib/lists/sort";
 import { dayLabel } from "../../../lib/values/format";
+import { moneyLeft, quotaLeft, useTextCredits } from "../../../queries/models/credits";
 import { Button } from "../../../ui/buttons/button";
 import { Group } from "../../../ui/rows/group";
 import { Row } from "../../../ui/rows/row";
-import { useTextCredits } from "./queries";
 
 /** Each cloud provider's remaining credit, or a link to its dashboard where it isn't reported. */
 export function CloudCredit() {
@@ -61,13 +61,8 @@ export function CloudCredit() {
                 <Show when={p().reported}>
                   <span class="text-sm tabular-nums">
                     {p().used === undefined
-                      ? p()
-                          .amounts?.map(
-                            (a) =>
-                              `${a.available.toLocaleString("en-AU", { style: "currency", currency: a.currency })} left`,
-                          )
-                          .join(", ")
-                      : `${Math.max(0, 100 - Math.round(p().used!))}% of weekly quota left`}
+                      ? moneyLeft(p()) && `${moneyLeft(p())} left`
+                      : `${quotaLeft(p())}% of weekly quota left`}
                   </span>
                 </Show>
                 <Show when={p().url}>

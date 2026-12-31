@@ -17,3 +17,10 @@ test("A few days each have a mark, and years of them share as many as fit", () =
   expect(ticks.length).toBeGreaterThan(TICKS / 2);
   expect(Math.max(...ticks.map((t) => t.items))).toBe(9);
 });
+
+test("A day with twice a usual day's items is busy, also where it shares a mark", () => {
+  const few = [{ items: 5 }, { items: 12 }, { items: 6 }, { items: 9 }];
+  expect(ticksOf(few, starts(few)).map((t) => t.busy)).toEqual([false, true, false, false]);
+  const many = Array.from({ length: 2000 }, (_, i) => ({ items: i === 1000 ? 9 : 1 }));
+  expect(ticksOf(many, starts(many)).filter((t) => t.busy)).toHaveLength(1);
+});

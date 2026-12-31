@@ -257,6 +257,22 @@ test("Choose… upscales an item once on each model ticked", async ({ page, requ
   await expect.poll(models).toEqual(["fixture-imagesr", "fixture-seedvr2"]);
 });
 
+test("All Models upscales an item once on every model", async ({ page, request }) => {
+  const [image] = (await generate(request, { prompt: unique("A pier upscaled every way") }))
+    .results;
+  await open(page, `/images/${image}`);
+  await viewerReady(page);
+  await pickInMenu(page, "All Models");
+  const models = async () =>
+    ((await (await request.get(`/api/media/${image}/upscales`)).json()) as { model: string }[])
+      .map((u) => u.model)
+      .sort();
+  await expect.poll(models).toEqual(expect.arrayContaining(["fixture-imagesr", "fixture-seedvr2"]));
+  // Each ran once.
+  const ran = await models();
+  expect(new Set(ran).size).toBe(ran.length);
+});
+
 test("Upscales as Items lists an upscale as a tile of its own", async ({ page, request }) => {
   const [image] = (await generate(request, { prompt: unique("A pier listed twice") })).results;
   const { results } = await generate(request, { scale: 2 }, "done", {
