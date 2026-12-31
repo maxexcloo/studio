@@ -19,7 +19,7 @@ func generate(prompts ...string) radiance.ChatCall {
 	return radiance.ChatCall{Function: radiance.ChatFunction{Name: "generate", Arguments: string(args)}}
 }
 
-// woman is the subject a series keeps: some words are the person's, most are the chat model's own.
+// woman is the subject a series keeps, in the person's own words.
 const woman = "A 22-year-old Korean woman with long black hair, a slim waist and wide hips, wearing a cropped white knit top and high-waisted jeans, "
 
 // A series keeps its subject, build and look from an earlier message through a short follow-up: none of
@@ -39,7 +39,7 @@ func TestRequestedSeriesIsNotReworded(t *testing.T) {
 	}
 	c := wire.Conversation{ID: "c", Model: "cloud/talker", Instructions: "No laundry."}
 	s, a, asked := replying(t)
-	records := []wire.Message{{ID: 1, ChatMessage: radiance.ChatMessage{Role: "user", Content: "Korean women in their early 20s with curvy proportions, candid film photos"}}}
+	records := []wire.Message{{ID: 1, ChatMessage: radiance.ChatMessage{Role: "user", Content: "Pictures of " + woman + "always the same look:" + chattest.Style}}}
 	for _, step := range []struct {
 		said    string
 		prompts []string
@@ -177,5 +177,46 @@ func TestRewriteRepeatsHasRoomForEveryPrompt(t *testing.T) {
 	}
 	if few, many := radiance.MaxTokens(room(1)), radiance.MaxTokens(room(100)); few != 2000 || many != 16000 {
 		t.Errorf("rewrites may write %d to %d tokens, want 2000 to 16000", few, many)
+	}
+}
+
+// A batch that says the same in a third of its prompts, or opens them in one shape, has those after the first
+// few written again without it, told what it is and what the person asked for, which stays.
+func TestABatchesStockWordingIsWrittenAgain(t *testing.T) {
+	t.Parallel()
+	list := []string{
+		"A candid photograph of a potter in a blue apron at the wheel, soft natural window light on her hands.",
+		"A candid photograph of a potter in a blue apron glazing a jug, soft natural window light on the shelves.",
+		"A candid photograph of a potter in a blue apron stacking a kiln, soft natural window light on the brick.",
+		"Rain beats on a yard where a potter in a blue apron drags sacks of clay under a tarpaulin.",
+		"A candid photograph of a potter in a blue apron sweeping up shards, soft natural window light on the floor.",
+	}
+	fresh := []string{"Heat shimmers over a brick kiln as a potter in a blue apron slides in the last tray.", "Shards skitter ahead of a broom pushed by a potter in a blue apron."}
+	s, a, asked := replying(t, mustJSON(t, fresh...))
+	check := promptlist.Check{Said: []string{"Potters in a blue apron at work"}}
+	args := json.RawMessage(generate(list...).Function.Arguments)
+	for variety, want := range map[string][]string{"low": list, "": {list[0], list[1], fresh[0], list[3], fresh[1]}} {
+		c := wire.Conversation{ID: "c", Model: "cloud/talker", Variety: variety}
+		if got := promptlist.Of(string(s.Checked(t.Context(), a, c, args, check))); !slices.Equal(got, want) {
+			t.Errorf("at variety %q queued %q", variety, got)
+		}
+	}
+	if len(*asked) != 1 {
+		t.Fatalf("asked %d times", len(*asked))
+	}
+	system := (*asked)[0][0].Content
+	for _, want := range []string{"soft natural window light", "a candid photograph of a potter in a", "Potters in a blue apron at work"} {
+		if !strings.Contains(system, want) {
+			t.Errorf("the writer wasn't told %q: %s", want, system)
+		}
+	}
+	// One person described alike throughout is there on purpose, as are the words Taste always wants.
+	const who = "She is a weaver of sixty with long grey braids and a scar on her chin."
+	same := generate(who+" Snow falls on fine linen thread.", who+" In June she dyes fine linen thread outside.", who+" Lamps burn low over fine linen thread.").Function.Arguments
+	if got := (promptlist.Check{Same: true, Always: "fine linen thread"}).Shared(wire.Conversation{}, same); len(got) > 0 {
+		t.Errorf("one person's description is stock: %+v", got)
+	}
+	if got := (promptlist.Check{Always: "fine linen thread"}).Shared(wire.Conversation{}, same); len(got) != 1 {
+		t.Errorf("without one person, the third prompt shares %+v", got)
 	}
 }

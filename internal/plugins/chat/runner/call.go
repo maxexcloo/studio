@@ -59,13 +59,13 @@ func (s *Service) Run(ctx context.Context, a accounts.Account, c wire.Conversati
 		before, said := promptlist.AskedBefore(call.Records[:call.Prior], call.Earlier)
 		args = promptlist.Sharing(args, own.Scenes, promptlist.Latest(said))
 		cut := queuedBeforeCut(call.Records)
-		check := promptlist.Check{Before: before, Said: said, Repeat: own.Repeat}
+		check := promptlist.Check{Before: before, Said: said, Repeat: own.Repeat, Same: own.SamePerson}
 		person := onePerson(own.SamePerson, args) && len(promptlist.Of(string(args))) > 1
 		if !own.DryRun && (own.Scenes > 0 || person || len(cut) > 0 || len(promptlist.Of(string(args))) > 1 && check.Flawed(c, string(args))) {
 			// Each prompt queues as it is ready, whether written or reworded; what a call cut short
 			// queued never does again.
 			each = s.newBatch(ctx, a, c, batchCall{id: call.ID, tool: call.Tool, args: args, asked: call.Asked, said: said,
-				before: before, cut: cut, repeat: own.Repeat, person: person})
+				before: before, cut: cut, repeat: own.Repeat, person: person, same: own.SamePerson})
 		} else {
 			args, unwritten = s.writer.Drafted(ctx, a, c, args, own.Scenes, check)
 		}

@@ -26,8 +26,8 @@ func (s *Service) Drafted(ctx context.Context, a accounts.Account, c wire.Conver
 }
 
 // Checked are a generate call's arguments with prompts that repeat the thread's earlier ones varied
-// where the person leaves them open and prompts that refer back written out, each step unless it
-// fails, when the prompts queue as they were.
+// where the person leaves them open, prompts that refer back written out and prompts that say what the rest of
+// the call says in words of their own, each step unless it fails, when the prompts queue as they were.
 func (s *Service) Checked(ctx context.Context, a accounts.Account, c wire.Conversation, args json.RawMessage, check promptlist.Check) json.RawMessage {
 	ctx, writerModel := s.writerModel(ctx, a, c.Model)
 	if same := check.Repeating(c, string(args)); len(same) > 0 {
@@ -51,6 +51,13 @@ func (s *Service) Checked(ctx context.Context, a accounts.Account, c wire.Conver
 			return args
 		} else {
 			slog.Warn("Chat could not write out prompts that refer back", "conversation", c.ID, "error", err)
+		}
+	}
+	if shared := check.Shared(c, string(args)); len(shared) > 0 {
+		if own, err := s.rewriteShared(ctx, a, writerModel, c, args, shared, check); err == nil {
+			args = own
+		} else if ctx.Err() == nil {
+			slog.Warn("Chat could not write again prompts that share their wording", "conversation", c.ID, "error", err)
 		}
 	}
 	return args

@@ -44,6 +44,8 @@ type Batch struct {
 	parent, ctx context.Context
 	cancel      context.CancelCauseFunc
 	written     *writer.Writings
+	// always are the words Taste has every prompt include, which a batch shares on purpose.
+	always string
 	// shared is what the tool keeps between the prompts' calls.
 	shared *tools.Batch
 	// sceneGuides are the prompting guides the call's scenes are written to, which a call for scenes sets
@@ -103,6 +105,9 @@ type batchCall struct {
 	repeat      bool
 	// person says one person runs through the call's pictures, so the first made is the others' reference.
 	person bool
+	// same says the call's model said so, whether or not a picture is there to follow, so its prompts describe
+	// them alike on purpose.
+	same bool
 	// total is how many prompts the call has, or 0 while that isn't known.
 	total int
 	// tell is the call's result as the model reads it.
@@ -126,6 +131,9 @@ func (s *Service) newBatch(ctx context.Context, a accounts.Account, c wire.Conve
 	}
 	b.ctx, b.cancel = context.WithCancelCause(ctx)
 	b.shared = &tools.Batch{Record: b.record, Pictured: call.person}
+	if always, err := s.Always(ctx, a.ID, "chats"); err == nil {
+		b.always = strings.Join(always.Always.Phrases(), "\n")
+	}
 	if b.tell == nil {
 		b.tell = func(result any) string {
 			raw, _ := json.Marshal(result)
@@ -269,7 +277,7 @@ func (b *Batch) add(prompt string) {
 	if rejected {
 		return
 	}
-	check := promptlist.Check{Before: b.before, Said: b.said, Repeat: b.repeat, From: i}
+	check := promptlist.Check{Before: b.before, Said: b.said, Repeat: b.repeat, From: i, Total: b.comesTo(), Always: b.always, Same: b.same}
 	if !check.Flawed(b.c, string(so)) {
 		b.ready <- i
 		return
@@ -281,6 +289,11 @@ func (b *Batch) add(prompt string) {
 		b.mu.Unlock()
 		b.ready <- i
 	})
+}
+
+// comesTo is how many prompts the call will have, or 0 while that isn't known.
+func (b *Batch) comesTo() int {
+	return cmp.Or(b.total, StreamedCall{settings: b.settings}.Expected())
 }
 
 // work queues the prompts that are ready, one at a time, until the batch ends.
