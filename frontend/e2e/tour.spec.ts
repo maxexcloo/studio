@@ -393,8 +393,18 @@ const SCREENS: Screen[] = [
       ),
   ],
   ["storyboards", (c) => at(c.page, "/storyboard", ferry)],
-  ["storyboard", (c) => at(c.page, `/storyboard/${c.tour.storyboard}`, ferry)],
-  ["storyboard-review", (c) => at(c.page, `/storyboard/${c.tour.storyboard}/review`, ferry)],
+  // The list beneath names the storyboard too, so each waits for what only the open one has.
+  [
+    "storyboard",
+    (c) =>
+      at(c.page, `/storyboard/${c.tour.storyboard}`, (p) =>
+        p.getByRole("list", { name: "Shots", exact: true }),
+      ),
+  ],
+  [
+    "storyboard-review",
+    (c) => at(c.page, `/storyboard/${c.tour.storyboard}/review`, (p) => button(p, "Edit Shot")),
+  ],
 
   // Browse
   ["browse-civitai", (c) => openSource(c.page, "Civitai")],

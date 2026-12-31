@@ -17,9 +17,11 @@ import (
 	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/motion"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
+	"github.com/maxexcloo/studio/internal/llm/rewriting"
 	"github.com/maxexcloo/studio/internal/llm/target"
 	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -36,17 +38,6 @@ const enhanceOff = settings.EnhanceOff
 
 // tidyStyle is the lightest level, which adds nothing.
 const tidyStyle = "improve:tidy"
-
-// Negative prompts follow the level, rewritten in the same reply as the prompt: Tidy only cleans
-// them up, any other style also extends them.
-const (
-	tidyNegative    = "Also tidy the negative prompt below (comma-separated unwanted traits): fix spelling, write in English, deduplicate, and add nothing."
-	extendNegative  = "Also extend the negative prompt below: keep existing entries and add up to eight relevant traits to avoid, comma-separated in English (at most 50 words total), never naming anything the prompt asks for."
-	adaptNegative   = "Also adapt the negative prompt below: keep every entry, change only its form to what the guide asks for, and add nothing."
-	writtenNegative = "Also write a negative prompt: " + prompts.NegativeTraits + ", never naming anything the prompt asks for."
-)
-
-var negativeReply = prompts.JSON(`{"text": "<the rewritten prompt>", "negative": "<the negative prompt>"}`)
 
 // enhanceMemo keeps each rewrite for the jobs admitted together, so a run's jobs, a comparison's
 // sides and a retry all send the same prompt.
@@ -402,7 +393,7 @@ func (s *Service) loraGuides(ctx context.Context, a accounts.Account, names []st
 			return nil, nil, err
 		}
 		if guidance := known.Of(name).Guidance; guidance != "" {
-			found = append([]string{MenuText(guidance, 600)}, found...)
+			found = append([]string{prompts.MenuText(guidance, 600)}, found...)
 		}
 		if len(found) > 0 {
 			guided, texts = append(guided, name), append(texts, strings.Join(found, "\n"))
@@ -430,7 +421,7 @@ func (s *Service) aboutLoRAs(ctx context.Context, a accounts.Account, names []st
 		}
 		for _, text := range []string{l.Description, l.Guidance} {
 			if text != "" {
-				about = append(about, MenuText(text, 600))
+				about = append(about, prompts.MenuText(text, 600))
 			}
 		}
 		if triggers := l.Triggers(); len(triggers) > 0 {
@@ -440,9 +431,20 @@ func (s *Service) aboutLoRAs(ctx context.Context, a accounts.Account, names []st
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, MenuText(name, 80)+" ("+strings.Join(append(about, guides...), "; ")+")")
+		out = append(out, prompts.MenuText(name, 80)+" ("+strings.Join(append(about, guides...), "; ")+")")
 	}
 	return out, nil
+}
+
+// references are the reference images a model takes of the draft's.
+func (in Input) references() []int64 {
+	return in.ReferenceIDs[:min(capability.MaxReferences, len(in.ReferenceIDs))]
+}
+
+// request is the draft as its writer is told of it, before what Studio looks up.
+func (in Input) request() rewriting.Request {
+	return rewriting.Request{Prompt: in.Prompt, Together: in.together, Asked: in.asked, Issue: in.Issue, Negative: in.Negative,
+		LoRAs: in.LoRAs, References: len(in.references()), Context: in.Context}
 }
 
 // run is the run a draft's prompt is for, of no known kind for a clip whose references may be more than its

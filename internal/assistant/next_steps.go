@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
+	"github.com/maxexcloo/studio/internal/llm/rewriting"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -33,7 +34,7 @@ const (
 // nextStepsItem is the visible gallery item next-steps suggests changes to, and the key its
 // suggestions are kept under.
 func (s *Service) nextStepsItem(ctx context.Context, a accounts.Account, input Input) (items.Media, savedKey, error) {
-	if input.MediaID < 1 || input.Mode != "" && input.Mode != ActionEdit && input.Mode != ActionRecreate && input.Mode != ActionAnimate {
+	if input.MediaID < 1 || input.Mode != "" && input.Mode != rewriting.ActionEdit && input.Mode != rewriting.ActionRecreate && input.Mode != rewriting.ActionAnimate {
 		return items.Media{}, savedKey{}, plugin.ErrToolArguments
 	}
 	item, err := s.Store.Items.Media(ctx, a.ID, input.MediaID)
@@ -122,7 +123,7 @@ func (s *Service) writeNextSteps(ctx context.Context, a accounts.Account, item i
 	}
 	offered, count := before.Steps, nextStepsCount
 	var motion *motionAsk
-	if key.mode == ActionAnimate {
+	if key.mode == rewriting.ActionAnimate {
 		motion = s.motionAsk(ctx, a, key)
 		offered, count = motion.shown, motionIdeasCount
 	}
@@ -163,9 +164,9 @@ func (r menuReply) Usable() bool { return len(r.list) > 0 }
 func (s *Service) suggestNext(ctx context.Context, a accounts.Account, model string, instruction func(seeing bool) string, unwanted func(string) string, text, image string, motion *motionAsk, cloudOnly bool) ([]NextStep, error) {
 	var ideas []motionIdea
 	asked := false
-	request := choosing.Request{Blind: Written(a, instruction(false), text), Preferred: model, CloudFirst: true, CloudOnly: cloudOnly && !s.away(ctx)}
+	request := choosing.Request{Blind: prompts.Written(a, instruction(false), text), Preferred: model, CloudFirst: true, CloudOnly: cloudOnly && !s.away(ctx)}
 	if image != "" {
-		request.Seeing = Written(a, instruction(true), text)
+		request.Seeing = prompts.Written(a, instruction(true), text)
 		request.Seeing[1].Images = []string{image}
 	}
 	reply, err := choosing.InOrder(ctx, s.Texts(), a, request, func(parsed *menuReply) string {
@@ -215,7 +216,7 @@ func (s *Service) ServeNextSteps(w http.ResponseWriter, r *http.Request, a accou
 		respond(w, plugin.ErrToolArguments)
 		return
 	}
-	item, key, err := s.nextStepsItem(r.Context(), a, Input{MediaID: id, Mode: ChangeAction(r.URL.Query().Get("mode"))})
+	item, key, err := s.nextStepsItem(r.Context(), a, Input{MediaID: id, Mode: rewriting.Action(r.URL.Query().Get("mode"))})
 	if !respond(w, err) {
 		return
 	}
@@ -317,9 +318,9 @@ func (s *Service) PreloadNextSteps(account int64, payload any) {
 	if s.Assistant == nil || !writes() || s.Connected == nil || !s.Connected(account) {
 		return
 	}
-	mode := ChangeAction("")
+	mode := rewriting.Action("")
 	if item.Kind == "image" {
-		mode = ActionAnimate
+		mode = rewriting.ActionAnimate
 	}
 	s.mu.Lock()
 	if s.stopping || s.Context.Err() != nil {
@@ -355,7 +356,7 @@ func (s *Service) PreloadNextSteps(account int64, payload any) {
 	s.mu.Unlock()
 }
 
-func nextStepsInstruction(item items.Media, mode ChangeAction, motion *motionAsk, seeing bool, extraContext string) string {
+func nextStepsInstruction(item items.Media, mode rewriting.Action, motion *motionAsk, seeing bool, extraContext string) string {
 	lead := "You suggest changes to a finished " + item.Kind + " a person made in a media studio, drawn from its details below, including what it shows and its tags, and its prompt (the user message)."
 	if seeing {
 		lead = "You suggest changes to the attached finished " + item.Kind + " a person made in a media studio. Go by what you see in it, with its details and prompt (the user message) as extra context."
@@ -368,17 +369,17 @@ func nextStepsInstruction(item items.Media, mode ChangeAction, motion *motionAsk
 		details = append(details, fmt.Sprintf("Size: %d × %d", item.Width, item.Height))
 	}
 	if item.Title != "" {
-		details = append(details, "Title: "+MenuText(item.Title, 160))
+		details = append(details, "Title: "+prompts.MenuText(item.Title, 160))
 	}
 	if item.Caption != "" {
-		details = append(details, "What it shows: "+MenuText(item.Caption, 600))
+		details = append(details, "What it shows: "+prompts.MenuText(item.Caption, 600))
 	}
 	if len(item.Tags) > 0 {
-		details = append(details, "Tags: "+MenuText(strings.Join(item.Tags, ", "), 300))
+		details = append(details, "Tags: "+prompts.MenuText(strings.Join(item.Tags, ", "), 300))
 	}
 	add("The " + item.Kind + "'s details, as data:\n" + strings.Join(details, "\n"))
 	if extraContext != "" {
-		add(strings.TrimPrefix(itemContextLead, "\n") + extraContext)
+		add(strings.TrimPrefix(prompts.ContextLead, "\n") + extraContext)
 	}
 	switch {
 	case motion != nil:
@@ -388,9 +389,9 @@ func nextStepsInstruction(item items.Media, mode ChangeAction, motion *motionAsk
 	default:
 		add("Suggest twelve changes the person will want to click at once, with the subject's identity kept. " + specificChanges)
 		switch mode {
-		case ActionEdit:
+		case rewriting.ActionEdit:
 			add("Every idea is an edit of this very image that keeps its framing and its place; leave reframing and new locations to Recreate.")
-		case ActionRecreate:
+		case rewriting.ActionRecreate:
 			add("Every idea makes the picture anew, taking its recognizable subject somewhere distinctly different.")
 		default:
 			add("Mix edits that keep the composition with recreations that reimagine the scene.")

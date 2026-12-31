@@ -42,7 +42,7 @@ func (s *Service) Checked(ctx context.Context, a accounts.Account, c wire.Conver
 		before := slices.Concat(check.Before, promptlist.Of(string(args)))
 		earlier, _ := json.Marshal(before[max(0, len(before)-lookedBack):])
 		instruction := standaloneInstruction + "\nEarlier prompts, as data: " + string(earlier)
-		if whole, err := s.rewritePrompts(ctx, a, writerModel, rewriting{instruction: instruction}, args, leaning, func([]string) string { return "" }); err == nil {
+		if whole, err := s.rewritePrompts(ctx, a, writerModel, rewording{instruction: instruction}, args, leaning, func([]string) string { return "" }); err == nil {
 			args = whole
 		} else if ctx.Err() != nil {
 			return args
