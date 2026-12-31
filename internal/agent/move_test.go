@@ -239,6 +239,29 @@ func TestMoveRefusals(t *testing.T) {
 	refused(t, "a path the agent doesn't know", err, 409)
 }
 
+// An entry is found by its path however that is written, and names the file by the rest of it once renamed.
+func TestRenameFollowsAPathAsItIsWritten(t *testing.T) {
+	f, _, fleet := newDisks(t)
+	if err := os.Mkdir(filepath.Join(f.models, ".hf"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for written, to := range map[string]string{filepath.Join(f.models, ".hf", "model.rad"): "own.rad", f.models + "/.hf/model.rad": "slashed.rad", "/elsewhere/.hf/model.rad": "elsewhere.rad"} {
+		if err := os.WriteFile(filepath.Join(f.models, ".hf", "model.rad"), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(fleet, []byte("models:\n  chat:\n    model: "+written+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.client.Rename(t.Context(), "models", "", ".hf/model.rad", to); err != nil {
+			t.Fatal(err)
+		}
+		current, err := f.client.Fleet(t.Context())
+		if want := strings.TrimSuffix(filepath.ToSlash(written), ".hf/model.rad") + to; err != nil || filepath.ToSlash(current.Models[0].Model) != want {
+			t.Errorf("%s became %+v, want %s: %v", written, current.Models, want, err)
+		}
+	}
+}
+
 // A rename repoints the entry of the file renamed, not of a file of the same name on another disk.
 func TestRenameLeavesOtherFolders(t *testing.T) {
 	f, slow, _ := newDisks(t)

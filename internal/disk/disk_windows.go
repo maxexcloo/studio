@@ -1,9 +1,18 @@
 package disk
 
-import "golang.org/x/sys/windows"
+import (
+	"path/filepath"
+
+	"golang.org/x/sys/windows"
+)
 
 // Usage reports the free and total bytes of the disk dir is on, and that disk's ID.
 func Usage(dir string) (free, total int64, disk uint64, ok bool) {
+	// Windows takes a relative path to be on the disk it started from, whichever one Studio runs on.
+	dir, err := filepath.Abs(dir)
+	if err != nil {
+		return 0, 0, 0, false
+	}
 	path, err := windows.UTF16PtrFromString(dir)
 	if err != nil {
 		return 0, 0, 0, false

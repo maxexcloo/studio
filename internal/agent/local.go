@@ -27,8 +27,12 @@ func Start(ctx context.Context, cfg Config) (*Client, error) {
 	go func() {
 		<-ctx.Done()
 		server.Wait()
-		_ = httpServer.Close()
-		server.close()
+		shutdown, done := context.WithTimeout(context.Background(), 5*time.Second)
+		defer done()
+		// A request still under way keeps its folders, as a rename has a fleet entry to follow it.
+		if httpServer.Shutdown(shutdown) == nil {
+			server.close()
+		}
 	}()
 	c := NewClient("http://"+listener.Addr().String(), cfg.Key)
 	c.local = true
