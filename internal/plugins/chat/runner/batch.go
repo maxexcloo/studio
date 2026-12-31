@@ -153,7 +153,8 @@ func (s *Service) newBatch(ctx context.Context, a accounts.Account, c wire.Conve
 		s.batches[c.ID] = b
 		s.mu.Unlock()
 	}
-	go b.work()
+	// Whether the call is still being written, as the reply may be saved whole while work starts.
+	go b.work(call.answer != nil)
 	return b
 }
 
@@ -302,10 +303,11 @@ func (b *Batch) add(prompt string) {
 	})
 }
 
-// work queues the prompts that are ready, one at a time, until the batch ends.
-func (b *Batch) work() {
+// work queues the prompts that are ready, one at a time, until the batch ends. streamed says the call
+// is still being written.
+func (b *Batch) work(streamed bool) {
 	defer close(b.worked)
-	if b.answer != nil {
+	if streamed {
 		// A call still being written has its settings checked here, so its model isn't held up.
 		if b.refused = b.check(1); b.refused != "" {
 			b.cancel(errors.New(b.refused))
