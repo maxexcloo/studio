@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -116,81 +115,5 @@ func TestChatRewritesRepeatedPrompts(t *testing.T) {
 		"A violinist plays on a rooftop at noon."}
 	if !slices.Equal(queued, want) {
 		t.Fatalf("queued %q, want %q", queued, want)
-	}
-}
-
-// A batch of open scenes is written one prompt at a time, each from an idea of its own and
-// without the others in view.
-func TestChatWritesEachSceneAlone(t *testing.T) {
-	t.Parallel()
-	fake := radiancefake.New()
-	var mu sync.Mutex
-	var shown, queued []string
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		data, _ := io.ReadAll(r.Body)
-		var body map[string]json.RawMessage
-		_ = json.Unmarshal(data, &body)
-		switch r.URL.Path {
-		case "/v1/chat/completions":
-			var messages []map[string]string
-			_ = json.Unmarshal(body["messages"], &messages)
-			if system := messages[0]["content"]; strings.Contains(system, "for one picture or clip") {
-				_, idea, _ := strings.Cut(messages[1]["content"], "\nWhat this picture shows, which the prompt is written from: ")
-				mu.Lock()
-				shown = append(shown, idea)
-				n := len(shown)
-				mu.Unlock()
-				if !strings.HasPrefix(messages[1]["content"], "What the person asks for, all of which the prompt keeps: A fox in a watercolor wood.\n") {
-					t.Errorf("a scene's writer saw %q", messages[len(messages)-1]["content"])
-				}
-				reply, _ := json.Marshal(map[string]string{"prompt": "A fox in a watercolor wood, scene " + strconv.Itoa(n) + ": " + idea + "."})
-				messages[len(messages)-1]["content"] = "fixture:reply " + string(reply)
-				body["messages"], _ = json.Marshal(messages)
-				data, _ = json.Marshal(body)
-			}
-		case "/v1/images/generations":
-			var prompt string
-			_ = json.Unmarshal(body["prompt"], &prompt)
-			mu.Lock()
-			queued = append(queued, prompt)
-			mu.Unlock()
-		}
-		r.Body = io.NopCloser(bytes.NewReader(data))
-		fake.ServeHTTP(w, r)
-	}))
-	t.Cleanup(upstream.Close)
-	f := libraryStudio(t, upstream.URL)
-	ev := apitest.Stream(t, f, "")
-	base := "/api/plugins/chat/conversations"
-	path := base + "/" + apitest.ReadJSON[struct{ ID string }](t, apitest.Request(t, f, "POST", base, `{"model":"fixture-chat"}`, nil, 201)).ID
-	args, _ := json.Marshal(map[string]any{"models": []string{radiancefake.ImageModel}, "prompt": "A fox in a watercolor wood.", "scenes": 3,
-		"title": "Fox Wood", "notes": "Three scenes of a fox."})
-	body, _ := json.Marshal(map[string]any{"content": "fixture:tool generate " + string(args)})
-	apitest.Request(t, f, "POST", path+"/messages", string(body), nil, 202).Body.Close()
-	idle, done := false, 0
-	apitest.Until(t, ev, func(e apitest.Event) bool {
-		switch e.Kind {
-		case "chat.turn":
-			if !strings.Contains(string(e.Data), `"status":"idle"`) {
-				t.Fatalf("turn failed: %s", e.Data)
-			}
-			idle = true
-		case "job.done":
-			done++
-		case "job.failed":
-			t.Fatalf("job failed: %s", e.Data)
-		}
-		return idle && done == 3
-	})
-	mu.Lock()
-	defer mu.Unlock()
-	slices.Sort(queued)
-	for i, prompt := range queued {
-		if !strings.HasPrefix(prompt, "A fox in a watercolor wood, scene "+strconv.Itoa(i+1)+": ") {
-			t.Fatalf("queued %q", queued)
-		}
-	}
-	if slices.Sort(shown); len(shown) != 3 || len(slices.Compact(shown)) != 3 || shown[0] == "" {
-		t.Fatalf("each scene's idea: %q", shown)
 	}
 }

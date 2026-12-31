@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat"
 	"github.com/maxexcloo/studio/internal/plugins/chat/chattest"
@@ -114,5 +115,39 @@ func TestRunCallAgain(t *testing.T) {
 	}
 	if !strings.Contains(tail[3].Content, "Choose a model from models") || !strings.Contains(tail[3].Content, "changing models, prompts") {
 		t.Fatalf("the refused rerun was not recorded with its reason: %+v", tail[3])
+	}
+}
+
+// A call from when Studio wrote scenes for Chat runs again with the prompts written then, which its result
+// has, and with the person's own prompt where they changed it.
+func TestAnOldCallForScenesRunsItsPromptsAgain(t *testing.T) {
+	t.Parallel()
+	const old = `{"prompt":"People at work","scenes":2,"count":1}`
+	for name, test := range map[string]struct {
+		body string
+		want []string
+	}{
+		"as it was":        {`{}`, pictures[:2]},
+		"another setting":  {`{"arguments":{"prompt":"People at work","scenes":2,"count":1,"size":"1024x1024"}}`, pictures[:2]},
+		"their own prompt": {`{"arguments":{"prompt":"` + pictures[4] + `","scenes":2,"count":1}}`, pictures[4:5]},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := &script{reply: func(_ int, _ []said, st *stream) { st.text("Done.") }}
+			f := batchStudio(t, t.TempDir(), s.serve(t))
+			base := "/api/plugins/chat/conversations"
+			id := apitest.ReadJSON[struct{ ID string }](t, apitest.Request(t, f, "POST", base, `{"model":"fixture-chat"}`, nil, 201)).ID
+			path := base + "/" + id
+			call, _ := json.Marshal(map[string]any{"tool_calls": []radiance.ChatCall{{ID: "old", Type: "function", Function: radiance.ChatFunction{Name: "generate", Arguments: old}}}})
+			result, _ := json.Marshal(map[string]any{"jobs": []map[string]any{{"id": 1, "prompt": pictures[0]}, {"id": 2, "prompt": pictures[1]}}})
+			apitest.Exec(t, f, `INSERT INTO chat_messages(id,conversation_id,turn,role,content,value,parent) VALUES
+				(1,?1,'t','user','People at work','{}',0),(2,?1,'t','assistant','',?2,1),(3,?1,'t','tool',?3,'{"tool_call_id":"old"}',2)`, id, string(call), string(result))
+			apitest.Exec(t, f, `UPDATE chat_conversations SET head=3 WHERE id=?`, id)
+			apitest.Request(t, f, "POST", path+"/calls/old/run", test.body, nil, 202).Body.Close()
+			settled(t, f, path)
+			if got := promptsOf(jobsOf(t, f)); !slices.Equal(got, test.want) {
+				t.Errorf("queued %q, want %q", got, test.want)
+			}
+		})
 	}
 }

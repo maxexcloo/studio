@@ -4,7 +4,7 @@ package promptlist
 
 import (
 	"encoding/json"
-	"strings"
+	"slices"
 
 	"github.com/maxexcloo/studio/internal/radiance"
 )
@@ -45,19 +45,28 @@ func With(args map[string]json.RawMessage, list []string) (json.RawMessage, erro
 	return json.Marshal(args)
 }
 
-// Sharing gives a generate call for scenes that came without a prompt the person's own latest words
-// as what every scene shares, as some models leave it empty.
-func Sharing(arguments json.RawMessage, scenes int, latest string) json.RawMessage {
+// Whole is a generate call from when Chat left scenes to other writers, which asked for scenes with the prompts its result says were written for them,
+// and any other call as it is.
+func Whole(call radiance.ChatFunction, result string) radiance.ChatFunction {
 	var args map[string]json.RawMessage
-	if scenes < 1 || strings.TrimSpace(latest) == "" || json.Unmarshal(arguments, &args) != nil ||
-		strings.TrimSpace(strings.Join(Of(string(arguments)), "")) != "" {
-		return arguments
+	if call.Name != "generate" || json.Unmarshal([]byte(call.Arguments), &args) != nil || args["scenes"] == nil {
+		return call
 	}
-	args["prompt"], _ = json.Marshal(latest)
-	delete(args, "prompts")
-	out, err := json.Marshal(args)
-	if err != nil {
-		return arguments
+	var made struct{ Jobs []struct{ Prompt string } }
+	_ = json.Unmarshal([]byte(result), &made)
+	var written []string
+	for _, job := range made.Jobs {
+		if job.Prompt != "" && !slices.Contains(written, job.Prompt) {
+			written = append(written, job.Prompt)
+		}
 	}
-	return out
+	delete(args, "scenes")
+	arguments, err := json.Marshal(args)
+	if len(written) > 0 {
+		arguments, err = With(args, written)
+	}
+	if err == nil {
+		call.Arguments = string(arguments)
+	}
+	return call
 }

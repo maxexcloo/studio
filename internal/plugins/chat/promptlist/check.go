@@ -63,14 +63,6 @@ func AskedBefore(records []wire.Message, calls []radiance.ChatCall) (before, sai
 	return Earlier(calls), said
 }
 
-// Latest is the last of the person's messages, or "".
-func Latest(said []string) string {
-	if len(said) == 0 {
-		return ""
-	}
-	return said[len(said)-1]
-}
-
 // AllAsked is everything the person has asked for in a chat, whose words any of its prompts may share.
 func AllAsked(c wire.Conversation, said []string) string {
 	return strings.Join(said, "\n") + "\n" + c.Instructions
