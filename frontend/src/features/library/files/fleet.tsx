@@ -61,7 +61,10 @@ export function FleetDialog(props: { open: boolean; edit: FleetEdit; onClose: ()
         pin: pin() || undefined,
         priority: priority() || undefined,
       })
-      .then(props.onClose, (err: Error) => setError(err.message));
+      .then(
+        () => props.onClose(),
+        (err: Error) => setError(err.message),
+      );
   };
   return (
     <Modal

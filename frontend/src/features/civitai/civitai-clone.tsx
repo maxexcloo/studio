@@ -120,7 +120,8 @@ function CloneSheet(props: CloneProps & { onClose: () => void }) {
   const character = () => (ready(characters) ?? []).find((c) => String(c.id) === person());
 
   const run = async () => {
-    const m = model();
+    const m = model(),
+      installing = missing();
     if (!m) return;
     setError("");
     const c = character();
@@ -131,10 +132,10 @@ function CloneSheet(props: CloneProps & { onClose: () => void }) {
         setWriting(true);
         request.prompt = await recast(c, posted, m.id, writer(), closed.signal);
       }
-      if (missing().length) {
+      if (installing.length) {
         await whenReady.mutate({
           kind: kind(),
-          loras: missing().map((l) => ({
+          loras: installing.map((l) => ({
             version: l.version!,
             strength: l.strength,
             triggers: l.triggers,
@@ -144,9 +145,9 @@ function CloneSheet(props: CloneProps & { onClose: () => void }) {
           request,
         });
         toast.success(
-          missing().length === 1
+          installing.length === 1
             ? "Starts once its LoRA installs"
-            : `Starts once its ${missing().length} LoRAs install`,
+            : `Starts once its ${installing.length} LoRAs install`,
         );
       } else {
         await submit.mutate({ kind: kind(), model: m.id, provider: "radiance", request });
@@ -154,7 +155,8 @@ function CloneSheet(props: CloneProps & { onClose: () => void }) {
       }
       // Kept beside what it inspired, as Recreate in Composer keeps it.
       if (!props.item.mediaId) void importCivitaiMedia(props.item.id).catch(() => {});
-      props.onClose();
+      // Another item's may be open by now.
+      if (!closed.signal.aborted) props.onClose();
     } catch (e) {
       if (!closed.signal.aborted) setError((e as Error).message);
     } finally {

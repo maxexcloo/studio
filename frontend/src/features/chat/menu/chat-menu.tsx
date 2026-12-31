@@ -81,7 +81,7 @@ export function chatMenu(
         {
           label: "Export as Markdown",
           icon: <Icon of={FileDown} />,
-          onSelect: () => void exportChat(c),
+          onSelect: () => void exportChat(c).catch(reportError),
         },
         ...share,
         {

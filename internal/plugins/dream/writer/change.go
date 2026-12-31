@@ -192,7 +192,7 @@ func (s *Service) WriteComparisonPrompts(ctx context.Context, a accounts.Account
 	if err != nil {
 		return err
 	}
-	sourceFamily := radiance.FamilyOf(models, sourceModel)
+	sourceFamily := radiance.Kin(models, sourceModel)[0]
 	prompts := make([]string, len(in.Sides))
 	changed := false
 	for i, side := range in.Sides {
@@ -200,8 +200,8 @@ func (s *Service) WriteComparisonPrompts(ctx context.Context, a accounts.Account
 		if side.Model == "" || side.Model == sourceModel {
 			continue
 		}
-		// Always adapt when crossing model families or when the target model has its own guide.
-		if sourceFamily != "" && radiance.FamilyOf(models, side.Model) == sourceFamily {
+		// A family shares its guide.
+		if radiance.Kin(models, side.Model)[0] == sourceFamily {
 			continue
 		}
 		adapted, err := s.AdaptPrompt(ctx, a, models, c.Prompt, side.Model, never, "", "")

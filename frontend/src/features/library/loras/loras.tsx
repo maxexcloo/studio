@@ -23,6 +23,7 @@ import { Button } from "../../../ui/buttons/button";
 import { FacetChips } from "../../../ui/filters/active-filters";
 import { type FilterFacet, FilterFacets } from "../../../ui/filters/filter-facets";
 import { FilterPopup, RATING_OPTIONS } from "../../../ui/filters/filter-popup";
+import { EachOpening } from "../../../ui/layers/opening";
 import { Empty } from "../../../ui/marks/empty";
 import { Icon } from "../../../ui/marks/icon";
 import { Menu, MoreButton } from "../../../ui/menus/menu";
@@ -68,8 +69,6 @@ export function Loras() {
   const [reviewed, setReviewed] = kept("loras:reviewed", untrack(() => search.reviewed) ?? "");
   useReviewedLink(() => search.reviewed, setReviewed);
   const [testing, setTesting] = createSignal<LibraryEntry>();
-  // Kept while its dialog closes.
-  const tested = createMemo((prev?: LibraryEntry) => testing() ?? prev);
   const loras = useLibraryItems(() => "loras");
   // An item's Details open a LoRA's record here, once: closed, it stays closed as the list refreshes.
   let linked: string | undefined;
@@ -471,9 +470,9 @@ export function Loras() {
         <LoraBulk loras={shown().filter((l) => selection.has(l.id))} onDone={selection.exit} />
       </Selected>
       <FillDetails />
-      <Show when={tested()} keyed>
-        {(l) => <LoraTest open={!!testing()} lora={l} onClose={() => setTesting(undefined)} />}
-      </Show>
+      <EachOpening of={testing()} onClose={() => setTesting(undefined)}>
+        {(lora, opening) => <LoraTest {...opening} lora={lora} />}
+      </EachOpening>
       {/* Each opening starts afresh; it stays mounted while closing. */}
       <Show when={added()} keyed>
         {(_run) => <AddFile kind="lora" open={adding()} onClose={() => setAdding(false)} />}

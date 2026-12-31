@@ -15,6 +15,7 @@ import { DeckActions } from "../../ui/deck/deck-actions";
 import { CardFace, type DeckMedia, FullScreen } from "../../ui/deck/deck-card";
 import { createDeck, DeckFrame, type FaceState } from "../../ui/deck/deck-frame";
 import type { Fling } from "../../ui/deck/deck-swipe";
+import { EachOpening } from "../../ui/layers/opening";
 import { Empty, LoadingState } from "../../ui/marks/empty";
 import { Icon } from "../../ui/marks/icon";
 import { DeckUndo } from "../gallery/review/deck-undo";
@@ -218,11 +219,9 @@ export function Review(props: { storyboard: StoryboardStoryboard; back: () => vo
           canZoom: () => !!card(),
         }}
       />
-      <ShotForm
-        storyboard={props.storyboard}
-        editing={editing()}
-        onClose={() => setEditing(undefined)}
-      />
+      <EachOpening of={editing()} onClose={() => setEditing(undefined)}>
+        {({ shot }, opening) => <ShotForm {...opening} storyboard={props.storyboard} shot={shot} />}
+      </EachOpening>
     </>
   );
 }

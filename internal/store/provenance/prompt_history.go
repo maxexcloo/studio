@@ -102,13 +102,25 @@ func (h PromptHistory) Began() bool {
 // Finished reports whether an assistant wrote prompt in full: the last step to write or enhance the
 // words did, only Studio has changed them since, and prompt is what they left.
 func (h PromptHistory) Finished(prompt string) bool {
+	return h.wroteBy(prompt, StepWritten, StepEnhanced, StepAdapted)
+}
+
+// Theirs reports whether prompt is a writer's, Chat's, an MCP client's or Dream's, and so in the form of the
+// model they wrote it for, rather than a person's own words or ones nothing is known of.
+func (h PromptHistory) Theirs(prompt string) bool {
+	return h.wroteBy(prompt, StepWritten, StepEnhanced, StepAdapted, StepChat, StepMCP, StepDream)
+}
+
+// wroteBy reports whether a step of one of the kinds wrote prompt, only Studio having changed it since.
+func (h PromptHistory) wroteBy(prompt string, kinds ...PromptStepKind) bool {
 	if last, _ := h.Words(); last == "" || strings.TrimSpace(last) != strings.TrimSpace(prompt) {
 		return false
 	}
 	for _, step := range slices.Backward(h) {
-		switch step.Step {
-		case StepWritten, StepEnhanced, StepAdapted:
+		if slices.Contains(kinds, step.Step) {
 			return true
+		}
+		switch step.Step {
 		case StepIdea, StepChanged, StepVaried, StepReworded, StepFixed, StepNegative, StepGuide, StepDefaults, StepTaste, StepLoRAs,
 			StepCharacters, StepTriggers, StepSwitched, StepSent:
 		default:

@@ -42,29 +42,16 @@ type Form = {
   constraints: DreamConstraints;
   loras: string[];
 };
-const blank: Form = {
-  name: "",
-  description: "",
-  styles: "",
-  avoid: "",
-  animationTheme: "",
-  cast: {},
-  constraints: {},
-  loras: [],
-};
-const formOf = (p?: DreamProject | DreamProjectInput): Form =>
-  p
-    ? {
-        name: p.name,
-        description: p.brief.description,
-        styles: p.brief.styles ?? "",
-        avoid: p.brief.avoid ?? "",
-        animationTheme: p.animationTheme ?? "",
-        cast: p.cast ?? {},
-        constraints: p.constraints,
-        loras: p.brief.loras ?? [],
-      }
-    : blank;
+const formOf = (p: DreamProject | DreamProjectInput): Form => ({
+  name: p.name,
+  description: p.brief.description,
+  styles: p.brief.styles ?? "",
+  avoid: p.brief.avoid ?? "",
+  animationTheme: p.animationTheme ?? "",
+  cast: p.cast ?? {},
+  constraints: p.constraints,
+  loras: p.brief.loras ?? [],
+});
 
 /** Whether anything under More Options is set. */
 const optioned = (f: Form) =>
@@ -130,7 +117,8 @@ export function useAnimateName() {
  * Brief and styles are text for generation models, so American English.
  */
 export function ProjectForm(props: {
-  project?: DreamProject | DreamProjectInput;
+  open: boolean;
+  project: DreamProject | DreamProjectInput;
   accept?: (draft: DreamProjectInputInput) => void;
   /** The suggestion `accept` answers. */
   suggestion?: DreamProposal;
@@ -139,13 +127,13 @@ export function ProjectForm(props: {
   onClose: () => void;
   onCreated?: (p: DreamProject) => void;
 }) {
-  const id = () => (props.project as DreamProject | undefined)?.id;
+  const id = () => (props.project as DreamProject).id;
   const [form, setForm] = createSignal<Form>(() => formOf(props.project));
   const [more, setMore] = createSignal(() => optioned(formOf(props.project)));
   const writes = useWrites();
   const [writing, setWriting] = createSignal(false);
   createEffect(
-    () => (props.project ? props.write : undefined),
+    () => (props.open ? props.write : undefined),
     (write) => {
       if (!write) return;
       let current = true;
@@ -171,8 +159,6 @@ export function ProjectForm(props: {
   const animate = useAnimateChoices(() => form().animationTheme);
   // The form stays open with its edits when a save is refused, as when the project changed meanwhile.
   const navigate = useNavigate();
-  // The save whose failure this form shows, until it closes.
-  let asking: Parameters<typeof saveProject>[0] | undefined;
   const save = useMutation(() => ({
     mutationFn: async (sent: Parameters<typeof saveProject>[0]) => {
       const { name, brief } = sent.input;
@@ -183,7 +169,7 @@ export function ProjectForm(props: {
     },
     meta: { inlineError: true },
     onError: (e: Error, sent) => {
-      if (asking !== sent)
+      if (!props.open)
         toast.error(`${sent.input.name || "The new project"} wasn't saved. ${e.message}`);
     },
     onSuccess: (saved) => {
@@ -203,19 +189,14 @@ export function ProjectForm(props: {
         });
     },
   }));
-  const close = () => {
-    asking = undefined;
-    save.reset();
-    props.onClose();
-  };
   const set = (patch: Partial<Form>) => setForm((f) => ({ ...f, ...patch }));
   const submit = () => {
     const f = form(),
       p = props.project;
     const input = {
       name: f.name.trim(),
-      enabled: p?.enabled ?? true,
-      favoured: p?.favoured,
+      enabled: p.enabled ?? true,
+      favoured: p.favoured,
       animationTheme: f.animationTheme || undefined,
       cast: f.cast,
       brief: {
@@ -225,14 +206,14 @@ export function ProjectForm(props: {
         loras: f.loras,
       },
       constraints: f.constraints,
-      localTaste: p?.localTaste,
-      tryOff: p?.tryOff,
-      version: p?.version,
+      localTaste: p.localTaste,
+      tryOff: p.tryOff,
+      version: p.version,
     };
     if (props.accept) {
       props.accept(input);
       props.onClose();
-    } else save.mutate((asking = { id: id(), input }));
+    } else save.mutate({ id: id(), input });
   };
   const name = () => (
     <TextField
@@ -245,14 +226,14 @@ export function ProjectForm(props: {
   const title = () => (props.accept ? "Edit Suggestion" : id() ? "Edit Project" : "New Project");
   return (
     <Sheet
-      open={!!props.project}
-      onOpenChange={(open) => !open && close()}
+      open={props.open}
+      onOpenChange={(open) => !open && props.onClose()}
       title={title()}
       placement="right"
       tall
       footer={
         <DialogFooter>
-          <Button variant="tertiary" onClick={close}>
+          <Button variant="tertiary" onClick={() => props.onClose()}>
             Cancel
           </Button>
           <Button

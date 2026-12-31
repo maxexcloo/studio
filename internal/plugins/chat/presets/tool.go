@@ -21,7 +21,7 @@ func (s *Service) Tool() plugin.Tool {
 "everyone":{"type":"boolean","description":"save and delete: a preset offered to everyone, for administrators, instead of the user's own."},
 "model":{"type":"string","description":"save: the chat model; a new preset needs one."},
 "fallback_model":{"type":"string","description":"save: the chat model that answers, set up the same, where the preset's own fails or refuses; empty for none."},
-"thinking":{`+plugin.Enum(settings.Thinkings...)+`,"description":"save: how long the model thinks; empty for a local model's default, and for a cloud one low in a chat and off in Studio's writing."},
+"thinking":{`+plugin.Enum(settings.Thinkings...)+`,"description":"save: how long the model thinks; empty for a local model's default, and for a cloud one low in a chat and off in Studio's writing. A model that turns a level down is asked at the nearest it has."},
 "instructions":{"type":"string","description":"save: standing instructions, in the user's words."},
 "variety":{`+plugin.Enum(settings.Varieties...)+`,"description":"save: how varied replies are; empty for the default."},
 "temperature":{"type":"number","minimum":0,"maximum":2,"description":"save: the sampling temperature; left out, the model's or the task's own."},

@@ -202,9 +202,10 @@ function ReviewStrip() {
     const writer = assistantModel();
     if (!writer) return;
     const enhanced = previewed();
-    await askChange(writer, current(), { change: step.request }, (out) => {
+    await askChange(writer, current(), { change: step.request }, (out, kind) => {
       if (out.patch)
         applyPatch(out, {
+          kind,
           enhanced,
           review: true,
           made: { step: "changed", model: out.writer, detail: shortened(step.request) },

@@ -75,8 +75,8 @@ func (p *Preset) effort() string {
 }
 
 // thinkingRoom is what a job's reply cap leaves for the reasoning a preset asks for, which counts
-// toward it.
-var thinkingRoom = map[string]int{"low": 2000, "medium": 6000, "high": 12000}
+// toward it. Each level past high has twice the one before. Radiance cuts a cap to what a model's context leaves.
+var thinkingRoom = map[string]int{"minimal": 1000, "low": 2000, "medium": 6000, "high": 12000, "xhigh": 24000, "max": 48000}
 
 type samplingKey struct{}
 

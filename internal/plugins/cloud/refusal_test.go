@@ -188,9 +188,9 @@ func TestAModelThatMustThinkIsAskedAtLow(t *testing.T) {
 			if way == "whole" && (sent[0].Max != 300 || sent[1].Max != 2300) {
 				t.Errorf("%s: capped at %d, then %d", name, sent[0].Max, sent[1].Max)
 			}
-			// A level it doesn't have goes on to none, then low.
+			// A level it doesn't have gives way to the next below it.
 			sent = nil
-			if err := whole(cloud, radiance.WithReasoningEffort(ctx, "medium")); err != nil || len(sent) != 3 || sent[2].Effort != "low" {
+			if err := whole(cloud, radiance.WithReasoningEffort(ctx, "medium")); err != nil || len(sent) != 2 || sent[1].Effort != "low" {
 				t.Errorf("%s, %s: a level it lacks: %v, %+v", name, way, err, sent)
 			}
 		}
@@ -225,5 +225,16 @@ func TestAnotherFaultIsNotTakenForTheEffort(t *testing.T) {
 	asked = 0
 	if _, err := cloud.Converse(ctx, "cloud/writer", messages, nil, nil); err == nil || asked != 1 {
 		t.Errorf("streamed: %v after %d requests", err, asked)
+	}
+}
+
+func TestARefusedEffortGivesWayToTheNextBelow(t *testing.T) {
+	t.Parallel()
+	for effort, want := range map[string][]string{
+		"max": {"xhigh", "high", "medium", "low", ""}, "medium": {"low", ""}, "low": {""}, "minimal": {"low", ""}, "none": {"low", ""},
+	} {
+		if got := insteadOf(effort); !slices.Equal(got, want) {
+			t.Errorf("%s: %q, want %q", effort, got, want)
+		}
 	}
 }

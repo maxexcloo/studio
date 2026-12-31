@@ -7,7 +7,7 @@ import { useAppNavigate } from "../../../lib/history/navigate";
 import { desktop } from "../../../lib/screen/viewport";
 import { count } from "../../../lib/values/format";
 import { isAdmin, useMe } from "../../../queries/account/settings";
-import { queryClient } from "../../../queries/client/client";
+import { queryClient, reportError } from "../../../queries/client/client";
 import { same, useJobs } from "../../../queries/jobs/job-batch";
 import { fetchItem } from "../../../queries/media/media";
 import { useModelName } from "../../../queries/models/models";
@@ -203,7 +203,7 @@ export function Generation(props: {
       divider: true,
       icon: <Icon of={Repeat2} />,
       disabled: !i.items.length && !i.prompts.length,
-      onSelect: () => void toComposer(i),
+      onSelect: () => void toComposer(i).catch(reportError),
     },
   ];
   return (

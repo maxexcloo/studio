@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/library/templates"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
@@ -147,8 +148,9 @@ func TestOpenChangeTemplatesRewriteFromThePicture(t *testing.T) {
 				no = append(no, lanternShot)
 			}
 			told(t, name, ask[0].Content, want, no)
-			if !strings.Contains(ask[1].Content, "rich and specific") || strings.Contains(ask[1].Content, "\n- ") {
-				t.Errorf("%s: directed with %q", name, ask[1].Content)
+			own, err := templates.Find(t.Context(), nil, a, "change", template)
+			if err != nil || !strings.HasSuffix(ask[1].Content, own.Instruction) {
+				t.Errorf("%s: directed with %q: %v", name, ask[1].Content, err)
 			}
 		}
 	}

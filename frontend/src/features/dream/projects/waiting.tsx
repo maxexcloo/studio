@@ -4,6 +4,7 @@ import type { DreamProposal } from "../../../api/types.gen";
 import { settle } from "../../../queries/client/client";
 import { useProjects } from "../../../queries/plugins/projects";
 import { undoDecision, useProposals } from "../../../queries/plugins/suggestions";
+import { EachOpening } from "../../../ui/layers/opening";
 import { undoable } from "../../../ui/notices/undo";
 import { Section } from "../../../ui/rows/section";
 import { ProjectForm } from "./project-form";
@@ -53,12 +54,16 @@ export function DreamSuggestions() {
           </For>
         </Section>
       </Show>
-      <ProjectForm
-        project={editing()?.proposal.draft}
-        suggestion={editing()?.proposal}
-        accept={(draft) => editing()?.accept(draft)}
-        onClose={() => setEditing(undefined)}
-      />
+      <EachOpening of={editing()} onClose={() => setEditing(undefined)}>
+        {({ proposal, accept }, opening) => (
+          <ProjectForm
+            {...opening}
+            project={proposal.draft}
+            suggestion={proposal}
+            accept={accept}
+          />
+        )}
+      </EachOpening>
     </>
   );
 }
