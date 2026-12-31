@@ -87,13 +87,19 @@ export async function losesCode(page: Page, name: string) {
  * act before its answer: `asked` settles once the page sends it, and `answer` lets it arrive and be
  * drawn.
  */
-export async function holdFirst(page: Page, match: (url: URL) => boolean, json?: object) {
+export async function holdFirst(
+  page: Page,
+  match: (url: URL) => boolean,
+  json?: object,
+  /** Holds the first that writes, as the page may read the same address meanwhile. */
+  writes = false,
+) {
   const asked = Promise.withResolvers<Request>();
   const held = Promise.withResolvers<void>();
   // Counted here rather than by `times`: as the last such route goes, every request still held does.
   let first = true;
   await page.route(match, async (route) => {
-    if (!first) return route.fallback();
+    if (!first || (writes && route.request().method() === "GET")) return route.fallback();
     first = false;
     asked.resolve(route.request());
     await held.promise;

@@ -95,7 +95,11 @@ test("Details' LoRA leads administrators alone to its Library record @shared", a
   await viewerReady(page);
   // Beside the media on desktop, in a sheet on a phone.
   const details = page.getByLabel("Details", { exact: true }).last();
-  await details.getByRole("link", { name: "Library Record", exact: true }).click();
+  // The model's own is in its row, apart from the list of LoRAs.
+  await details
+    .getByRole("listitem")
+    .getByRole("link", { name: "Library Record", exact: true })
+    .click();
   await expect(page).toHaveURL(/\/administration\/loras\?lora=/);
   const editor = page.getByRole("dialog", { name: "Edit LoRA", exact: true });
   await expect(editor.getByRole("textbox", { name: "Name", exact: true })).toHaveValue(
