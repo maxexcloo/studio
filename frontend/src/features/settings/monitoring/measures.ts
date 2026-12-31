@@ -63,6 +63,7 @@ export const JOBS: Record<string, string> = {
   more: "More Like This",
   motion: "Motion",
   negative: "Negative",
+  "next-messages": "Next Messages",
   "next-steps": "Next Steps",
   quality: "Quality",
   recreate: "Recreate",
