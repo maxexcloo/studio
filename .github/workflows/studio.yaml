@@ -4,10 +4,11 @@ name: Studio
 # browser specs of the parts they change, or a few smoke specs when they change only backend Go, unit tests or
 # docs. Each push to main runs every desktop and phone spec, the race-enabled Go tests and the image builds, and
 # leaves an untagged candidate image that Release (release.yaml) publishes by hand without building or testing it
-# again. Phone WebKit and the screen tour run on main apart (extended-browser.yaml), so neither holds up a merge
-# or a release.
+# again. Phone WebKit and the screen tour run on main once a day (extended-browser.yaml), so neither holds up a
+# merge or a release. A draft runs Check alone and Verified fails on it; marking it ready runs everything.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
 
@@ -30,7 +31,7 @@ jobs:
   # the browser specs of what it changes; main runs them all before a release.
   changes:
     name: Changes
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -328,7 +329,7 @@ jobs:
   browser:
     name: Browser (${{ matrix.project }}${{ matrix.shard && format(' {0}', matrix.shard) }})
     needs: [changes, check]
-    if: ${{ !cancelled() && needs.check.result == 'success' }}
+    if: ${{ !cancelled() && needs.check.result == 'success' && !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -408,6 +409,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      # GitHub takes a skipped check as passed, so a draft's fails instead.
+      - name: Refuse a Draft
+        if: github.event.pull_request.draft
+        run: |
+          echo "::error::A draft runs only Check. Mark it ready for review to run the rest."
+          exit 1
       - env:
           RESULTS: ${{ toJSON(needs) }}
         # Each job's own condition decides whether it runs.
