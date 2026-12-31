@@ -33,11 +33,10 @@ type Service struct {
 	// unwritten holds, by account, until when its saved cards let others go ahead, as the
 	// writer couldn't write them.
 	unwritten sync.Map
+	// passed holds why Dream last went on without a kind (passesOver).
+	passed sync.Map
 	// settling holds, by account, the lock its cards settle and are said to generate under.
 	settling sync.Map
-	// phases are the accounts' runs of cards Dream writes before making them (writesRun).
-	phasesMu sync.Mutex
-	phases   map[int64]writePhase
 }
 
 func New(c *core.Service) *Service {

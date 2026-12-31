@@ -37,12 +37,8 @@ func defaults() wire.Personal {
 }
 
 // ComparisonUnseen is the number of waiting comparisons at which Dream stops planning more. They
-// wait apart from the feed, so they count apart from the feed's unseen limit. Video comparisons
-// cost far more GPU time, so their own waiting lane caps earlier.
-const (
-	ComparisonUnseen      = 20
-	VideoComparisonUnseen = 4
-)
+// wait apart from the feed, so they count apart from the feed's unseen limit.
+const ComparisonUnseen = 20
 
 // validUnseen allows from 1 to the administrator's limit, and 0 (never wait) for an administrator or
 // when the limit is 0.

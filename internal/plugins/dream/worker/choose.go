@@ -5,17 +5,15 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
+	"log/slog"
 	"slices"
-	"strings"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/generate"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
@@ -60,6 +58,7 @@ func (s *Service) chooseKind(ctx context.Context, v snapshot, kinds []string, wh
 		if len(selected) == 0 {
 			yielding = yielding || v.othersBusy && provider == provenance.ProviderRadiance
 			unavailable = true
+			s.passesOver(id, candidate, "none of its models is offered now")
 			continue
 		}
 		if lean == nil {
@@ -71,6 +70,7 @@ func (s *Service) chooseKind(ctx context.Context, v snapshot, kinds []string, wh
 		}
 		if selected = slices.DeleteFunc(selected, func(m string) bool { return !lean.Allows("model:" + m) }); len(selected) == 0 {
 			unavailable = true
+			s.passesOver(id, candidate, "Taste rules out its models")
 			continue
 		}
 		resting, err := s.resting(ctx, id, candidate, now)
@@ -83,6 +83,7 @@ func (s *Service) chooseKind(ctx context.Context, v snapshot, kinds []string, wh
 					rested = due
 				}
 			}
+			s.passesOver(id, candidate, "its models rest after failing")
 			continue
 		}
 		kind, r.Resting = candidate, resting
@@ -91,7 +92,7 @@ func (s *Service) chooseKind(ctx context.Context, v snapshot, kinds []string, wh
 	// While Dream writes ahead it waits for nothing.
 	if kind == "" && !ahead {
 		if !until.IsZero() {
-			return "", "", nil, nil, s.wait(ctx, id, state.Version, until, "Waiting for Studio to Be Idle")
+			return "", "", nil, nil, s.wait(ctx, id, state.Version, until, queue.WaitingForIdle)
 		}
 		if !rested.IsZero() {
 			return "", "", nil, nil, s.wait(ctx, id, state.Version, rested, "Resting a Model That Kept Failing")
@@ -114,6 +115,23 @@ func (s *Service) chooseKind(ctx context.Context, v snapshot, kinds []string, wh
 	return kind, provider, selected, lean, nil
 }
 
+// kindOf is a kind Dream makes for an account.
+type kindOf struct {
+	account int64
+	kind    string
+}
+
+// waitsUnseen is why Dream passes over a kind once as many of its cards as the person allows wait unseen.
+const waitsUnseen = "its cards wait to be judged"
+
+// passesOver logs why Dream goes on without a kind, once for as long as the reason stays, as its status only
+// says why nothing at all is made.
+func (s *Service) passesOver(account int64, kind, why string) {
+	if last, _ := s.passed.Swap(kindOf{account, kind}, why); last != why {
+		slog.Info("Dream passes over a kind", "account", account, "kind", kind, "why", why)
+	}
+}
+
 // unwrittenStatus says why Dream has no new idea to make now.
 func unwrittenStatus(err error) string {
 	switch {
@@ -127,52 +145,6 @@ func unwrittenStatus(err error) string {
 		return "The Text Model Failed · Trying Again"
 	}
 	return "Writing New Ideas"
-}
-
-// localWriter is the Radiance model that writes Dream's ideas while nobody is here, which it may
-// load then; "" while someone is or another model writes.
-func (s *Service) localWriter(ctx context.Context, a accounts.Account) string {
-	if s.Assistant == nil || s.Assistant.Unattended == nil || !s.Assistant.Unattended(ctx) {
-		return ""
-	}
-	model, _ := s.Assistant.For(s.writer.Writing(ctx, a))
-	if modelnames.IsCloud(model) {
-		return ""
-	}
-	return model
-}
-
-// sessionMix is what Dream made the account since people's work last changed, such as
-// "18 images · 4 videos", or empty before it made any.
-func (s *Service) sessionMix(ctx context.Context, account, since int64) (string, error) {
-	var images, videos int
-	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `SELECT count(*) FILTER (WHERE kind='image'),count(*) FILTER (WHERE kind='video')
-			FROM media WHERE account_id=? AND origin='dream' AND created_at>?`, account, since).Scan(&images, &videos)
-	})
-	var parts []string
-	for _, n := range []struct {
-		count int
-		kind  string
-	}{{images, "image"}, {videos, "video"}} {
-		switch {
-		case n.count == 1:
-			parts = append(parts, "1 "+n.kind)
-		case n.count > 1:
-			parts = append(parts, fmt.Sprintf("%d %ss", n.count, n.kind))
-		}
-	}
-	return strings.Join(parts, " · "), err
-}
-
-// writerName is a Radiance writer model as people read it.
-func (s *Service) writerName(ctx context.Context, a accounts.Account, model string) string {
-	if models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a); err == nil {
-		if i := slices.IndexFunc(models, func(m radiance.Model) bool { return m.ID == model }); i >= 0 {
-			return radiance.NameOfCard(ctx, s.Store.Models, model, models[i])
-		}
-	}
-	return modelnames.Of(ctx, s.Store.Models, model)
 }
 
 // crowdedRest is how long Dream sets a model aside once it couldn't load beside what else the machine

@@ -170,8 +170,17 @@ func (s *Service) DecideSuggestion(ctx context.Context, a accounts.Account, in s
 	if err != nil {
 		return Suggestion{}, plugin.Missing(err, preferences.NotFound)
 	}
-	plugin.TasteChanged.Publish(s.Publish, a.ID, plugin.TasteChange{Action: "suggestions"})
+	plugin.TasteChanged.Publish(s.Publish, a.ID, plugin.TasteChange{Action: changed(out.Status)})
 	return out, nil
+}
+
+// changed is what deciding a suggestion, or taking that back, changes in Taste: its preferences where it was
+// accepted.
+func changed(status string) string {
+	if status == "accepted" {
+		return "preferences"
+	}
+	return "suggestions"
 }
 
 // edited replaces the word or tag a change adds with phrase, reporting whether it adds one.
@@ -200,6 +209,7 @@ func (s *Service) dropSuggestion(ctx context.Context, account, id int64) {
 // UndoSuggestion takes back an accepted or refused suggestion, which waits again.
 func (s *Service) UndoSuggestion(ctx context.Context, a accounts.Account, in suggestionNamed) (Suggestion, error) {
 	var out Suggestion
+	var was string
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		found, err := ReadSuggestions(ctx, tx, a.ID, "id=? AND status<>'pending'", in.ID)
 		if err != nil {
@@ -209,7 +219,8 @@ func (s *Service) UndoSuggestion(ctx context.Context, a accounts.Account, in sug
 			return sql.ErrNoRows
 		}
 		out = found[0]
-		if out.Status == "accepted" {
+		was = out.Status
+		if was == "accepted" {
 			if err := change(ctx, tx, a.ID, out.Change, true); err != nil {
 				return err
 			}
@@ -219,7 +230,7 @@ func (s *Service) UndoSuggestion(ctx context.Context, a accounts.Account, in sug
 		return err
 	})
 	if err == nil {
-		plugin.TasteChanged.Publish(s.Publish, a.ID, plugin.TasteChange{Action: "suggestions"})
+		plugin.TasteChanged.Publish(s.Publish, a.ID, plugin.TasteChange{Action: changed(was)})
 	}
 	return out, plugin.Missing(err, preferences.NotFound)
 }
