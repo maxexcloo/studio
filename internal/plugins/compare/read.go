@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -30,7 +31,7 @@ type comparison struct {
 	ParentID   *int64 `json:"parentId,omitempty"`
 	SourceID   *int64 `json:"sourceId,omitempty"`
 	// Seed is the seed every variant shares, if they share one.
-	Seed *int64 `json:"seed,omitempty"`
+	Seed *uint64 `json:"seed,omitempty"`
 	// SetID is the set the comparison's results share, once it has any.
 	SetID *int64 `json:"setId,omitempty"`
 	// WinnerID is the result picked as the winner, if one is.
@@ -47,11 +48,11 @@ type variant struct {
 	JobID    *int64              `json:"jobId,omitempty"`
 	// Status is its job's, "cleared" once that is gone, or "held" while it waits for its model to be
 	// chosen.
-	Status   string `json:"status"`
-	Progress int    `json:"progress"`
-	Error    string `json:"error,omitempty"`
-	Prompt   string `json:"prompt"`
-	Seed     *int64 `json:"seed,omitempty"`
+	Status   string  `json:"status"`
+	Progress int     `json:"progress"`
+	Error    string  `json:"error,omitempty"`
+	Prompt   string  `json:"prompt"`
+	Seed     *uint64 `json:"seed,omitempty"`
 	// Media are the variant's results, or the media it compares, still visible.
 	Media []items.Media `json:"media"`
 	ids   []int64
@@ -122,11 +123,9 @@ func (s *service) read(ctx context.Context, account int64, opts listOptions) ([]
 			ORDER BY c.id DESC LIMIT ?5
 		)
 		SELECT id,title,prompt,status,created_at,archived_at,parent_id,source_id,set_id,winner_id,
-		 (SELECT iif(count(*)=count(seed) AND count(DISTINCT seed)=1,min(seed),NULL)
-				FROM comparison_variants WHERE comparison_id=page.id),
 		 (SELECT json_group_array(json_object('position',v.position,'label',v.label,'kind',v.kind,'provider',v.provider,
 				'model',v.model,'jobId',v.job_id,'status',iif(v.held,'held',iif(v.media_id IS NULL,coalesce(j.status,'cleared'),'done')),
-				'prompt',coalesce(v.request->>'$.prompt',''),'seed',v.seed,'progress',coalesce(j.progress,0),
+				'prompt',coalesce(v.request->>'$.prompt',''),'seed',json(iif(v.seed>=0,v.request->'$.seed',NULL)),'progress',coalesce(j.progress,0),
 				'error',coalesce(j.error,''),'mediaIds',json((SELECT json_group_array(m.id ORDER BY ids.key)
 				FROM json_each(`+variantMedia+`) ids JOIN media m ON m.id=ids.value WHERE NOT m.hidden AND m.deleted_at IS NULL)))
 				ORDER BY v.position)
@@ -139,7 +138,7 @@ func (s *service) read(ctx context.Context, account int64, opts listOptions) ([]
 			var c comparison
 			var data []byte
 			if err := rows.Scan(&c.ID, &c.Title, &c.Prompt, &c.Status, &c.CreatedAt, &c.ArchivedAt,
-				&c.ParentID, &c.SourceID, &c.SetID, &c.WinnerID, &c.Seed, &data); err != nil {
+				&c.ParentID, &c.SourceID, &c.SetID, &c.WinnerID, &data); err != nil {
 				return c, err
 			}
 			var variants []struct {
@@ -153,6 +152,7 @@ func (s *service) read(ctx context.Context, account int64, opts listOptions) ([]
 			for i, v := range variants {
 				c.Variants[i], c.Variants[i].ids = v.variant, v.MediaIDs
 			}
+			c.Seed = sharedSeed(c.Variants)
 			return c, nil
 		})
 		if err != nil {
@@ -161,6 +161,16 @@ func (s *service) read(ctx context.Context, account int64, opts listOptions) ([]
 		return embedMedia(ctx, tx, account, items)
 	})
 	return items, err
+}
+
+// sharedSeed is the seed the variants share, or nil.
+func sharedSeed(variants []variant) *uint64 {
+	if len(variants) == 0 || slices.ContainsFunc(variants, func(v variant) bool {
+		return v.Seed == nil || variants[0].Seed == nil || *v.Seed != *variants[0].Seed
+	}) {
+		return nil
+	}
+	return variants[0].Seed
 }
 
 // embedMedia fills each variant's media with one query for the page.
