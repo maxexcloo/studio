@@ -282,6 +282,11 @@ Current settings, as data: `+string(current), input.Change)
 		draft.Variations, draft.VariationSteps = written.Variations, written.VariationSteps
 	}
 	draft.Patch, draft.Ignored = capabilities.Patch(patch)
+	// The browser reads the seed as it does a job's.
+	var seed provenance.Seed
+	if json.Unmarshal(draft.Patch["seed"], &seed) == nil {
+		draft.Patch["seed"], _ = json.Marshal(seed)
+	}
 	return draft, nil
 }
 

@@ -8,6 +8,7 @@ import type {
 } from "../../api/types.gen";
 import { isLora, matchInstalledLora, stripLoraTags } from "../../app/browse/browse-prompt";
 import { OFF } from "../../app/enhance/enhance";
+import { seedOf } from "../../lib/values/seed";
 import { askAssistant } from "../../queries/models/assistant";
 import type { MediaModel } from "../../queries/models/models";
 import { referencesOf, withCharacter } from "../composer/draft/character-prompt";
@@ -93,7 +94,9 @@ export function cloneRequest(
     const n = Number(text);
     return text && Number.isFinite(n) ? n : undefined;
   };
-  const seed = number(made?.seed);
+  // Any whole number a seed may be, up to 64 bits.
+  const digits = made?.seed ?? "",
+    seed = /^\d+$/.test(digits) && BigInt(digits) < 2n ** 64n ? seedOf(digits) : undefined;
   const prompt = stripLoraTags(made?.prompt ?? "");
   const shape =
     item.width && item.height
@@ -108,7 +111,7 @@ export function cloneRequest(
     ...(character && { characters: [character.id] }),
     ...(caps.negative && made?.negative && { negative: made.negative }),
     ...(shape && { size: `${shape.w}x${shape.h}` }),
-    ...(seed !== undefined && Number.isSafeInteger(seed) && seed >= 0 && { seed }),
+    ...(seed !== undefined && { seed }),
     ...(same && !caps.fixedSteps && number(made?.steps) && { steps: number(made?.steps) }),
     ...(same && number(made?.guidance) && { guidance: number(made?.guidance) }),
     ...(kind === "image" && { count: 1 }),

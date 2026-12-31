@@ -14,7 +14,8 @@ export function matrixOf(c: CompareComparison, sides: Side[]): Matrix | undefine
   const variants = c.variants ?? [];
   const models = [...new Set(variants.map((v) => v.model))];
   const prompts = [...new Set(variants.map((v) => v.prompt))];
-  const rowOf = (v: { prompt: string; seed?: number }) => `${prompts.indexOf(v.prompt)}:${v.seed}`;
+  const rowOf = (v: { prompt: string; seed?: number | string }) =>
+    `${prompts.indexOf(v.prompt)}:${v.seed}`;
   const first = new Map(variants.map((v) => [rowOf(v), v]));
   // Its models share prompts and seeds, where existing images compared as they are share neither.
   if (first.size < 2 || !variants.some((v) => first.get(rowOf(v))!.model !== v.model))

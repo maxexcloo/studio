@@ -205,7 +205,7 @@ func Insert(ctx context.Context, tx *sql.Tx, m *Media) error {
 	m.Tags = []string{}
 	m.Plain = h3.Shown(m.Prompt)
 	m.Origin = cmp.Or(m.Origin, provenance.OriginComposer)
-	settings, err := json.Marshal(m.Settings)
+	settings, err := m.Settings.Stored()
 	if err != nil {
 		return err
 	}

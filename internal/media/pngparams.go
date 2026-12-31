@@ -48,7 +48,7 @@ func Parameters(m items.Media, name func(kind, id string) string) string {
 		add("CFG scale", strconv.FormatFloat(*s.Guidance, 'f', -1, 64))
 	}
 	if s.Seed != nil {
-		add("Seed", strconv.FormatUint(*s.Seed, 10))
+		add("Seed", s.Seed.String())
 	}
 	if m.Width > 0 && m.Height > 0 {
 		add("Size", fmt.Sprintf("%dx%d", m.Width, m.Height))

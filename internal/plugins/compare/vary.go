@@ -31,12 +31,12 @@ func (v variation) variants(provider func(kind, model string) provenance.Provide
 		var number float64
 		switch v.Axis {
 		case "seed":
-			var seed uint64
+			var seed provenance.Seed
 			if json.Unmarshal(raw, &seed) != nil {
 				return nil, errInput
 			}
 			variant.Settings.Seed = &seed
-			variant.Label = "Seed " + string(raw)
+			variant.Label = "Seed " + seed.String()
 		case "prompt":
 			if json.Unmarshal(raw, &text) != nil || strings.TrimSpace(text) == "" || len(text) > 16384 {
 				return nil, errInput
@@ -72,7 +72,7 @@ func (v variation) variants(provider func(kind, model string) provenance.Provide
 	}
 	// Variants share one seed unless the seed is what changes, so only the axis differs.
 	if v.Axis != "seed" && v.Base.Settings.Seed == nil {
-		seed := uint64(rand.Uint32())
+		seed := provenance.Seed(rand.Uint32())
 		for i := range out {
 			out[i].Settings.Seed = &seed
 		}

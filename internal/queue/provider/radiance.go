@@ -41,7 +41,7 @@ func result(job jobs.Job, request map[string]json.RawMessage, kind, mime, size s
 	sent, err := json.Marshal(request)
 	settings := provenance.SettingsOf(sent, job.References, job.LoRATriggers)
 	if seed != nil {
-		settings.Seed = seed
+		settings.Seed = (*provenance.Seed)(seed)
 	}
 	if served != "" && served != job.Model {
 		settings.Served = served

@@ -241,7 +241,7 @@ func (s *Service) writeTrailStep(ctx context.Context, a accounts.Account, input 
 			settings["negative_prompt"] = asText(input.Job.Request.Negative)
 		}
 		if input.Job.Request.Seed != nil {
-			raw, _ := json.Marshal(*input.Job.Request.Seed)
+			raw, _ := json.Marshal(uint64(*input.Job.Request.Seed))
 			settings["seed"] = raw
 		}
 		if input.Job.Request.Sampler != "" {
@@ -266,6 +266,11 @@ func (s *Service) writeTrailStep(ctx context.Context, a accounts.Account, input 
 	written := draft.Patch
 	if written == nil {
 		written = map[string]json.RawMessage{}
+	}
+	// Radiance reads the seed as a number.
+	var seed provenance.Seed
+	if json.Unmarshal(written["seed"], &seed) == nil {
+		written["seed"], _ = json.Marshal(uint64(seed))
 	}
 	prompts, run := draft.Variations, "vary:"+rand.Text()
 	if out.Varied {

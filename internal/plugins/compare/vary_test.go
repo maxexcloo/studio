@@ -20,7 +20,7 @@ func values(raw ...string) []json.RawMessage {
 }
 
 func TestOnlyTheAxisDiffers(t *testing.T) {
-	seed := uint64(7)
+	seed := provenance.Seed(7)
 	base := func() variantInput {
 		return variantInput{Kind: "image", Provider: provenance.ProviderRadiance, Model: "a", Settings: jobs.JobInput{Prompt: "gum",
 			Settings: provenance.Settings{Seed: &seed, Size: "1024x1024", LoRAs: []provenance.LoRA{{Name: "ink", Strength: 1}}}}}
@@ -32,7 +32,7 @@ func TestOnlyTheAxisDiffers(t *testing.T) {
 		second func(*variantInput)
 	}{
 		"seed": {variation{Values: values("7", "18446744073709551615")}, []string{"Seed 7", "Seed 18446744073709551615"}, func(v *variantInput) {
-			largest := ^uint64(0)
+			largest := ^provenance.Seed(0)
 			v.Settings.Seed = &largest
 		}},
 		"prompt": {variation{Values: values(`"gum"`, `"wattle"`)}, []string{"Prompt 1", "Prompt 2"}, func(v *variantInput) { v.Settings.Prompt = "wattle" }},
