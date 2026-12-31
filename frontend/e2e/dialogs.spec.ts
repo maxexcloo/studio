@@ -44,6 +44,25 @@ test("Deleting a message shuts its dialog before Studio answers @shared", async 
   await expect(reply).toBeVisible();
 });
 
+test("Deleting the open chat leaves for New Chat before Studio answers, and it can be opened again if refused @shared", async ({
+  page,
+  request,
+}) => {
+  const chat = await chatWithReply(request, "Open Gone", "Still here.");
+  await openChat(page, chat);
+  const held = await holds(page, "DELETE", `**/conversations/${chat.id}`);
+  await headerMore(page, chat.title).click();
+  await pick(page, "Delete");
+  await press(page, `Delete ${chat.title}`, "Delete");
+  await held.asked;
+  await expect(page).toHaveURL(/\/chat\/new$/);
+  await expect(page.getByRole("heading", { name: "New Chat", exact: true })).toBeVisible();
+  held.refuse();
+  await expect(refusal(page)).toBeVisible();
+  await page.getByRole("link", { name: new RegExp(`^${chat.title} `) }).click();
+  await expect(page.getByRole("heading", { name: chat.title, exact: true })).toBeVisible();
+});
+
 test("Text given to a dialog shuts it before Studio answers @shared", async ({ page, request }) => {
   const chat = await createChat(request, "Instructed");
   await openChat(page, chat);
