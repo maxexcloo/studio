@@ -98,9 +98,6 @@ func (q *Queue) save(ctx context.Context, a accounts.Account, batch []jobs.Job, 
 	if err := q.ctx.Err(); err != nil {
 		return nil, err
 	}
-	if slices.ContainsFunc(batch, paced) {
-		q.ensureFleet(ctx)
-	}
 	batchImages, refused := jobrequest.CountImages(ctx, batch)
 	defer func() {
 		if err != nil {
@@ -114,6 +111,10 @@ func (q *Queue) save(ctx context.Context, a accounts.Account, batch []jobs.Job, 
 		}
 		batch[i] = prepared
 	}
+	// Read before the lock, which every admission, cancel, move and pause takes.
+	if slices.ContainsFunc(batch, paced) {
+		q.ensureFleet(ctx)
+	}
 	q.creating.Lock()
 	defer q.creating.Unlock()
 	saved, err := create(batch)
@@ -125,9 +126,6 @@ func (q *Queue) save(ctx context.Context, a accounts.Account, batch []jobs.Job, 
 		refs[i] = job.References
 	}
 	copy(batch, saved)
-	if slices.ContainsFunc(saved, paced) {
-		q.ensureFleet(ctx)
-	}
 	if slices.ContainsFunc(saved, ownWork) {
 		q.yieldDream()
 	}
