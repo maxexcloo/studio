@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 
 import type { StoreMedia } from "../../../api/types.gen";
 import type { Model } from "../../../queries/models/models";
-import { headingParts } from "./facts";
+import { headingParts, lorasBeside } from "./facts";
 
 const media = (over: Partial<StoreMedia> = {}) =>
   ({
@@ -47,4 +47,11 @@ test("audio leads with its label and leaves out its picture's size", () => {
 
 test("an unknown size is left out", () => {
   expect(headingParts(media({ height: 0, width: 0 }), model).meta).toBe("");
+});
+
+test("a side's heading leaves out the LoRAs its name holds", () => {
+  const loras = ["0.8 Soft Glow", "1 Ink Wash"];
+  expect(lorasBeside("0.8 · Soft Glow", loras)).toEqual(["1 Ink Wash"]);
+  expect(lorasBeside("Without", loras)).toEqual(loras);
+  expect(lorasBeside(undefined, loras)).toEqual(loras);
 });

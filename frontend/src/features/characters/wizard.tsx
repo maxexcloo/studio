@@ -192,6 +192,9 @@ function Steps(props: {
   // Each opening of the chooser is its own, so what an earlier one waited for doesn't close it.
   const [choosing, setChoosing] = createSignal<{ at: Role | "source" }>();
   const [preview, setPreview] = createSignal<number | null>(null);
+  /** The pictures shown together, which one opened from among them pages through. */
+  const together = () =>
+    last() ? [...new Set(ROLES.flatMap(({ role }) => m().pictures[role] || []))] : undefined;
   // The picture it starts from is their face until another takes its place.
   const put = (at: Role | "source", id: number) => {
     if (at !== "source") return place(at, id);
@@ -470,7 +473,12 @@ function Steps(props: {
         onPick={choose(m().run, choosing())}
         onClose={() => setChoosing(undefined)}
       />
-      <ReferencePreview id={preview()} onClose={() => setPreview(null)} onDeleted={forget} />
+      <ReferencePreview
+        id={preview()}
+        ids={together()}
+        onClose={() => setPreview(null)}
+        onDeleted={forget}
+      />
     </>
   );
 }
