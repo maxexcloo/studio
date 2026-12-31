@@ -401,7 +401,7 @@ func TestAnotherAccountsWorkIsNotFound(t *testing.T) {
 		s.remember(1)
 		for _, route := range routes {
 			method, address, _ := strings.Cut(route, " ")
-			// An administrator may read anyone's job, as Unfinished Items lists them.
+			// An administrator may read this one while it waits: TestAdministratorsReadTheJobsUnfinishedItemsLists.
 			if role == accounts.Administrator && route == "GET /api/jobs/{id}" {
 				continue
 			}
@@ -650,6 +650,46 @@ func TestListsAndChangesLeaveAnotherAccountOut(t *testing.T) {
 	for _, route := range changes {
 		ask(route, accounts.User)
 		s.unchanged(1, route)
+	}
+}
+
+// An administrator reads another account's job by its ID while Unfinished Items lists it, and a finished or cleared
+// one is its owner's alone.
+func TestAdministratorsReadTheJobsUnfinishedItemsLists(t *testing.T) {
+	t.Parallel()
+	f := apitest.Studio(t, t.TempDir(), "http://127.0.0.1:1")
+	other, err := f.DB.Accounts.SignIn(t.Context(), "owner", "Owner", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[int64]bool{}
+	for _, job := range []struct {
+		status, origin, ref string
+		cleared, listed     bool
+	}{
+		{status: "queued", listed: true}, {status: "running", listed: true}, {status: "cancelling", listed: true}, {status: "failed", listed: true}, {status: "cancelled", listed: true},
+		{status: "done"}, {status: "done", cleared: true}, {status: "failed", cleared: true}, {status: "cancelled", cleared: true},
+		{status: "failed", origin: "dream", listed: true}, {status: "cancelled", origin: "dream"}, {status: "queued", origin: "dream", ref: "draft"},
+	} {
+		id := int64(len(want) + 1)
+		want[id] = job.listed
+		apitest.Exec(t, f, `INSERT INTO jobs(id,account_id,kind,model,request,status,origin,origin_ref,archived_at,created_at,updated_at) VALUES (?,?,'image','fixture','{}',?,?,?,iif(?,1,NULL),1,1)`,
+			id, other.ID, job.status, cmp.Or(job.origin, "composer"), job.ref, job.cleared)
+	}
+	listed := apitest.ReadJSON[[]struct{ ID int64 }](t, apitest.Request(t, f, "GET", "/api/admin/jobs", "", nil, 200))
+	for id, open := range want {
+		if got := slices.ContainsFunc(listed, func(job struct{ ID int64 }) bool { return job.ID == id }); got != open {
+			t.Errorf("job %d is listed %t, not %t", id, got, open)
+		}
+		status := 404
+		if open {
+			status = 200
+		}
+		apitest.Request(t, f, "GET", fmt.Sprint("/api/jobs/", id), "", nil, status).Body.Close()
+	}
+	apitest.Exec(t, f, "UPDATE jobs SET account_id=1")
+	for id := range want {
+		apitest.Request(t, f, "GET", fmt.Sprint("/api/jobs/", id), "", nil, 200).Body.Close()
 	}
 }
 

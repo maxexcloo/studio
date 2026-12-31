@@ -349,7 +349,7 @@ func (s *Store) LatestJob(ctx context.Context, account, id int64) (Job, error) {
 		AND (id = ?2 OR retry_of = ?2) ORDER BY id DESC LIMIT 1`, account, id))
 }
 
-// AnyJob reads any account's job, for an administrator.
+// AnyJob reads a job of any account's while OpenJobs lists it, for an administrator.
 func (s *Store) AnyJob(ctx context.Context, actor, id int64) (Job, error) {
 	var job Job
 	err := s.db.Read(ctx, func(tx *sql.Tx) error {
@@ -357,7 +357,7 @@ func (s *Store) AnyJob(ctx context.Context, actor, id int64) (Job, error) {
 			return err
 		}
 		var err error
-		job, err = scanJob(tx.QueryRowContext(ctx, "SELECT "+jobSummaryColumns+" FROM jobs WHERE id = ?", id))
+		job, err = scanJob(tx.QueryRowContext(ctx, "SELECT "+jobSummaryColumns+" FROM jobs WHERE id = ? AND "+openJob, id))
 		return err
 	})
 	return job, err

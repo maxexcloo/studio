@@ -594,21 +594,22 @@ func TestWhoMayAskEachRoute(t *testing.T) {
 			t.Errorf("%s asked Radiance or another server %d times before it refused %s", route, asked, caller)
 		}
 	}
+	// settle waits until what a request set going has changed all it will, so it can't pass for the next one's change.
+	settle := func() {
+		t.Helper()
+		last, same := f.state(t), 0
+		for deadline := time.Now().Add(2 * time.Second); same < 2 && time.Now().Before(deadline); {
+			time.Sleep(3 * time.Millisecond)
+			now := f.state(t)
+			if same++; now != last {
+				last, same = now, 0
+			}
+		}
+	}
 	serves := func(route, caller string) {
 		t.Helper()
 		path, body := f.ask(t, route)
 		before := f.state(t)
-		// What the route before set going may still change something, which must not count for this one.
-		if who[route] == administrators && !strings.HasPrefix(route, "GET ") {
-			for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); {
-				time.Sleep(5 * time.Millisecond)
-				now := f.state(t)
-				if now == before {
-					break
-				}
-				before = now
-			}
-		}
 		status, got := ask(route, caller, path, body)
 		if got != served {
 			t.Errorf("%s is for %s; asked by %s, it answered as to %s", route, who[route], caller, got)
@@ -616,6 +617,7 @@ func TestWhoMayAskEachRoute(t *testing.T) {
 		if who[route] != administrators || strings.HasPrefix(route, "GET ") {
 			return
 		}
+		defer settle()
 		// Radiance answers for its own dashboard.
 		if status >= 400 && !strings.Contains(route, " /admin/radiance/") {
 			t.Errorf("%s answered %s %d: give it something to do in newSomethingToChange", route, caller, status)

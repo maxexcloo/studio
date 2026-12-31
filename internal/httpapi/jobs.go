@@ -250,7 +250,7 @@ type jobID struct {
 
 func (a API) job(ctx context.Context, account accounts.Account, in jobID) (jobs.Job, error) {
 	job, err := a.DB.Jobs.Job(ctx, account.ID, in.ID)
-	// An administrator may read anyone's job, as Unfinished Items lists them.
+	// An administrator may read anyone's job while Unfinished Items lists it.
 	if errors.Is(err, sql.ErrNoRows) && account.Role == accounts.Administrator {
 		job, err = a.DB.Jobs.AnyJob(ctx, account.ID, in.ID)
 	}
