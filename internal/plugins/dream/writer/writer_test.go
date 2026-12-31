@@ -421,8 +421,8 @@ func TestWriteClipWritesTheMotionPromptForTheModel(t *testing.T) {
 		t.Fatal("a rejected extend writeClip should return false")
 	}
 	if !strings.HasPrefix(c.Prompt, h3.FirstFrame+"\n\nintegrated_multimodal_description: [Shot 1] Continuing directly from <Picture 1>") ||
-		strings.Count(c.Prompt, h3.FirstFrame) != 1 || strings.Contains(c.Prompt, "cuts to") {
-		t.Fatalf("an unwritten H3 extend clip should continue from its picture in one take:\n%s", c.Prompt)
+		strings.Count(c.Prompt, h3.FirstFrame) != 1 || strings.Contains(c.Prompt, "cuts to") || strings.Contains(c.Prompt, "leggings") {
+		t.Fatalf("an unwritten H3 extend clip should continue from its picture in one take, without the scene its source prompt tells:\n%s", c.Prompt)
 	}
 
 	// Remastering a non-H3 clip onto H3 adapts its plain-prose prompt into H3's sections.

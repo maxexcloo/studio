@@ -89,7 +89,7 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 		return err
 	}
 	if motion.Structured(brief.Prompting) && w.Opening != 0 && c.Source != "animate" {
-		c.Prompt = core.TrimPrompt(motion.Unwritten(c.Prompt))
+		c.Prompt = motion.Unwritten
 	}
 	capabilities, err := modelrecords.Capabilities(ctx, s.Store, models)
 	if err != nil {

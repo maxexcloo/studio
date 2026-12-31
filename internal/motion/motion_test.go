@@ -704,3 +704,42 @@ func TestIdeasMayTurnOnWhatSomeoneSays(t *testing.T) {
 		t.Errorf("a made-up voice was let by: %q", problem)
 	}
 }
+
+// A clip opens on its picture as it is, or the model cuts away from it at once. The writer is told so, says
+// itself what its prompt opens on that isn't there, and is asked once more over that.
+func TestAClipOpensOnWhatItsPictureShows(t *testing.T) {
+	t.Parallel()
+	picture := &items.Media{Kind: "image"}
+	if got := (Brief{Opening: picture}).Instruction(); !strings.Contains(got, "nobody and nothing it doesn't show") || !strings.Contains(got, `"not_there": [`) {
+		t.Errorf("the writer isn't held to the picture:\n%s", got)
+	}
+	if got := (Brief{Scene: "A pier."}).Instruction(); strings.Contains(got, "not_there") || strings.Contains(got, "cut away from the image") {
+		t.Errorf("a clip from words alone is held to a picture:\n%s", got)
+	}
+	if goal := (Brief{Opening: picture}).Ideas(ideas.Brief{}).Goal; !strings.Contains(goal, "that the first frame doesn't show") {
+		t.Errorf("the ideas may start with more than the picture has: %s", goal)
+	}
+	const dog = `{"prompt":"A keeper stands with a dog.","not_there":["the dog"]}`
+	for name, c := range map[string]struct {
+		opening *items.Media
+		replies []string
+		want    string
+		asks    int
+		noted   string
+	}{
+		"mended":     {picture, []string{dog, `{"prompt":"A dog trots up to the keeper.","not_there":[]}`}, "A dog trots up to the keeper.", 2, ""},
+		"not mended": {picture, []string{dog, dog}, "A keeper stands with a dog.", 2, "The prompt opens on what the picture doesn't show: the dog"},
+		"no picture": {nil, []string{dog}, "A keeper stands with a dog.", 1, ""},
+	} {
+		asks := 0
+		got, err := radiance.Write(t.Context(), nil, func(context.Context, []radiance.ChatMessage) (string, error) {
+			asks++
+			return c.replies[min(asks, len(c.replies))-1], nil
+		}, Brief{Seconds: 8, Opening: c.opening}.Check)
+		var idea provenance.PromptStep
+		got.Note(&idea)
+		if err != nil || got.Prompt != c.want || asks != c.asks || idea.Detail != c.noted {
+			t.Errorf("%s: got %q, noted %q, %v after %d asks", name, got.Prompt, idea.Detail, err, asks)
+		}
+	}
+}

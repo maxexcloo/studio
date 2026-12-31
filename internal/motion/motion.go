@@ -244,6 +244,9 @@ func (b Brief) Instruction() string {
 			add("You can't see the image: use only what its title and notes below establish.")
 		}
 	}
+	if b.Opening != nil {
+		add("The clip's first frame is the opening image itself, so the prompt opens on exactly that: its own distance, angle and framing, everyone where they are and as they are, and nobody and nothing it doesn't show. The camera and the people move on from there, and whoever or whatever else the clip needs comes in or comes about after. A prompt that opens on any other view or moment makes the model cut away from the image at once.")
+	}
 	guided := len(b.Guides) > 0
 	asksTelling := b.asksViewer(tellingAsk)
 	telling, viewer := asksTelling && !b.Decided.Silent, asksTelling || b.asksViewer(facingAsk)
@@ -363,6 +366,9 @@ non_diegetic_music: N/A, unless the theme, a modifier or the request asks for mu
 	if b.Concept != "" {
 		// It comes after the prompt, so the writer reads back what it wrote.
 		shape += `, "left_out": ["<each thing the idea has happen or be said that your prompt doesn't show, unless the theme, a modifier or the request rules it out; empty when it shows them all>"]`
+	}
+	if b.Opening != nil {
+		shape += `, "not_there": ["<each thing your prompt has in the clip's first frame that the opening image doesn't show, a person, a thing, a pose or another view; empty when there is none>"]`
 	}
 	add(prompts.JSON(shape + "}"))
 	if b.Theme != "" {
@@ -503,7 +509,9 @@ type Written struct {
 	LoRAs   []string `json:"loras,omitempty"`
 	// LeftOut is what the writer says of its own prompt: what the idea has happen that it doesn't show.
 	LeftOut events `json:"left_out,omitempty"`
-	usable  bool
+	// NotThere is what the writer says its prompt opens on that the opening picture doesn't show.
+	NotThere events `json:"not_there,omitempty"`
+	usable   bool
 	// faulted is a prompt found to have more wrong with it than what it leaves out.
 	faulted bool
 }
@@ -543,12 +551,16 @@ func (w *Written) Fault(problem, why string) string {
 	return strings.TrimSpace(problem + " " + why)
 }
 
-// Note says on the idea's step of Prompt History what a prompt used all the same leaves out of it.
+// Note says on the idea's step of Prompt History what a prompt used all the same leaves out of it, and
+// what it opens on that its picture doesn't show.
 func (w Written) Note(idea *provenance.PromptStep) {
-	if len(w.LeftOut) > 0 {
-		lost := wording.Line("The prompt leaves out of it: "+strings.Join(w.LeftOut, "; "), 240)
-		idea.Detail = strings.TrimPrefix(idea.Detail+" · "+lost, " · ")
+	note := func(lead string, things events) {
+		if len(things) > 0 {
+			idea.Detail = strings.TrimPrefix(idea.Detail+" · "+wording.Line(lead+strings.Join(things, "; "), 200), " · ")
+		}
 	}
+	note("The prompt leaves out of it: ", w.LeftOut)
+	note("The prompt opens on what the picture doesn't show: ", w.NotThere)
 }
 
 // Usable reports whether Check found the prompt good enough to use, whatever it would rather have.
@@ -595,6 +607,11 @@ func (b Brief) Check(w *Written) string {
 		w.LeftOut = nil
 	} else if len(w.LeftOut) > 0 {
 		problems = append(problems, "By your own account your prompt leaves this out of the idea: "+strings.Join(w.LeftOut, "; ")+". Write it again so that this happens too, with who and what is there.")
+	}
+	if b.Opening == nil {
+		w.NotThere = nil
+	} else if len(w.NotThere) > 0 {
+		problems = append(problems, "By your own account your prompt opens on what the opening image doesn't show: "+strings.Join(w.NotThere, "; ")+". Open on the image exactly as it is, and let that come in or come about after, or leave it out.")
 	}
 	if Structured(b.Prompting) {
 		at := 0
@@ -734,11 +751,7 @@ func (b Brief) Finish(reply string) string {
 	return h3.FirstFrame + "\n\n" + strings.TrimSpace(strings.TrimPrefix(text, h3.FirstFrame))
 }
 
-// Unwritten is the prompt of an H3 clip that opens on a picture while no writer has written one:
-// its source's prompt up to any cut or sound, as one take that continues from the picture.
-func Unwritten(prompt string) string {
-	prompt, _, _ = strings.Cut(prompt, "[Shot 2]")
-	prompt, _, _ = strings.Cut(prompt, h3.Soundscape)
-	scene := strings.Join(strings.Fields(h3.Descriptive(prompt)), " ")
-	return h3.FirstFrame + "\n\n" + h3.Description + " [Shot 1] Continuing directly from <Picture 1> in one continuous take at real-time speed: " + scene
-}
+// Unwritten is the prompt of an H3 clip that opens on a picture while no writer has written one. It
+// describes nothing but the picture itself: the words that picture or clip was made from may tell another
+// view or moment, which the model cuts to on its second frame.
+const Unwritten = h3.FirstFrame + "\n\n" + h3.Description + " [Shot 1] Continuing directly from <Picture 1> in one continuous take at real-time speed, everyone and everything in it goes on from exactly where they are, in the same place, framing, light and style."

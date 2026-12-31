@@ -37,6 +37,9 @@ func (b Brief) Ideas(base ideas.Brief) ideas.Brief {
 	if continues {
 		goal = append(goal, "Something new follows from where that clip left everyone, and nothing it showed happens again.")
 	}
+	if b.Opening != nil {
+		goal = append(goal, "Nobody and nothing is there at the start that the first frame doesn't show; whoever or whatever else an idea needs comes in or comes about.")
+	}
 	if b.Opening != nil && b.Seeing {
 		attached := "The frame it starts from is attached: go by what you see in it over what is written of it."
 		if b.SeeingEnd {
