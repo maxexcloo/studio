@@ -1,3 +1,5 @@
+// Package media keeps the gallery's files on disk: taking them in, the copies made from them (thumbnails, display
+// copies, frames, waveforms), what their metadata says, clip edits, export and removal.
 package media
 
 import (

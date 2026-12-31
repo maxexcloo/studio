@@ -1,3 +1,5 @@
+// Package events tells an account's open screens, and Studio's own parts, that something changed. Each kind of
+// event is declared once with the payload it carries.
 package events
 
 import (

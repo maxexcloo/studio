@@ -1,3 +1,5 @@
+// Package cloud makes images and videos, and answers as text models, through a cloud gateway: which models it offers,
+// its limits and spending, and when a job goes to a local model instead.
 package cloud
 
 import (
