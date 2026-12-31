@@ -300,6 +300,7 @@ export const PARTS: Record<string, Record<string, Part>> = {
         "model-list",
         "model-select",
         "profile",
+        "thinking",
         "unreviewed",
       ],
     },
