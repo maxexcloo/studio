@@ -105,7 +105,7 @@ func TestABatchLeavesOutWhatItsRequestGoesAgainst(t *testing.T) {
 						st.text("Queued.")
 						return
 					}
-					st.call("one", generateArgs(map[string]any{"set_aside": test.aside, "prompts": []string{pictures[0], pictures[0]}}))
+					st.call("one", generateArgs(map[string]any{"set_aside": append(slices.Clone(test.aside), "nothing of theirs"), "prompts": []string{pictures[0], pictures[0]}}))
 					st.end()
 				},
 			}
@@ -125,7 +125,7 @@ func TestABatchLeavesOutWhatItsRequestGoesAgainst(t *testing.T) {
 			var kept string
 			if err := f.DB.Read(t.Context(), func(tx *sql.Tx) error {
 				return tx.QueryRow("SELECT group_concat(DISTINCT set_aside) FROM jobs").Scan(&kept)
-			}); err != nil || strings.Contains(kept, phrase) != (test.aside != nil) {
+			}); err != nil || strings.Contains(kept, phrase) != (test.aside != nil) || strings.Contains(kept, "nothing of theirs") {
 				t.Errorf("the jobs set aside %s: %v", kept, err)
 			}
 		})

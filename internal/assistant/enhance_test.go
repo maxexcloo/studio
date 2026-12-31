@@ -176,3 +176,19 @@ func TestAJobsWriterIsNotToldWhatItsRequestSetsAside(t *testing.T) {
 		}
 	}
 }
+
+// A negative prompt lists what to keep out, so its writer is told nothing Taste always includes.
+func TestANegativePromptsWriterIsToldOfNoAlwaysWord(t *testing.T) {
+	t.Parallel()
+	s, a, asked := tasted(t, `{"text":"blur, watermark"}`)
+	upstream := httptest.NewServer(radiancefake.New())
+	t.Cleanup(upstream.Close)
+	s.Radiance = radiance.New(upstream.URL, "")
+	a.Access.Features["promptAssistant"] = true
+	if _, err := s.Assist(t.Context(), a, Input{Action: "negative", Model: "cloud/talker", Prompt: "a red shed"}); err != nil {
+		t.Fatal(err)
+	}
+	if system := (*asked)[0][0].Content; strings.Contains(system, "film grain") || !strings.Contains(system, "hats") {
+		t.Errorf("told %s", system)
+	}
+}

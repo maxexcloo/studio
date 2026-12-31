@@ -38,6 +38,14 @@ func (s *Service) changing(ctx context.Context, account int64, own ...string) (s
 	return s.writingWith(ctx, account, "writing", taste.Steering.Limits, own)
 }
 
+// avoiding is Writing for a writer of what to keep out of a picture, which sees nothing Taste always includes.
+func (s *Service) avoiding(ctx context.Context, account int64, own ...string) (steering string, unwanted func(prompt string) string, err error) {
+	return s.writingWith(ctx, account, "writing", func(all taste.Steering) taste.Steering {
+		all.Always = taste.Side{}
+		return all.Sampled(Seeded(), SampledTaste)
+	}, own)
+}
+
 type setAsideKey struct{}
 
 // settingAside is ctx for writing a prompt whose request goes against some of Taste's Always words, which its

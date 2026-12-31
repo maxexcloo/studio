@@ -317,9 +317,12 @@ func (s *Service) Assist(ctx context.Context, a accounts.Account, input Input) (
 	limited := input.Action == "fix" || levelOff || adapting || input.TemplateID == tidyStyle
 	var steering string
 	var unwanted func(prompt string) string
-	if limited {
+	switch {
+	case limited:
 		steering, unwanted, err = s.changing(ctx, a.ID, input.Prompt, input.Context, styles)
-	} else {
+	case input.Action == "negative":
+		steering, unwanted, err = s.avoiding(ctx, a.ID, input.Prompt, input.Context)
+	default:
 		steering, unwanted, err = s.Writing(ctx, a.ID, area, input.Prompt, input.Context, styles)
 	}
 	if err != nil {
