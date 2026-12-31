@@ -26,6 +26,8 @@ import {
   chooseModel,
   composer,
   draft,
+  noteSent,
+  noteTyped,
   randomSeed,
   revision,
   updateDraft,
@@ -293,6 +295,7 @@ export function useGenerate() {
         const putBack = () => {
           if (composer[kind].prompt || editingPrompt() || varyingPrompt()) return;
           updateDraft(typed, kind);
+          noteTyped(kind);
           restoreMode();
         };
         const answered = onAccountReset(() => {
@@ -352,6 +355,7 @@ export function useGenerate() {
       inFlight = false;
       setSending(false);
     }
+    noteSent(kind);
     setSent(true);
     setTimeout(() => setSent(false), SENT_FOR);
     return true;

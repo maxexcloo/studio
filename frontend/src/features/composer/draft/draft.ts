@@ -145,7 +145,8 @@ export const [composer, setComposer] = createStore<{ kind: Kind } & Record<Kind,
   video: filled("video", saved.video),
   audio: filled("audio", saved.audio),
 });
-shareDrafts(composer, filled, (theirs) => {
+/** Notes a draft's prompt as typed in this tab, or sent from it (`saved-draft.ts`). */
+export const { typed: noteTyped, sent: noteSent } = shareDrafts(composer, filled, (theirs) => {
   setComposer((c) => {
     Object.assign(c, theirs);
   });
