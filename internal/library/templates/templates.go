@@ -128,6 +128,7 @@ const (
 	GroupAction TemplateGroup = "Action & Story"
 	GroupCamera TemplateGroup = "Camera"
 	GroupFix    TemplateGroup = "Fix"
+	GroupNext   TemplateGroup = "What Happens Next"
 	GroupOutfit TemplateGroup = "Outfit & Pose"
 	GroupPeople TemplateGroup = "People"
 	GroupScene  TemplateGroup = "Scene"
@@ -137,12 +138,12 @@ const (
 
 // Choices lists every TemplateGroup.
 func (TemplateGroup) Choices() []TemplateGroup {
-	return []TemplateGroup{GroupAction, GroupCamera, GroupFix, GroupOutfit, GroupPeople, GroupScene, GroupSocial, GroupStyle}
+	return []TemplateGroup{GroupAction, GroupCamera, GroupFix, GroupNext, GroupOutfit, GroupPeople, GroupScene, GroupSocial, GroupStyle}
 }
 
 // folders are the groups a kind of template may sit under.
 var folders = map[string][]TemplateGroup{
-	"animate": {GroupAction, GroupCamera, GroupPeople, GroupSocial},
+	"animate": {GroupAction, GroupCamera, GroupNext, GroupPeople, GroupSocial},
 	"change":  {GroupFix, GroupOutfit, GroupScene, GroupSocial, GroupStyle},
 }
 
@@ -258,7 +259,14 @@ func Find(ctx context.Context, db *store.Store, a accounts.Account, kind, id str
 	return style, nil
 }
 
-// Allows reports whether a change template may be used for an action (edit or recreate).
+// ActionAnimate and ActionExtend are what an Animate template that names its actions is for: images or clips.
+const (
+	ActionAnimate = "animate"
+	ActionExtend  = "extend"
+)
+
+// Allows reports whether a template may be used for an action: edit or recreate for a change
+// template, animate or extend for an Animate one.
 func (s Template) Allows(action string) bool {
 	return len(s.Actions) == 0 || slices.Contains(s.Actions, action)
 }

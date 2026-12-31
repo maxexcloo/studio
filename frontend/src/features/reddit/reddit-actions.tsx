@@ -44,6 +44,7 @@ import {
 } from "../composer/draft/draft";
 import { useAddToProject, type ToAdd } from "../items/send/add-to-project";
 import { useIterateRow } from "../items/send/iterate-row";
+import { redditQueries } from "./cache";
 import {
   importRedditMedia,
   type RedditBookmark,
@@ -265,8 +266,21 @@ export function useReddit() {
   const toProject = useAddToProject();
   const toCharacter = useCharacterRow();
   const toIterate = useIterateRow();
+  /** The LoRAs and models a post says it used: its shown image's own, else what its text says. */
+  const usedBy = async (p: RedditPost) => {
+    const first = p.media?.[0];
+    const file =
+      first?.kind === "image"
+        ? await queryClient.fetchQuery(redditQueries.metadata(first.path)).then(
+            (r) => r.metadata,
+            () => null,
+          )
+        : null;
+    return (file ?? p.metadata)?.resources ?? [];
+  };
   /** Posts to add to a project, each with its images and videos imported as it is added. */
   const postsToAdd = (posts: RedditPost[]): ToAdd => ({
+    used: () => Promise.all(posts.map(usedBy)),
     title: posts[0]?.title ?? "",
     prompts: posts.map((p) => p.metadata?.prompt || p.title),
     sources: () =>

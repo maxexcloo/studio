@@ -10,9 +10,9 @@ export function matches(text: string, q: string) {
 }
 
 /** A search's text as typed and, a moment after typing stops, trimmed for the query it runs. */
-export function createSearch() {
-  const [typed, setTyped] = createSignal("");
-  const [q, setQ] = createSignal("");
+export function createSearch(start = "") {
+  const [typed, setTyped] = createSignal(start);
+  const [q, setQ] = createSignal(start);
   let timer = 0;
   onCleanup(() => clearTimeout(timer));
   const type = (v: string) => {

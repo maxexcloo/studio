@@ -30,15 +30,31 @@ const KINDS = { loras: "lora", models: "model" } as const;
  * New File's dialog, which downloads a link or uploads a file onto Radiance's disks; with a kind,
  * New LoRA's or New Model's, which installs into that kind's folder. A link into the LoRAs or
  * Models folder installs through Library, a Civitai one with its details, shown before it starts.
+ * With an offer it asks about one thing something else needs, starting from where that is.
  */
-export function AddFile(props: { open: boolean; onClose: () => void; kind?: "lora" | "model" }) {
+export function AddFile(props: {
+  open: boolean;
+  onClose: () => void;
+  kind?: "lora" | "model";
+  offer?: {
+    title: string;
+    note: string;
+    /** A link, or words to search for. */
+    from: string;
+    /** Goes on to what is asked about next, once this one is sent. */
+    next: () => void;
+    skip: () => void;
+    /** Its file, once that is uploaded or its download starts, or nothing where it couldn't. */
+    installed: (file?: { name: string }) => void;
+  };
+}) {
   const download = useDownload();
   const install = useInstall();
   const upload = useUploadFile();
   const me = useMe();
   const mine = useMine();
   // The field takes a link, or words to search Civitai and Hugging Face for.
-  const [url, q, setUrl] = createSearch();
+  const [url, q, setUrl] = createSearch(untrack(() => props.offer?.from));
   const searched = () => (q() && !/^https?:\/\//.test(q()) ? q() : undefined);
   const [file, setFile] = createSignal<File | null>(null);
   const [picked, setFolder] = createSignal("loras");
@@ -106,6 +122,7 @@ export function AddFile(props: { open: boolean; onClose: () => void; kind?: "lor
   const valid = () => file() !== null || (/^https?:\/\/\S+$/.test(url()) && !problem());
   // Each carries on in Activity, which shows its progress and any failure.
   const submit = () => {
+    const offer = props.offer;
     const chosen = file(),
       v = version(),
       to = kind();
@@ -113,8 +130,11 @@ export function AddFile(props: { open: boolean; onClose: () => void; kind?: "lor
       const named = name() || chosen.name;
       // Activity shows its progress; a notice tells when it lands, wherever the person is.
       upload.mutate({ directory: folder(), modelDir: modelDir(), name: named, file: chosen }).then(
-        () => toast.success(`${fileTitle(named)} is ready`),
-        () => {},
+        () => {
+          toast.success(`${fileTitle(named)} is ready`);
+          offer?.installed({ name: named });
+        },
+        () => offer?.installed(),
       );
     } else if (installing() && to)
       install
@@ -126,7 +146,7 @@ export function AddFile(props: { open: boolean; onClose: () => void; kind?: "lor
           kind: to,
           modelDir: modelDir(),
         })
-        .catch(() => {});
+        .then(offer?.installed, () => offer?.installed());
     else
       download
         .mutate({
@@ -135,18 +155,21 @@ export function AddFile(props: { open: boolean; onClose: () => void; kind?: "lor
           modelDir: modelDir(),
           name: name() || undefined,
         })
-        .catch(() => {});
+        .then(offer?.installed, () => offer?.installed());
   };
   return (
     <Modal
       open={props.open}
       onOpenChange={(open) => !open && props.onClose()}
-      title={as() === "model" ? "New Model" : as() === "lora" ? "New LoRA" : "New File"}
+      title={
+        props.offer?.title ??
+        (as() === "model" ? "New Model" : as() === "lora" ? "New LoRA" : "New File")
+      }
       size="md"
       footer={
         <DialogFooter>
-          <Button variant="tertiary" onClick={props.onClose}>
-            Cancel
+          <Button variant="tertiary" onClick={props.offer?.skip ?? props.onClose}>
+            {props.offer ? "Skip" : "Cancel"}
           </Button>
           <Button type="submit" form={form} disabled={!valid()}>
             {file() ? "Upload" : installing() ? "Install" : "Download"}
@@ -159,9 +182,10 @@ export function AddFile(props: { open: boolean; onClose: () => void; kind?: "lor
         class="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
-          if (props.open) closeThen(props.onClose, submit);
+          if (props.open) closeThen(props.offer?.next ?? props.onClose, submit);
         }}
       >
+        <Show when={props.offer?.note}>{(note) => <p class="text-sm text-muted">{note()}</p>}</Show>
         <Show
           when={file()}
           fallback={
@@ -193,16 +217,19 @@ export function AddFile(props: { open: boolean; onClose: () => void; kind?: "lor
                           <p class="min-w-0 flex-1 text-sm text-muted">
                             No model here runs {base()} LoRAs yet
                           </p>
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            onClick={() => {
-                              setAs("model");
-                              setUrl(base());
-                            }}
-                          >
-                            Find a Model
-                          </Button>
+                          {/* An offer asks about the model on its own. */}
+                          <Show when={!props.offer}>
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => {
+                                setAs("model");
+                                setUrl(base());
+                              }}
+                            >
+                              Find a Model
+                            </Button>
+                          </Show>
                         </div>
                       )}
                     </Show>

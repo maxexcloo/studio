@@ -8,8 +8,8 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/gallery"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
+	"github.com/maxexcloo/studio/internal/llm/seeing"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
@@ -133,14 +133,14 @@ func (s *Service) CharacterFaults(ctx context.Context) (share func(model string)
 	}, err
 }
 
-func (s *Service) look(ctx context.Context, a accounts.Account, vision, role, appearance string, picture items.Media) (gallery.Seen, error) {
+func (s *Service) look(ctx context.Context, a accounts.Account, vision, role, appearance string, picture items.Media) (seeing.Seen, error) {
 	image, err := s.Media.ThumbnailURL(picture, 1<<20)
 	if err != nil {
-		return gallery.Seen{}, err
+		return seeing.Seen{}, err
 	}
 	ctx, cancel := context.WithTimeout(radiance.WithBackground(choosing.WithAccount(ctx, a)), writer.WriterWait)
 	defer cancel()
-	return gallery.LookAtCharacter(ctx, s.Radiance, vision, role, appearance, image)
+	return seeing.Eye{Server: s.Radiance, Model: vision}.Character(ctx, role, appearance, image)
 }
 
 // lookLater notes a look that failed, which counts unless Radiance was only busy, and answers when
@@ -165,7 +165,7 @@ func (s *Service) lookLater(ctx context.Context, media int64, busy bool, now tim
 // it leaves the character for a card of its own, which Discards lists as Dream's own Glitch, so it
 // teaches nothing and the character can be judged, undone or dropped without it. The first of a role
 // is made again, and leaves that one alone to count towards the day's limit.
-func (s *Service) keepLook(ctx context.Context, account int64, c wire.Card, job wire.CardJob, media int64, seen gallery.Seen, now time.Time) error {
+func (s *Service) keepLook(ctx context.Context, account int64, c wire.Card, job wire.CardJob, media int64, seen seeing.Seen, now time.Time) error {
 	var aside int64
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO dream_quality(media_id,whole,fault) VALUES (?,?,?)

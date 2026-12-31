@@ -59,8 +59,8 @@ export const templateGroups = (
   ];
 };
 
-/** Whether a change template may run for an action; one naming no actions allows both. */
-export const allows = (s: LibraryTemplate, action: "edit" | "recreate") =>
+/** Whether a template may run for an action, Edit or Recreate, or Animate an image or Extend a clip; one naming no actions allows both. */
+export const allows = (s: LibraryTemplate, action: "animate" | "edit" | "extend" | "recreate") =>
   !s.actions?.length || s.actions.includes(action);
 
 /** Whether a video model has what a modifier needs of it. */

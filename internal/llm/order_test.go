@@ -16,7 +16,7 @@ const module = "github.com/maxexcloo/studio/internal/"
 
 // parts are the packages all language-model work belongs in, in the order they may import one another, each only
 // those before it.
-var parts = []string{"asking", "choosing", "h3", "prompts", "target", "taste", "ideas", "motion", "rewriting"}
+var parts = []string{"asking", "choosing", "h3", "prompts", "target", "taste", "ideas", "motion", "rewriting", "seeing"}
 
 // below is all else of Studio a part may import. So none knows a plugin, a queue, a route or a tool, and what
 // one needs of those it is handed.
@@ -30,14 +30,10 @@ var outside = map[string]string{
 	"assistant/assistant.go":             "a project's words and changes to a draft, for suggesting and naming",
 	"assistant/character.go":             "a character, for ideas",
 	"assistant/loras.go":                 "which LoRAs suit a prompt, for suggesting",
-	"assistant/moodboard.go":             "what a board's pictures share, for seeing",
 	"assistant/next_steps.go":            "what to make next from an item, for suggesting",
 	"assistant/parts.go":                 "a long clip's parts, for motion",
-	"assistant/recreate.go":              "a prompt read from a picture, for seeing",
 	"assistant/shots.go":                 "a storyboard, for motion",
-	"benchmark/mediabench.go":            "a score of a picture, for seeing",
-	"gallery/character.go":               "whether a picture shows a character as its card asks, for seeing",
-	"gallery/gallery.go":                 "a caption and an outline, for seeing and naming",
+	"gallery/gallery.go":                 "an outline, for naming",
 	"library/templates/choice.go":        "which template suits a picture, for suggesting",
 	"library/writer/details.go":          "a LoRA's details, for suggesting",
 	"plugins/chat/answering/answer.go":   "a chat's reply, for conversing",
@@ -47,9 +43,7 @@ var outside = map[string]string{
 	"plugins/chat/writer/runname.go":     "a run's name, for naming",
 	"plugins/chat/writer/summary.go":     "what a chat's older messages said, for conversing",
 	"plugins/chat/writer/title.go":       "a chat's title, for naming",
-	"plugins/dream/generate/saved.go":    "what a saved picture shows, for seeing",
 	"plugins/dream/proposals/drafts.go":  "a project's brief, for suggesting",
-	"plugins/dream/quality/quality.go":   "a review of a picture, for seeing",
 	"plugins/dream/worker/characters.go": "a character, for ideas",
 	"plugins/dream/writer/change.go":     "a prompt with one change, for rewriting",
 	"plugins/dream/writer/clip.go":       "a clip's prompt from its picture, for motion",

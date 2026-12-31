@@ -64,6 +64,9 @@ const InstallSheet = lazy(() => import("./install").then((m) => ({ default: m.In
 const NewProjectForm = lazy(() =>
   import("../dream/projects/new-project").then((m) => ({ default: m.NewProjectForm })),
 );
+const ProjectDownloads = lazy(() =>
+  import("../library/files/project-downloads").then((m) => ({ default: m.ProjectDownloads })),
+);
 const ReportDialog = lazy(() =>
   import("../viewer/dialogs/report").then((m) => ({ default: m.ReportDialog })),
 );
@@ -301,6 +304,7 @@ function Shell(props: { children: JSX.Element }) {
       <Loading fallback={null}>
         <ReportDialog />
         <NewProjectForm />
+        <ProjectDownloads />
         <CharacterWizard />
         <Dialogs />
         <ShortcutsSheet />

@@ -1,4 +1,4 @@
-import { createMemo, createSignal, Errored, For, Loading, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, Errored, For, Loading, Show } from "solid-js";
 
 import type { RadianceChatCall, StoreJob } from "../../../api/types.gen";
 import { toolTitle } from "../../../app/tools/words";
@@ -16,6 +16,10 @@ import { Links } from "./links";
 import { useChatTools } from "./queries";
 import { ChatMedia, ToolDetails } from "./tool-view";
 import { fold } from "./unfolded";
+import { WrittenPrompt } from "./written-prompt";
+
+/** The calls seen running here, so a chat opened later asks nothing about its old prompts. */
+const watched = new Set<string>();
 
 /**
  * One tool call in a reply: a call that makes something as one card of what it made with and
@@ -53,6 +57,19 @@ export function Tool(props: {
     if (outcome().error) return "failed";
     return "done";
   };
+  const call = () => `${props.conversation}:${props.callId}`;
+  createEffect(
+    () => (props.result === undefined ? call() : undefined),
+    (running) => {
+      if (running) watched.add(running);
+    },
+  );
+  /** A prompt just written, or one unfolded to be read. */
+  const wrote = () =>
+    props.name === "rewrite_prompt" &&
+    !outcome().error &&
+    (open() || watched.has(call())) &&
+    props.result;
   const detail = () => outcome().error ?? "";
   // Media a call found rather than made; what it made shows below, unfolded.
   const found = () => (isGeneration() ? [] : outcome().media);
@@ -153,6 +170,11 @@ export function Tool(props: {
             </Errored>
           </Show>
         </Fold>
+        <Show when={wrote()}>
+          {(result) => (
+            <WrittenPrompt arguments={props.arguments} result={result()} writers={props.writers} />
+          )}
+        </Show>
         <Show when={props.chat}>
           {(chat) => (
             <Errored fallback={null}>

@@ -127,9 +127,6 @@ func JSON(shape string) string {
 	return "Reply with JSON only: " + shape + "."
 }
 
-// DescribeImage has a vision model describe an image that came without its prompt, for a writer to work from.
-const DescribeImage = `Describe this image for someone who will write a prompt to recreate it with an image generation model: everything that makes it look as it does, from who and what is shown to how it is framed, lit and made. Note any legible text exactly. Describe only what is visible, in plain prose of at most 250 words.`
-
 // Content says how sensual or explicit a prompt may be: freely for an account with Uncensored
 // Models, and only as much as asked otherwise.
 func Content(explicit bool) string {

@@ -9,6 +9,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/rewriting"
+	"github.com/maxexcloo/studio/internal/llm/seeing"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -162,7 +163,7 @@ func (s *Service) Edit(ctx context.Context, a accounts.Account, input EditInput)
 // unless one is named. The result joins the image's versions; the image itself stays as it is.
 func (s *Service) editArea(ctx context.Context, a accounts.Account, item items.Media, input EditInput) (editResult, error) {
 	prompt := strings.TrimSpace(input.Change)
-	if item.Kind != "image" || input.Mode != "edit" || prompt == "" || len([]rune(prompt)) > maxRepair || !input.Area.valid() {
+	if item.Kind != "image" || input.Mode != "edit" || prompt == "" || len([]rune(prompt)) > seeing.MaxRepair || !input.Area.valid() {
 		return editResult{}, plugin.ToolError{Message: "An area is part of an image, in percent, edited with a change that says what to change there"}
 	}
 	model, err := s.AreaModel(ctx, a, item, input.GenerationModel)

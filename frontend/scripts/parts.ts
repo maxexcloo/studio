@@ -286,6 +286,7 @@ export const PARTS: Record<string, Record<string, Part>> = {
         "characters",
         "handover",
         "new-project",
+        "project-downloads",
         "record-editor",
         "report",
         "storyboard-draft",
@@ -334,7 +335,7 @@ export const PARTS: Record<string, Record<string, Part>> = {
     },
     loras: {
       job: "The LoRAs chip: the LoRAs to choose from, their ratings and the stack of those chosen.",
-      open: ["lora-rating"],
+      open: ["lora-rating", "suggested-loras"],
     },
     prompt: {
       job: "How the prompt comes to be: Enhance, the assistant's proposals, recent prompts, Recreate With AI and Iterate's trail.",
@@ -540,7 +541,7 @@ export const PARTS: Record<string, Record<string, Part>> = {
     },
     files: {
       job: "Administration › Files, New File and its search of Civitai and Hugging Face, and Radiance's own file of the models it serves.",
-      open: ["files", "fleet-queries", "radiance-config"],
+      open: ["files", "fleet-queries", "project-downloads", "radiance-config"],
     },
     loras: {
       job: "Administration › LoRAs, and what it does to them: filling in details, checking each not reviewed, testing strengths and bulk actions.",

@@ -166,7 +166,7 @@ function Body(props: { project: DreamProject }) {
           />
           <SwitchRow
             label="Add & Try by Itself"
-            hint="Installs what's added and tries it first."
+            hint="Offers to install what additions need, and tries new LoRAs first."
             checked={!p().tryOff}
             onChange={(on) => edit(p(), { tryOff: !on })}
           />

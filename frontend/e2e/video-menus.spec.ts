@@ -75,3 +75,36 @@ test("Check Prompt can be cancelled while its prompt is written, and the next sh
   await next.answer();
   await expect(prompt).toHaveValue("the kite dives to the sand");
 });
+
+test("A clip's Extend offers what happens next and ideas of its own, an image's Animate doesn't @shared", async ({
+  page,
+  request,
+}) => {
+  const [clip] = (
+    await generate(request, { prompt: unique("A creek in flood") }, "done", {
+      kind: "video",
+      model: "fixture-video",
+    })
+  ).results;
+  const [image] = (await generate(request, { prompt: unique("A creek at rest") })).results;
+  await page.route(/\/api\/assistant\/next-steps\/\d+\?.*mode=animate/, (route) =>
+    route.fulfill({
+      json: { motion: [{ label: "Bank Gives Way", request: "The bank slides into the water." }] },
+    }),
+  );
+  await open(page, `/videos/${clip}`);
+  await viewerReady(page);
+  await viewerAction(page, "Extend");
+  await expect(
+    page.getByRole("menuitem", { name: "What Happens Next", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /^Bank Gives Way/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await open(page, `/images/${image}`);
+  await viewerReady(page);
+  await viewerAction(page, "Animate");
+  await expect(page.getByRole("menuitem", { name: /^Bank Gives Way/ })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "What Happens Next", exact: true })).toHaveCount(
+    0,
+  );
+});

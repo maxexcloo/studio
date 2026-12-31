@@ -14,7 +14,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/maxexcloo/studio/internal/llm/asking"
+	"github.com/maxexcloo/studio/internal/llm/seeing"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/statistics"
@@ -162,35 +162,16 @@ func (r *Runner) score(ctx context.Context, vision string, video bool, runs []be
 	if err != nil {
 		return err
 	}
+	asked := make([]seeing.Criterion, len(criteria))
+	for i, c := range criteria {
+		asked[i] = seeing.Criterion{Key: c.key, Means: c.means}
+	}
 	for i, made := range outputs {
 		images, err := stills(ctx, video, made)
 		if err != nil {
 			return err
 		}
-		shown := "The image was made from this prompt: "
-		if video {
-			shown = "These frames, in order, are from one video made from this prompt: "
-		}
-		instruction := shown + runs[i].Prompt + "\n\nScore it from 0 (unusable) to 10 (flawless) on each of:\n"
-		example := []string{}
-		for _, c := range criteria {
-			instruction += "- " + c.key + ": " + c.means + "\n"
-			example = append(example, `"`+c.key+`":7.5`)
-		}
-		instruction += "\nBe strict and use the whole scale: 5 is ordinary, 9 is rare. Reply with JSON only: {" + strings.Join(example, ",") + "}"
-		scores, err := asking.Write(asking.Because(asking.WithJob(ctx, "benchmark"), vision, statistics.ReasonVision),
-			[]radiance.ChatMessage{{Role: "user", Content: instruction, Images: images}},
-			func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
-				reply, err := asking.Ask(asking.WithReasoningEffort(asking.Fit(ctx, card), "none"), r.radiance, vision, messages, nil, nil)
-				return reply.Content, err
-			}, func(scores *map[string]float64) string {
-				for _, c := range criteria {
-					if score, ok := (*scores)[c.key]; !ok || score < 0 || score > 10 {
-						return "Give " + c.key + " a number from 0 to 10."
-					}
-				}
-				return ""
-			})
+		scores, err := seeing.Eye{Server: r.radiance, Model: vision}.Score(ctx, card, runs[i].Prompt, video, images, asked)
 		if err != nil {
 			return err
 		}

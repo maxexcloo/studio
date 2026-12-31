@@ -18,6 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
+	"github.com/maxexcloo/studio/internal/llm/seeing"
 	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -32,7 +33,6 @@ import (
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
-	"github.com/maxexcloo/studio/internal/store/statistics"
 	"github.com/maxexcloo/studio/internal/upkeep"
 	"github.com/maxexcloo/studio/internal/wording"
 )
@@ -249,7 +249,7 @@ func (s *Service) look(a accounts.Account, card int64, item plugin.Saved, import
 		return "", err
 	}
 	vision := s.Vision()
-	ctx, cancel := context.WithDeadline(asking.Because(asking.WithJob(choosing.WithAccount(s.Context, a), "saved"), vision, statistics.ReasonVision), created.Add(lookWithin))
+	ctx, cancel := context.WithDeadline(asking.WithJob(choosing.WithAccount(s.Context, a), "saved"), created.Add(lookWithin))
 	defer cancel()
 	var image string
 	if imported != nil {
@@ -270,14 +270,10 @@ func (s *Service) look(a accounts.Account, card int64, item plugin.Saved, import
 		}
 		ctx, cancel := context.WithTimeout(ctx, writer.WriterWait)
 		defer cancel()
-		reply, err := asking.See(ctx, s.Radiance, vision, prompts.DescribeImage, []string{image})
-		seen = strings.TrimSpace(radiance.WithoutThinking(reply))
+		seen, err = seeing.Eye{Server: s.Radiance, Model: vision}.Describe(ctx, image)
 		return err
 	}); err != nil {
 		return "", err
-	}
-	if asking.Declined(seen, nil) {
-		return "", radiance.ErrRefused
 	}
 	return wording.Truncate(seen, seenCharacters), nil
 }

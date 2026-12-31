@@ -347,7 +347,7 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 	if m := shotCount.FindStringSubmatch(system); m != nil {
 		parts = []string{writtenShots(m[1], system)}
 	}
-	// "fixture:tool" calls search; "fixture:tool <name> <arguments>" calls the named tool, and
+	// "fixture:tool" calls search; "fixture:tool <name> <arguments>" calls the named tool, offered or named, and
 	// "fixture:tools <count> <name> <arguments>" calls it count times at once,
 	// each with its number, from 1, for "fixture:nth" in the arguments.
 	name, arguments, count := "search", `{"query":"fixture"}`, 1
@@ -365,6 +365,10 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 		for _, definition := range input.Tools {
 			tool = tool || definition.Function.Name == name
 		}
+		// Chat takes a call to one it only names, without its being found first.
+		_, named, _ := strings.Cut(system, "available via find_tools: ")
+		named, _, _ = strings.Cut(named, ".")
+		tool = tool || slices.Contains(strings.Split(named, ", "), name)
 	}
 	calls, given := make([]any, count), make([]string, count)
 	for i := range calls {

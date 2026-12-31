@@ -13,8 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/generation"
 	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/llm/asking"
-	"github.com/maxexcloo/studio/internal/llm/choosing"
-	"github.com/maxexcloo/studio/internal/llm/prompts"
+	"github.com/maxexcloo/studio/internal/llm/seeing"
 	"github.com/maxexcloo/studio/internal/llm/target"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -185,46 +184,24 @@ func (s *Service) boardLook(ctx context.Context, a accounts.Account, models []ra
 	if err != nil {
 		return err
 	}
-	type made struct {
-		Caption string `json:"caption,omitempty"`
-		Prompt  string `json:"prompt,omitempty"`
-	}
-	told := make([]made, len(items))
+	pinned := make([]seeing.Pinned, len(items))
 	images := make([]string, 0, len(items))
 	for i, m := range items {
-		told[i] = made{prompts.MenuText(m.Caption, 600), prompts.MenuText(m.Prompt, 1200)}
+		pinned[i] = seeing.Pinned{Caption: m.Caption, Prompt: m.Prompt}
 		if image, err := s.Media.ThumbnailURL(m, 1<<20); err == nil {
 			images = append(images, image)
 		}
 	}
-	text, err := json.Marshal(told)
+	told, err := seeing.Told(pinned)
 	if err != nil {
 		return err
 	}
-	steering, unwanted, err := s.Writing(ctx, a.ID, "writing", string(text))
+	steering, unwanted, err := s.Writing(ctx, a.ID, "writing", told)
 	if err != nil {
 		return err
 	}
-	instruction := prompts.Lines(`You find the look a set of pictures share, for making more like them. The user message lists each picture's caption and the prompt that made it, as data, with the pictures themselves where you are given them. Keep to what most of them have in common and leave out what only one shows.`,
-		`"name" is a title of two to four words. "brief" is one or two sentences on what they show. "look" is how they are made to look, in at most 40 words separated by commas. "prompt" is a new prompt for the image model `+out.Model+` with a fresh subject that belongs among them, rendered in that look, as the model's prompting guide asks when there is one. `+prompts.Craft,
-		prompts.JSON(`{"name": "<title>", "brief": "<what they show>", "look": "<shared style>", "prompt": "<new prompt>"}`),
-		about) + steering
-	type reply struct{ Name, Brief, Look, Prompt string }
-	check := func(r *reply) string {
-		r.Name, r.Brief, r.Look, r.Prompt = prompts.MenuText(r.Name, 80), prompts.MenuText(r.Brief, 1000), prompts.MenuText(r.Look, 600), strings.TrimSpace(r.Prompt)
-		if r.Name == "" || r.Brief == "" || r.Look == "" || r.Prompt == "" || len(r.Prompt) > 16384 {
-			return `Your reply needs a usable "name", "brief", "look" and "prompt".`
-		}
-		return unwanted(r.Look + ". " + r.Prompt)
-	}
-	blind := prompts.Written(a, instruction, string(text))
-	seeing := slices.Clone(blind)
-	seeing[1].Images = images
-	if len(images) == 0 {
-		seeing = nil
-	}
-	parsed, err := choosing.InOrder(ctx, s.Texts(), a, choosing.Request{Seeing: seeing, Blind: blind}, check)
-	out.Name, out.Brief, out.Look, out.Prompt = parsed.Name, parsed.Brief, parsed.Look, parsed.Prompt
+	look, err := s.reader(a).Board(ctx, seeing.Board{Told: told, Images: images, Model: out.Model, About: about, Steering: steering, Unwanted: unwanted})
+	out.Name, out.Brief, out.Look, out.Prompt = look.Name, look.Brief, look.Look, look.Prompt
 	return err
 }
 

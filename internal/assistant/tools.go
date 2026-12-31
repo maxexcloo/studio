@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
 	"github.com/maxexcloo/studio/internal/llm/rewriting"
+	"github.com/maxexcloo/studio/internal/llm/seeing"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -55,7 +56,7 @@ func (s *Service) tools() map[string]plugin.Tool {
 			Description: "Draft a prompting guide for a generation model that has none, such as one just installed. Returns the draft as a Library guides record; saves nothing."},
 		"inspect_image": {Title: "Inspect Image", Call: s.inspectTool, InputSchema: plugin.Schema(
 			`"id":{"type":"integer","description":"The gallery image."},
-"fault":{"type":"string","maxLength":`+strconv.Itoa(MaxFault)+`,"description":"What the user says is wrong, in their words, to find where it is instead. Name the thing by where it is or what it does, as the vision model can't tell a person's left from their right."},
+"fault":{"type":"string","maxLength":`+strconv.Itoa(seeing.MaxFault)+`,"description":"What the user says is wrong, in their words, to find where it is instead. Name the thing by where it is or what it does, as the vision model can't tell a person's left from their right."},
 "role":{`+plugin.Enum(prompts.CardRoles()...)+`,"description":"Which of a character's reference pictures (from characters) the image is, to check that it shows them the right number of times with nothing missing or extra. Leave out fault."},
 "appearance":{"type":"string","maxLength":`+strconv.Itoa(maxAppearance)+`,"description":"With role: the character's appearance, so what it says of their body is no fault."}`, `"id"`),
 			Description: "Have the assistant's vision model check a gallery image for a clear defect or a mismatch with its prompt, and return the issue, if any. With fault it finds that instead, to fix only that part: it returns the area (in percent) and the repair, an instruction that has the edit model put it right. Tell the user where the area is, as it can be wrong, then pass both to edit as area and change, the repair as it is unless the user wants something else."},
@@ -69,8 +70,8 @@ func (s *Service) tools() map[string]plugin.Tool {
 "generation_model":{"type":"string","description":"The model the prompts are for, whose prompting guide they follow."},
 "references":{"type":"array","items":{"type":"integer"},"maxItems":4,"description":"Gallery image IDs the ideas start from."},
 `+lorasProperty, ""), Call: s.ideasTool},
-		"suggest_prompt": {Title: "Suggest Prompt", Description: "Suggest four changes the person could make to a draft generation prompt, or six ways to animate a gallery image, each with a label and a request in words. Applies and queues nothing; animate takes a motion's request as its instruction.", InputSchema: plugin.Schema(
-			writerProperty+`,"prompt":{"type":"string","description":"The generation prompt to work on."},"animate":{"type":"integer","description":"A gallery image to suggest motion for, instead of a prompt; asking again brings others."}`, ""), Call: s.writingTool("suggest")},
+		"suggest_prompt": {Title: "Suggest Prompt", Description: "Suggest four changes the person could make to a draft generation prompt, or six ways to animate a gallery image or carry on a clip, each with a label and a request in words. Applies and queues nothing; animate takes a motion's request as its instruction.", InputSchema: plugin.Schema(
+			writerProperty+`,"prompt":{"type":"string","description":"The generation prompt to work on."},"animate":{"type":"integer","description":"A gallery image to suggest motion for, or a video to suggest what happens next in, instead of a prompt; asking again brings others."}`, ""), Call: s.writingTool("suggest")},
 		"animate": {Title: "Animate & Extend", Mutates: true, Call: s.animateTool, InputSchema: plugin.Schema(writerProperty+`,
 "ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":50,"description":"Images to animate or videos to extend from their last frame."},
 "generation_model":{"type":"string","description":"The video model; omit for the default video model, or to extend videos on the model that made them."},
@@ -86,7 +87,7 @@ func (s *Service) tools() map[string]plugin.Tool {
 "id":{"type":"integer","description":"The gallery image or video."},
 "template":{"type":"string","description":"A change template id from library (styles of kind change); change:best-fit brings out what the picture has and change:surprise-me takes it somewhere unexpected."},
 "change":{"type":"string","description":"The change, instead of a template: the user's words or, with area, the instruction area asks for."},
-"area":{"type":"object","additionalProperties":false,"description":"Change only this part of an image, in percent from its top left corner, as inspect_image finds a fault: the rest stays as it is, and change is the prompt as given, so write it as a direct instruction, not a description: name the thing by how it looks and where it is, then the finished result, for lettering both the wrong and the right word in quotes with the right one spelled out letter by letter, and end with `+KeepRest+`","properties":{"left":{"type":"number"},"top":{"type":"number"},"right":{"type":"number"},"bottom":{"type":"number"}},"required":["left","top","right","bottom"]},
+"area":{"type":"object","additionalProperties":false,"description":"Change only this part of an image, in percent from its top left corner, as inspect_image finds a fault: the rest stays as it is, and change is the prompt as given, so write it as a direct instruction, not a description: name the thing by how it looks and where it is, then the finished result, for lettering both the wrong and the right word in quotes with the right one spelled out letter by letter, and end with `+seeing.KeepRest+`","properties":{"left":{"type":"number"},"top":{"type":"number"},"right":{"type":"number"},"bottom":{"type":"number"}},"required":["left","top","right","bottom"]},
 "mode":{"enum":["edit","recreate"],"description":"edit keeps the item as a reference; recreate reruns its prompt with the same seed."},
 "generation_model":{"type":"string","description":"The model to run the change on; defaults to the Edit menu's model for an image's edit, else the item's model. A video's edit needs a video model that takes a clip (models' videoClips)."},
 "count":{"type":"integer","minimum":1,"maximum":`+strconv.Itoa(settings.MaxImageCount)+`,"description":"Results to make for this request; omit to keep the image's own count."},
