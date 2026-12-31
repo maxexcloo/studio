@@ -55,12 +55,20 @@ test("The composer slides to its new height as its output swaps, its foot row st
   page,
 }) => {
   test.skip(isPhone(page), "A phone's composer is a sheet");
+  // Audio's model without instructions, whose field makes Audio as tall as an image's two rows.
+  await page.route("**/api/models", async (route) => {
+    const response = await route.fetch(),
+      json = await response.json();
+    for (const { capabilities: caps } of json.data)
+      if (caps.kind === "audio") delete caps.instructions;
+    await route.fulfill({ response, json });
+  });
   await ownAppearance(page, { motion: "standard" });
   await open(page, "/create");
   const form = page.getByRole("form", { name: "Composer", exact: true });
   await expect(form.getByRole("group", { name: "Generation Inputs", exact: true })).toBeVisible();
   await expect(form.locator("[data-rides] [data-send]")).toBeVisible();
-  // Audio has a row of controls fewer, so the dock grows shorter.
+  // Audio then has a row fewer, so the dock grows shorter.
   const { before, start, end, moved } = await swapped(page, "Audio");
   expect(moved).toBe(1);
   expect(Math.abs(start.top - before.top)).toBeLessThan(2);

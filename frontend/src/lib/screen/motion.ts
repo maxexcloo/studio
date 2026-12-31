@@ -236,11 +236,13 @@ export function stand(
   };
   const observer = new ResizeObserver(() => {
     const was = height,
-      seen = screen,
-      by = why();
+      seen = screen;
     height = box.offsetHeight;
     screen = `${innerWidth} ${innerHeight}`;
-    if (!was || !height || was === height) return;
+    if (was === height) return;
+    // Asked only as the height changes, so a swap whose new height comes a resize later still slides.
+    const by = why();
+    if (!was || !height) return;
     const { surface, content } = parts();
     // Caught on its way, it goes on from where it is.
     const at = moving.length ? new DOMMatrix(getComputedStyle(content).transform).m42 : 0;
