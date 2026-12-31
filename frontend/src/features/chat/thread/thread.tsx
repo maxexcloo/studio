@@ -348,7 +348,7 @@ export function Thread(props: { id: string }) {
       used = performance.now();
       returning = false;
     };
-    press = watchPress(content, () => atEnd && toEnd());
+    press = watchPress(content, (held) => held && atEnd && toEnd());
     const takes = ["touchstart", "wheel", "keydown", "pointerdown"];
     for (const type of takes) addEventListener(type, taken, { capture: true, passive: true });
     return () => {

@@ -208,9 +208,9 @@ export default function Iterate() {
     // A short trail rests at the foot of its pane, so a press holds the room above its steps too.
     press = watchPress(
       content,
-      () => {
+      (held) => {
         top.style.height = "";
-        if (atEnd) settle();
+        if (held && atEnd) settle();
       },
       () => {
         const steps = top.nextElementSibling;
