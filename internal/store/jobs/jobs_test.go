@@ -604,7 +604,8 @@ func TestAnOrderedJobIsNotSentAgain(t *testing.T) {
 	}
 }
 
-// The latest prompts are those of pictures and clips, newest first, or of one of the two where asked.
+// The latest prompts are those of pictures and clips, newest first and each once however often it ran, or
+// of one of the two where asked.
 func TestLatestPromptsAreOfTheKindAskedFor(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
@@ -617,7 +618,7 @@ func TestLatestPromptsAreOfTheKindAskedFor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, job := range []struct{ kind, prompt string }{{"image", "a pier"}, {"video", "a gull lands"}, {"audio", "waves"}, {"video", ""}, {"image", "a lamp"}} {
+	for _, job := range []struct{ kind, prompt string }{{"image", "a pier"}, {"video", "a gull lands"}, {"audio", "waves"}, {"video", ""}, {"image", "a pier"}, {"video", "a gull lands"}, {"image", "a lamp"}} {
 		if _, err := db.WriteDB.ExecContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,prompt,status,created_at,updated_at)
 			VALUES (?,?,'m','{}',?,'done',0,0)`, a.ID, job.kind, job.prompt); err != nil {
 			t.Fatal(err)

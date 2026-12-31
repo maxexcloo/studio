@@ -416,6 +416,17 @@ func TestClipsAreSteeredByWhatHappensInThem(t *testing.T) {
 			t.Errorf("opening on %q was steered by: %s", opens, w.asked[1].Content)
 		}
 	}
+	ending := strings.Repeat("she waits and waits ", 25) + "then the lamp goes out"
+	var told string
+	asking := Compiler{Ask: func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
+		if strings.Contains(messages[0].Content, `{"overused": `) {
+			told = messages[1].Content
+		}
+		return w.ask(ctx, messages)
+	}}
+	if _, err := asking.Choose(t.Context(), Brief{Kind: "video", Opens: "A keeper", Recent: append([]string{ending}, recent(10)...)}, 1); err != nil || !strings.Contains(told, "then the lamp goes out") {
+		t.Errorf("the digest wasn't told how a clip ends: %q, %v", told, err)
+	}
 	if len(summed) != 2 || strings.Contains(summed[0], "Leave out who is there") || !strings.Contains(summed[1], "Leave out who is there, how they look and where they are") {
 		t.Errorf("summed up %d times: %q", len(summed), summed)
 	}

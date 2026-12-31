@@ -474,17 +474,24 @@ const latestPrompts = 200
 
 // LatestPrompts are the prompts of an account's latest pictures and clips, wherever they were asked
 // for, newest first. It reads the jobs themselves, whether or not the account keeps Recent Prompts, so
-// that new ideas stay apart from them. A kind, image or video, gives those alone; "" gives both.
+// that new ideas stay apart from them. A kind, image or video, gives those alone; "" gives both. One prompt run
+// several times is given once, as takes of one request are no habit.
 func LatestPrompts(ctx context.Context, tx *sql.Tx, account int64, kind string) ([]string, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT prompt FROM jobs WHERE account_id=?1 AND kind IN ('image','video') AND (?2='' OR kind=?2) AND prompt!=''
 		ORDER BY id DESC LIMIT ?3`, account, kind, latestPrompts)
 	if err != nil {
 		return nil, err
 	}
-	return database.Collect(rows, func(rows *sql.Rows) (string, error) {
+	prompts, err := database.Collect(rows, func(rows *sql.Rows) (string, error) {
 		var prompt string
 		return prompt, rows.Scan(&prompt)
 	})
+	seen := map[string]bool{}
+	return slices.DeleteFunc(prompts, func(prompt string) bool {
+		had := seen[prompt]
+		seen[prompt] = true
+		return had
+	}), err
 }
 
 // ShownCharacters are the characters a job shows: those chosen for it, its parent's where none were
