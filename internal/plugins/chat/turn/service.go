@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/maxexcloo/studio/internal/assistant"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugins/chat/answering"
 	"github.com/maxexcloo/studio/internal/plugins/chat/briefing"
@@ -113,9 +114,9 @@ func (s *Service) mayUse(ctx context.Context, a accounts.Account, id string) err
 	if !modelnames.IsCloud(id) {
 		return s.Store.Accounts.CheckModel(ctx, a, id)
 	}
-	models, err := s.CloudModels(ctx, a)
+	models, err := s.Texts().CloudModels(ctx, a)
 	if err == nil {
-		_, err = assistant.ChatModel(models, id)
+		_, err = choosing.ChatModel(models, id)
 	}
 	return err
 }

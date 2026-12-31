@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/library/loras"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -105,7 +106,7 @@ From the candidates only, pick at most three that clearly help the prompt, best 
 	if input.Context != "" {
 		loraInstruction += itemContextLead + input.Context
 	}
-	picked, err := WriteAs(ctx, s, a, input.Model, []radiance.ChatMessage{{Role: "system", Content: loraInstruction}, {Role: "user", Content: input.Prompt}}, func(*struct{ LoRAs []LoraPick }) string { return "" })
+	picked, err := choosing.WriteAs(ctx, s.Texts(), a, input.Model, []radiance.ChatMessage{{Role: "system", Content: loraInstruction}, {Role: "user", Content: input.Prompt}}, func(*struct{ LoRAs []LoraPick }) string { return "" })
 	if err != nil {
 		return Draft{}, err
 	}

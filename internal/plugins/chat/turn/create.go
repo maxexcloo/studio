@@ -47,10 +47,10 @@ func (s *Service) Create(ctx context.Context, a accounts.Account, in wire.NewCon
 		opening.TimeZone = in.Message.TimeZone
 	}
 	// A conversation nobody chose a model for answers on the text default.
-	if c.Model, err = s.TextModel(ctx, a, in.Model); err != nil {
+	if c.Model, err = s.Texts().TextModel(ctx, a, in.Model); err != nil {
 		return c, err
 	}
-	model, err := s.Model(ctx, a, c.Model)
+	model, err := s.Texts().Model(ctx, a, c.Model)
 	if err != nil {
 		return c, err
 	}

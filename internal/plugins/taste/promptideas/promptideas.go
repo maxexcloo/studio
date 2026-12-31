@@ -25,6 +25,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
+	"github.com/maxexcloo/studio/internal/tools"
 	"github.com/maxexcloo/studio/internal/wording"
 )
 
@@ -154,9 +155,9 @@ func (s *Service) Write(ctx context.Context, a accounts.Account, in promptsForm)
 			return promptIdeas{}, err
 		}
 	}
-	chosen := writer.Chosen{Service: s.writer, Account: a, Model: in.Model, Preset: preset}
+	chosen := choosing.Chosen{Writers: tools.Texts(s.Services), Account: a, Model: in.Model, Preset: preset}
 	if cloud {
-		chosen.Chat = s.Cloud.Chat
+		chosen.ByCloud = s.Cloud.Chat
 	}
 	made, _, err := s.Compiler(chosen.Ask, false).Compile(ctx, brief, 4, guide)
 	if err != nil {

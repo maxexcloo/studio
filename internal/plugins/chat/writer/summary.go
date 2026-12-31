@@ -77,9 +77,9 @@ func (s *Service) fold(ctx context.Context, account int64, c wire.Conversation, 
 	model := c.Model
 	a, err := s.Store.Accounts.EnabledAccount(ctx, account)
 	if err == nil {
-		ctx, model = s.choreModel(ctx, a, c.Model)
+		ctx, model = s.Texts().Chore(ctx, a, c.Model)
 	}
-	reply, err := s.Write(ctx, a, model, summaryInstruction, said)
+	reply, err := s.Texts().Write(ctx, a, model, summaryInstruction, said)
 	reply = strings.TrimSpace(reply)
 	if err == nil && reply == "" {
 		err = errSummary

@@ -11,8 +11,8 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/llm/asking"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
@@ -23,7 +23,7 @@ func TestFailedReplyShowsTheReason(t *testing.T) {
 	if got := failed(refusal); got != "The model could not reply\n"+refusal.Message {
 		t.Fatalf("a refusal showed as %q", got)
 	}
-	if got := failed(assistant.ErrModel); got != assistant.ErrModel.Error() {
+	if got := failed(choosing.ErrModel); got != choosing.ErrModel.Error() {
 		t.Fatalf("a model no longer offered showed as %q", got)
 	}
 	billing := &radiance.HTTPError{Status: 402, Upstream: "Cloud gateway", Message: "Insufficient credits at https://billing.example.test"}

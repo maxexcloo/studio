@@ -11,6 +11,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library/guides"
 	"github.com/maxexcloo/studio/internal/llm/asking"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/h3"
 	"github.com/maxexcloo/studio/internal/llm/motion"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
@@ -27,7 +28,7 @@ import (
 // prepare settles a job's enhancement, and says whether a text model can write a long clip's parts.
 func (s *Service) prepare(ctx context.Context, a accounts.Account, job *jobs.Job, params map[string]json.RawMessage) error {
 	if job.Kind == "video" && a.Access.Features["promptAssistant"] {
-		_, err := s.Writer(ctx, a, "")
+		_, err := s.Texts().TextModel(ctx, a, "")
 		job.InParts = err == nil
 	}
 	return s.PrepareEnhance(ctx, a, job, params)
@@ -165,7 +166,7 @@ func movedFrom(models []radiance.Model, job jobs.Job) string {
 // adapted is a clip's prompt written again for its model, once for the clips of a run that share all it is
 // written to.
 func (s *Service) adapted(ctx context.Context, a accounts.Account, models []radiance.Model, job jobs.Job, prompting models.Prompting, params map[string]json.RawMessage, prompt string) (enhancement, error) {
-	writer, err := s.Writer(ctx, a, "")
+	writer, err := s.Texts().TextModel(ctx, a, "")
 	if err != nil {
 		return enhancement{}, err
 	}
@@ -188,7 +189,7 @@ func (s *Service) adapted(ctx context.Context, a accounts.Account, models []radi
 		clip: clipKey{prompting, b.Audio, b.Seconds, mediaID(b.Opening), mediaID(b.Closing)}}
 	return s.enhanced.once(ctx, key, func() (enhancement, error) {
 		ctx, writers := asking.WithWriters(asking.WithUncensored(asking.WithJob(ctx, "motion"), a.Access.Features["uncensoredModels"]))
-		written, err := WriteAs(ctx, s, a, writer, b.Adapt(prompt), b.CheckAdapted)
+		written, err := choosing.WriteAs(ctx, s.Texts(), a, writer, b.Adapt(prompt), b.CheckAdapted)
 		return enhancement{prompt: written.Prompt, model: writers.Last()}, err
 	})
 }
@@ -207,7 +208,7 @@ func (s *Service) writeParts(ctx context.Context, a accounts.Account, job jobs.J
 	if err := json.Unmarshal(params["prompt"], &whole); err != nil {
 		return err
 	}
-	writer, err := s.Writer(ctx, a, "")
+	writer, err := s.Texts().TextModel(ctx, a, "")
 	if err != nil {
 		return err
 	}
@@ -247,7 +248,7 @@ func (s *Service) writeParts(ctx context.Context, a accounts.Account, job jobs.J
 			b.Closing = closing
 		}
 		b.Theme = partTheme(whole, i, len(parts))
-		written, err := WriteAs(ctx, s, a, writer, b.Messages(), func(w *motion.Written) string {
+		written, err := choosing.WriteAs(ctx, s.Texts(), a, writer, b.Messages(), func(w *motion.Written) string {
 			if problem := b.Check(w); problem != "" {
 				return problem
 			}

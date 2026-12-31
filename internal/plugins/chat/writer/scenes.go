@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/library/guides"
 	"github.com/maxexcloo/studio/internal/llm/asking"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/ideas"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
 	"github.com/maxexcloo/studio/internal/llm/target"
@@ -92,7 +93,7 @@ func (s *Service) eachPrompt(ctx context.Context, a accounts.Account, model stri
 			}
 			ctx, writers := asking.WithWriters(ctx)
 			told := false
-			reply, err := assistant.WriteAs(ctx, s.Service, a, model, messages[i], func(reply *scenePrompt) string {
+			reply, err := choosing.WriteAs(ctx, s.Texts(), a, model, messages[i], func(reply *scenePrompt) string {
 				if reply.Prompt = strings.TrimSpace(reply.Prompt); reply.Prompt == "" {
 					return `Your reply's "prompt" was empty.`
 				}
@@ -115,7 +116,7 @@ func (s *Service) eachPrompt(ctx context.Context, a accounts.Account, model stri
 				was, _ := json.Marshal(map[string]string{"prompt": reply.Prompt})
 				asked := append(slices.Clone(messages[i]), radiance.ChatMessage{Role: "assistant", Content: string(was)},
 					radiance.ChatMessage{Role: "user", Content: why + " Reply again with only the JSON object asked for."})
-				better, err := assistant.WriteAs(ctx, s.Service, a, model, asked, func(reply *scenePrompt) string {
+				better, err := choosing.WriteAs(ctx, s.Texts(), a, model, asked, func(reply *scenePrompt) string {
 					if reply.Prompt = strings.TrimSpace(reply.Prompt); reply.Prompt == "" {
 						return `Your reply's "prompt" was empty.`
 					}
