@@ -261,6 +261,11 @@ export const PARTS: Record<string, Record<string, Part>> = {
       job: "What an item's menus act with: the counts, models and sizes chosen for it, and how long a job has left.",
       open: ["item-choices", "item-models", "job-time", "review-first", "upscale-sizes"],
     },
+    // The slot and the words alone: how one tool's answer reads stays with the plugin that has it.
+    tools: {
+      job: "How a chat reads a tool's answer: what a card holds, the words one is made of, and the readers each plugin gives.",
+      open: ["readers", "words"],
+    },
     // What a record is, and the rows menus show templates in; never the list, form or requests of a
     // page, which the Library keeps. A module only one feature uses belongs in that feature.
     library: {
@@ -447,7 +452,7 @@ export const PARTS: Record<string, Record<string, Part>> = {
       open: ["current"],
     },
     answers: {
-      job: "What a tool's answer reads as: the items and jobs in it, its title, links and rows. No components.",
+      job: "What a tool's answer reads as: the items and jobs in it, its links and its rows, a plugin's as `src/app/tools` has them. No components.",
       open: [],
     },
     unread: {
@@ -514,7 +519,7 @@ export const PARTS: Record<string, Record<string, Part>> = {
     },
     ".": {
       job: "Dream's pages: the deck's with Dream's status and menu, Discards and Quality; and what it loads ahead and does with its events.",
-      open: ["discards", "events", "plugin", "quality"],
+      open: ["discards", "events", "plugin", "quality", "tool-cards"],
     },
   },
   library: {

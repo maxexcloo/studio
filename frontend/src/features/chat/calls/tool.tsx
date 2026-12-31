@@ -1,12 +1,13 @@
 import { createMemo, createSignal, Errored, For, Loading, Show } from "solid-js";
 
 import type { RadianceChatCall, StoreJob } from "../../../api/types.gen";
+import { toolTitle } from "../../../app/tools/words";
 import { same } from "../../../queries/jobs/job-batch";
 import { useLoraTitle } from "../../../queries/library/library";
 import { useModelNameOrId } from "../../../queries/models/models";
 import { Spinner } from "../../../ui/marks/empty";
 import { runContext, toolInfo } from "../answers/tool-info";
-import { NON_GENERATION, toolLine, toolOutcome, toolTitle } from "../answers/tools";
+import { NON_GENERATION, toolLine, toolOutcome } from "../answers/tools";
 import { Found } from "../results/results";
 import { isHeld, Own, thread } from "./ask";
 import { Fold } from "./call-fold";
