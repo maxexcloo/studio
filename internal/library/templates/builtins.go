@@ -207,7 +207,7 @@ var systemTemplates = []Template{
 		Instruction: `Dress the subject in a real outfit from the past decade that suits them best, in two of that decade's colors, with hair to match. ` + redressed},
 	{ID: "change:sports-gear", Name: "Sports Gear", Description: "Kitted out and in use.", Kind: "change", Group: GroupOutfit, Dynamic: true,
 		Instruction: `Dress the subject in gear for a sport or outdoor pursuit that suits this place, showing signs of use, with one bright color. ` + redressed},
-	{ID: "change:streetwear", Name: "Streetwear", Description: "Layered, current, worn their way.", Kind: "change", Group: GroupOutfit, Dynamic: true,
+	{ID: "change:streetwear", Name: "Streetwear", Description: "Current, worn their way.", Kind: "change", Group: GroupOutfit, Dynamic: true,
 		Instruction: `Dress the subject in current streetwear that suits them and this place. ` + redressed},
 
 	// Edit & Recreate: Outfit & Pose, poses
