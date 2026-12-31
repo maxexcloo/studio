@@ -26,16 +26,16 @@ const mostSaid = 24000
 var eachRewritten = prompts.JSON(`{"prompts": ["<prompt>"]}`) + " Give one for each prompt given, in order."
 
 // keepAsked holds a rewriter to what the person asked for.
-const keepAsked = `Keep the subject as written, with their ethnicity, gender, age, build and hair, and keep the direction of the outfit, the style, medium and format. Keep everything the person asked for below, in any of their messages unless a later one changes it, and never add anything they rule out.`
+const keepAsked = `Keep who is shown as written, and everything the person asked for below, in any of their messages unless a later one changes it, and never add anything they rule out.`
 
-var rewriteInstruction = prompts.Lines(`Some of the person's visual generation prompts nearly copy earlier ones. Rewrite each as another picture of the same subject: vary only its action, pose, setting and clothing details, and of those only what the person leaves open. Keep each about as long as it was.`,
+var rewriteInstruction = prompts.Lines(`Some of the person's visual generation prompts nearly copy earlier ones. Rewrite each as another picture of the same subject, in the same style and about as long, varying only what the person leaves open.`,
 	keepAsked, prompts.Craft, eachRewritten)
 
 // closeInstruction is rewriteInstruction for a chat at low Variety, whose prompts stay close.
-var closeInstruction = prompts.Lines(`Some of the person's visual generation prompts repeat earlier ones word for word. Rewrite each with one or two small details changed, such as pose, expression or lighting, no two alike, and keep everything else as written.`,
+var closeInstruction = prompts.Lines(`Some of the person's visual generation prompts repeat earlier ones word for word. Rewrite each with one or two small details changed, no two alike, and keep everything else as written.`,
 	keepAsked, eachRewritten)
 
-var standaloneInstruction = prompts.Lines(`Some of the person's visual generation prompts refer to another prompt or an earlier turn, such as "the same woman" or "as before". The generation model sees each prompt alone. Rewrite each so it is complete on its own: spell out the subject, setting, style and details it refers to, taking them from the earlier prompts, a person's age, face and features word for word as they first gave them, and keep everything else as written.`,
+var standaloneInstruction = prompts.Lines(`Some of the person's visual generation prompts lean on another prompt or an earlier turn. The generation model sees each prompt alone. Rewrite each so it is complete on its own: spell out what it refers to from the earlier prompts, a person word for word as they first described them, and keep everything else as written.`,
 	eachRewritten)
 
 // theirWords is what a rewriter is told of what the person asked for: their messages, oldest first and

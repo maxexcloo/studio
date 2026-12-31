@@ -4,16 +4,26 @@
 // It knows nothing of storage, routes or jobs, and is handed what it needs of them.
 package writer
 
-// Template is what a template asks of its writer. Pick has the writer choose among Approaches, Change
-// says it changes a picture there is, and Adapt that its instruction is a direction rather than a script.
+import "github.com/maxexcloo/studio/internal/prompts"
+
+// Template is what a template asks of its writer. Change says it changes a picture there is, and Adapt that its
+// instruction is a direction rather than a script.
 type Template struct {
-	Instruction         string
-	Pick, Change, Adapt bool
-	Approaches          []Approach
+	Instruction   string
+	Change, Adapt bool
 }
 
-// Approach is another template a writer may choose to carry out.
-type Approach struct{ Name, Instruction string }
+// Approach is a template a writer may choose, and what it is in a few words.
+type Approach struct{ Name, Is string }
+
+// Choose asks for one of several approaches to a picture, as asks says.
+func Choose(asks string, approaches []Approach) string {
+	for _, approach := range approaches {
+		asks += "\n- " + approach.Name + ": " + approach.Is
+	}
+	return prompts.Lines(asks, "Only choose; the picture is written of below, and attached where you can see it.",
+		prompts.Data("what is written of it"), prompts.JSON(`{"choice": "<the name of the one chosen>"}`))
+}
 
 // adapted turns a dynamic template's instruction into a direction the writer finds its own way to
 // carry out.
@@ -23,19 +33,12 @@ const adapted = " This is a direction, not a script: carry it out with what this
 // writers add a person for unless told first that the picture's own subject stays; said after the
 // direction, or in the system message, it loses to the template's own words. Fixed templates speak of
 // them too. Some ask for passers-by, so those may come in.
-const keptSubject = "The picture's own subject, be it a person, an animal, a thing, or a place, stays its subject, and nobody else comes in unless the direction brings them. The direction: "
+const keptSubject = "The picture's own subject, person or not, stays its subject, and nobody else comes in unless the direction brings them. The direction: "
 
-// Direction is what a template tells its writer: a fixed one its instruction as written, a dynamic
-// one a direction to adapt (an open one says itself how to), and Pick for Me a few approaches. A change template's is led by
-// keptSubject.
+// Direction is what a template tells its writer: a fixed one its instruction as written, and a dynamic one a
+// direction to adapt (an open one says itself how to). A change template's is led by keptSubject.
 func Direction(t Template) string {
 	text := t.Instruction
-	if t.Pick {
-		for _, approach := range t.Approaches {
-			text += "\n- " + approach.Name + ": " + approach.Instruction
-		}
-		text += "\nStart the summary with the chosen approach's name and a colon.\n"
-	}
 	if t.Change {
 		text = keptSubject + text
 	}

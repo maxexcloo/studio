@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/library/loras"
+	"github.com/maxexcloo/studio/internal/library/templates"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
@@ -108,6 +109,8 @@ func WithInputs(c Card, in Inputs) Card {
 type ClipWriting struct {
 	Opening int64
 	Theme   string
+	// Choice is Pick for Me's as the theme, made for the picture as the clip is written.
+	Choice templates.Choice
 	// Decided are the parts of the clip the theme and modifier settle, and talk says they ask for
 	// people to speak.
 	Decided motion.Parts

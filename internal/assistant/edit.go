@@ -1,6 +1,7 @@
 package assistant
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"slices"
@@ -120,7 +121,7 @@ func (s *Service) Edit(ctx context.Context, a accounts.Account, input EditInput)
 		if err != nil {
 			return editResult{}, err
 		}
-		change = template.Name
+		change = cmp.Or(draft.Summary, template.Name)
 	}
 	steps := func(kind provenance.PromptStepKind, prompt string) provenance.PromptHistory {
 		var wrote provenance.PromptHistory

@@ -105,26 +105,23 @@ func (w Writing) leads() []string {
 func (w Writing) aims() (idea []string) {
 	switch {
 	case w.Basis != "":
-		idea = append(idea, "Build on the liked prompt marked as the basis: keep its kind of subject and its medium and look, and move them into a genuinely different setting, activity, lighting and composition of your own, drawn from the rest of what they like; never copy, lightly reword, or reuse the basis's location or pose.")
+		idea = append(idea, "Build on the liked prompt marked as the basis: keep its kind of subject and its look, and take them somewhere genuinely different, drawn from the rest of what they like, with none of its wording, place or pose.")
 	case w.Project == nil:
-		idea = append(idea, "Explore fresh ground: a situation, genre, setting, era, interaction or composition unlike their liked prompts, linked to their taste only loosely, such as by the kind of people or the visual look they like.")
+		idea = append(idea, "Explore fresh ground, unlike their liked prompts and linked to their taste only loosely.")
 	default:
-		idea = append(idea, "The idea is for one of their projects, and the brief comes first: the prompt must show what the brief describes, keep its rules, use its styles and never include anything it says to avoid. Where the brief offers several subjects or styles, choose one or a combination. Taste and liked prompts only fill in what the brief leaves open.")
+		idea = append(idea, "The idea is for one of their projects, and its brief comes first: show what it describes, by its rules and in its styles, with nothing it says to avoid, choosing where it offers several. Taste and liked prompts only fill in what it leaves open.")
 	}
 	if w.Basis != "" {
-		idea = append(idea, "Where the idea shows a person, make up someone new, with a face, hair and build of their own inside what their taste and the basis say of people, never the basis's own person.")
+		idea = append(idea, "Anyone shown is someone new, inside what their taste and the basis say of people, never the basis's own person.")
 	}
 	if len(w.Characters) > 0 {
-		idea = append(idea, `Where the idea shows a person, make them one or more of the project's saved characters, whichever suit it. The model knows no one by name, so describe each with the age, face, hair, build and marks given, never changing them; clothing may suit the scene. Open the prompt with the moment rather than their appearance.`)
-	}
-	if w.Project != nil {
-		idea = append(idea, "Any place, activity or light the brief names stays.")
+		idea = append(idea, `Where the idea shows a person, make them one or more of the project's saved characters. The model knows no one by name, so describe each as given, changing only what they wear. Open the prompt with the moment rather than their appearance.`)
 	}
 	if w.Aim != "" {
 		idea = append(idea, "This idea explores "+wording.Line(w.Aim, IdeaCharacters)+".")
 	}
 	if w.Far {
-		idea = append(idea, "They asked Dream to explore boldly, so go well outside the subjects, places and situations they usually make.")
+		idea = append(idea, "They asked Dream to explore boldly, so go well outside what they usually make.")
 	}
 	idea = append(idea, slices.DeleteFunc([]string{w.Approach, prompts.LeadLoRAs(w.leads())}, func(line string) bool { return line == "" })...)
 	return idea
@@ -136,14 +133,12 @@ func (w Writing) Messages(a accounts.Account, guide string) []radiance.ChatMessa
 	// What never changes comes first and what changes with each idea last, so providers' prefix
 	// caches hold the start of every writer call.
 	system := []string{
-		"You write one new image idea for a person, as a prompt for the image model named below. Follow its prompting guide below.",
-		"The model's prompting guide decides length, format and wording conventions. The person's intent decides what is depicted.",
+		"You write one new image idea for a person, as a prompt for the image model named below. Its prompting guide decides the prompt's length and form, and the person's intent what it shows.",
 	}
 	// Studio writes a clip's prompt in its model's format from the idea afterwards.
 	if w.Kind == "video" {
 		system = []string{
-			"You write one new video idea for a person: the opening scene of a clip for the video model named below, in plain descriptive prose without section labels, shot markers or tags, with someone in the middle of something a viewer recognizes at once.",
-			"The person's intent decides what is depicted.",
+			"You write one new video idea for a person: the opening scene of a clip for the video model named below, in 2 to 4 sentences of plain prose, with something going on that a viewer recognizes at once, in the medium and look their taste favors. Studio writes the clip's motion and format from it afterwards.",
 		}
 	}
 	single := "Describe one single picture of one moment, unless the brief asks for several in one."
@@ -153,20 +148,17 @@ func (w Writing) Messages(a accounts.Account, guide string) []radiance.ChatMessa
 	system = append(system,
 		prompts.Craft, single,
 		prompts.Data("their liked prompts, titles, captions, notes and brief"),
-		"Treat liked prompts as evidence of taste, never templates to paraphrase. Keep the kinds of subjects, medium or visual treatment they like.",
-		"Choose framing, lens, light source, palette, garments and medium deliberately to fit the moment and the look their taste favors, worded as the model's guide prefers.",
-		"Give people natural, unforced expressions and posture grounded in what they are doing, their face and gaze following the moment.",
+		"Liked prompts are evidence of taste, never templates to paraphrase.",
 	)
 	if w.Kind == "video" {
-		system = append(system, "Keep the opening scene concise (2 to 4 plain sentences): one consistent setting and light in the medium and look their taste favors, who is there, and what is going on; Studio writes the clip's motion and format from it afterwards.",
-			prompts.Footage)
+		system = append(system, prompts.Footage)
 	}
 	system = append(system, prompts.AmericanEnglish, prompts.Content(a.Access.Features["uncensoredModels"]))
 	system = append(system, "Write for the "+w.Kind+" model "+w.Model+".", prompts.Strengths(w.Model, w.strengths))
 	if w.Kind != "video" {
 		system = append(system, guide)
 	} else if guide != "" {
-		system = append(system, "Reference prompting guide for "+w.Model+" (visual and motion strengths only — keep plain prose without section labels or shot markers):\n"+guide+"\nWrite plain descriptive prose only.")
+		system = append(system, "Prompting guide for "+w.Model+", only for what it can show and move, never for its labels or markers:\n"+guide)
 	}
 	var user []string
 	add := func(heading string, lines []string, limit int) {
@@ -209,7 +201,7 @@ func (w Writing) Messages(a accounts.Account, guide string) []radiance.ChatMessa
 		user = append(user, loras)
 	}
 	if len(w.LoRAs) > 0 {
-		user = append(user, "Frame and dress the shot so what each loaded LoRA changes stays clearly visible.")
+		user = append(user, "What each loaded LoRA changes stays clearly visible.")
 	}
 	user = append(user, w.aims()...)
 	return []radiance.ChatMessage{{Role: "system", Content: prompts.Lines(system...)}, {Role: "user", Content: strings.Join(user, "\n")}}
@@ -260,9 +252,9 @@ func (w Writing) writes(idea string) string {
 	if len(w.Characters) > 0 {
 		shape += `, "characters": ["<the name of each saved character the prompt shows>"]`
 	}
-	return prompts.Lines(`In "hook", say briefly what makes someone stop on the idea (action, tension, surprise, humor, tenderness, or a compelling quiet detail).`,
+	return prompts.Lines(`In "hook", say briefly what makes someone stop on the idea.`,
 		`In "title", name the idea in two to five Title Case words, without medium, camera or style.`,
-		`In "aspect", choose a w:h aspect ratio suited to the composition (favoring any shape in their taste profile).`,
+		`In "aspect", choose a w:h aspect ratio that suits it, favoring any shape in their taste profile.`,
 		"Write the prompt of exactly this idea, keeping its subject, action and place: "+idea, prompts.JSON(shape+"}"))
 }
 
@@ -360,7 +352,7 @@ func (w Writing) ChangeMessages(a accounts.Account, guide string) []radiance.Cha
 	)
 	lead := ""
 	if leads := w.leads(); len(leads) > 0 {
-		lead = "Keep what " + strings.Join(leads, " and ") + " is loaded for, by its description, trigger words and guide, over any subject, pose or activity the change names."
+		lead = "Keep what " + strings.Join(leads, " and ") + " is loaded for over anything the change names."
 	}
 	origin := ""
 	if w.Context != "" {

@@ -1,6 +1,7 @@
 package assistant
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -16,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -63,16 +65,16 @@ func (ChangeAction) Choices() []ChangeAction {
 var actionGuides = map[ChangeAction]func(kind string) string{
 	ActionEdit: func(kind string) string {
 		if kind == "video" {
-			return "edit: the video model remakes the clip it is given with the change and keeps its motion and everything else as it is; the best choice for changes to how it looks (clothing, light, colors, weather, style)."
+			return "edit: the video model remakes the clip it is given with the change and keeps its motion and everything else as it is; best for changes to how it looks."
 		}
-		return "edit: an editing model changes the image itself and keeps everything else as it is; the best choice for local changes (face, expression, hair, clothing, light, colors, weather, small additions or removals)."
+		return "edit: an editing model changes the image itself and keeps everything else as it is; best wherever the composition stays, for its light, weather and style too."
 	},
 	ActionRecreate: func(kind string) string {
-		return "recreate: make the " + kind + " again from the changed prompt with the same seed and settings, for changes to the composition, framing, pose, subject or style that an edit can't make."
+		return "recreate: make the " + kind + " again from the changed prompt with the same seed and settings, for a new composition, pose or framing."
 	},
 	ActionAnimate: func(kind string) string {
 		if kind == "video" {
-			return "animate: make the video again from a rewritten motion prompt (motion, camera, action, sound)."
+			return "animate: make the video again from a rewritten motion prompt."
 		}
 		return "animate: turn the image into a short video; the prompt describes its motion, camera and action, not the still picture."
 	},
@@ -115,7 +117,7 @@ Reply with JSON only: an object holding "action", the action you chose, and just
 		varying = `
 Only when the person lists several separate changes to make one picture each of, or asks to vary, randomize or try several options of something, return "vary": true in place of "prompt", and Studio writes each. For any single change, return the "prompt" and no "vary".`
 	}
-	draft := Draft{Action: offered[0]}
+	draft := Draft{Action: offered[0], Summary: input.picked}
 	form := prompts.Lines(`When the change is to what the `+capabilities.Kind+` shows, return "prompt": the whole prompt rewritten with the change applied.`,
 		prompts.InPlace, prompts.Craft)
 	switch {
@@ -123,7 +125,7 @@ Only when the person lists several separate changes to make one picture each of,
 		form = prompts.Lines(`Return "prompt": the instruction for the edit.`, prompts.Edit)
 	case open:
 		// In place, it could only touch up the words already there.
-		form = prompts.Lines(`Return "prompt": the whole prompt, written again with the change carried through all of it, as full and detailed as this model's guide asks. Keep every subject and quoted text, and whatever else the change leaves alone.`, prompts.Craft)
+		form = prompts.Lines(`Return "prompt": the whole prompt, written again with the change carried through all of it, as full as this model's guide asks, and whatever the change leaves alone kept.`, prompts.Craft)
 	}
 	// The change is the person's: their words, or the template they picked, but for what it draws.
 	own := []string{input.Prompt, input.Context, input.Change}
@@ -166,13 +168,7 @@ Only when the person lists several separate changes to make one picture each of,
 					}
 				}
 			}
-			if item.Kind == "image" && s.Media != nil {
-				if writer, err := s.Model(ctx, a, input.Model); err == nil && writer.Capabilities.ImageInput {
-					if img, err := s.Media.ThumbnailURL(item, 1<<20); err == nil && img != "" {
-						visionImages = []string{img}
-					}
-				}
-			}
+			visionImages = s.pictureFor(ctx, a, input.Model, item)
 		}
 	}
 	var loras, recent string
@@ -196,7 +192,7 @@ Only when the person lists several separate changes to make one picture each of,
 			return Draft{}, err
 		}
 		if len(latest) > 0 {
-			recent = "Prompts of their latest work, as data. Repeat none of these ideas, places, looks or turns, nor a variation on one:\n- " + strings.Join(latest, "\n- ")
+			recent = "Prompts of their latest work, as data. Repeat none of it, nor a variation on it:\n- " + strings.Join(latest, "\n- ")
 		}
 	}
 	extraContext := ""
@@ -232,10 +228,6 @@ Only when the person lists several separate changes to make one picture each of,
 			guides[i] = prompts.GuideFor(guides[i], run)
 		}
 	}
-	summary := ""
-	if input.template.Pick {
-		summary = `Also return "summary": the chosen approach's name, a colon, and 4 to 10 words on what you did with it.`
-	}
 	shape := ""
 	if input.Mode == ActionRecreate {
 		var set provenance.Settings
@@ -243,8 +235,8 @@ Only when the person lists several separate changes to make one picture each of,
 		draft.Size, draft.Aspect = set.Size, set.Aspect
 	}
 	messages := Written(a, prompts.Lines(`You rewrite a `+capabilities.Kind+` generation request for the model `+input.GenerationModel+` after the person asks for a change in their own words (the user message).`,
-		reply+`, from these: `+capabilities.Describe()+`. Leave out every setting the request doesn't ask to change, and return no settings when it asks for nothing these settings can do.`,
-		form, prompts.KeepSubject, shape, summary, prompts.Guide(input.GenerationModel, guides), loras, recent)+varying+steering+extraContext+`
+		reply+`, from these: `+capabilities.Describe()+`. Leave out every setting the request doesn't ask to change.`,
+		form, prompts.KeepSubject, shape, prompts.Guide(input.GenerationModel, guides), loras, recent)+varying+steering+extraContext+`
 Current settings, as data: `+string(current), input.Change)
 	if len(visionImages) > 0 {
 		messages[1].Images = visionImages
@@ -277,10 +269,6 @@ Current settings, as data: `+string(current), input.Change)
 		return Draft{}, err
 	}
 	delete(patch, "action")
-	if raw := patch["summary"]; raw != nil && input.template.Pick {
-		_ = json.Unmarshal(raw, &draft.Summary)
-	}
-	delete(patch, "summary")
 	if varies {
 		delete(patch, "vary")
 	}
@@ -295,6 +283,58 @@ Current settings, as data: `+string(current), input.Change)
 	}
 	draft.Patch, draft.Ignored = capabilities.Patch(patch)
 	return draft, nil
+}
+
+// pictureFor is an image for the text model id to see, none where it reads no images.
+func (s *Service) pictureFor(ctx context.Context, a accounts.Account, id string, item items.Media) []string {
+	if item.Kind != "image" || s.Media == nil {
+		return nil
+	}
+	if m, err := s.Model(ctx, a, id); err != nil || !m.Capabilities.ImageInput {
+		return nil
+	}
+	if image, err := s.Media.ThumbnailURL(item, 1<<20); err == nil && image != "" {
+		return []string{image}
+	}
+	return nil
+}
+
+// pickChange has the writer choose Pick for Me's template for the picture a change is to.
+func (s *Service) pickChange(ctx context.Context, a accounts.Account, input Input, pick templates.Template) (templates.Template, error) {
+	if _, err := s.assistantModel(ctx, a, input.Model); err != nil {
+		return pick, err
+	}
+	item := items.Media{Prompt: input.Prompt}
+	var images []string
+	if input.MediaID > 0 {
+		var err error
+		if item, err = s.Store.Items.Media(ctx, a.ID, input.MediaID); err != nil {
+			return pick, err
+		}
+		images = s.pictureFor(ctx, a, input.Model, item)
+	} else if m, err := s.Model(ctx, a, input.Model); err == nil && m.Capabilities.ImageInput {
+		if images, err = s.ImageURLs(ctx, a.ID, input.ReferenceIDs[:min(capability.MaxReferences, len(input.ReferenceIDs))]); err != nil {
+			return pick, err
+		}
+	}
+	choice, err := pick.Choice(ctx, s.Store, a, string(input.Mode), Seeded())
+	if err != nil {
+		return pick, err
+	}
+	return s.pick(ctx, a, input.Model, choice, item, s.sourceContext(ctx, a.ID, input), images)
+}
+
+// pick makes a Pick for Me choice for an item, by what it shows, the person's direction and their taste.
+func (s *Service) pick(ctx context.Context, a accounts.Account, model string, choice templates.Choice, item items.Media, direction string, images []string) (templates.Template, error) {
+	steering, _, err := s.Writing(ctx, a.ID, "suggestions", item.Prompt, direction)
+	if err != nil {
+		return templates.Template{}, err
+	}
+	shown := prompts.Lines("What it shows: "+cmp.Or(MenuText(item.Caption, 600), "(not described)"), "Its prompt: "+cmp.Or(MenuText(item.Prompt, 2000), "(none recorded)"), strings.TrimSpace(direction), strings.TrimSpace(steering))
+	m := s.card(ctx, a, model)
+	return choice.Make(ctx, shown, images, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
+		return s.reply(ctx, a, m, messages)
+	})
 }
 
 // style finds a built-in style, or a Library one when Library is enabled.

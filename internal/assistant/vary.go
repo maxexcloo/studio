@@ -93,7 +93,7 @@ func (s *Service) vary(ctx context.Context, a accounts.Account, input Input, mod
 	if change == "" {
 		brief.Goal = "Each idea takes the prompt to vary in a direction of its own and says what changes, keeping who or what it shows. " + likesLead
 	}
-	brief.Rules = "Rewrite the prompt to vary so that it carries the idea out, preserving subject identity and everything the idea doesn't change."
+	brief.Rules = "Rewrite the prompt to vary so that it carries the idea out, keeping everything the idea doesn't change."
 	brief.Images = images
 	run := prompts.GuideRun{Kind: capabilities.Kind}
 	if input.Mode == ActionEdit {

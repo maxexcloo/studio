@@ -139,16 +139,21 @@ func TestTheWriterIsToldTheShapeATemplateSets(t *testing.T) {
 	}
 }
 
-func TestPickForMeNamesItsChoiceInTheSummary(t *testing.T) {
+// Left to choose how to carry a change out, the writer is told an edit suits any that keeps the composition, its light
+// with it, and recreating one that needs another.
+func TestAChangeOfLightIsAnEdit(t *testing.T) {
 	t.Parallel()
-	const reply = `{"prompt":"Dress them in layered streetwear.","summary":"Streetwear: layers and trainers"}`
-	s, a, _ := replying(t, reply, reply)
-	for pick, want := range map[bool]string{true: "Streetwear: layers and trainers", false: ""} {
-		draft, err := s.askChange(t.Context(), a, Input{Model: "cloud/talker", Mode: ActionEdit, Prompt: "a woman", Change: "Choose one.",
-			template: templates.Template{Pick: pick}}, nil, capability.Set{Kind: "image"})
-		if err != nil || draft.Summary != want || draft.Patch["summary"] != nil {
-			t.Fatalf("pick %v: %+v %v", pick, draft, err)
-		}
+	s, a, asked := replying(t, `{"action":"edit","prompt":"the pier at dusk"}`)
+	draft, err := s.askChange(t.Context(), a, Input{Model: "cloud/talker", Prompt: "a pier", Change: "make it dusk"}, nil, capability.Set{Kind: "image", Edit: true})
+	if err != nil || draft.Action != ActionEdit {
+		t.Fatalf("%+v %v", draft, err)
+	}
+	system := (*asked)[0][0].Content
+	_, edit, _ := strings.Cut(system, "\n- edit: ")
+	edit, recreate, _ := strings.Cut(edit, "\n- recreate: ")
+	recreate, _, _ = strings.Cut(recreate, "\n")
+	if !strings.Contains(edit, "wherever the composition stays, for its light, weather and style") || !strings.Contains(recreate, "for a new composition, pose or framing") {
+		t.Errorf("edit is offered as %q and recreate as %q", edit, recreate)
 	}
 }
 

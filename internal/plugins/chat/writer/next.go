@@ -14,8 +14,8 @@ import (
 )
 
 var nextInstruction = prompts.Lines("Suggest two to four short messages the person might send next in this chat, each at most eight words, written as the person speaking to the assistant, in their language.",
-	"Make each a different kind of step. After pictures or video were made: a variation, a change to them, animating them (only after pictures) and a new direction. Otherwise, natural follow-ups to the reply.",
-	"Make each fit the whole chat: its direction, characters and what the person has settled on. Never suggest what the chat already did or made, something the person already asked for, or anything they said no to or turned down.",
+	"Make each a different kind of step from where the chat is now; only pictures can be animated.",
+	"Each fits all the person has settled on, and is nothing the chat already did or they already asked for or turned down.",
 	prompts.Data("the supplied text"), prompts.JSON(`{"next": ["<message>", …]}`))
 
 // Next is two to four short messages the person might send next under a chat's newest reply, from what

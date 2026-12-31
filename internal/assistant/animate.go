@@ -18,6 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
+	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -37,7 +38,7 @@ const recentMotionCount = 10
 const customTheme = "custom"
 
 // directedTheme leads an instruction that says what happens.
-const directedTheme = "Custom: the person's instruction decides what happens. Make it happen with what is in the frame, and build the beats, camera and any sound around it without changing it. Bring in only what the instruction names, entering naturally (from out of frame, through a door) rather than appearing from nowhere.\nInstruction: "
+const directedTheme = "Custom: the person's instruction decides what happens. Make it happen with what is in the frame, bringing in only what it names, and build the beats, camera and any sound around it.\nInstruction: "
 
 const maxModifiers = 3
 
@@ -95,8 +96,10 @@ const motionWriters = 4
 type animateBrief struct {
 	motion.Brief
 	writerModel string
-	// picks is a Pick for Me theme, whose summary names what it chose.
-	picks bool
+	// choice is a Pick for Me theme's, made for each item (picking), whose brief is then of what it chose, and
+	// picked the name of that.
+	choice templates.Choice
+	picked string
 	// images are the item's picture, for a writer that reads it.
 	images []string
 }
@@ -189,10 +192,13 @@ func (s *Service) animateBrief(ctx context.Context, a accounts.Account, models [
 		if style.Modifier {
 			return brief, templates.ErrUnknown
 		}
-		brief.picks = style.Pick
-		if brief.Theme, err = style.Direction(ctx, s.Store, a, "", Seeded()); err != nil {
-			return brief, err
+		if style.Pick {
+			if brief.choice, err = style.Choice(ctx, s.Store, a, "", Seeded()); err != nil {
+				return brief, err
+			}
+			break
 		}
+		brief.Theme = style.Direction()
 		brief.Settle(style.Decides())
 		if style.Open {
 			// Its words name nothing the person asked for, so Never keeps covering them.
@@ -243,8 +249,22 @@ func (s *Service) animateBrief(ctx context.Context, a accounts.Account, models [
 	if err := s.steerMotion(ctx, a, &brief.Brief, own...); err != nil {
 		return brief, err
 	}
+	brief.Fresh = true
 	brief.Guides, err = s.Guides(ctx, a, models, input.GenerationModel)
 	return brief, err
+}
+
+// picking makes a Pick for Me theme's choice for the item b opens on, and is the brief of that theme as though the
+// person had picked it.
+func (s *Service) picking(ctx context.Context, a accounts.Account, models []radiance.Model, input AnimateInput, b animateBrief) (animateBrief, error) {
+	theme, err := s.pick(ctx, a, b.writerModel, b.choice, *b.Opening, prompts.Lines(b.Context, input.Instruction), b.images)
+	if err != nil {
+		return b, err
+	}
+	input.Theme = theme.ID
+	picked, err := s.animateBrief(ctx, a, models, input)
+	picked.picked = theme.Name
+	return picked, err
 }
 
 // steerMotion gives a brief the person's taste, where Never doesn't cover the words in own.
@@ -469,7 +489,6 @@ func (s *Service) Animate(ctx context.Context, a accounts.Account, input Animate
 			return result, err
 		}
 	}
-	brief.Fresh = true
 	guide, err := guides.Name(ctx, s.Store, a, radiance.Kin(models, input.GenerationModel))
 	if err != nil {
 		return result, err
@@ -478,7 +497,10 @@ func (s *Service) Animate(ctx context.Context, a accounts.Account, input Animate
 	if err != nil {
 		return result, err
 	}
-	detail := strings.Join(slices.DeleteFunc([]string{direction, guide}, func(text string) bool { return text == "" }), " · ")
+	said := func(parts ...string) string {
+		return strings.Join(slices.DeleteFunc(parts, func(text string) bool { return text == "" }), " · ")
+	}
+	detail := said(direction, guide)
 	// Each clip gets an idea and prompt of its own, so several of one picture differ as much as those
 	// of several pictures, up to maxTakes; a prompt someone reviewed makes them all.
 	takes := 1
@@ -511,11 +533,26 @@ func (s *Service) Animate(ctx context.Context, a accounts.Account, input Animate
 		}
 		wg.Go(func() {
 			slots <- struct{}{}
-			ctx, itemBrief := s.openOn(ctx, a, brief, item)
+			clean := ctx
+			ctx, itemBrief := s.openOn(clean, a, brief, item)
+			var plan ideas.Plan
+			var err error
+			detail := detail
+			if itemBrief.choice.Open() {
+				var picked animateBrief
+				if picked, err = s.picking(ctx, a, models, input, itemBrief); err == nil {
+					ctx, itemBrief = s.openOn(clean, a, picked, item)
+					if input.Instruction == "" {
+						detail = said(picked.picked, guide)
+					}
+				}
+			}
 			mu.Lock()
 			beside := slices.Clone(told)
 			mu.Unlock()
-			plan, err := s.clipIdeas(ctx, a, itemBrief, takes, beside)
+			if err == nil {
+				plan, err = s.clipIdeas(ctx, a, itemBrief, takes, beside)
+			}
 			mu.Lock()
 			told = append(told, plan.Ideas...)
 			mu.Unlock()
@@ -548,8 +585,8 @@ func (s *Service) Animate(ctx context.Context, a accounts.Account, input Animate
 						written.Note(&draft.Steps[0])
 					}
 					draft.Steps = draft.Steps.With(provenance.PromptStep{Step: provenance.StepWritten, Model: draft.Writer, Detail: detail, Prompt: draft.Prompt})
-					if brief.picks {
-						draft.Summary = written.Summary
+					if itemBrief.picked != "" {
+						draft.Summary = strings.TrimSuffix(itemBrief.picked+": "+written.Summary, ": ")
 					}
 				})
 			}

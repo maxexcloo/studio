@@ -32,7 +32,7 @@ import (
 )
 
 // theme finds a project's Animate theme, stored by its ID or its writer instruction; an unknown
-// one is a writer instruction of its own.
+// one is a writer instruction of its own. Pick for Me's is chosen as the clip is written (templates.Choice).
 func (b builder) theme(theme string) (templates.Template, error) {
 	themes, err := templates.List(b.ctx, b.s.Store, b.account, "animate")
 	if err != nil {
@@ -44,8 +44,10 @@ func (b builder) theme(theme string) (templates.Template, error) {
 			if style.Modifier {
 				return templates.Template{}, nil
 			}
-			style.Instruction, err = style.Direction(b.ctx, b.s.Store, b.account, "", b.rng)
-			return style, err
+			if !style.Pick {
+				style.Instruction = style.Direction()
+			}
+			return style, nil
 		}
 	}
 	if strings.HasPrefix(theme, "animate:") {
@@ -175,7 +177,7 @@ func (b builder) trying(model string) string {
 }
 
 // lessLikedApproach is what the writer is told of a model whose results the person has liked less.
-const lessLikedApproach = "Results from this model have been liked less so far, so change the approach: lean into its prompting guide and what it does best, and try a fresh subject, style and way of wording it instead of the usual ones."
+const lessLikedApproach = "Results from this model have been liked less so far, so approach it differently: lean into its prompting guide and what it does best."
 
 // experiment runs a less liked model, by turns drawn evenly, as it is or at the guidance a third up or down
 // within its card's range.

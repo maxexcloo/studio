@@ -105,7 +105,7 @@ func (s *Service) inventPerson(ctx context.Context, a accounts.Account, input In
 	brief.Beside = append(brief.Beside, input.Offered...)
 	// Pictures are no measure of who a new person should be.
 	brief.Recent = nil
-	brief.Goal = "Each idea is one adult to be a character in many pictures: who they seem to be, their age, background, build, face and hair, and what they usually wear. Leave out what they are doing and where. Make them as unlike one another as real people are."
+	brief.Goal = "Each idea is one adult to be a character in many pictures: who they are to look at, leaving out what they are doing and where, and as unlike the others as real people are."
 	plan, err := s.IdeasBy(ctx, a, input.Model).Choose(ctx, brief, 1)
 	if err != nil {
 		return "", err

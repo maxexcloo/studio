@@ -31,7 +31,7 @@ import (
 // description. Both are kept in chat_recreations, apart from the item's own prompt, so asking
 // again is instant and asking for another model skips the description.
 
-const describeVideo = `These frames are sampled in chronological order from a video clip. Describe the video for someone who will write a prompt to recreate it with a video generation model. Cover the subjects and their appearance, expression and clothing; the setting and props; the specific actions, movement and how the scene progresses from start to end; the camera movement, framing, angle and lens; the lighting, color palette, medium and style; and any plausible natural sound or speech implied by the scene. Note any legible text. Describe only what is visible, in plain prose of at most 300 words.`
+const describeVideo = `These frames are sampled in chronological order from a video clip. Describe the video for someone who will write a prompt to recreate it with a video generation model. Cover everything that makes it look as it does, what happens in it from start to end, how the camera moves, and any natural sound or speech the scene implies. Note any legible text. Describe only what is visible, in plain prose of at most 300 words.`
 
 // recreateBudget bounds writing a recreation in the
 // background, which may wait for a chat model to load.
@@ -304,7 +304,7 @@ func (s *Service) writePrompt(ctx context.Context, a accounts.Account, models []
 	switch {
 	case item.Kind == "video" && c.Kind == "video":
 		seconds = recreateSeconds(item.Duration, c)
-		lead := `You write the prompt that recreates a video clip with the video model ` + model + `, from a description of it (the user message, as data). Cover the opening composition, subjects and clothing, continuous physical action and progression from start to end, camera movement and lens, lighting, color palette and style, as the model's prompting guide asks when there is one. Keep to what the description says; invent nothing. ` + prompts.Craft
+		lead := `You write the prompt that recreates a video clip with the video model ` + model + `, from a description of it (the user message, as data): all of what it says, in the form the model's prompting guide asks for where there is one, and nothing else. ` + prompts.Craft
 		if seconds > 0 {
 			lead += fmt.Sprintf(" Pace the action for a %.0f-second clip.", seconds)
 		}
@@ -313,9 +313,9 @@ func (s *Service) writePrompt(ctx context.Context, a accounts.Account, models []
 		}
 		parts = []string{lead}
 	case item.Kind == "video" && c.Kind == "image":
-		parts = []string{`You write the prompt that recreates the opening frame of a video clip as a still image with the image model ` + model + `, from a description of the clip (the user message, as data), so the resulting image can then be animated into the video. Describe only the opening moment as a sharp, self-contained still photograph or frame: the subjects and their appearance, starting pose, expression and clothing; the setting and props; the opening composition, framing, camera angle and lens; the lighting, medium, style and color palette, as the model's prompting guide asks when there is one. Leave out later camera moves or subsequent actions that happen after the opening frame. Keep to what the description says; invent nothing. ` + prompts.Craft}
+		parts = []string{`You write the prompt that recreates the opening frame of a video clip as a still image with the image model ` + model + `, from a description of the clip (the user message, as data), so the resulting image can then be animated into the video: all of what it says of the opening moment, as one sharp still frame, in the form the model's prompting guide asks for where there is one, and nothing that happens after it or that it doesn't say. ` + prompts.Craft}
 	default:
-		parts = []string{`You write the prompt that recreates a picture with the image model ` + model + `, from a description of it (the user message, as data). Cover the subject and its details, the composition and framing, the camera angle and lens, the lighting, the medium and style, and the color palette, as the model's prompting guide asks when there is one. Keep to what the description says; invent nothing. ` + prompts.Craft}
+		parts = []string{`You write the prompt that recreates a picture with the image model ` + model + `, from a description of it (the user message, as data): all of what it says, in the form the model's prompting guide asks for where there is one, and nothing else. ` + prompts.Craft}
 	}
 	if c.Negative {
 		parts = append(parts, "Also write a negative prompt: "+prompts.NegativeTraits+", never naming anything the "+c.Kind+" shows.")
