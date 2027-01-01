@@ -28,6 +28,7 @@ import {
 } from "../queries/deck";
 import { readyOf } from "./deck-empty";
 import { prefs, randomSeed, savePrefs } from "./deck-prefs";
+import { ASPECTS } from "./shapes";
 import {
   activeFilters,
   bringBack,
@@ -99,12 +100,6 @@ export function KindMenu(props: {
     />
   );
 }
-
-const ASPECTS: Record<string, string> = {
-  landscape: "Landscape",
-  portrait: "Portrait",
-  square: "Square",
-};
 
 const FORMATS: Record<string, string> = {
   pair: "Comparison",

@@ -256,7 +256,7 @@ export function typed(text: string) {
     invalid: entries.find((s) => !subreddit.test(entry(s))),
   };
 }
-export const names = (text: string) => typed(text).names;
+const names = (text: string) => typed(text).names;
 
 /** Feeds as lines to share, `Name: a+b+c`. */
 export const exportFeeds = (feeds: RedditFeed[]) =>

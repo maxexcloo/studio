@@ -1,15 +1,10 @@
 // The web plugin contract: cache handlers for a plugin's own account events, and what it adds to the shell.
-import type { QueryClient } from "@tanstack/query-core";
 import type { IconNode } from "lucide";
 import type { Component } from "solid-js";
 
-import type { StudioEventMap, StudioEventName } from "../../api/types.gen.ts";
+import type { EventHandlers } from "../cache/handlers.ts";
 
-/** Cache handlers for the plugin's own events, named `<plugin id>.<event>`. */
-type EventHandlers = {
-  [K in StudioEventName]?: (payload: StudioEventMap[K], client: QueryClient) => void;
-};
-
+/** A plugin: its ID, and cache handlers for its own events, named `<plugin id>.<event>`. */
 export type StudioPlugin = { events?: EventHandlers; id: string };
 
 /** What a plugin adds to the shell (`app/pages/plugins.ts`), shown only while it runs. */

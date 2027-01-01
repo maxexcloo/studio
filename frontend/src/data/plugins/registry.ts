@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/query-core";
 
 import type { StudioEvent } from "../../api/types.gen.ts";
+import { handleEvent } from "../cache/handlers.ts";
 import type { StudioPlugin } from "./define.ts";
 
 export type Catalogue = Record<string, () => Promise<{ default: StudioPlugin }>>;
@@ -9,12 +10,7 @@ export type Catalogue = Record<string, () => Promise<{ default: StudioPlugin }>>
 export function createRegistry(plugins: StudioPlugin[]) {
   return {
     handle(client: QueryClient, event: StudioEvent) {
-      for (const plugin of plugins) {
-        const handle = plugin.events?.[event.type] as
-          | ((payload: unknown, client: QueryClient) => void)
-          | undefined;
-        handle?.(event.payload, client);
-      }
+      for (const plugin of plugins) handleEvent(plugin.events, client, event);
     },
   };
 }

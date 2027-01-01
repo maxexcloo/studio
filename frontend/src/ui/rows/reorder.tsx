@@ -71,7 +71,14 @@ export function createReorder(
       },
     };
   };
-  return { drag, order, reset: () => setOrder(undefined) };
+  /** Moves a row from one place to another at once, as its arrows do. */
+  const step = (from: number, to: number) => {
+    const next = [...ids()];
+    const [id] = next.splice(from, 1);
+    next.splice(to, 0, id!);
+    drop(next, id!);
+  };
+  return { drag, order, reset: () => setOrder(undefined), step };
 }
 
 /** Up/Down click buttons for moving a waiting group, set, or job. */

@@ -29,11 +29,6 @@ export function JoinClips(props: {
   const reorder = createReorder(ids, () => true, arrange);
   const rows = () =>
     (reorder.order() ?? ids()).map((id) => props.clips.find((m) => String(m.id) === id)!);
-  const swap = (at: number, to: number) => {
-    const order = ids();
-    order.splice(to, 0, ...order.splice(at, 1));
-    arrange(order);
-  };
   const run = () =>
     void join.mutate(clips().map((m) => m.id)).then(
       () => {
@@ -75,8 +70,8 @@ export function JoinClips(props: {
                       move={{
                         canUp: i() > 0,
                         canDown: i() < rows().length - 1,
-                        onUp: () => swap(i(), i() - 1),
-                        onDown: () => swap(i(), i() + 1),
+                        onUp: () => reorder.step(i(), i() - 1),
+                        onDown: () => reorder.step(i(), i() + 1),
                       }}
                     />
                     <Grip drag={reorder.drag(String(m().id))} />

@@ -4,6 +4,7 @@ import type { JobrequestUpscaleEngine } from "../../api/types.gen";
 import {
   imageSizes,
   matchedImageSize,
+  namedEngines,
   resultSize,
   sizeKey,
   sizeOf,
@@ -21,6 +22,16 @@ const engine = (maxVideoSide: number, videoMultiple: number): JobrequestUpscaleE
   maxVideoSide,
   videoMultiple,
   strength: true,
+});
+
+test("upscalers list A–Z, and only those sharing a name add their ID", () => {
+  const engine = (id: string, name: string) => ({ id, name }) as JobrequestUpscaleEngine;
+  const named = namedEngines([engine("b2", "Sharp"), engine("c", "Clear"), engine("a1", "Sharp")]);
+  expect(named.map((e) => [e.id, e.name])).toEqual([
+    ["c", "Clear"],
+    ["a1", "Sharp · a1"],
+    ["b2", "Sharp · b2"],
+  ]);
 });
 
 test("the strengths offered hold a remembered one between them", () => {

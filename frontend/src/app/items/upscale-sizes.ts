@@ -1,10 +1,20 @@
 import type { JobrequestUpscaleEngine } from "../../api/types.gen";
+import { byName } from "../../lib/lists/sort";
 
 /** An upscale's size: a scale, a long side to reach, or a clip's largest that its upscaler makes. */
 export type Size = { scale: number } | { target: number } | { largest: true };
 export type Fit = { scale: number; width: number; height: number };
 
 type Dimensions = { width: number; height: number };
+
+/** Upscalers by their Radiance names, A–Z; twins that share one add their ID. */
+export const namedEngines = (engines: JobrequestUpscaleEngine[]) =>
+  engines
+    .map((e) => ({
+      ...e,
+      name: engines.filter((o) => o.name === e.name).length > 1 ? `${e.name} · ${e.id}` : e.name,
+    }))
+    .sort(byName);
 
 /** A long side named as the composer names sizes: 2048 px reads 2K. */
 export const edgeLabel = (edge: number) => (edge % 1024 ? `${edge} px` : `${edge / 1024}K`);

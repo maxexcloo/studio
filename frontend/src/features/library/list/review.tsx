@@ -12,7 +12,7 @@ export const unreviewed = (e?: Pick<LibraryEntry, "installed" | "reviewed" | "ve
   !!e && !e.reviewed && (e.version > 0 || !!e.installed);
 
 /** A reviewed record a version was saved to since without review: a new file, or Chat's change. */
-export const changed = (e?: Pick<LibraryEntry, "reviewed">) => !!e?.reviewed?.changed;
+const changed = (e?: Pick<LibraryEntry, "reviewed">) => !!e?.reviewed?.changed;
 
 /** A record waiting for an administrator to read it: never reviewed, or changed since. */
 export const waiting = (e?: Pick<LibraryEntry, "installed" | "reviewed" | "version">) =>

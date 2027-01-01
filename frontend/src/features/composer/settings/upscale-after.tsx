@@ -2,8 +2,7 @@
 import { Show } from "solid-js";
 
 import { useItemChoices } from "../../../app/items/item-choices";
-import { edgeLabel } from "../../../app/items/upscale-sizes";
-import { byName } from "../../../lib/lists/sort";
+import { edgeLabel, namedEngines } from "../../../app/items/upscale-sizes";
 import { ready } from "../../../queries/client/client";
 import { useUpscalers } from "../../../queries/models/models";
 import { type Choice, Select } from "../../../ui/fields/select";
@@ -35,19 +34,7 @@ export function useUpscaleAfter() {
 
 export function UpscaleAfter() {
   const after = useUpscaleAfter();
-  // Each engine by its Radiance name, A–Z; twins that share one add their ID.
-  const models = () =>
-    after
-      .engines()
-      .map((e) => ({
-        value: e.id,
-        name:
-          after.engines().filter((o) => o.name === e.name).length > 1
-            ? `${e.name} · ${e.id}`
-            : e.name,
-      }))
-      .sort(byName)
-      .map((e) => ({ value: e.value, label: e.name }));
+  const models = () => namedEngines(after.engines()).map((e) => ({ value: e.id, label: e.name }));
   return (
     <Show when={after.engines().length}>
       <SwitchRow
