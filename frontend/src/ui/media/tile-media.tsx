@@ -57,6 +57,8 @@ export function Poster(props: {
   src?: string;
   class?: string;
   onLoad?: (img: HTMLImageElement) => void;
+  /** Told of each failure, and whether it was the last, with no more tries to come. */
+  onFail?: (last: boolean) => void;
 }) {
   const [loaded, setLoaded] = createSignal(untrack(() => pictureSeen(props.src)));
   const [failed, setFailed] = createSignal(false);
@@ -96,9 +98,12 @@ export function Poster(props: {
           props.onLoad?.(e.currentTarget as HTMLImageElement);
         }}
         onError={() => {
-          if (props.src?.startsWith("/") && retry.again()) return;
-          setLoaded(false);
-          setFailed(true);
+          const last = !(props.src?.startsWith("/") && retry.again());
+          if (last) {
+            setLoaded(false);
+            setFailed(true);
+          }
+          props.onFail?.(last);
         }}
         class={[
           "size-full object-cover transition-[opacity,scale] duration-(--duration-base) ease-(--ease-out) select-none",

@@ -274,6 +274,8 @@ export function Templates() {
               {(e) => (
                 <RecordRow
                   name={titled(e())}
+                  // With its folder it would take a phone two lines, where the rest take one.
+                  oneLine={titled(e()) !== e().name}
                   flags={[
                     !enabled(e()) && "Disabled",
                     narrower(e(), g().title),

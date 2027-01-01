@@ -88,6 +88,8 @@ const composer = async (page: Page, chip?: string | RegExp) => {
   const before = await layers.count();
   await button(page, chip).click();
   await expect.poll(() => layers.count()).toBeGreaterThan(before);
+  // An earlier screen's picture can join the gallery as the popup opens, with its own yet to load.
+  if (!isPhone(page)) await galleryBehind(page);
 };
 const section = (base: string) => (id: string) => async (c: Context) => {
   await open(c.page, `/${base}/${id}`);
