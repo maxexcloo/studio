@@ -261,6 +261,9 @@ func (s *Service) rewritten(ctx context.Context, a accounts.Account, input Input
 		if err != nil {
 			return Draft{}, err
 		}
+		if request.Task == rewriting.Negative && !c.Negative {
+			return Draft{}, plugin.ToolError{Message: input.GenerationModel + " takes no negative prompt; say in the prompt what should be there instead"}
+		}
 		request.WriteNegative = request.WriteNegative && c.Negative
 		if adapting && !c.Negative {
 			request.Negative = ""

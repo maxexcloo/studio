@@ -1,6 +1,7 @@
 package assistant
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -185,6 +186,21 @@ func TestANegativePromptsWriterIsToldOfNoAlwaysWord(t *testing.T) {
 	}
 }
 
+// A model that applies no negative prompt is refused one, rather than answered with words it would never read.
+func TestANegativeIsRefusedForAModelThatTakesNone(t *testing.T) {
+	t.Parallel()
+	s, a := partsService(t)
+	s.Cloud.Converse = func(context.Context, string, []radiance.ChatMessage, []radiance.ChatTool, func(string)) (radiance.ChatMessage, error) {
+		return radiance.ChatMessage{Role: "assistant", Content: `{"text":"blur"}`}, nil
+	}
+	for model, takes := range map[string]bool{radiancefake.InpaintModel: true, radiancefake.ImageModel: false} {
+		_, err := s.Assist(t.Context(), a, Input{Action: "negative", Model: "cloud/talker", GenerationModel: model, Prompt: "a red shed"})
+		if (err == nil) != takes || err != nil && !strings.Contains(err.Error(), "takes no negative prompt") {
+			t.Errorf("%s: %v", model, err)
+		}
+	}
+}
+
 // A prompt no text model could adapt to its model's guide runs as it was, and its history says so.
 func TestAPromptLeftUnadaptedSaysSo(t *testing.T) {
 	t.Parallel()
@@ -219,6 +235,8 @@ func TestWritersAreToldOfTheirModel(t *testing.T) {
 	if err := records.Import(t.Context(), s.Store, []records.Entry{
 		{Kind: "guides", ID: "sdxl", Name: "Tags", Data: instruction},
 		{Kind: "models", ID: radiancefake.ImageModel, Name: "Fixture", Description: "Glossy studio portraits", Data: []byte(`{"kind":"image"}`)},
+		{Kind: "guides", ID: radiancefake.InpaintModel, Name: "Negatives", Data: instruction},
+		{Kind: "models", ID: radiancefake.InpaintModel, Name: "Fixture Inpaint", Description: "Glossy studio portraits", Data: []byte(`{"kind":"image"}`)},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -229,7 +247,7 @@ func TestWritersAreToldOfTheirModel(t *testing.T) {
 		"enhance":  {Input{Action: "rewrite"}, true},
 		"adapt":    {Input{Action: "rewrite", TemplateID: settings.EnhanceGuides}, false},
 		"fix":      {Input{Action: "fix", Issue: "six fingers"}, true},
-		"negative": {Input{Action: "negative"}, true},
+		"negative": {Input{Action: "negative", GenerationModel: radiancefake.InpaintModel}, true},
 	} {
 		var asked string
 		s.Cloud.Converse = func(_ context.Context, _ string, messages []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
@@ -238,7 +256,7 @@ func TestWritersAreToldOfTheirModel(t *testing.T) {
 			}
 			return radiance.ChatMessage{Role: "assistant", Content: `{"text":"a gum tree at dusk"}`}, nil
 		}
-		c.in.Model, c.in.GenerationModel, c.in.Prompt = "cloud/talker", radiancefake.ImageModel, "a gum tree"
+		c.in.Model, c.in.GenerationModel, c.in.Prompt = "cloud/talker", cmp.Or(c.in.GenerationModel, radiancefake.ImageModel), "a gum tree"
 		if _, err := s.Assist(t.Context(), a, c.in); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
