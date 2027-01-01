@@ -60,7 +60,7 @@ export default function About() {
           <Link href="https://radiance.stilldeadco.de/">Website</Link>
         </Row>
         <Row label="VCTK Corpus" hint="The starter voices, under CC BY 4.0, converted to MP3.">
-          <Link href="https://datashare.ed.ac.uk/handle/10283/3443">Edinburgh</Link>
+          <Link href="https://datashare.ed.ac.uk/handle/10283/3443">Edinburgh DataShare</Link>
         </Row>
         <Row label="Web Libraries" hint="Solid, Kobalte, TanStack Query, PhotoSwipe and Lucide." />
       </Group>
