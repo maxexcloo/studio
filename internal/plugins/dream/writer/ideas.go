@@ -86,7 +86,10 @@ func (s *Service) WriteIdea(ctx context.Context, a accounts.Account, c *wire.Car
 	c.Prompt, c.By = core.TrimPrompt(written.Prompt), written.By
 	in := wire.ReadInputs(c.Inputs)
 	for _, l := range w.Liked {
-		in.Likes = append(in.Likes, l.Prompt)
+		// The one the idea follows is there already.
+		if !slices.Contains(in.Likes, l.Prompt) {
+			in.Likes = append(in.Likes, l.Prompt)
+		}
 	}
 	steps[0].Detail = noting(steps[0].Detail, lost)
 	in.Ideas, in.Guides = steps, []string{named}
