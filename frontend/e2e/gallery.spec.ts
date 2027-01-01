@@ -420,7 +420,7 @@ test("Runs folds each request's results into one tile that deals them out in pla
   await expect(page).toHaveURL(/\/images$/);
 });
 
-test("A run whose next page can't be read asks for it once, not without end @shared", async ({
+test("A run whose next page can't be read asks for it once, whatever else arrives @shared", async ({
   page,
   request,
 }) => {
@@ -440,11 +440,12 @@ test("A run whose next page can't be read asks for it once, not without end @sha
     return route.continue({ url: url.toString() });
   });
   await tile(page, newest).click();
-  await expect.poll(() => asked).toBeGreaterThan(0);
-  await page.waitForTimeout(500);
-  const before = asked;
+  await expect.poll(() => asked).toBe(1);
+  // Another result redraws the gallery around the run, which is no reason to ask again.
+  const [other] = (await generate(request, { prompt: unique("Another bell") })).results;
+  await expect(tile(page, other!)).toBeVisible();
   await page.waitForTimeout(1000);
-  expect(asked).toBe(before);
+  expect(asked).toBe(1);
 });
 
 test("A run's tile is told by its title and notes, which its menu and Details edit @shared", async ({

@@ -285,8 +285,10 @@ export function Results(props: {
     const pile = dealt();
     if (pile?.hasNextPage && !pile.isFetchingNextPage) void pile.fetchNextPage();
   };
+  // The viewer over the gallery reads the same list, so a page it has just asked for isn't asked for again.
   const more = () => {
-    if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage();
+    if (list.hasNextPage && !list.isFetchingNextPage)
+      void list.fetchNextPage({ cancelRefetch: false });
   };
   const moreNewer = () => {
     const before = newer();

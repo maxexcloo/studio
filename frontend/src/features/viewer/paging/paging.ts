@@ -11,7 +11,7 @@ export type Source = Pick<
   "hasNextPage" | "isFetchingNextPage" | "isFetchNextPageError" | "isPending" | "isSuccess"
 > & {
   data?: { pages: { items: StoreMedia[] | null }[] };
-  fetchNextPage: () => unknown;
+  fetchNextPage: (options?: { cancelRefetch: boolean }) => unknown;
   hasPreviousPage?: boolean;
   isFetchingPreviousPage?: boolean;
   fetchPreviousPage?: () => unknown;
@@ -23,10 +23,13 @@ export const loaded = (source: Source) =>
     ? (source.data?.pages.flatMap((p) => p.items ?? []) ?? [])
     : [];
 
-/** Loads the next page once `index` is within a few items of the loaded end, and the one before near the start. */
+/**
+ * Loads the next page once `index` is within a few items of the loaded end, and the one before near the
+ * start. The gallery beneath may have just asked for the same page, which is then left to land.
+ */
 export function loadNear(source: Source, index: number, count: number) {
   if (index > count - 4 && source.hasNextPage && !source.isFetchingNextPage)
-    void source.fetchNextPage();
+    void source.fetchNextPage({ cancelRefetch: false });
   if (index < 4 && source.hasPreviousPage && !source.isFetchingPreviousPage)
     void source.fetchPreviousPage?.();
 }

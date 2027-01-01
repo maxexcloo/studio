@@ -148,9 +148,7 @@ test("Clicking the date scrubber's track lands on the day there @shared", async 
   await landsAtTop(gallery, firstHeading);
 });
 
-test("Newer days that can't be read after a jump are asked for once, not without end @shared", async ({
-  page,
-}) => {
+test("Newer days that can't be read after a jump are asked for once @shared", async ({ page }) => {
   await serve(page);
   let asked = 0;
   await page.route(/\/api\/media\?(?=.*cursor=)(.*&)?from=/, (route) => {
@@ -166,10 +164,8 @@ test("Newer days that can't be read after a jump are asked for once, not without
     await page.mouse.wheel(0, -400);
     expect(asked).toBeGreaterThan(0);
   }).toPass();
-  await page.waitForTimeout(500);
-  const before = asked;
   await page.waitForTimeout(1000);
-  expect(asked).toBe(before);
+  expect(asked).toBe(1);
 });
 
 test("Clicking the top of the date scrubber calls off a jump still loading @shared", async ({
