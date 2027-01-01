@@ -477,7 +477,11 @@ export const PARTS: Record<string, Record<string, Part>> = {
     },
     setup: {
       job: "What a chat answers with: its model, thinking, presets, tools, characters, variety, Enhance and Standing Instructions, and a new chat's own until it is made.",
-      open: ["preset-form", "presets", "queries"],
+      open: [],
+    },
+    settings: {
+      job: "Chat's pages in Settings and Administration: presets, an account's and everyone's, what new chats start with, and the outside MCP servers they may call.",
+      open: ["chat", "chat-presets"],
     },
     box: {
       job: "The message box: writing, attaching and sending, and Attach Files.",
@@ -516,6 +520,10 @@ export const PARTS: Record<string, Record<string, Part>> = {
     queries: {
       job: "What Dream's pages ask of Studio: the deck's cards, counts, verdicts and discards, Dream's state and settings, and its projects.",
       open: ["deck", "projects"],
+    },
+    settings: {
+      job: "An account's own Dream settings, a page among Dream's in Settings.",
+      open: ["dream"],
     },
     deck: {
       job: "Judging one result at a time, as gallery Review does and Dream's cards build on: the deck's card, bar and menus, and what each verdict means.",
@@ -573,12 +581,8 @@ export const PARTS: Record<string, Record<string, Part>> = {
       job: "What new work starts with: an account's own models, counts and lengths, Studio's for everyone, and its model for each role.",
       open: [],
     },
-    chat: {
-      job: "Chat's presets, an account's and everyone's, what its chats start with, and the outside MCP servers they may call.",
-      open: [],
-    },
     dream: {
-      job: "Dream's settings, an account's and Studio's, what its hours come to, and the suggestions it and Taste have waiting.",
+      job: "Dream's settings for all of Studio, what its hours come to, and the suggestions it and Taste have waiting.",
       open: [],
     },
     people: {
@@ -586,7 +590,7 @@ export const PARTS: Record<string, Record<string, Part>> = {
       open: [],
     },
     account: {
-      job: "The rest of an account's own Settings, a page each: its sign-in, look, notices, connections, MCP tokens and stats.",
+      job: "The rest of an account's own Settings, a page each: its sign-in, look, notices, MCP tokens and stats.",
       open: [],
     },
     studio: {

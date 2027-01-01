@@ -2,16 +2,16 @@ import { useNavigate } from "@solidjs/router";
 import { Images, MessageSquare, Music } from "lucide";
 import { createSignal, Show } from "solid-js";
 
-import { coverUrl } from "../../../api/media";
-import type { SharesSharedLink } from "../../../api/types.gen";
-import { galleryAt } from "../../../app/gallery/gallery-state";
-import { dateTime } from "../../../lib/values/format";
-import { Button } from "../../../ui/buttons/button";
-import { Confirm } from "../../../ui/dialogs/confirm";
-import { Icon } from "../../../ui/marks/icon";
-import { toast } from "../../../ui/notices/toast";
-import { Group, Preview, RecordRow } from "../../../ui/rows/group";
-import { useRevokeAllLinks, useRevokeLink, useSharedLinks } from "../../shares/queries";
+import { coverUrl } from "../../api/media";
+import type { SharesSharedLink } from "../../api/types.gen";
+import { galleryAt } from "../../app/gallery/gallery-state";
+import { dateTime } from "../../lib/values/format";
+import { Button } from "../../ui/buttons/button";
+import { Confirm } from "../../ui/dialogs/confirm";
+import { Icon } from "../../ui/marks/icon";
+import { toast } from "../../ui/notices/toast";
+import { Group, Preview, RecordRow } from "../../ui/rows/group";
+import { useRevokeAllLinks, useRevokeLink, useSharedLinks } from "./queries";
 
 const KINDS: Record<string, string> = { audio: "Audio", image: "Image", video: "Video" };
 

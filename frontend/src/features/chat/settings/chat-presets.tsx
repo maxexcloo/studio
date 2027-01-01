@@ -24,17 +24,13 @@ import { Icon } from "../../../ui/marks/icon";
 import { undoable } from "../../../ui/notices/undo";
 import { Group, Preview, RecordRow } from "../../../ui/rows/group";
 import { Row } from "../../../ui/rows/row";
-import { PresetForm } from "../../chat/setup/preset-form";
-import { mergePresets, withPreset } from "../../chat/setup/presets";
-import {
-  useDeleteSharedPreset,
-  useSaveSharedPreset,
-  useSharedPresets,
-} from "../../chat/setup/queries";
 import { useChatModelLists } from "../../models/chat-model-options";
 import type { Preset } from "../../models/chat-presets";
 import { ModelSelect } from "../../models/model-select";
 import { thinkingOptions } from "../../models/thinking";
+import { PresetForm } from "../setup/preset-form";
+import { mergePresets, withPreset } from "../setup/presets";
+import { useDeleteSharedPreset, useSaveSharedPreset, useSharedPresets } from "../setup/queries";
 
 const LEVELS = [
   { value: "low", label: "Low" },
