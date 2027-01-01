@@ -65,7 +65,7 @@ func (w Writer) Next(ctx context.Context, m Menu) ([]Step, error) {
 	}
 	reply, err := choosing.InOrder(ctx, w.Texts, w.Account, request, func(parsed *menuReply) string {
 		if m.Motion != nil {
-			ideas = append(ideas, slices.DeleteFunc(parsed.Motion, func(i MotionIdea) bool { return m.Unwanted(i.Step().Request) != "" })...)
+			ideas = append(ideas, slices.DeleteFunc(parsed.Motion, func(i MotionIdea) bool { return m.Unwanted(i.Step().Words()) != "" })...)
 			if parsed.list = m.Motion.Keep(ideas); len(parsed.list) < MotionShown && !asked {
 				asked = true
 				return m.Motion.more(len(parsed.list))

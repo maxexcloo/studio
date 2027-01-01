@@ -158,6 +158,16 @@ export default {
       );
     },
     "media.deleted": ({ id }, client) => dropResults(client, [id]),
+    // The messages a chat offers leave out what the person now never wants.
+    "taste.changed": ({ action }, client) => {
+      if (action !== "preferences") return;
+      invalidate(client, {
+        queryKey: chatKeys.threads,
+        predicate: ({ state }) => !!(state.data as Thread | undefined)?.conversation.next?.length,
+      });
+      invalidate(client, { queryKey: chatKeys.conversations });
+      invalidate(client, { queryKey: chatKeys.search() });
+    },
     "chat.thinking": ({ conversationId, text, turn }, client) =>
       stream(client, conversationId, turn, "thinking", text),
     "chat.presets.changed": (_, client) => {

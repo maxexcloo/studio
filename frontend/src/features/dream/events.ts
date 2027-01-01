@@ -42,6 +42,10 @@ export default {
     },
     "dream.project": (_, client) => refreshSoon(client, dreamKeys.all),
     "dream.proposal": (_, client) => refreshSoon(client, dreamKeys.inbox),
+    // Suggestions naming what the person now never wants wait unseen.
+    "taste.changed": ({ action }, client) => {
+      if (action === "preferences") refreshSoon(client, dreamKeys.inbox);
+    },
     "dream.quota": ({ allocation, kind, quota }, client) =>
       patch<DreamState>(client, dreamKeys.state, (state) => ({
         ...state,
