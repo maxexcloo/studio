@@ -123,6 +123,27 @@ func TestOpenAnimateTemplatesFollowThePictureNotADraw(t *testing.T) {
 	}
 }
 
+// Whatever a clip's writer is asked for, it is told what the Library says of the model and the LoRAs the clip runs on.
+func TestAnimateTellsOfTheModelAndItsLoRAs(t *testing.T) {
+	t.Parallel()
+	for name, in := range map[string]AnimateInput{"a template": {Theme: "animate:living"}, "their words": {Instruction: "He ties off the last knot"}} {
+		s, a, item, asked := openStudio(t, `{"prompt":"The sailor draws the twine through the net as gulls lift off the pier."}`)
+		if err := s.Store.Write(t.Context(), func(tx *sql.Tx) error {
+			_, err := tx.Exec(`INSERT INTO library_items(owner_id,kind,id,name,description,data,version,uncensored) VALUES (0,'models',?,'Clips','Steady hands and rope work','{}',1,0)
+				ON CONFLICT DO UPDATE SET description=excluded.description`, radiancefake.VideoModel)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		in.IDs, in.Model, in.GenerationModel, in.Seconds = []int64{item.ID}, "cloud/talker", radiancefake.VideoModel, 5
+		in.LoRAs = []provenance.LoRA{{Name: "netting", Strength: .8}}
+		if res, err := s.Animate(t.Context(), a, in, false); err != nil || res.Prompts[0].Error != "" {
+			t.Fatalf("%s: %+v %v", name, res, err)
+		}
+		told(t, name, (*asked)[len(*asked)-1][0].Content, []string{"Steady hands and rope work", "Knotted rope textures", "kn0t"}, nil)
+	}
+}
+
 func TestOpenChangeTemplatesRewriteFromThePicture(t *testing.T) {
 	t.Parallel()
 	for template, fresh := range map[string]bool{"change:best-fit": false, "change:surprise-me": true} {
