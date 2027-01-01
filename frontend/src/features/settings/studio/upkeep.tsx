@@ -10,7 +10,7 @@ import { Button } from "../../../ui/buttons/button";
 import { TextLink } from "../../../ui/buttons/text-link";
 import { Confirm } from "../../../ui/dialogs/confirm";
 import { Row } from "../../../ui/rows/row";
-import { Placed } from "../config/placed";
+import { Placed } from "../../config/placed";
 import Metadata from "./metadata";
 import {
   useApplyUpdate,

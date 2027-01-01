@@ -1,12 +1,12 @@
 import { createSignal } from "solid-js";
 
+import { deviceName } from "../../../lib/values/device";
 import { dateTime } from "../../../lib/values/format";
 import { signOut as signOutHere } from "../../../queries/account/settings";
 import { Button } from "../../../ui/buttons/button";
 import { Confirm } from "../../../ui/dialogs/confirm";
 import { Group, Preview } from "../../../ui/rows/group";
 import { Row } from "../../../ui/rows/row";
-import { deviceName } from "./device";
 import { useSessions, useSignOutSession } from "./queries";
 
 /** Where this account was signed in most recently, each named by its browser, this device first; Sign Out Others ends the rest. */

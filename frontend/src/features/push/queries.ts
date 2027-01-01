@@ -1,13 +1,13 @@
 // Push: what an account hears of, this browser's subscription and its other devices.
 import { useMutation, useQuery } from "@tanstack/solid-query";
 
-import { api } from "../../../api/client";
-import type { PushPreferences, PushPreferencesReply } from "../../../api/types.gen";
-import { keys, queries } from "../../../data/cache/queries";
-import { settingsKeys } from "../../../data/cache/settings";
-import { disablePush, enablePush, pushStatus } from "../../../pwa/push";
-import { patchCached } from "../../../queries/account/settings";
-import { optimistic, queryClient } from "../../../queries/client/client";
+import { api } from "../../api/client";
+import type { PushPreferences, PushPreferencesReply } from "../../api/types.gen";
+import { keys, queries } from "../../data/cache/queries";
+import { settingsKeys } from "../../data/cache/settings";
+import { disablePush, enablePush, pushStatus } from "../../pwa/push";
+import { patchCached } from "../../queries/account/settings";
+import { optimistic, queryClient } from "../../queries/client/client";
 
 export const useNotifications = () => useQuery(() => queries.notifications());
 

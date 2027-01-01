@@ -1,10 +1,10 @@
 import { createMemo } from "solid-js";
 
-import type { PluginAppSetting } from "../../../api/types.gen";
-import { cloudQueries } from "../../../data/plugin-cache/cloud";
-import { byName } from "../../../lib/lists/sort";
-import { ready } from "../../../queries/client/client";
-import { useLibraryItems } from "../../../queries/library/library";
+import type { PluginAppSetting } from "../../api/types.gen";
+import { cloudQueries } from "../../data/plugin-cache/cloud";
+import { byName } from "../../lib/lists/sort";
+import { ready } from "../../queries/client/client";
+import { useLibraryItems } from "../../queries/library/library";
 import {
   answered,
   localModel,
@@ -12,9 +12,9 @@ import {
   useCloud,
   useCloudModels,
   useModels,
-} from "../../../queries/models/models";
-import { type Choice } from "../../../ui/fields/select";
-import { cloudModel, useChatModelLists } from "../../models/chat-model-options";
+} from "../../queries/models/models";
+import { type Choice } from "../../ui/fields/select";
+import { cloudModel, useChatModelLists } from "../models/chat-model-options";
 import { keyTitle } from "./key-title";
 
 /** Reads `models:<kind>`, `models:cloud:<kind>` or `models:<kind>[+<kind>]+cloud`. */

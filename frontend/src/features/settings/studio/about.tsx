@@ -11,7 +11,7 @@ import { Icon } from "../../../ui/marks/icon";
 import { CopyButton } from "../../../ui/notices/copy-button";
 import { Group } from "../../../ui/rows/group";
 import { Row } from "../../../ui/rows/row";
-import { keyTitle } from "../config/key-title";
+import { keyTitle } from "../../config/key-title";
 import { release, releaseNotes, REPOSITORY } from "./release";
 
 const Link = (props: { href: string; children: string }) => (

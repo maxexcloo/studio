@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/solid-query";
 
 import { useQueueState } from "../../../queries/jobs/jobs";
-import { deckQueries } from "../../dream/queries/deck";
+import { deckQueries } from "../queries/deck";
 import { outcome } from "./dream-hours";
 
 /**

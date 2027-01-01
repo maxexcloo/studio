@@ -109,7 +109,7 @@ export const SETTINGS: Section[] = [
     group: "",
     icon: Plug,
     plugins: ["mcp"],
-    view: lazy(() => import("./account/mcp")),
+    view: lazy(() => import("../mcp/settings")),
   },
   {
     id: "models",
@@ -123,7 +123,7 @@ export const SETTINGS: Section[] = [
     title: "Notifications",
     group: "",
     icon: Bell,
-    view: lazy(() => import("./account/notifications")),
+    view: lazy(() => import("../push/settings")),
     plugins: ["push"],
   },
   {
@@ -172,7 +172,7 @@ export const ADMINISTRATION: Section[] = [
     group: "Administration",
     icon: WandSparkles,
     plugins: ["dream"],
-    view: lazy(() => import("./dream/studio-dream")),
+    view: lazy(() => import("../dream/settings/studio-dream")),
   },
   {
     id: "generation",
