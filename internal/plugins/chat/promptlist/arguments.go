@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"slices"
 
+	"github.com/maxexcloo/studio/internal/llm/conversing"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
@@ -69,4 +70,9 @@ func Whole(call radiance.ChatFunction, result string) radiance.ChatFunction {
 		call.Arguments = string(arguments)
 	}
 	return call
+}
+
+// Calls tells of a thread's calls what its model is sent of them. generates and mutates tell which tools do.
+func Calls(generates, mutates func(tool string) bool) conversing.Calls {
+	return conversing.Calls{Generates: generates, Mutates: mutates, Whole: Whole, Prompts: Of}
 }

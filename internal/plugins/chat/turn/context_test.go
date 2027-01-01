@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/llm/conversing"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/plugins/chat/briefing"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
@@ -96,8 +96,8 @@ func TestALongChatKeepsThePersonsWords(t *testing.T) {
 	if kept != 16 {
 		t.Errorf("the model still sees %d of the person's 16 messages, in %d messages of %d characters", kept, len(sent), all.Len())
 	}
-	if tokens, _ := briefing.EstimateTokens(sent, nil); tokens > briefing.ContextRoom(4000) {
-		t.Errorf("a prompt of about %d tokens was sent to a model with room for %d", tokens, briefing.ContextRoom(4000))
+	if tokens, _ := conversing.EstimateTokens(sent, nil); tokens > conversing.ContextRoom(4000) {
+		t.Errorf("a prompt of about %d tokens was sent to a model with room for %d", tokens, conversing.ContextRoom(4000))
 	}
 }
 
@@ -119,7 +119,7 @@ func TestARefusalAsTooLongIsRemembered(t *testing.T) {
 				return radiance.ChatMessage{Role: "assistant", Content: "Herons"}, nil
 			}
 			asked.Add(1)
-			if tokens, _ := briefing.EstimateTokens(messages, tools); tokens > 40000 {
+			if tokens, _ := conversing.EstimateTokens(messages, tools); tokens > 40000 {
 				refusals.Add(1)
 				return radiance.ChatMessage{}, &radiance.HTTPError{Status: 400, Message: c.says}
 			}
@@ -165,13 +165,13 @@ func TestOnlyAModelsOwnContextIsLearnt(t *testing.T) {
 		{"This model has a context limit of 64k tokens", long, 64000},
 		{"prompt is too long: 210000 tokens > 200000 maximum", short, 200000},
 		// The size sent is a guess, and was too low.
-		{"This model's maximum context length is 100000 tokens", long, briefing.LimitOf(90007 * 3 / 4)},
-		{"The context window was exceeded", long, briefing.LimitOf(90007 * 3 / 4)},
+		{"This model's maximum context length is 100000 tokens", long, conversing.LimitOf(90007 * 3 / 4)},
+		{"The context window was exceeded", long, conversing.LimitOf(90007 * 3 / 4)},
 	} {
 		var l limits
-		tokens, _ := briefing.EstimateTokens(c.sent, nil)
+		tokens, _ := conversing.EstimateTokens(c.sent, nil)
 		turn := l.refused(model, l.of(model), c.says, c.sent, nil)
-		if room := briefing.ContextRoom(turn); room <= 0 || room >= tokens {
+		if room := conversing.ContextRoom(turn); room <= 0 || room >= tokens {
 			t.Errorf("%q sent %d tokens again with room for %d", c.says, tokens, room)
 		}
 		// The next chat on the model.

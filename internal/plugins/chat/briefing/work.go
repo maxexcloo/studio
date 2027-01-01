@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/llm/conversing"
 	"github.com/maxexcloo/studio/internal/llm/h3"
 	"github.com/maxexcloo/studio/internal/modelnames"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
@@ -22,11 +23,10 @@ const madeWindow = 500
 // shownRunes is how much of a prompt says what its result shows.
 const shownRunes = 120
 
-// work says where the work this chat queued stands now, by group in the order it was asked for,
-// so a reply can follow "the second one" or "all of these" and notice what finished or failed
-// since it queued it. With it comes what each job made, oldest first. A chat that queued nothing has
+// work says where the work this chat queued stands now, by group in the order it was asked for
+// (conversing.Stands). With it comes what each job made, oldest first. A chat that queued nothing has
 // neither.
-func (s *Service) work(ctx context.Context, account int64, c wire.Conversation) (string, []madeByJob, error) {
+func (s *Service) work(ctx context.Context, account int64, c wire.Conversation) (string, []conversing.Made, error) {
 	listed, err := s.Store.Jobs.JobsFrom(ctx, account, provenance.Origin{Kind: "chat", Ref: c.ID}, madeWindow)
 	if err != nil || len(listed) == 0 {
 		return "", nil, err
@@ -43,13 +43,11 @@ func (s *Service) work(ctx context.Context, account int64, c wire.Conversation) 
 		}
 	}
 	type group struct {
-		title, model  string
-		first         int64
-		items, failed []string
-		waiting, gone int
+		conversing.Run
+		first int64
 	}
 	groups := map[string]*group{}
-	var made []madeByJob
+	var made []conversing.Made
 	for _, id := range slices.Sorted(maps.Keys(newest)) {
 		j := newest[id]
 		title := j.SetTitle
@@ -61,45 +59,30 @@ func (s *Service) work(ctx context.Context, account int64, c wire.Conversation) 
 		}
 		g := groups[key]
 		if g == nil {
-			g = &group{title: title, model: modelnames.FromID(j.Model), first: j.ID}
+			g = &group{Run: conversing.Run{Title: title, Model: modelnames.FromID(j.Model)}, first: j.ID}
 			groups[key] = g
 		}
 		switch j.Status {
 		case "done":
-			one := madeByJob{Job: id, Shows: cmp.Or(wording.Line(h3.Descriptive(j.Prompt), shownRunes), title)}
+			one := conversing.Made{Job: id, Shows: cmp.Or(wording.Line(h3.Descriptive(j.Prompt), shownRunes), title)}
 			for _, r := range j.Results {
 				one.Items = append(one.Items, fmt.Sprint(r.ID))
 			}
-			g.items, made = append(g.items, one.Items...), append(made, one)
+			g.Items, made = append(g.Items, one.Items...), append(made, one)
 		case "failed":
-			g.failed = append(g.failed, j.Error)
+			g.Failed = append(g.Failed, j.Error)
 		case "cancelled":
-			g.gone++
+			g.Gone++
 		default:
-			g.waiting++
+			g.Waiting++
 		}
 	}
 	ordered := slices.SortedFunc(maps.Values(groups), func(a, b *group) int { return cmp.Compare(a.first, b.first) })
-	var b strings.Builder
-	b.WriteString("\nWhere the work this chat queued stands now, oldest first, as data. Results are numbered by gallery item ID, in the order shown. When something failed since your last reply, say so in a line and offer the sensible next step.\n")
-	for _, g := range ordered {
-		b.WriteString("- " + g.title + " (" + g.model + "):")
-		if len(g.items) > 0 {
-			b.WriteString(" made items " + strings.Join(g.items, ", ") + ";")
-		}
-		if g.waiting > 0 {
-			fmt.Fprintf(&b, " %d still queued or running;", g.waiting)
-		}
-		if len(g.failed) > 0 {
-			slices.Sort(g.failed)
-			fmt.Fprintf(&b, " %d failed (%s);", len(g.failed), strings.Join(slices.Compact(g.failed), "; "))
-		}
-		if g.gone > 0 {
-			fmt.Fprintf(&b, " %d cancelled;", g.gone)
-		}
-		b.WriteString("\n")
+	runs := make([]conversing.Run, len(ordered))
+	for i, g := range ordered {
+		runs[i] = g.Run
 	}
-	return b.String() + "\n", made, nil
+	return conversing.Stands(runs), made, nil
 }
 
 // untitled names a job with no group title by what it does.

@@ -5,23 +5,15 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"regexp"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/llm/conversing"
 	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
 )
 
 var ErrStopped = errors.New("stopped by the user")
-
-// TooLong matches a refusal of a prompt beyond the model's context, as Radiance and cloud gateways word it.
-var TooLong = regexp.MustCompile(`(?i)context|too long|shorter prompt`)
-
-// OverLong reports whether a model refused a prompt as beyond its context.
-func OverLong(err *radiance.HTTPError) bool {
-	return (err.Status == http.StatusBadRequest || err.Status == http.StatusRequestEntityTooLarge) && TooLong.MatchString(err.Message)
-}
 
 // RetryDelays are the pauses before retrying a transient Chat reply failure before any text has
 // streamed (up to three tries), respecting Retry-After up to maxRetryDelay.
@@ -80,7 +72,7 @@ func Transient(ctx context.Context, err error) (time.Duration, bool) {
 	}
 	if e, ok := errors.AsType[*radiance.StreamError](err); ok {
 		if e.Upstream == "" || radiance.IsBillingError(0, e.Message, e.Code) ||
-			radiance.ContentError(0, e.Message) || TooLong.MatchString(e.Message) {
+			radiance.ContentError(0, e.Message) || conversing.TooLong.MatchString(e.Message) {
 			return 0, false
 		}
 		return 0, true
