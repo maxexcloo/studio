@@ -69,22 +69,22 @@ test("quality tasks read best first", () => {
   ).toEqual(["GSM8K 91.9", "BFCL 89.0", "IFEval 80.2"]);
 });
 
-test("a benchmark graded by area shows what it wrote and an area with nothing right", () => {
+test("a benchmark shows its score and a task with nothing right", () => {
   expect(
     read(
       benchmarkResult({
         id: 1,
-        metrics: { efficiency: 9.82, outputTokens: 3072 },
+        metrics: {},
         model: "a",
         modelName: "",
         provider: "radiance",
         ranAt: 0,
         score: 39.29,
-        suite: "microbenchmark",
-        tasks: { Coding: 78.57, Creative: 0 },
+        suite: "qualitybench",
+        tasks: { BFCL: 78.57, IFEval: 0 },
       }),
-    ).slice(0, 5),
-  ).toEqual(["Score 39.3", "Efficiency 9.8", "Output 3.1K", "Coding 78.6", "Creative 0.0"]);
+    ).slice(0, 3),
+  ).toEqual(["Score 39.3", "BFCL 78.6", "IFEval 0.0"]);
 });
 
 test("media results read in seconds and memory, scored out of 10", () => {

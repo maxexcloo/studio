@@ -74,7 +74,7 @@ type benchmarkFile struct {
 	statistics.BenchmarkDetails
 }
 
-// addBenchmark takes a results file exactly as BetterBench, microBenchmark or QualityBench wrote it, or a result
+// addBenchmark takes a results file exactly as BetterBench or QualityBench wrote it, or a result
 // in Studio's own form, as MediaBench's are.
 func (a API) addBenchmark(w http.ResponseWriter, r *http.Request, account accounts.Account) {
 	if !plugin.Respond(w, core.Administrators(account), "") {
@@ -137,8 +137,8 @@ func (a API) addBenchmark(w http.ResponseWriter, r *http.Request, account accoun
 
 func invalidBenchmark(b statistics.Benchmark) string {
 	switch {
-	case b.Suite != statistics.SuiteBetterBench && b.Suite != statistics.SuiteMicroBenchmark && b.Suite != statistics.SuiteQualityBench && b.Suite != statistics.SuiteMediaBench:
-		return "Name the suite: betterbench, mediabench, microbenchmark or qualitybench"
+	case b.Suite != statistics.SuiteBetterBench && b.Suite != statistics.SuiteQualityBench && b.Suite != statistics.SuiteMediaBench:
+		return "Name the suite: betterbench, mediabench or qualitybench"
 	case b.Model == "" || len(b.Model) > 200:
 		return "Name the model in up to 200 characters"
 	case len(b.Setup) > 200:

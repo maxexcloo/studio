@@ -118,8 +118,6 @@ func TestSidecarRuns(t *testing.T) {
 		switch {
 		case body.Suite == "betterbench" && len(body.Env) == 1 && body.Env["BETTERBENCH_API_KEY"] == "key":
 			fmt.Fprint(w, betterBenchFile)
-		case body.Suite == "microbenchmark" && len(body.Env) == 1 && body.Env["OPENCAST_BENCH_KEY"] == "key":
-			fmt.Fprint(w, microBenchmarkFile)
 		case body.Suite == "qualitybench" && len(body.Env) == 2 && body.Env["QUALITYBENCH_API_KEY"] == "key" && body.Env["QUALITYBENCH_NO_UPDATE_CHECK"] == "1":
 			fmt.Fprint(w, qualityBenchFile)
 		default:
@@ -128,9 +126,8 @@ func TestSidecarRuns(t *testing.T) {
 	})
 	db, sidecar, origin := database(t), serve(t, tools), serve(t, fleet)
 	runner := NewRunner(t.Context(), db, radiance.New(origin, "key"), origin, "key",
-		map[statistics.Suite]string{statistics.SuiteBetterBench: sidecar, statistics.SuiteMicroBenchmark: sidecar, statistics.SuiteQualityBench: sidecar})
-	for _, run := range []Run{{statistics.SuiteBetterBench, "pool", true}, {statistics.SuiteQualityBench, "pool", false}, {statistics.SuiteQualityBench, "kept", false},
-		{statistics.SuiteMicroBenchmark, "pool", false}, {statistics.SuiteMicroBenchmark, "kept", true}} {
+		map[statistics.Suite]string{statistics.SuiteBetterBench: sidecar, statistics.SuiteQualityBench: sidecar})
+	for _, run := range []Run{{statistics.SuiteBetterBench, "pool", true}, {statistics.SuiteQualityBench, "pool", false}, {statistics.SuiteQualityBench, "kept", false}} {
 		if err := runner.Start(run, "max"); err != nil {
 			t.Fatal(err)
 		}
@@ -145,8 +142,6 @@ func TestSidecarRuns(t *testing.T) {
 		"pin b", "betterbench" + base + "pool --no-html --no-update-check --quick", "unpin b",
 		"pin b", "qualitybench" + base + "pool --yes --sandbox native --concurrency 8 --thinking on --thinking-max-tokens 8192", "unpin b",
 		"qualitybench" + base + "kept --yes --sandbox native --concurrency 4 --thinking off",
-		"pin b", "microbenchmark" + base + "pool --concurrency 8", "unpin b",
-		"microbenchmark" + base + "kept --concurrency 4 --text-only --quick",
 	}
 	if !slices.Equal(events, want) {
 		t.Fatalf("events:\n%s\nwant:\n%s", strings.Join(events, "\n"), strings.Join(want, "\n"))

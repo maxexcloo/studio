@@ -125,7 +125,7 @@ func (r *Runner) Status(ctx context.Context) (Status, error) {
 	if r == nil {
 		return status, nil
 	}
-	suites := []statistics.Suite{statistics.SuiteBetterBench, statistics.SuiteMediaBench, statistics.SuiteMicroBenchmark, statistics.SuiteQualityBench, statistics.SuiteMedia}
+	suites := []statistics.Suite{statistics.SuiteBetterBench, statistics.SuiteMediaBench, statistics.SuiteQualityBench, statistics.SuiteMedia}
 	// Suites sharing one sidecar URL probe /healthz only once.
 	type probe struct {
 		suite statistics.Suite
@@ -299,12 +299,6 @@ func (r *Runner) run(ctx context.Context, command string, run Run) error {
 	case statistics.SuiteBetterBench:
 		args = append(args, "--no-html", "--no-update-check")
 		env["BETTERBENCH_API_KEY"] = r.key
-	case statistics.SuiteMicroBenchmark:
-		args = append(args, "--concurrency", strconv.Itoa(concurrency(fleet)))
-		if !model.Capabilities.ImageInput {
-			args = append(args, "--text-only")
-		}
-		env["OPENCAST_BENCH_KEY"] = r.key
 	default:
 		args = append(args, "--yes")
 		env["QUALITYBENCH_API_KEY"] = r.key

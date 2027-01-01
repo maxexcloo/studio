@@ -157,9 +157,8 @@ type Background struct {
 }
 
 type Benchmarks struct {
-	BetterBench    string `yaml:"betterbench" doc:"BetterBench command or sidecar URL." default:"betterbench"`
-	MicroBenchmark string `yaml:"microbenchmark" doc:"microBenchmark command or sidecar URL." default:"microbenchmark"`
-	QualityBench   string `yaml:"qualitybench" doc:"QualityBench command or sidecar URL." default:"qualitybench"`
+	BetterBench  string `yaml:"betterbench" doc:"BetterBench command or sidecar URL." default:"betterbench"`
+	QualityBench string `yaml:"qualitybench" doc:"QualityBench command or sidecar URL." default:"qualitybench"`
 }
 
 type Library struct {

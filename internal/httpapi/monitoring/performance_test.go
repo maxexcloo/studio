@@ -42,7 +42,7 @@ func TestBenchmarksTakeToolFilesAndStudioResults(t *testing.T) {
 		listed[0].Setup != "2 cards" || *listed[0].Metrics.Seconds != 3.9 || *listed[0].Metrics.VRAMGiB != 15.05 || listed[0].ID != media[0].ID {
 		t.Fatalf("MediaBench results: %+v", listed)
 	}
-	for _, bad := range []string{`{"suite":"other","model":"a","score":1}`, `{"suite":"betterbench","model":"a"}`, `{"suite":"betterbench","score":1}`,
+	for _, bad := range []string{`{"suite":"other","model":"a","score":1}`, `{"suite":"microbenchmark","model":"a","score":1}`, `{"suite":"betterbench","model":"a"}`, `{"suite":"betterbench","score":1}`,
 		`{"betterbench_version":"0.9","env":{"model":"a"}}`, `{"unknown":1}`, `[`} {
 		apitest.Request(t, f, "POST", "/api/admin/benchmarks", bad, nil, 400).Body.Close()
 	}

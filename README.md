@@ -76,7 +76,7 @@ Studio builds on and integrates directly with several open-source projects:
 - **[Redlib](https://github.com/redlib-org/redlib):** privacy-respecting Reddit frontend used by the optional Reddit plugin (with RSS enabled).
 - **[Bifrost](https://github.com/maximhq/bifrost):** OpenAI-compatible AI gateway used for cloud text and embedding models, with optional Prometheus metrics surfaced in Administration › Performance.
 - **[CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI):** OpenAI-compatible proxy supported by the Cloud plugin for cloud media generation and optional weekly quota checks.
-- **Model Benchmarking:** [BetterBench](https://github.com/GGZ14/BetterBench), [microBenchmark](https://github.com/Code000-211/microBenchmark) and [QualityBench](https://github.com/launch80/QualityBench) for evaluating Radiance's text models from Administration › Performance (run locally on `PATH` or as HTTP sidecars — container images live in [`maxexcloo/images`](https://github.com/maxexcloo/images)).
+- **Model Benchmarking:** [BetterBench](https://github.com/GGZ14/BetterBench) and [QualityBench](https://github.com/launch80/QualityBench) for evaluating Radiance's text models from Administration › Performance (run locally on `PATH` or as HTTP sidecars — container images live in [`maxexcloo/images`](https://github.com/maxexcloo/images)).
 
 ## Credits & Licence
 

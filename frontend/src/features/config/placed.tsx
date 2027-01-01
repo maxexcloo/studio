@@ -34,7 +34,6 @@ const LABELS: Record<string, string> = {
   "background.timezone": "Time Zone",
   "background.window": "Hours",
   "benchmarks.betterbench": "BetterBench",
-  "benchmarks.microbenchmark": "microBenchmark",
   "benchmarks.qualitybench": "QualityBench",
   "models.background-text": "Background Text",
   "plugins.cloud.api-key-env": "Media Gateway Key Variable",

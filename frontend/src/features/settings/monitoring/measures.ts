@@ -129,13 +129,11 @@ export const traffic = (t: PluginTraffic): Stat[] => [
 export const gib = (n: number) => `${n.toFixed(1)} GiB`;
 
 /**
- * A benchmark's own figures: its score, answer length, speeds, memory, then tasks or criteria, best first, and the
+ * A benchmark's own figures: its score, speeds, memory, then tasks or criteria, best first, and the
  * run. MediaBench scores out of 10, the rest in percent.
  */
 export const benchmarkResult = (b: StoreBenchmark): Stat[] => [
   shown("Score", b.score, b.suite === "mediabench" ? "of 10" : "%", tenth),
-  shown("Efficiency", b.metrics.efficiency, undefined, tenth),
-  shown("Output", b.metrics.outputTokens, "tokens", compact.format),
   shown("Warm", b.metrics.seconds, "s"),
   shown("Per Second", b.metrics.perSecond, "s"),
   shown("Load", b.metrics.loadSeconds, "s"),

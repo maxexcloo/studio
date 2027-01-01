@@ -2,6 +2,7 @@ package config_test
 
 import (
 	"encoding/json"
+	"slices"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/config"
@@ -53,5 +54,29 @@ func TestOldModelKeysSetTheirRoles(t *testing.T) {
 	got, err := f.Resolve(settings, nil)
 	if err != nil || got.Models.Text != "chosen" || got.Models.BackgroundText != "" || f.Has("assistant.model") || f.Has("assistant.away-model") {
 		t.Errorf("after setting the roles got %+v: %v", got.Models, err)
+	}
+}
+
+// A studio.yaml or environment that still names the benchmark Studio dropped starts it, and is told so.
+func TestTheDroppedBenchmarkSettingIsIgnored(t *testing.T) {
+	settings := config.Settings(nil)
+	for name, c := range map[string]struct{ yaml, variable, better string }{
+		"alone in the file":    {"benchmarks: { microbenchmark: \"http://bench:9000\" }\n", "", "betterbench"},
+		"beside one that's on": {"benchmarks: { microbenchmark: old, betterbench: \"http://bench:9000\" }\n", "", "http://bench:9000"},
+		"a variable":           {"", "old", "betterbench"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if c.variable != "" {
+				t.Setenv(config.EnvVar(config.MicroBenchmark), c.variable)
+			}
+			f := file(t, c.yaml)
+			got, err := f.Resolve(settings, nil)
+			if err != nil || got.Benchmarks.BetterBench != c.better {
+				t.Errorf("benchmarks are %+v: %v", got.Benchmarks, err)
+			}
+			if gone := f.Retired(); !slices.Equal(gone, []string{config.MicroBenchmark}) {
+				t.Errorf("named as gone: %v", gone)
+			}
+		})
 	}
 }

@@ -143,13 +143,12 @@ Schedules, paces and switches background AI tasks (Administration › Upkeep). P
 
 ### Benchmarks
 
-Smoke Test and MediaBench (for image and video models) work out of the box. For Radiance text models, Studio exposes each text benchmark suite it finds on `PATH`, at a configured binary path, or at an HTTP(S) sidecar URL (Studio's container image ships none of these tools):
+Smoke Test and MediaBench (for image and video models) work out of the box. For Radiance text models, Studio exposes each text benchmark suite it finds on `PATH`, at a configured binary path, or at an HTTP(S) sidecar URL (Studio's container image ships none of these tools). `benchmarks.microbenchmark` is gone with its benchmark: an older file or environment that still sets it keeps working, and Studio names it as it starts so it can be removed.
 
-| Setting                     | Default          | App | Purpose                                                                                                   |
-| --------------------------- | ---------------- | --- | --------------------------------------------------------------------------------------------------------- |
-| `benchmarks.betterbench`    | `betterbench`    | No  | BetterBench command or sidecar URL.                                                                       |
-| `benchmarks.microbenchmark` | `microbenchmark` | No  | `microbenchmark` command (from [`maxexcloo/images`](https://github.com/maxexcloo/images)) or sidecar URL. |
-| `benchmarks.qualitybench`   | `qualitybench`   | No  | QualityBench command or sidecar URL.                                                                      |
+| Setting                   | Default        | App | Purpose                              |
+| ------------------------- | -------------- | --- | ------------------------------------ |
+| `benchmarks.betterbench`  | `betterbench`  | No  | BetterBench command or sidecar URL.  |
+| `benchmarks.qualitybench` | `qualitybench` | No  | QualityBench command or sidecar URL. |
 
 ### Library
 
