@@ -35,7 +35,11 @@ func (a API) ListBenchmarks(ctx context.Context, account accounts.Account, in pl
 	for i := range results {
 		results[i].ModelName = nameOf(results[i].Model)
 	}
-	return Benchmarks{results, a.benchmarkRuns(ctx)}, err
+	if err != nil {
+		return Benchmarks{}, err
+	}
+	runs, err := a.benchmarkRuns(ctx)
+	return Benchmarks{results, runs}, err
 }
 
 func (a API) benchmarkDetails(ctx context.Context, account accounts.Account, in plugin.BenchmarkID) (statistics.BenchmarkDetails, error) {
@@ -51,13 +55,13 @@ func (a API) benchmarkDetails(ctx context.Context, account accounts.Account, in 
 }
 
 // benchmarkRuns is the runner's status with each run's model named.
-func (a API) benchmarkRuns(ctx context.Context) benchmark.Status {
-	status := a.Benchmarks.Status()
+func (a API) benchmarkRuns(ctx context.Context) (benchmark.Status, error) {
+	status, err := a.Benchmarks.Status(ctx)
 	nameOf := modelnames.Namer(ctx, a.DB.Models)
 	for i := range status.Runs {
 		status.Runs[i].ModelName = nameOf(status.Runs[i].Model)
 	}
-	return status
+	return status, err
 }
 
 // maxBenchmark bounds a results file; BetterBench records every request it made.
@@ -161,7 +165,11 @@ func (a API) RunBenchmark(ctx context.Context, account accounts.Account, form be
 	if err := core.Administrators(account); err != nil {
 		return benchmark.Status{}, err
 	}
-	suites := a.Benchmarks.Status().Installed
+	status, err := a.Benchmarks.Status(ctx)
+	if err != nil {
+		return benchmark.Status{}, err
+	}
+	suites := status.Installed
 	if form.Suite != "" {
 		if !slices.Contains(suites, form.Suite) {
 			return benchmark.Status{}, plugin.Refuse(http.StatusConflict, "This benchmark isn't installed where Studio runs")
@@ -184,17 +192,20 @@ func (a API) RunBenchmark(ctx context.Context, account accounts.Account, form be
 		return benchmark.Status{}, plugin.Refuse(http.StatusBadRequest, "Choose one of Radiance's models this benchmark runs")
 	}
 	for _, suite := range suites {
-		if a.Benchmarks.Start(benchmark.Run{Suite: suite, Model: form.Model, Quick: form.Quick}, account.Name) != nil {
+		err := a.Benchmarks.Start(benchmark.Run{Suite: suite, Model: form.Model, Quick: form.Quick}, account.Name)
+		if errors.Is(err, benchmark.ErrNotInstalled) {
 			return benchmark.Status{}, plugin.Refuse(http.StatusConflict, "This benchmark isn't installed where Studio runs")
 		}
+		if err != nil {
+			return benchmark.Status{}, err
+		}
 	}
-	return a.benchmarkRuns(ctx), nil
+	return a.benchmarkRuns(ctx)
 }
 
 func (a API) StopBenchmark(_ context.Context, account accounts.Account, _ plugin.None) (plugin.None, error) {
 	if err := core.Administrators(account); err != nil {
 		return plugin.None{}, err
 	}
-	a.Benchmarks.Stop()
-	return plugin.None{}, nil
+	return plugin.None{}, a.Benchmarks.Stop()
 }

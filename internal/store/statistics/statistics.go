@@ -1,5 +1,5 @@
 // Package statistics holds what Studio measures: how long models take and how often they fail, what
-// their benchmarks scored, and what each account has made and how much room it takes.
+// their benchmarks scored and which benchmark runs wait, and what each account has made and how much room it takes.
 package statistics
 
 import "github.com/maxexcloo/studio/internal/store/database"

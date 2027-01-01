@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store/statistics"
 )
 
 // mediaPrompt is what a media test asks every model for.
@@ -22,14 +23,14 @@ var videoPoll = 2 * time.Second
 
 // media asks Radiance for one image or video from the model at its card's defaults and keeps
 // nothing of it: Studio's queue, galleries and files never see the result.
-func (r *Runner) media(ctx context.Context, id string) (Measured, error) {
+func (r *Runner) media(ctx context.Context, id string) (statistics.Measured, error) {
 	model, before, unpin := r.hold(ctx, id)
 	defer unpin()
 	made, err := r.make(ctx, model, id, mediaPrompt, nil)
 	if err != nil {
-		return Measured{}, err
+		return statistics.Measured{}, err
 	}
-	measured := Measured{Seconds: made.took, Bytes: int64(len(made.data))}
+	measured := statistics.Measured{Seconds: made.took, Bytes: int64(len(made.data))}
 	// Radiance times its own loads; one this run caused is taken out of the run's time.
 	if before.ID != "" && before.State != "resident" {
 		if load := r.measured(ctx, radiance.FleetModel{ID: before.ID}).LoadSeconds; load > 0 && load < measured.Seconds {
