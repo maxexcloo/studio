@@ -91,7 +91,7 @@ func (s *Service) begin(ctx context.Context, a accounts.Account, id, model strin
 }
 
 // reply answers the conversation's last user message with its model or, where that fails or refuses,
-// with its fallback, which carries on from what the thread has saved under the same settings. A
+// with its fallback, which carries on from what the thread has saved under the same settings, as the reply left them. A
 // refusal stands where the fallback fails.
 func (s *Service) reply(ctx context.Context, a accounts.Account, c wire.Conversation, chosen radiance.Model) (*wire.Message, error) {
 	backup, usable := choosing.Choice{}, false
@@ -105,9 +105,9 @@ func (s *Service) reply(ctx context.Context, a accounts.Account, c wire.Conversa
 	}
 	if !usable {
 		c.FallbackModel = ""
-		return s.turn(ctx, a.ID, c, chosen)
+		return s.turn(ctx, a.ID, &c, chosen)
 	}
-	last, err := s.turn(ctx, a.ID, c, chosen)
+	last, err := s.turn(ctx, a.ID, &c, chosen)
 	refused := err == nil && last != nil && asking.Declined(last.Content, nil)
 	if ctx.Err() != nil || !refused && !modelFailed(err) {
 		return last, err
@@ -116,7 +116,7 @@ func (s *Service) reply(ctx context.Context, a accounts.Account, c wire.Conversa
 	// What the first model streamed leaves the open thread.
 	conversations.DraftDropped.Publish(s.Publish, a.ID, wire.DroppedDraft{ConversationID: c.ID})
 	c.Model, c.FallbackModel = backup.ID, ""
-	other, otherErr := s.turn(asking.Because(ctx, backup.ID, statistics.ReasonFallback), a.ID, c, backup.Model)
+	other, otherErr := s.turn(asking.Because(ctx, backup.ID, statistics.ReasonFallback), a.ID, &c, backup.Model)
 	if refused && otherErr != nil && ctx.Err() == nil {
 		conversations.DraftDropped.Publish(s.Publish, a.ID, wire.DroppedDraft{ConversationID: c.ID})
 		return last, nil
@@ -189,13 +189,15 @@ type turnState struct {
 	early *runner.Batch
 }
 
-// turn answers the conversation's last user message. Stopped or failing, it returns the text written so far.
-func (s *Service) turn(ctx context.Context, account int64, c wire.Conversation, model radiance.Model) (*wire.Message, error) {
-	t := &turnState{s: s, account: account, c: c, model: model, contextFrom: c.ContextFrom, limit: s.limits.of(model), left: -1, marked: -1}
+// turn answers the conversation's last user message, and leaves in c the settings the reply changed. Stopped or
+// failing, it returns the text written so far.
+func (s *Service) turn(ctx context.Context, account int64, c *wire.Conversation, model radiance.Model) (*wire.Message, error) {
+	t := &turnState{s: s, account: account, c: *c, model: model, contextFrom: c.ContextFrom, limit: s.limits.of(model), left: -1, marked: -1}
 	if c.RoomLeft != nil {
 		t.marked = *c.RoomLeft
 	}
 	defer func() {
+		*c = t.c
 		if t.early != nil {
 			t.early.End()
 		}
