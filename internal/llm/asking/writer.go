@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/maxexcloo/studio/internal/modelnames"
@@ -99,6 +100,13 @@ func NoteRefused(ctx context.Context, id string) {
 	}
 }
 
+// logged is a check's problem for Studio's log, with the words it matched but without what follows a colon, which
+// may be a whole idea or the model's own account of its prompt.
+func logged(problem string) string {
+	short, _, _ := strings.Cut(problem, ": ")
+	return short
+}
+
 // Write asks a writer for an answer in a JSON object, read into T, and returns it once check
 // passes it. ask sends messages to a chat model of its choice with the ctx it is given, which it
 // fits to that model (Fit). check may tidy the answer, and returns why it is unusable or "". An
@@ -153,15 +161,16 @@ func Write[T any](ctx context.Context, messages []radiance.ChatMessage, ask func
 			}
 		}
 		if attempt == 1 && usable != nil {
-			slog.Info("A text model's reply is used despite its check", "job", Job(ctx), "trace", radiance.Trace(ctx), "model", trace.model, "problem", problem)
+			slog.Info("A text model's reply is used despite its check", "job", Job(ctx), "trace", radiance.Trace(ctx), "model", trace.model, "problem", logged(problem))
 			writers.wrote(usableFrom)
 			return *usable, usableFrom, nil
 		}
 		if attempt == 1 {
-			slog.Warn("A text model returned an unusable reply twice", "job", Job(ctx), "trace", radiance.Trace(ctx), "model", trace.model, "problem", problem,
+			slog.Warn("A text model returned an unusable reply twice", "job", Job(ctx), "trace", radiance.Trace(ctx), "model", trace.model, "problem", logged(problem),
 				"length", len(reply))
 			return answer, "", ErrUnusable
 		}
+		slog.Info("A text model's first reply was sent back", "job", Job(ctx), "trace", radiance.Trace(ctx), "model", trace.model, "problem", logged(problem))
 		messages = append(messages, radiance.ChatMessage{Role: "assistant", Content: cleaned},
 			radiance.ChatMessage{Role: "user", Content: problem + " Reply again with only the JSON object asked for."})
 	}

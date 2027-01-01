@@ -162,6 +162,20 @@ func TestAPromptThatCouldNotBeRewrittenSaysSo(t *testing.T) {
 	}
 }
 
+// A prompt written again says why in its Prompt History: it repeated an earlier one, or referred to another.
+func TestARewrittenPromptSaysWhy(t *testing.T) {
+	t.Parallel()
+	const fresh = "A lighthouse keeper in a wool sweater pauses on the spiral stairs."
+	for flawed, why := range map[string]string{chattest.Series[0]: wasRepeat, "The same woman as before, now on a ferry.": wasLeaning} {
+		s, a, _ := replying(t, mustJSON(t, fresh))
+		ctx, wrote := WithWritings(t.Context(), "cloud/talker")
+		got := promptlist.Of(string(s.Checked(ctx, a, wire.Conversation{ID: "c", Model: "cloud/talker"}, json.RawMessage(generate(flawed).Function.Arguments), promptlist.Check{Before: chattest.Series[:1]})))
+		if led := wrote.led(fresh); !slices.Equal(got, []string{fresh}) || len(led) != 2 || led[1].Step != provenance.StepReworded || led[1].Detail != why {
+			t.Errorf("queued %q by %+v, want %q", got, led, why)
+		}
+	}
+}
+
 func mustJSON(t *testing.T, prompts ...string) string {
 	t.Helper()
 	reply, err := json.Marshal(map[string][]string{"prompts": prompts})

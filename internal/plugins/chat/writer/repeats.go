@@ -28,7 +28,7 @@ func (s *Service) rewriteRepeats(ctx context.Context, a accounts.Account, model 
 		}
 		return ""
 	}
-	return s.rewritePrompts(ctx, a, model, again, "", args, positions)
+	return s.rewritePrompts(ctx, a, model, again, wasRepeat, args, positions)
 }
 
 // completed is a prompt a writer of Chat's wrote with what Taste always includes added where it still lacks

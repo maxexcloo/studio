@@ -43,7 +43,7 @@ func (s *Service) Checked(ctx context.Context, a accounts.Account, c wire.Conver
 	// own prompts are among what it may refer to.
 	if leaning := check.Leaning(string(args)); len(leaning) > 0 {
 		again := rewriting.Leaning(slices.Concat(check.Before, promptlist.Of(string(args))))
-		if whole, err := s.rewritePrompts(ctx, a, writerModel, again, "", args, leaning); err == nil {
+		if whole, err := s.rewritePrompts(ctx, a, writerModel, again, wasLeaning, args, leaning); err == nil {
 			args = whole
 		} else if ctx.Err() != nil {
 			return args
@@ -60,6 +60,12 @@ const (
 	notVaried = "Not varied, though it repeats an earlier prompt, as it couldn't be rewritten"
 	notWhole  = "Not written out in full, though it refers to another prompt, as it couldn't be rewritten"
 	notOwn    = "Not reworded, though it says what others of its batch do, as it couldn't be rewritten"
+)
+
+// Why a prompt was written again, as Prompt History says it beside the new words.
+const (
+	wasRepeat  = "It repeated an earlier prompt"
+	wasLeaning = "It referred to another prompt"
 )
 
 // unchanged records why on the prompts at positions that args still has as list did, and returns those of args.
