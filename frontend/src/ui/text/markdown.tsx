@@ -257,7 +257,7 @@ const STEADY = 250;
  * A formula, shown as its TeX until KaTeX has loaded and, in a reply still arriving, until it has
  * held still a moment; a displayed one scrolls sideways when wide.
  */
-export function Maths(props: { text: string; display?: boolean }) {
+function Maths(props: { text: string; display?: boolean }) {
   void load();
   let el!: HTMLElement;
   const streaming = useContext(Streaming);

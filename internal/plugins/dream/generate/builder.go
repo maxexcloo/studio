@@ -389,7 +389,7 @@ func (b builder) resolution(model string, ratio float64) int {
 	return picks[b.rng.IntN(len(picks))]
 }
 
-// Liked are the liked prompts a new idea's writer sees, with their rendered captions, drawn
+// liked are the liked prompts a new idea's writer sees, with their rendered captions, drawn
 // afresh from all the account's liked, its best liked more often (reach), so no idea works through
 // them all: likedPrompts of them. A taste idea's basis always comes first.
 func (b builder) liked(basis string) []taste.Liked {
@@ -410,7 +410,7 @@ func (b builder) liked(basis string) []taste.Liked {
 // likedPool is how many of the best liked prompts new ideas draw from half the time.
 const likedPool = 200
 
-// Project reads a card source's project while it is active; nil without one.
+// project reads a card source's project while it is active; nil without one.
 func (b builder) project(id *int64) (*wire.Project, error) {
 	if id == nil {
 		return nil, nil

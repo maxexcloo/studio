@@ -11,7 +11,7 @@ import { Light } from "./deck-stack";
 
 /**
  * A deck's bar, one row at every width: what makes from the card, then past a separator Undo and the
- * verdicts as unfilled ActionButtons matching the viewer bar: Undo, Like (green once marked),
+ * verdicts as unfilled buttons matching the viewer bar: Undo, Like (green once marked),
  * Dislike and Accept or Review's Skip, then ⋯ where the deck has one. Undo also stays in the top
  * toolbar so it remains reachable once the last card leaves.
  */

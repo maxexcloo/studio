@@ -173,3 +173,50 @@ test("a dialog that sends as it closes shows closed while its requests are still
   expect(shown).toBe(false);
   dispose();
 });
+
+test("a save an effect starts holds neither its change nor one made beside it later", async () => {
+  Object.assign(globalThis, { window: globalThis });
+  const { createEffect, createRoot, createSignal, flush } = await import("solid-js");
+  const { useMutation, useQuery } = await import("@tanstack/solid-query");
+  const { optimistic, queryClient } = await import("./client");
+  queryClient.setQueryData(["visits"], 0);
+  const answer = Promise.withResolvers<void>();
+  let sent = 0,
+    shown = "";
+  const { dispose, setPage } = createRoot((dispose) => {
+    const [page, setPage] = createSignal("chat");
+    const visits = useQuery(
+      () => ({ queryKey: ["visits"], queryFn: () => 0 }),
+      () => queryClient,
+    );
+    const save = useMutation(
+      () => ({ mutationFn: (_: number) => (sent++, answer.promise) }),
+      () => queryClient,
+    );
+    const mutate = optimistic(save, (n: number) => void queryClient.setQueryData(["visits"], n));
+    // As the gallery does: its page showing saves the visit.
+    createEffect(
+      () => [page(), visits.data] as const,
+      ([on, n]) => {
+        shown = `${on} ${n}`;
+        if (on === "images" && !n) void mutate(1);
+      },
+    );
+    return { dispose, setPage };
+  });
+  const later = () => new Promise((run) => setTimeout(run));
+  flush();
+  setPage("images");
+  flush();
+  await later();
+  expect(sent).toBe(1);
+  expect(shown).toBe("images 1");
+  setPage("chat");
+  flush();
+  await later();
+  expect(shown).toBe("chat 1");
+  answer.resolve();
+  await later();
+  expect(shown).toBe("chat 1");
+  dispose();
+});

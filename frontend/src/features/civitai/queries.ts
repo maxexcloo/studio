@@ -2,14 +2,9 @@ import { type InfiniteData, useMutation, useQuery } from "@tanstack/solid-query"
 
 import { api } from "../../api/client";
 import type {
-  CivitaiBookmark,
   CivitaiBookmarkEditInput,
-  CivitaiBookmarkList,
   CivitaiItem,
   CivitaiMediaPage,
-  CivitaiMediaStats,
-  CivitaiModel,
-  CivitaiModelVersion,
   CivitaiSavedPlace,
   LibraryFileListing,
   StudioRequest,
@@ -26,16 +21,7 @@ import {
   civitaiQueries,
 } from "./cache";
 
-export type {
-  CivitaiBookmark,
-  CivitaiBookmarkEditInput,
-  CivitaiBookmarkList,
-  CivitaiItem,
-  CivitaiMediaStats,
-  CivitaiModel,
-  CivitaiModelVersion,
-  CivitaiSavedPlace,
-};
+export type { CivitaiItem, CivitaiSavedPlace };
 
 /**
  * Records read by ID, whatever listing they came from. Read as plain signals, so a list that keeps the

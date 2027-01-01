@@ -12,7 +12,7 @@ import { finished, selection } from "../../../app/gallery/selected";
 import { chatAbout, useAskChat } from "../../../app/openers/handover";
 import { byName } from "../../../lib/lists/sort";
 import { hasPlugin, useMe } from "../../../queries/account/settings";
-import { noop, reportError } from "../../../queries/client/client";
+import { awaiting, noop, ready, reportError } from "../../../queries/client/client";
 import {
   markHolding,
   useAddToCollection,
@@ -24,7 +24,7 @@ import { useCompareMedia } from "../../../queries/plugins/compare";
 import { askText, taken } from "../../../ui/dialogs/dialogs";
 import { Icon } from "../../../ui/marks/icon";
 import type { MenuItem } from "../../../ui/menus/menu";
-import { type Batch, forSeveral, shared } from "../../../ui/menus/menu-items";
+import { type Batch, forSeveral, LOADING, shared } from "../../../ui/menus/menu-items";
 import { undoable } from "../../../ui/notices/undo";
 import { JOIN_MOST, openJoin } from "../dialogs/dialogs";
 import { ABOUT } from "./about";
@@ -173,19 +173,18 @@ export function useCollectionItems() {
     kind?: Kind,
     accept?: Accept,
   ): MenuItem[] => [
-    ...[...(collections.isSuccess ? (collections.data ?? []) : [])]
-      .sort(byName)
-      .map((c): MenuItem => {
-        const ids = named(media);
-        const add = (): void => void put({ collection: c.id, media }, accept).catch(noop);
-        const press = (): void => (ids.length ? toggle(c, ids, kind, accept) : add());
-        return {
-          label: c.name,
-          hint: String(c.count),
-          ...(ids.length > 0 && { checked: holds(ids, c.id), toggle: true }),
-          onSelect: press,
-        };
-      }),
+    ...(awaiting(collections) ? [LOADING] : []),
+    ...[...(ready(collections) ?? [])].sort(byName).map((c): MenuItem => {
+      const ids = named(media);
+      const add = (): void => void put({ collection: c.id, media }, accept).catch(noop);
+      const press = (): void => (ids.length ? toggle(c, ids, kind, accept) : add());
+      return {
+        label: c.name,
+        hint: String(c.count),
+        ...(ids.length > 0 && { checked: holds(ids, c.id), toggle: true }),
+        onSelect: press,
+      };
+    }),
     {
       divider: true,
       label: "New Collection…",

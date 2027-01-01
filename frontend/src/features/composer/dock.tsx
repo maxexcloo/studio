@@ -25,7 +25,7 @@ import {
 import { selecting } from "../../app/gallery/selected";
 import { listing } from "../../app/openers/trails";
 import { Guard } from "../../app/pages/guard";
-import { barPage, front, page, setPage } from "../../app/pages/pages";
+import { barPage, front, page, showPage } from "../../app/pages/pages";
 import { ahead } from "../../app/pages/warm";
 import { composing, masking, setComposing, setMasking, useOverViewer } from "../../app/viewer/over";
 import { viewerPath } from "../../app/viewer/viewer-link";
@@ -190,7 +190,7 @@ function Docked() {
     refocusing = false;
   const onSwitchKind = (kind: Kind) => {
     switchKind(kind);
-    setPage(galleryPage(galleryOf(kind)));
+    showPage(galleryPage(galleryOf(kind)));
     // What is made next shows where it lands: Videos listing one output alone turns to the other.
     if (kind !== "image" && output("video") && output("video") !== kind)
       choose("video", { view: choices("video").view, output: kind });

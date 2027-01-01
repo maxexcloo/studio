@@ -65,7 +65,7 @@ import { memberLabel, memberPath, postPath, redditUrl, type Member } from "./red
 export const LIKED_LIST = "Liked";
 
 /** What a post was made from, as it says, or else its title, which teaches Taste. */
-export const promptOf = (p: RedditPost) =>
+const promptOf = (p: RedditPost) =>
   p.metadata?.prompt ? stripLoraTags(p.metadata.prompt) : p.title;
 
 /** The subreddit and the author a post can be followed by, named as the post writes them. */
