@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
@@ -33,9 +32,6 @@ func TestCastPicturesJoinJobsWithinTheModelsLimit(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamtest.DreamStore(t)
-	if err := library.Migrate(ctx, db); err != nil {
-		t.Fatal(err)
-	}
 	s := New(&core.Service{Store: db, Core: dreamtest.Tasted(db, nil)})
 	face, sheet, second := castPicture(t, db, a.ID), castPicture(t, db, a.ID), castPicture(t, db, a.ID)
 	mara := dreamtest.CastCharacter(t, db, a.ID, characters.Character{Name: "Mara", Appearance: "a sailor", Face: face, Turnaround: sheet})

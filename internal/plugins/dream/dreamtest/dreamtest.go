@@ -10,6 +10,7 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/config"
@@ -35,9 +36,6 @@ import (
 // what each chat was sent. A call that only names ideas gets some (ideastest.Reply) and isn't counted.
 func FakeChat(t *testing.T, state string, replies ...string) (plugin.Services, accounts.Account, *[]string) {
 	db, a := ScreenStore(t)
-	if err := library.Migrate(t.Context(), db); err != nil {
-		t.Fatal(err)
-	}
 	var sent []string
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/v1/models" {
@@ -94,8 +92,8 @@ func OtherModel(tx *sql.Tx, card int64) error {
 	return err
 }
 
-// NewScreenStore is a Dream store with Taste's tables, which a verdict reads.
-var NewScreenStore = templateStore(func(ctx context.Context, db *store.Store) error {
+// NewScreenStore is a Dream store with Library's and Taste's tables, which a verdict reads.
+var NewScreenStore = templateStore("dream screen", func(ctx context.Context, db *store.Store) error {
 	tastes, err := taste.Plugin{}.Configure(plugin.Services{Radiance: &radiance.Client{}, Models: config.Models{Embedding: "e"}, Enabled: func(string) bool { return false }}, nil)
 	if err != nil {
 		return err
@@ -160,8 +158,8 @@ func CastCharacter(t *testing.T, db *store.Store, account int64, c characters.Ch
 	return saved
 }
 
-// newDreamStore is a store with Dream's tables and the Taste tables they build on.
-var newDreamStore = templateStore(func(ctx context.Context, db *store.Store) error {
+// newDreamStore is a store with Dream's and Library's tables and the Taste tables Dream's build on.
+var newDreamStore = templateStore("dream", func(ctx context.Context, db *store.Store) error {
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, "CREATE TABLE taste_ratings(id INTEGER PRIMARY KEY); CREATE TABLE taste_profiles(account_id INTEGER PRIMARY KEY,value TEXT)")
 		return err
@@ -189,6 +187,19 @@ func Draws(n int, pick func(*rand.Rand) string) map[string]int {
 	return out
 }
 
-func templateStore(migrate func(context.Context, *store.Store) error) func(testing.TB) *store.Store {
-	return testsqlite.Template(migrate)
+// LibraryLayer is under every one of Dream's databases, as Library's records cost more to write than Dream's
+// tables. It shares its template with apitest's layer of that key.
+var LibraryLayer = testsqlite.Layer{Key: "library", Migrate: library.Migrate}
+
+// templateStore opens copies of one database holding Library's tables and what migrate adds to them.
+func templateStore(key string, migrate func(context.Context, *store.Store) error) func(testing.TB) *store.Store {
+	return func(t testing.TB) *store.Store {
+		t.Helper()
+		db, err := testsqlite.OpenLayered(t.Context(), filepath.Join(t.TempDir(), "studio.sqlite"), LibraryLayer, testsqlite.Layer{Key: key, Migrate: migrate})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(db.Close)
+		return db
+	}
 }

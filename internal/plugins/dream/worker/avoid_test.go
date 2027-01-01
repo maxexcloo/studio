@@ -5,7 +5,6 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
 	"github.com/maxexcloo/studio/internal/queue"
@@ -33,9 +32,6 @@ func waitingCard(t *testing.T, say func(*testing.T, *store.Store, int64), ruledO
 	t.Helper()
 	ctx := t.Context()
 	db, a := dreamtest.ScreenStore(t)
-	if err := library.Migrate(ctx, db); err != nil {
-		t.Fatal(err)
-	}
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
 	s := New(&core.Service{Store: db, Core: dreamtest.Tasted(db, radiance.New(upstream.URL, "fixture")), Radiance: radiance.New(upstream.URL, "fixture"), Publish: func(int64, string, any) error { return nil },
@@ -82,9 +78,6 @@ func TestAPlainClipGivesWayToAnAnimation(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamtest.ScreenStore(t)
-	if err := library.Migrate(ctx, db); err != nil {
-		t.Fatal(err)
-	}
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
 	s := New(&core.Service{Store: db, Core: dreamtest.Tasted(db, radiance.New(upstream.URL, "fixture")), Radiance: radiance.New(upstream.URL, "fixture"), Publish: func(int64, string, any) error { return nil },

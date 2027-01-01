@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/llm/h3"
 	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
@@ -103,9 +102,6 @@ func TestWriteClipResetsLongSecondsOnFallback(t *testing.T) {
 	// Fallback when WriteClip fails must reset long rolling-window seconds to single-window default.
 	services, a, _ := dreamtest.FakeChat(t, "resident", "not json", "still not json")
 	s := New(&core.Service{Services: services})
-	if err := library.Migrate(ctx, s.Store); err != nil {
-		t.Fatal(err)
-	}
 	longCard := map[string]capability.Set{"h3": {Kind: "video", Audio: true, Length: &capability.VideoLength{MinFrames: 49, MaxFrames: 241, MaxLongFrames: 1200, FrameStep: 8, FPS: 24}}}
 	c := wire.Card{Kind: "video", Source: "animate", Prompt: "a lantern sways", Inputs: json.RawMessage(`{"model":"h3","params":{"seconds":"30"}}`)}
 	if s.writer.WriteClip(ctx, a, &c, longCard, 8, "off") == nil {
@@ -170,9 +166,6 @@ func TestDreamRespectsDislikesInClipsProblemsAndUsable(t *testing.T) {
 	dislikedReply := dreamtest.Written("integrated_multimodal_description: [Shot 1] Live-action, a low-angle shot of the woman shown in <Picture 1> walking past.\n\noverall_soundscape: Footsteps.\n\nnon_diegetic_music: N/A")
 	services, a, sent := dreamtest.FakeChat(t, "resident", dislikedReply, dreamtest.H3Reply)
 	s := New(&core.Service{Services: services})
-	if err := library.Migrate(ctx, s.Store); err != nil {
-		t.Fatal(err)
-	}
 	c := wire.Card{Source: "explore", Prompt: "A woman runs along a boardwalk.", Inputs: json.RawMessage(`{"model":"h3"}`)}
 	finish(s, a, &c)
 	s.writer.WriteClip(ctx, a, &c, map[string]capability.Set{"h3": {Kind: "video", Audio: true}}, 8, "sometimes")
@@ -183,9 +176,6 @@ func TestDreamRespectsDislikesInClipsProblemsAndUsable(t *testing.T) {
 	// Soft dislikes already established by the source/brief are allowed in WriteClip.
 	services2, a2, sent2 := dreamtest.FakeChat(t, "resident", dislikedReply)
 	s2 := New(&core.Service{Services: services2})
-	if err := library.Migrate(ctx, s2.Store); err != nil {
-		t.Fatal(err)
-	}
 	c2 := wire.Card{Source: "explore", Prompt: "A low-angle view of a woman on a boardwalk.", Inputs: json.RawMessage(`{"model":"h3"}`)}
 	finish(s2, a2, &c2)
 	if s2.writer.WriteClip(ctx, a2, &c2, map[string]capability.Set{"h3": {Kind: "video", Audio: true}}, 8, "sometimes") != nil || len(*sent2) != 1 {
@@ -205,9 +195,6 @@ func TestDreamRespectsDislikesInClipsProblemsAndUsable(t *testing.T) {
 		dreamtest.Written(dreamtest.H3Prompt),
 		dreamtest.Written("She strides along the wet boardwalk as waves break below and gulls call overhead."))
 	sRem := New(&core.Service{Services: servicesRem})
-	if err := library.Migrate(ctx, sRem.Store); err != nil {
-		t.Fatal(err)
-	}
 	rem := wire.Card{Kind: "video", Source: "remaster", Prompt: h3.FirstFrame + "\n\n" + dreamtest.H3Prompt,
 		Inputs: json.RawMessage(`{"model":"writer","referenceIds":[1]}`)}
 	sRem.writer.WriteRemasterPrompt(ctx, aRem, &rem, "retired-h3", nil)

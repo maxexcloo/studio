@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
@@ -27,9 +26,6 @@ import (
 func TestNewClipsExploreWhilePicturesWait(t *testing.T) {
 	t.Parallel()
 	g := dreamtest.NewShelf(t)
-	if err := library.Migrate(t.Context(), g.DB); err != nil {
-		t.Fatal(err)
-	}
 	g.Image("a pier", dreamtest.Star)
 	g.Exec("INSERT INTO dream_projects(account_id,name,description,styles,avoid,options,enabled) VALUES (?,'Reef','a reef','','','{}',1)", g.A.ID)
 	frame := capability.Set{StartFrame: true}
@@ -79,9 +75,6 @@ func TestNewClipsExploreWhilePicturesWait(t *testing.T) {
 func TestTasteIdeasLeaveTheirBasissLoRAs(t *testing.T) {
 	t.Parallel()
 	g := dreamtest.NewShelf(t)
-	if err := library.Migrate(t.Context(), g.DB); err != nil {
-		t.Fatal(err)
-	}
 	id := g.Image("a harbour", map[string]any{"model": "theirs", "verdict": "star", "settings": `{"loras":[{"name":"grain","strength":0.6}]}`})
 	for _, plain := range []int{0, 2} {
 		var draft writer.Writing
@@ -134,9 +127,6 @@ func TestWritersDesignAroundLibraryNotes(t *testing.T) {
 	ctx := t.Context()
 	services, a, sent := dreamtest.FakeChat(t, "resident", `{"prompt":"A gull lands on a wet rail."}`)
 	s := New(&core.Service{Services: services})
-	if err := library.Migrate(ctx, s.Store); err != nil {
-		t.Fatal(err)
-	}
 	if err := records.Import(ctx, s.Store, []records.Entry{
 		{Kind: "models", ID: "m", Name: "Moss", Description: "Weathered harbours and rain", Data: []byte(`{"kind":"image"}`)},
 		{Kind: "loras", ID: "leap", Name: "Leap", Description: "Leaping over low things", Data: []byte(`{"role":"motion","triggers":["leaps over"]}`)},

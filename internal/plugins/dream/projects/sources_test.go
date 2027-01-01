@@ -10,7 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
@@ -26,9 +25,6 @@ func TestSourcesJoinTheProject(t *testing.T) {
 	ctx := t.Context()
 	db, a := dreamtest.DreamStore(t)
 	s := New(&core.Service{Store: db, Enabled: func(string) bool { return true }, Core: dreamtest.Tasted(db, nil), Scheduler: core.NewScheduler(), Publish: func(int64, string, any) error { return nil }})
-	if err := library.Migrate(ctx, db); err != nil {
-		t.Fatal(err)
-	}
 	recordLoRA(t, db, "coral-v2")
 	var p wire.Project
 	var media int64

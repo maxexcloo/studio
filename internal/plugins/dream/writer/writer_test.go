@@ -15,7 +15,6 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/events"
-	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/library/templates"
 	"github.com/maxexcloo/studio/internal/llm/asking"
@@ -380,9 +379,6 @@ func TestWriteClipWritesTheMotionPromptForTheModel(t *testing.T) {
 	ctx := t.Context()
 	services, a, sent := dreamtest.FakeChat(t, "resident", dreamtest.H3Reply)
 	s := New(&core.Service{Services: services})
-	if err := library.Migrate(ctx, s.Store); err != nil {
-		t.Fatal(err)
-	}
 	var image int64
 	if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,caption)
@@ -494,9 +490,6 @@ overall_soundscape: Footsteps on timber and distant gulls.
 
 non_diegetic_music: N/A`))
 	sRem := New(&core.Service{Services: servicesRem})
-	if err := library.Migrate(ctx, sRem.Store); err != nil {
-		t.Fatal(err)
-	}
 	rem := wire.Card{Kind: "video", Source: "remaster", Prompt: "She walks down the timber pier as gulls call overhead.",
 		Inputs: json.RawMessage(`{"model":"h3","referenceIds":[1]}`)}
 	sRem.WriteRemasterPrompt(ctx, aRem, &rem, "ltx-2.5", nil)
@@ -513,9 +506,6 @@ non_diegetic_music: N/A`))
 
 	services, a, sent = dreamtest.FakeChat(t, "resident", dreamtest.H3Reply)
 	s = New(&core.Service{Services: services})
-	if err := library.Migrate(ctx, s.Store); err != nil {
-		t.Fatal(err)
-	}
 	c = wire.Card{Kind: "video", Source: "explore", Prompt: "A woman runs along a wet boardwalk at dawn.", Inputs: json.RawMessage(`{"model":"h3"}`)}
 	s.WriteClip(ctx, a, &c, cards, 8, "sometimes")
 	if !strings.HasPrefix(c.Prompt, "integrated_multimodal_description: [Shot 1]") || len(*sent) != 1 ||
@@ -529,9 +519,6 @@ non_diegetic_music: N/A`))
 	planning := "I need craft prompt only three sections ~250 words. Should analyze image and plan.\n\n"
 	services, a, sent = dreamtest.FakeChat(t, "resident", planning+dreamtest.H3Prompt, dreamtest.Written(planning+dreamtest.H3Prompt))
 	s = New(&core.Service{Services: services})
-	if err := library.Migrate(ctx, s.Store); err != nil {
-		t.Fatal(err)
-	}
 	c = wire.Card{Kind: "video", Source: "explore", Prompt: "A woman runs along a wet boardwalk at dawn.", Inputs: json.RawMessage(`{"model":"h3"}`)}
 	s.WriteClip(ctx, a, &c, cards, 8, "sometimes")
 	if c.Prompt != dreamtest.H3Prompt || len(*sent) != 2 || !strings.Contains((*sent)[1], "no JSON object") {
@@ -620,9 +607,6 @@ func TestWritersPassFullLoRAMetadataAndGuidesAndDropUnchosenLoRAs(t *testing.T) 
 	ctx := t.Context()
 	seedLoRAs := func(t *testing.T, db *store.Store) {
 		t.Helper()
-		if err := library.Migrate(ctx, db); err != nil {
-			t.Fatal(err)
-		}
 		if err := db.Write(ctx, func(tx *sql.Tx) error {
 			if _, err := tx.ExecContext(ctx, `INSERT INTO library_items(owner_id,kind,id,name,description,data,uncensored,version)
 				VALUES (0,'loras','ink_wash','Ink Wash','Sumi-e brush texture','{"role":"style","triggers":["sumi ink","brushwork"],"guidance":"Describe ink bleeds on cold-press paper."}',0,1),
@@ -758,9 +742,6 @@ func TestExtendRejectsVerbatimRepeatAndReturnsFalseOnFailure(t *testing.T) {
 	// Verbatim repeat of the prior clip's prompt must be rejected on extend, returning false when retries fail.
 	services, a, sent := dreamtest.FakeChat(t, "resident", `{"prompt":"A woman walks across a wet boardwalk at dawn."}`, `{"prompt":"A woman walks across a wet boardwalk at dawn."}`)
 	s := New(&core.Service{Services: services})
-	if err := library.Migrate(ctx, s.Store); err != nil {
-		t.Fatal(err)
-	}
 	cards := map[string]capability.Set{"clip": {Kind: "video", Length: &capability.VideoLength{MinFrames: 1, MaxFrames: 241, FrameStep: 8, FPS: 24}}}
 	c := wire.Card{Kind: "video", Source: "extend", Prompt: "A woman walks across a wet boardwalk at dawn.", Inputs: json.RawMessage(`{"model":"clip"}`)}
 	if s.WriteClip(ctx, a, &c, cards, 8, "off") == nil {
@@ -782,9 +763,6 @@ func TestAClipWithADislikeFailsWhileASlowOneIsUsed(t *testing.T) {
 	} {
 		services, a, sent := dreamtest.FakeChat(t, "resident", dreamtest.Written(reply), dreamtest.Written(reply))
 		s := New(&core.Service{Services: services})
-		if err := library.Migrate(t.Context(), s.Store); err != nil {
-			t.Fatal(err)
-		}
 		c := wire.Card{Kind: "video", Source: "extend", Prompt: "A woman walks across a wet boardwalk at dawn.", Inputs: json.RawMessage(`{"model":"clip"}`),
 			Clip: wire.ClipWriting{Theme: "A fast landing.", Avoided: []string{"umbrella"}}}
 		err := s.WriteClip(t.Context(), a, &c, cards, 8, "off")
@@ -822,9 +800,6 @@ func TestWriteIdeaPrefersTheUncensoredVersion(t *testing.T) {
 				used = append(used, model)
 				return answer(messages), nil
 			}}
-		if err := library.Migrate(t.Context(), s.Store); err != nil {
-			t.Fatal(err)
-		}
 		a.Access.Features = map[string]bool{"cloudModels": true, "uncensoredModels": c.access}
 		if c.on {
 			if err := s.Store.Write(t.Context(), func(tx *sql.Tx) error {

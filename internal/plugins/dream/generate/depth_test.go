@@ -4,17 +4,14 @@ import (
 	"database/sql"
 	"math"
 	"math/rand/v2"
-	"path/filepath"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/library/templates"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
 	"github.com/maxexcloo/studio/internal/plugins/dream/requests"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/queue/capability"
-	"github.com/maxexcloo/studio/internal/store"
 )
 
 func TestComparisonsKeepTheirShareAndTurns(t *testing.T) {
@@ -59,14 +56,7 @@ func TestComparisonsKeepTheirShareAndTurns(t *testing.T) {
 func TestProjectThemesGiveTheWriterAndTheVideoModelTheirLines(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(db.Close)
-	if err := library.Migrate(ctx, db); err != nil {
-		t.Fatal(err)
-	}
+	db, _ := dreamtest.DreamStore(t)
 	b := builder{s: New(&core.Service{Store: db, Core: dreamtest.Tasted(db, nil)}), ctx: ctx}
 	themes, err := templates.List(ctx, db, b.account, "animate")
 	if err != nil {
