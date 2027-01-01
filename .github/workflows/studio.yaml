@@ -206,8 +206,11 @@ jobs:
           case "$PACKAGES" in
             rest) go list ./... | grep -vE '/internal/(httpapi|plugins|queue)(/|$)' ;;
             *) go list "./internal/$PACKAGES/..." ;;
-          esac | xargs go test -vet=off -race -timeout 10m -json | go run ./cmd/testreport
+          esac | xargs go test -vet=off -race -timeout 10m -json $GCFLAGS | go run ./cmd/testreport
         env:
+          # SQLite's C, translated to Go, keeps its race detection but goes without the pointer checks -race adds,
+          # which took 40 to 50% of these jobs' test time.
+          GCFLAGS: -gcflags=modernc.org/sqlite/lib=-d=checkptr=0 -gcflags=modernc.org/libc=-d=checkptr=0
           PACKAGES: ${{ matrix.packages }}
       - name: Prune Stale Go Build Cache
         run: find ~/.cache/go-build -mindepth 2 -type f -mmin +180 -delete 2>/dev/null || true
