@@ -8,6 +8,7 @@ import { follow } from "../../../lib/history/link";
 import { reducedMotion } from "../../../lib/screen/motion";
 import { ready } from "../../../queries/client/client";
 import { cachedMedia, useItems } from "../../../queries/media/media";
+import { Poster } from "../../../ui/media/tile-media";
 import { DetailSection as Section } from "../../../ui/rows/detail-section";
 import { Row } from "../../../ui/rows/row";
 import { plainModelName, referencesOf } from "../../items/facts/facts";
@@ -59,7 +60,8 @@ function Thumbs(props: {
   nodes: Thumb[];
   current?: number;
   label: (i: number) => string;
-  onBroken?: (id: number) => void;
+  /** Told as a picture fails, and whether it has been given up on. */
+  onBroken?: (id: number, last: boolean) => void;
 }) {
   const openViewer = useOpenViewer();
   let el!: HTMLDivElement,
@@ -101,7 +103,7 @@ function Thumbs(props: {
             aria-current={n().m.id === props.current ? "true" : undefined}
             title={n().note}
             class={[
-              "size-12 shrink-0 overflow-hidden rounded-sm outline-none focus-visible:status-focused-field",
+              "relative size-12 shrink-0 overflow-hidden rounded-sm bg-default outline-none focus-visible:status-focused-field",
               n().m.id === props.current ? "ring-2 ring-focus" : "ring-1 ring-border ring-inset",
             ]}
             style={{
@@ -109,14 +111,7 @@ function Thumbs(props: {
               "margin-top": `${Math.min(n().depth, 3) * 4}px`,
             }}
           >
-            <img
-              src={thumbUrl(n().m)}
-              alt=""
-              loading="lazy"
-              decoding="async"
-              onError={() => props.onBroken?.(n().m.id)}
-              class="size-full object-cover"
-            />
+            <Poster src={thumbUrl(n().m)} onFail={(last) => props.onBroken?.(n().m.id, last)} />
           </a>
         )}
       </For>
@@ -138,12 +133,12 @@ function Step(props: { m: StoreMedia; label: string; note: string; current?: boo
         props.current ? "bg-default" : "hover:bg-default",
       ]}
     >
-      <img
-        src={thumbUrl(props.m)}
-        alt=""
-        class="size-10 shrink-0 rounded-sm object-cover"
+      <span
+        class="relative size-10 shrink-0 overflow-hidden rounded-sm bg-default"
         style={{ background: placeholderOf(props.m) }}
-      />
+      >
+        <Poster src={thumbUrl(props.m)} />
+      </span>
       <span class="min-w-0 text-sm">
         <span class="block truncate font-medium">{props.label}</span>
         <span class="block truncate text-xs text-muted" title={props.note}>
@@ -230,6 +225,9 @@ function MadeFrom(props: { item: StoreMedia }) {
   const ids = createMemo(() => groups().flatMap((g) => g.ids));
   const fetched = useItems(ids);
   const byId = createMemo(() => new Map((ready(fetched) ?? []).map((m) => [m.id, m])));
+  // One the lookup doesn't know goes at once; any other only once its picture is given up on.
+  const drop = (id: number, last: boolean) =>
+    (last || (ready(fetched) && !byId().has(id))) && setBroken((ids) => [...ids, id]);
   const nodes = () =>
     groups().flatMap((g) =>
       g.ids
@@ -243,11 +241,7 @@ function MadeFrom(props: { item: StoreMedia }) {
   return (
     <Show when={nodes().length}>
       <Row dense label="Made From">
-        <Thumbs
-          nodes={nodes()}
-          label={(i) => `Show ${nodes()[i]!.note}`}
-          onBroken={(id) => setBroken((ids) => [...ids, id])}
-        />
+        <Thumbs nodes={nodes()} label={(i) => `Show ${nodes()[i]!.note}`} onBroken={drop} />
       </Row>
     </Show>
   );
