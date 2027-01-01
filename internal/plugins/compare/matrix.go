@@ -18,6 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
+	"github.com/maxexcloo/studio/internal/tools"
 )
 
 // scouts is how many images each model makes before the person chooses which continue.
@@ -181,6 +182,9 @@ func (s *service) resume(ctx context.Context, a accounts.Account, in resumeForm)
 		jobs := make([]jobs.Job, len(kept))
 		for i, v := range kept {
 			jobs[i] = v.job
+		}
+		if err := tools.WantedJobs(ctx, s.Services, a, jobs); err != nil {
+			return submission{}, err
 		}
 		err = s.Queue.AdmitBatch(jobrequest.WithBatch(ctx, whole), a, jobs, settle)
 	}

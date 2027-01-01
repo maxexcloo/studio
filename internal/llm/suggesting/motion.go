@@ -123,7 +123,7 @@ func (i MotionIdea) Step() Step {
 		}
 		request = append(request, line)
 	}
-	return Step{Label: prompts.MenuText(i.Label, 40), Brief: prompts.MenuText(i.Brief, 34), Request: prompts.MenuText(strings.Join(request, " "), 1200)}
+	return Step{Label: prompts.MenuText(i.Label, 40), Brief: Brief(i.Brief), Request: prompts.MenuText(strings.Join(request, " "), 1200)}
 }
 
 // cameraBeat opens a beat that only moves the camera.

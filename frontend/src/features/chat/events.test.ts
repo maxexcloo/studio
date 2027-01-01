@@ -278,3 +278,29 @@ test("a chat read on another device reads so here, and a deleted one is forgotte
   emit("chat.conversation.deleted", { id: "c1" });
   expect(reads()).toEqual({ c2: { at: 1, message: 1 } });
 });
+
+test("a change to what they never want reads the messages chats offer again", () => {
+  const client = new QueryClient();
+  const registry = createRegistry([chat]);
+  const thread = (id: string, next?: string[]) =>
+    client.setQueryData<Thread>(chatKeys.conversation(id), {
+      conversation: { ...conversation, id, next, status: "idle" },
+      messages: [],
+      draft: null,
+      nextAfter: 0,
+    });
+  thread("offers", ["Add a hat"]);
+  thread("silent");
+  client.setQueryData(chatKeys.conversations, { pageParams: [], pages: [] });
+  const stale = (key: readonly unknown[]) => client.getQueryState(key)?.isInvalidated;
+  const change = (action: string) =>
+    registry.handle(client, { payload: { action }, type: "taste.changed" } as Parameters<
+      typeof registry.handle
+    >[1]);
+  change("asks");
+  expect(stale(chatKeys.conversation("offers"))).toBe(false);
+  change("preferences");
+  expect(stale(chatKeys.conversation("offers"))).toBe(true);
+  expect(stale(chatKeys.conversation("silent"))).toBe(false);
+  expect(stale(chatKeys.conversations)).toBe(true);
+});

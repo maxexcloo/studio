@@ -128,3 +128,35 @@ test("the cloud's text models show while Radiance is away, and it is asked again
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
+
+test("a change to what they never want drops the ideas written before it, but none still being written", async () => {
+  const client = new QueryClient();
+  const steps = { steps: [{ label: "Hat On", request: "Add a hat." }] };
+  const recreated = { mediaId: 4, model: "krea", prompt: "A hat" };
+  const held = [
+    assistantKeys.nextSteps(4, "edit"),
+    assistantKeys.recreation(4, "krea"),
+    assistantKeys.choices(["suggest", "krea", "a sailor"]),
+    assistantKeys.choices(["ideas", "image"]),
+  ];
+  const kept = [assistantKeys.nextSteps(5, "edit"), assistantKeys.models];
+  const change = (action: string) =>
+    applyAssistantEvent(client, { payload: { action }, type: "taste.changed" } as StudioEvent);
+  for (const key of held) client.setQueryData(key, key[1] === "recreation" ? recreated : steps);
+  client.setQueryData(kept[0]!, { status: "writing" });
+  client.setQueryData(kept[1]!, { data: [] });
+  change("asks");
+  for (const key of held) expect(client.getQueryData(key)).toBeDefined();
+
+  // The menu last opened reads its own again, without showing what it held meanwhile.
+  const fresh = { steps: [{ label: "Fog In", request: "Add fog." }] };
+  const queryFn = vi.fn(async () => fresh);
+  const menu = new QueryObserver(client, { queryFn, queryKey: held[0]!, staleTime: Infinity });
+  const stop = menu.subscribe(() => {});
+  change("preferences");
+  for (const key of held) expect(client.getQueryData(key)).toBeUndefined();
+  for (const key of kept) expect(client.getQueryData(key)).toBeDefined();
+  await vi.waitFor(() => expect(menu.getCurrentResult().data).toEqual(fresh));
+  expect(queryFn).toHaveBeenCalledTimes(1);
+  stop();
+});

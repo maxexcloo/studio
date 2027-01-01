@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/suggesting"
+	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/projects"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
@@ -282,18 +283,23 @@ func (s *Service) briefs(ctx context.Context, a accounts.Account, from ...wire.P
 	if err != nil {
 		return suggesting.Briefs{}, err
 	}
-	for _, p := range from {
-		steering = steering.Allowing(p.Name, p.Brief.Description, p.Brief.Styles)
-	}
 	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
 	if err != nil {
 		return suggesting.Briefs{}, err
 	}
-	return suggesting.Briefs{Ask: s.writer.Ask(a, models), Never: steering.Phrases(), LongestDescription: wire.MaxDescription,
+	return suggesting.Briefs{Ask: s.writer.Ask(a, models), Never: allowing(steering, from).Phrases(), LongestDescription: wire.MaxDescription,
 		Valid: func(name, description, styles string) bool {
 			draft := wire.ProjectInput{Name: name, Brief: wire.Brief{Description: description, Styles: styles}, Enabled: true}
 			return draft.Valid()
 		}}, nil
+}
+
+// allowing is the steering without what the projects a suggestion starts from name already.
+func allowing(steering taste.Steering, from []wire.Project) taste.Steering {
+	for _, p := range from {
+		steering = steering.Allowing(p.Name, p.Brief.Description, p.Brief.Styles)
+	}
+	return steering
 }
 
 // pairs reads a query's rows of a result and a line about it.

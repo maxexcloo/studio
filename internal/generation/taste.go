@@ -8,11 +8,13 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -122,18 +124,7 @@ func (s Service) wantedReuse(ctx context.Context, a accounts.Account, ids []int6
 		}
 		return nil
 	}
-	var cards map[string]capability.Set
-	cardOf := func(m string) capability.Set {
-		if cards == nil {
-			cards = map[string]capability.Set{}
-			if entries, err := s.catalogue(ctx, a, ""); err == nil {
-				for _, e := range entries {
-					cards[e.ID] = e.Capabilities
-				}
-			}
-		}
-		return cards[m]
-	}
+	cards := s.cardsOf(ctx, a)
 	for _, id := range ids {
 		item, err := s.Store.Items.Media(ctx, a.ID, id)
 		if err != nil {
@@ -151,7 +142,56 @@ func (s Service) wantedReuse(ctx context.Context, a accounts.Account, ids []int6
 				_ = json.Unmarshal(changes, &eff)
 			}
 		}
-		if err := s.WantedSettings(ctx, a, effModel, eff, cardOf(effModel)); err != nil {
+		if err := s.WantedSettings(ctx, a, effModel, eff, cards()[effModel]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// cardsOf reads every model's card once, when first asked for; none while the catalogue can't be read.
+func (s Service) cardsOf(ctx context.Context, a accounts.Account) func() map[string]capability.Set {
+	return sync.OnceValue(func() map[string]capability.Set {
+		cards := map[string]capability.Set{}
+		if entries, err := s.catalogue(ctx, a, ""); err == nil {
+			for _, e := range entries {
+				cards[e.ID] = e.Capabilities
+			}
+		}
+		return cards
+	})
+}
+
+// WantedJobs is WantedSettings for jobs an assistant asks for whole, as a comparison's are. Those a person asks
+// for are theirs to choose (Typed).
+func (s Service) WantedJobs(ctx context.Context, a accounts.Account, batch []jobs.Job) error {
+	if Typed(ctx) {
+		return nil
+	}
+	never, _, err := s.never(ctx, a)
+	if err != nil || len(never.Refs) == 0 {
+		return err
+	}
+	cards := s.cardsOf(ctx, a)
+	checked := map[string]bool{}
+	for _, job := range batch {
+		card, settings := cards()[job.Model], provenance.SettingsOf(job.Request, nil, nil)
+		// The cloud makes the aspect asked for, whatever size stands beside it.
+		if ratio, ok := capability.Ratio(settings.Aspect); ok {
+			w, h, sized := parseSize(settings.Size)
+			if !sized {
+				settings.Size = card.Fit(ratio, card.Area())
+			} else if taste.Orientation(float64(w), float64(h)) != taste.Orientation(ratio, 1) {
+				settings.Size = card.Fit(ratio, w*h)
+			}
+		}
+		// Most of a comparison's jobs differ only in their prompt or seed.
+		key := fmt.Sprintf("%q %q %+v", job.Model, settings.Size, settings.LoRAs)
+		if checked[key] {
+			continue
+		}
+		checked[key] = true
+		if err := s.WantedSettings(ctx, a, job.Model, settings, card); err != nil {
 			return err
 		}
 	}

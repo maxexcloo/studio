@@ -281,3 +281,27 @@ test("A prompt Chat writes suggests LoRAs that suit it, and one opens the prompt
   await expect(chosen).toContainText("Ink Wash");
   await expect(chosen.getByRole("textbox", { name: "Strength", exact: true })).toHaveValue("0.50");
 });
+
+test("A call's card keeps its whole name, and cuts what it was about", async ({
+  page,
+  request,
+}) => {
+  const { id, title } = await createChat(request, "Names");
+  await openChat(page, { id, title });
+  const call = {
+    prompt: "a heron in ink",
+    generation_model: "fixture-image",
+    variations: 2,
+    vary: "the weather, the hour, the season and where the heron stands",
+  };
+  await say(page, `fixture:tool rewrite_prompt ${JSON.stringify(call)}`);
+  const heading = log(page).locator("summary").filter({ hasText: "2 Versions" });
+  const name = heading.getByText("Rewrite Prompt", { exact: true });
+  await expect(name).toBeVisible();
+  const cut = (el: Element) => el.scrollWidth > el.clientWidth;
+  expect(await name.evaluate(cut)).toBe(false);
+  // A phone has no room for all of it.
+  if (page.viewportSize()!.width < 500)
+    expect(await heading.getByTitle(/^the weather/).evaluate(cut)).toBe(true);
+  expect(await heading.evaluate(cut)).toBe(false);
+});

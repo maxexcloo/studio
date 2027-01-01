@@ -41,10 +41,21 @@ func (s *Service) avoiding(ctx context.Context, account int64, own ...string) (s
 	}, own)
 }
 
-// neverBut is what the account's Taste never includes, but for what own names: the prompt being written again.
-func (s *Service) neverBut(ctx context.Context, account int64, own string) ([]string, error) {
+// neverBut is what the account's Taste never includes, but for what own names: what the person typed, or the
+// prompt being written again.
+func (s *Service) neverBut(ctx context.Context, account int64, own ...string) ([]string, error) {
 	steering, err := s.Always(ctx, account, "")
-	return steering.Allowing(own).Phrases(), err
+	return steering.Allowing(own...).Phrases(), err
+}
+
+// neverLoRA reports whether the account's Taste never uses a LoRA, by its name or its role.
+func (s *Service) neverLoRA(ctx context.Context, account int64) (func(name string) bool, error) {
+	steering, err := s.Always(ctx, account, "")
+	if err != nil || len(steering.Never.IDs("loras"))+len(steering.Never.IDs("roles")) == 0 {
+		return func(string) bool { return false }, err
+	}
+	facts, err := s.Taste().Facts(ctx)
+	return func(name string) bool { return steering.LoRALean(facts, name) == 0 }, err
 }
 
 type setAsideKey struct{}
