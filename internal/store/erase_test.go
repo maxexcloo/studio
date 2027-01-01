@@ -14,7 +14,7 @@ import (
 
 // shared are the tables that aren't one account's, so stay when an account is deleted.
 var shared = []string{
-	"account_defaults", "account_groups", "accounts", "benchmarks", "deleted_accounts", "library_lora_updates", "library_names",
+	"account_defaults", "account_groups", "accounts", "benchmark_runs", "benchmarks", "deleted_accounts", "library_lora_updates", "library_names",
 	"library_normalised", "library_seeded", "library_style_seeds", "lora_fits", "mcp_upload_claims", "media_garbage",
 	"model_capabilities", "model_samples", "queue_hold", "restricted_models", "schema_migrations", "service_holds",
 	"studio_settings", "taste_jobs_read",

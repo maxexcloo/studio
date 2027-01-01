@@ -45,7 +45,7 @@ func TestMediaBenchMeasuresAndScores(t *testing.T) {
 		}
 		runner.Wait()
 		results, err := db.Statistics.Benchmarks(t.Context(), statistics.SuiteMediaBench, model)
-		if run := runner.Status().Runs[0]; err != nil || run.Status != "done" || len(results) == 0 {
+		if run := status(t, runner).Runs[0]; err != nil || run.Status != "done" || len(results) == 0 {
 			t.Fatalf("run %+v, results %+v, %v", run, results, err)
 		}
 		return results[0]
@@ -98,7 +98,7 @@ func TestStoppingMediaBenchStoresNothing(t *testing.T) {
 	runner.Stop()
 	runner.Wait()
 	results, err := db.Statistics.Benchmarks(t.Context(), "", "")
-	if status := runner.Status().Runs[0].Status; status != "stopped" || len(results) != 0 || err != nil {
+	if status := status(t, runner).Runs[0].Status; status != "stopped" || len(results) != 0 || err != nil {
 		t.Fatalf("status %s, results %+v, %v", status, results, err)
 	}
 }

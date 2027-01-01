@@ -3656,7 +3656,7 @@ export type AssistantTrailStepStarted = { "key": string; "status": string; "trai
 
 export type AssistantTrailStepWritten = { "change"?: string; "error"?: string; "jobIds"?: Array<number>; "key": string; "prompt"?: string; "trail": string; "varied": boolean; };
 
-export type BenchmarkEntry = { "at": number; "bytes"?: number; "error"?: string; "id": number; "loadSeconds"?: number; "model": string; "modelName"?: string; "quick": boolean; "requester": string; "seconds"?: number; "status": string; "suite": StoreSuite; };
+export type BenchmarkEntry = { "at": number; "bytes"?: number; "error"?: string; "id": number; "loadSeconds"?: number; "model": string; "modelName"?: string; "quick": boolean; "requester": string; "restarted"?: boolean; "seconds"?: number; "status": string; "suite": StoreSuite; };
 
 export type BenchmarkRequestInput = { "model": string; "quick": boolean; "suite"?: StoreSuite; };
 
