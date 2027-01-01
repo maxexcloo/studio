@@ -40,8 +40,6 @@ const (
 	// chatLeast liked in one chat a project that carries the chat on.
 	likesLeast = 8
 	chatLeast  = 4
-	// keptLeast of a project's results liked within the snooze propose a brief edit towards them.
-	keptLeast = 6
 	// shownDeclined is how many declined or waiting suggestions the writer is told to keep clear of.
 	shownDeclined = 20
 )
