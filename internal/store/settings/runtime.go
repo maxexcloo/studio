@@ -112,6 +112,18 @@ func (s *Store) KeepSettings(ctx context.Context, values map[string]json.RawMess
 	})
 }
 
+// ForgetSettings drops runtime settings that have no more use, without an actor.
+func (s *Store) ForgetSettings(ctx context.Context, keys []string) error {
+	return s.db.Write(ctx, func(tx *sql.Tx) error {
+		for _, key := range keys {
+			if _, err := tx.ExecContext(ctx, "DELETE FROM studio_settings WHERE key=?", key); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 // ClearSetting removes an administrator's runtime setting.
 func (s *Store) ClearSetting(ctx context.Context, actor int64, key string) error {
 	return s.db.Write(ctx, func(tx *sql.Tx) error {

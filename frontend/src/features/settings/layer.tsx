@@ -62,10 +62,9 @@ export function Sections(props: {
       else all.push([s]);
       return all;
     }, []);
-  const current = () =>
-    visible().find((s) => s.id === params.section) ??
-    visible().find((s) => s.id === last.section) ??
-    visible()[0];
+  const at = (id?: string) =>
+    id ? visible().find((s) => s.id === id || s.was?.includes(id)) : undefined;
+  const current = () => at(params.section) ?? at(last.section) ?? visible()[0];
   // An address naming no section here takes that of the one shown, once what shows is known.
   createEffect(
     () =>

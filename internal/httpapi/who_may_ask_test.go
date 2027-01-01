@@ -403,7 +403,6 @@ var routesFor = map[string][]string{
 		"POST /api/admin/benchmarks/run",
 		"DELETE /api/admin/benchmarks/{id}",
 		"GET /api/admin/benchmarks/{id}",
-		"GET /api/admin/cards",
 		"GET /api/admin/connections",
 		"GET /api/admin/connections/health",
 		"PUT /api/admin/default-group",
