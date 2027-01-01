@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/generation"
 	"github.com/maxexcloo/studio/internal/library/guides"
 	libraryloras "github.com/maxexcloo/studio/internal/library/loras"
+	"github.com/maxexcloo/studio/internal/library/modelrecords"
 	"github.com/maxexcloo/studio/internal/library/templates"
 	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/h3"
@@ -202,16 +203,8 @@ func (s *Service) animateBrief(ctx context.Context, a accounts.Account, models [
 		}
 		brief.Theme = style.Direction()
 		brief.Settle(style.Decides())
-		if style.Open {
-			// Its words name nothing the person asked for, so Never keeps covering them.
-			names := make([]string, len(input.LoRAs))
-			for i, l := range input.LoRAs {
-				names[i] = l.Name
-			}
-			if brief.LoRAs, err = libraryloras.About(ctx, s.Store, a, names); err != nil {
-				return brief, err
-			}
-		} else {
+		// An open one's words name nothing the person asked for, so Never keeps covering them.
+		if !style.Open {
 			own = append(own, style.Instruction)
 		}
 		if style.Fresh {
@@ -243,6 +236,16 @@ func (s *Service) animateBrief(ctx context.Context, a accounts.Account, models [
 		kept, own = append(kept, style), append(own, style.Instruction)
 		brief.Modifiers = append(brief.Modifiers, style.Instruction)
 		brief.Settle(style.Decides())
+	}
+	names := make([]string, len(input.LoRAs))
+	for i, l := range input.LoRAs {
+		names[i] = l.Name
+	}
+	if brief.LoRAs, err = libraryloras.About(ctx, s.Store, a, names); err != nil {
+		return brief, err
+	}
+	if brief.Strengths, err = modelrecords.Strengths(ctx, s.Store, a, input.GenerationModel); err != nil {
+		return brief, err
 	}
 	if err := s.steerMotion(ctx, a, &brief.Brief, own...); err != nil {
 		return brief, err

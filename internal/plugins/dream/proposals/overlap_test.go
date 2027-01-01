@@ -151,7 +151,7 @@ func TestASuggestedBriefKeepsToNever(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		reply, err := by.Edit(t.Context(), []string{"Brief: " + from}, []string{"No sailors."}, false, nil)
+		reply, err := by.Edit(t.Context(), []string{"Brief: " + from}, []string{"No sailors."}, nil)
 		if err != nil || reply.Text != want {
 			t.Errorf("a brief of %q became %q: %v", from, reply.Text, err)
 		}

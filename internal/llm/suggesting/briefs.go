@@ -186,13 +186,10 @@ func (b Briefs) FromLikes(ctx context.Context, liked, existing, taken []string) 
 	return project, nil
 }
 
-// Edit suggests an edit to a project's brief from notes on its recent results: why they missed the brief or, for
-// those kept, the prompts of what the person liked. Declined are edits they turned down before.
-func (b Briefs) Edit(ctx context.Context, lines, notes []string, kept bool, declined []string) (BriefEdit, error) {
+// Edit suggests an edit to a project's brief from notes on why its recent results missed it. Declined are edits the
+// person turned down before.
+func (b Briefs) Edit(ctx context.Context, lines, notes, declined []string) (BriefEdit, error) {
 	instruction := missed(lines, notes)
-	if kept {
-		instruction = keeping(lines, notes)
-	}
 	if len(declined) > 0 {
 		instruction += "\nEdits they declined before; propose nothing like them:\n- " + strings.Join(declined, "\n- ")
 	}
@@ -226,14 +223,6 @@ func missed(lines, notes []string) string {
 		prompts.JSON(briefEdit), whySpelling, prompts.Data("the brief and notes below")) +
 		"\n" + strings.Join(lines, "\n") +
 		"\nWhy recent results missed:\n- " + strings.Join(notes, "\n- ")
-}
-
-// keeping asks for a brief edit towards what the project's results they liked share.
-func keeping(lines, liked []string) string {
-	return prompts.Lines("These are prompts of a Dream project's recent results that the person liked. Only if they share a clear, recurring quality the brief does not already ask for, make the smallest targeted edit to one field (preserving the person's intent and voice) so new results lean that way. If the brief already covers what they share, reply {\"skip\":true}.",
-		prompts.JSON(briefEdit), whySpelling, prompts.Data("the brief and prompts below")) +
-		"\n" + strings.Join(lines, "\n") +
-		"\nPrompts of results they liked:\n- " + strings.Join(liked, "\n- ")
 }
 
 // Widen suggests a description that holds a new idea too, for a project whose brief is close to it, as an edit of its
