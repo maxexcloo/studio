@@ -8,7 +8,7 @@ import { ready } from "../../../queries/client/client";
 import { useLoras, useLoraTitle } from "../../../queries/library/library";
 import { Icon } from "../../../ui/marks/icon";
 import type { MenuItem } from "../../../ui/menus/menu";
-import { shared } from "../../../ui/menus/menu-items";
+import { LOADING, shared } from "../../../ui/menus/menu-items";
 import { MAX_LORAS } from "../../composer/draft/draft";
 import { inOrder, toggledLora, tried } from "./lora-order";
 
@@ -43,7 +43,7 @@ export function useLoraRows() {
     },
   ): LoraRow[] => {
     const all = asked() === model ? ready(fits) : undefined;
-    if (!all) return [shared({ label: "Loading…", disabled: true })];
+    if (!all) return [LOADING];
     const titleOf = (name: string) => names?.[name] ?? title(name);
     const own = lead
       .filter((l) => all.find((x) => x.name === l.name)?.role !== "speed")

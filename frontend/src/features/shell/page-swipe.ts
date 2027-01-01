@@ -9,6 +9,7 @@ import {
   setLanded,
   setLeaving,
   type Page,
+  wentBackTo,
 } from "../../app/pages/pages";
 import { pan } from "../../lib/gestures/drag";
 import { CONTROLS, EDGE, freeScroll, OVERLAYS, pointIndicator } from "../../lib/gestures/page-pan";
@@ -270,7 +271,7 @@ export function pageSwipe(
       // Wait until Solid commits data-hidden on the old and new pages before releasing slide
       // transforms, so the old page never flickers back for a frame before restoreNow runs.
       const swiped = opening,
-        back = returning();
+        back = returning() || wentBackTo(page());
       queueMicrotask(() => {
         if (swiped) {
           clear();

@@ -10,7 +10,7 @@ import { swallowClick } from "../layers/backdrop";
 import { closeFocus, focus, pickedFrom, useOverlay } from "../layers/overlay";
 import { Icon } from "../marks/icon";
 import { CheckBox } from "../marks/selection-marks";
-import { type Batch, normaliseMenu, useSubmenu } from "./menu-items";
+import { type Batch, normaliseMenu, rowKey, useHeldRows, useSubmenu } from "./menu-items";
 import { atChosen, scrollList } from "./menu-scroll";
 
 /** A menu row: an action, a checked option or a submenu. `section` starts a labelled group. */
@@ -142,23 +142,26 @@ const over = (trigger: HTMLElement | undefined) => {
 const MenuButton = createContext<() => HTMLElement | undefined>(() => undefined);
 
 /** A menu's rows (dropdown or context); a row without an icon keeps no room for one. */
-export function Items(props: { items: MenuItem[]; side?: Side; wide?: boolean }) {
+export function Items(props: {
+  items: MenuItem[];
+  side?: Side;
+  wide?: boolean;
+  /** A submenu, whose rows hold still while it is open. */
+  sub?: boolean;
+}) {
   const button = useContext(MenuButton);
-  const key = (m: MenuItem) => `${m.section ?? ""}\n${m.label}`;
-  // While a submenu is open its menu's other rows hold still: rows arriving or going (suggestions
-  // being written) would move its trigger from under the pointer, which closes it.
   const [held, setHeld] = createSignal<string>();
-  const rows = createMemo<MenuItem[]>((was) => {
-    const open = held();
-    const all = normaliseMenu(props.items);
-    if (!open || !was) return all;
-    const now = all.find((m) => key(m) === open);
-    return was.map((m) => (now && key(m) === open ? now : m));
-  });
+  // A choice made here that keeps the submenu open may change its other rows, which then show.
+  const [chosen, setChosen] = createSignal(false);
+  const rows = useHeldRows(
+    () => normaliseMenu(props.items),
+    held,
+    () => !!props.sub && !chosen(),
+  );
   return (
     // Keyed by section and label: callers rebuild their rows on each update, which must not remount
     // an open row or submenu.
-    <For each={rows()} keyed={key}>
+    <For each={rows()} keyed={rowKey}>
       {(item, i) => {
         const [side, setSide] = createSignal<Side>("right");
         const [corner, setCorner] = createSignal("bottom-start");
@@ -195,6 +198,7 @@ export function Items(props: { items: MenuItem[]; side?: Side; wide?: boolean })
               if (modified) return;
               // Now, as Kobalte closes the menu only after the row has acted.
               pickedFrom(button());
+              if (item().keepOpen ?? item().toggle) setChosen(true);
               item().onSelect?.();
             }}
             // Kobalte picks a row on pointerup and closes the menu before a phone's click arrives.
@@ -273,7 +277,9 @@ export function Items(props: { items: MenuItem[]; side?: Side; wide?: boolean })
                   } as object)}
                   onOpenChange={(open) => {
                     setSubOpen(open);
-                    setHeld((was) => (open ? key(item()) : was === key(item()) ? undefined : was));
+                    setHeld((was) =>
+                      open ? rowKey(item()) : was === rowKey(item()) ? undefined : was,
+                    );
                     if (!open) return;
                     if (trigger) setSide(sideFor(trigger, props.side ?? "right"));
                     setCorner((was) => over(trigger)?.placement ?? was);
@@ -388,7 +394,7 @@ export function Items(props: { items: MenuItem[]; side?: Side; wide?: boolean })
                         </div>
                       </Show>
                       <div ref={scrollList} class={LIST}>
-                        <Items items={sub()} side={side()} wide={props.wide} />
+                        <Items items={sub()} side={side()} wide={props.wide} sub />
                       </div>
                     </DropdownMenu.SubContent>
                   </DropdownMenu.Portal>

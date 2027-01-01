@@ -23,7 +23,7 @@ import {
   pageOf,
   layerTitle,
   page,
-  setPage,
+  showPage,
   setPagePlace,
   usePages,
   useTabs,
@@ -138,14 +138,16 @@ function Shell(props: { children: JSX.Element }) {
   const navigate = useNavigate();
   returnsWith((to, state) => navigate(to, { replace: true, state }));
   useBeforeLeave(departs);
-  let back = false;
+  let back = false,
+    read: string | undefined;
   createEffect(
     () => {
-      // Read as the address changes: code the page waits for, such as the composer's, can hold the
-      // rest past the paint that ends a return.
-      back = returning();
       // A viewer opened away from its gallery page keeps that page underneath.
-      return pagePath(location);
+      const path = pagePath(location);
+      // Read once as the address changes: code the page waits for, such as the composer's, can hold
+      // the rest past the paint that ends a return, and the address is then read again.
+      if (path !== read) back = returning();
+      return (read = path);
     },
     (path) => {
       if (back) returns();
@@ -153,10 +155,10 @@ function Shell(props: { children: JSX.Element }) {
       if (/^\/storyboard\/./.test(path)) return;
       const name = pageOf(path);
       if (name) {
-        setPage(name);
+        showPage(name, back);
         setPagePlace(path);
         if (name === "chat") showPlace(path);
-      } else if (path.startsWith("/compare/")) setPage("images");
+      } else if (path.startsWith("/compare/")) showPage("images", back);
     },
   );
   const pages = usePages(),
