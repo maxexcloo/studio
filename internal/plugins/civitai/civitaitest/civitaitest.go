@@ -37,7 +37,8 @@ type Fixture struct {
 }
 
 func New(t *testing.T) *Fixture {
-	civitai := &Civitai{Collections: map[int64]*Collection{}, Gone: map[int64]bool{}, Calls: map[string]int{}}
+	civitai := &Civitai{Collections: map[int64]*Collection{}, Gone: map[int64]bool{}, Calls: map[string]int{},
+		Files: map[string]Upload{}, Posts: map[int64]*Post{}}
 	upstream := httptest.NewServer(civitai)
 	t.Cleanup(upstream.Close)
 	dir := t.TempDir()

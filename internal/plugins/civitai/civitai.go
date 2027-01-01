@@ -1,5 +1,5 @@
-// Package civitai browses Civitai, brings its LoRAs, images and videos into Studio and keeps a person's
-// likes in line with their Civitai account.
+// Package civitai browses Civitai, brings its LoRAs, images and videos into Studio, keeps a person's likes in
+// line with their Civitai account and posts their own work to it.
 //
 // Its parts are packages of their own, which this one makes and gives their routes, tools and tasks. Each
 // imports only those before it, which TestPartsImportOnlyThoseBefore checks:
@@ -9,11 +9,12 @@
 //   - madewith: how an image or video was made, read from what its post and file say.
 //   - browse: models, images and videos, comments, creators and saved places, as an account may see them.
 //   - saves: what a person likes, their lists, and what they import into the gallery.
-//   - account: a person's own Civitai account, and all Studio writes to it.
+//   - account: a person's own Civitai account, and keeping their lists and its collections in line.
+//   - posts: posting a person's own pictures and clips to that account.
 //   - loras: installing LoRAs, runs that wait for them, and looking for newer versions.
 //
 // The two tools that reach across parts, civitai and civitai_save, are here in tools.go; civitai_look is
-// browse's and civitai_install loras'. So is what a person hides, which internal/plugin keeps for every site.
+// browse's, civitai_post posts' and civitai_install loras'. So is what a person hides, which internal/plugin keeps for every site.
 package civitai
 
 import (
@@ -29,6 +30,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/civitai/browse"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/loras"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/migrations"
+	"github.com/maxexcloo/studio/internal/plugins/civitai/posts"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/saves"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/site"
 	"github.com/maxexcloo/studio/internal/remote"
@@ -44,6 +46,7 @@ type service struct {
 	browse  *browse.Service
 	saves   *saves.Service
 	account *account.Service
+	posts   *posts.Service
 	loras   *loras.Service
 	// hiding keeps what each account hid from its listings.
 	hiding   plugin.Hides
@@ -58,6 +61,7 @@ func newService(deps plugin.Services, client *remote.Client, key string) *servic
 	s.saves = saves.New(deps, s.site, s.browse)
 	s.account = account.New(deps, s.site, s.goTask)
 	s.site.Connected = s.account.Key
+	s.posts = posts.New(deps, s.site, s.goTask)
 	s.loras = loras.New(deps, s.site, s.browse, s.goTask)
 	s.hiding = plugin.Hides{Services: deps, Source: "civitai", Table: "civitai_hides", Kinds: []string{"media", "model", "creator"},
 		Changed: func(account int64, change plugin.HideChange) { hidesChanged.Publish(deps.Publish, account, change) }}
@@ -110,6 +114,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		tasks = append(tasks, s.loras.CheckDaily)
 	}
 	return plugin.Contribution{
+		Init:       s.posts.Recover,
 		Migrations: migrations.Files,
 		Tasks:      tasks,
 		Tools:      s.tools(),
@@ -139,6 +144,12 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "DELETE", Path: "/lists/{id}", Handler: plugin.Handle(s.saves.DeleteList)},
 			{Method: "GET", Path: "/sync", Handler: plugin.Handle(s.account.Sync)}, {Method: "PUT", Path: "/sync", Handler: plugin.Handle(s.account.Connect)},
 			{Method: "POST", Path: "/sync", Handler: plugin.HandleStatus(202, s.account.SyncNow)}, {Method: "DELETE", Path: "/sync", Handler: plugin.Handle(s.account.Disconnect)},
+			{Method: "GET", Path: "/posts", Handler: plugin.Handle(s.posts.List)},
+			{Method: "POST", Path: "/posts", Handler: plugin.HandleStatus(202, s.posts.Draft)},
+			{Method: "GET", Path: "/posts/check", Handler: plugin.Handle(s.posts.Check)},
+			{Method: "DELETE", Path: "/posts/{id}", Handler: plugin.Handle(s.posts.Delete)},
+			{Method: "POST", Path: "/posts/{id}/publish", Handler: plugin.Handle(s.posts.PublishDraft)},
+			{Method: "POST", Path: "/posts/{id}/refresh", Handler: plugin.Handle(s.posts.Refresh)},
 			{Method: "GET", Path: "/places", Handler: plugin.Handle(s.browse.ListPlaces)},
 			{Method: "PUT", Path: "/places/{kind}/{key}", Handler: plugin.Handle(s.browse.SavePlace)},
 			{Method: "DELETE", Path: "/places/{kind}/{key}", Handler: plugin.Handle(s.browse.RemovePlace)},

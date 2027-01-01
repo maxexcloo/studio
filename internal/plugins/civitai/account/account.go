@@ -1,5 +1,5 @@
-// Package account is a person's own Civitai account: connecting it with their key, and all Studio writes to
-// it. Today that is keeping their lists and its collections in line.
+// Package account is a person's own Civitai account: connecting it with their key, and keeping their lists
+// and its collections in line.
 package account
 
 import (

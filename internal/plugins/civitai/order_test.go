@@ -14,7 +14,7 @@ import (
 // parts are Civitai's packages in the order they may import one another, each only those before it. The
 // root, which wires them, may import any, and test helpers what they need, though no shipped code
 // imports those.
-var parts = []string{"migrations", "site", "madewith", "browse", "saves", "account", "loras"}
+var parts = []string{"migrations", "site", "madewith", "browse", "saves", "account", "posts", "loras"}
 
 func TestPartsImportOnlyThoseBefore(t *testing.T) {
 	t.Parallel()
