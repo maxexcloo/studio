@@ -165,10 +165,6 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			return capability.Set{}, false
 		}
 		shared.Kind = c.listed.kind
-		shared.Resolutions = func(id string) []string {
-			kind, _ := c.knownKind(id)
-			return c.card(context.Background(), kind, id).Resolutions
-		}
 		shared.GenerationModels = func(ctx context.Context) ([]string, error) {
 			listed, err := c.listed.list(ctx)
 			ids := []string{}
@@ -284,10 +280,9 @@ func (p provider) Admit(ctx context.Context, tx *sql.Tx, j jobs.Job) error {
 // limited reports whether a job runs locally once the provider's quota is nearly used: work Chat,
 // MCP and Dream start does. What a person starts from Studio's screens (the composer, an item's
 // Animate or Recreate, Compare) runs on the cloud model they chose, and falls back only when the
-// provider's account or billing limit is reached or its retries are spent. So does a liked draft's
-// upgrade, as another model would make another picture.
+// provider's account or billing limit is reached or its retries are spent.
 func limited(j jobs.Job) bool {
-	return !j.Unseen() && slices.Contains([]string{"chat", "mcp", "dream"}, j.Origin)
+	return slices.Contains([]string{"chat", "mcp", "dream"}, j.Origin)
 }
 
 type generationModels struct {

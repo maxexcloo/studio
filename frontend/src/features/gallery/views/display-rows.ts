@@ -1,12 +1,6 @@
 import type { StorePreferences } from "../../../api/types.gen";
 import type { Output, Scope } from "../../../app/gallery/gallery-state";
-import {
-  layoutRows,
-  showRows,
-  tileShown,
-  type Layout,
-  type TileShow,
-} from "../../../ui/media/tile-view";
+import { layoutRows, showRows, tileShown, type Layout } from "../../../ui/media/tile-view";
 import type { MenuItem } from "../../../ui/menus/menu";
 
 /** What the gallery's tiles show. */
@@ -15,17 +9,9 @@ export const galleryShow = (p?: StorePreferences) =>
     actions: p?.tileActions,
     badges: p?.tileBadges,
     captions: p?.tileCaptions,
-    differences: p?.tileDifferences,
   });
 
 type Display = { layout: Layout; output?: Output; upscales: boolean };
-
-/** What each gallery's tiles can show or not. */
-const PARTS: Record<Scope, (keyof TileShow)[]> = {
-  discards: ["actions", "badges", "captions"],
-  image: ["actions", "badges", "captions", "differences"],
-  video: ["actions", "badges", "captions", "differences"],
-};
 
 /** A gallery's View rows: its layout, then what shows, A–Z. */
 export function displayRows(
@@ -36,14 +22,6 @@ export function displayRows(
   save: (patch: Partial<StorePreferences>) => void,
 ): MenuItem[] {
   const more: MenuItem[] = [];
-  if (kind !== "discards")
-    more.push({
-      label: "Compact Days",
-      description: "Days that fit share one row.",
-      toggle: true,
-      checked: prefs?.compactDays === true,
-      onSelect: () => save({ compactDays: !prefs?.compactDays }),
-    });
   if (kind === "image")
     more.push({
       label: "Upscales as Items",
@@ -61,10 +39,9 @@ export function displayRows(
           tileActions: s.actions,
           tileBadges: s.badges,
           tileCaptions: s.captions,
-          tileDifferences: s.differences,
         }),
       // A sound always has its caption, having no picture to tell it by.
-      PARTS[kind].filter((part) => display.output !== "audio" || part !== "captions"),
+      display.output === "audio" ? ["actions", "badges"] : undefined,
       more,
     ),
   ];

@@ -62,8 +62,8 @@ func TestBenchmarksTakeToolFilesAndStudioResults(t *testing.T) {
 	apitest.Request(t, f, "DELETE", path, "", nil, 404).Body.Close()
 	apitest.Request(t, f, "POST", "/api/admin/benchmarks/run", `{"suite":"betterbench","model":"talker","quick":true}`, nil, 409).Body.Close()
 
-	// Radiance and the gateway being away leaves Studio's own figures.
-	if got := apitest.ReadJSON[monitoring.Performance](t, apitest.Request(t, f, "GET", "/api/admin/performance", "", nil, 200)); got.Gateway != nil || got.Models == nil || got.Fleet == nil {
+	// The gateway being away leaves Studio's own figures.
+	if got := apitest.ReadJSON[monitoring.Performance](t, apitest.Request(t, f, "GET", "/api/admin/performance", "", nil, 200)); got.Gateway != nil || got.Models == nil {
 		t.Fatalf("performance: %+v", got)
 	}
 	if got := apitest.ReadJSON[monitoring.Cards](t, apitest.Request(t, f, "GET", "/api/admin/cards", "", nil, 200)); got.Cards == nil || len(got.Cards) != 0 {
@@ -97,7 +97,7 @@ func TestBenchmarkRunnerRecordsTheToolsResults(t *testing.T) {
 	}
 }
 
-func TestCardsExposeTotalMemoryAndWaitPressure(t *testing.T) {
+func TestCardsSayWhatTheyHoldAndHowManyWait(t *testing.T) {
 	t.Parallel()
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/admin/fleet" {
@@ -109,14 +109,13 @@ func TestCardsExposeTotalMemoryAndWaitPressure(t *testing.T) {
 			`{"id":"flux","state":"loading","doing":"restoring","vram_bytes_by_card":{"1":4096}},`+
 			`{"id":"krea","state":"parked","vram_bytes_by_card":{"1":512}},`+
 			`{"id":"qwen:lora","adapter":true,"state":"waiting","waiting":2}],`+
-			`"cards":[{"card":0,"free_bytes":2147483648,"vram_bytes":34359738368},{"card":1,"free_bytes":17179869184}]}`)
+			`"cards":[{"card":0},{"card":1}]}`)
 	}))
 	defer upstream.Close()
 	f := apitest.Studio(t, t.TempDir(), upstream.URL)
 	all := apitest.ReadJSON[monitoring.Cards](t, apitest.Request(t, f, "GET", "/api/admin/cards", "", nil, 200))
 	got := all.Cards
-	if all.Waiting != 2 || len(got) != 2 || got[0].TotalBytes != 34359738368 || got[0].FreeBytes != 2147483648 ||
-		got[1].TotalBytes != 0 || got[1].FreeBytes != 17179869184 {
+	if all.Waiting != 2 || len(got) != 2 {
 		t.Fatalf("cards: %+v", all)
 	}
 	// A model Radiance is moving is on each card's list, with what it holds there, and a parked one says so.

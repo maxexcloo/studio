@@ -172,12 +172,12 @@ func insertJob(ctx context.Context, tx *sql.Tx, j Job, linked bool) (Job, error)
 	if err := tx.QueryRowContext(ctx, `
 		INSERT INTO jobs (account_id, kind, provider, model, request, parent_id, status, created_at, updated_at, set_id, linked, group_id,
 			origin, origin_detail, origin_ref, action, fallback, lora_triggers, upscale_after, upscale_model, upscale_size, upscale_strength, enhance, enhance_add_ons, retry_attempts, prompt,
-			negative_prompt, size, aspect_ratio, seconds, seed, steps, count, loras, result_title, retry_of, speed, draft, prompt_history, characters, set_aside)
-		SELECT ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, nullif(?, 0), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, nullif(?, 0), ?, ?, ?, ?, ?
+			negative_prompt, size, aspect_ratio, seconds, seed, steps, count, loras, result_title, retry_of, speed, prompt_history, characters, set_aside)
+		SELECT ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, nullif(?, 0), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, nullif(?, 0), ?, ?, ?, ?
 		WHERE ? IS NULL OR EXISTS (SELECT 1 FROM media WHERE id = ? AND account_id = ? AND deleted_at IS NULL)
 		RETURNING id`, j.AccountID, j.Kind, cmp.Or(j.Provider, provenance.ProviderRadiance), j.Model, string(j.Request), j.ParentID, now, now, j.SetID, linked, j.GroupID,
 		j.Origin, j.OriginDetail, j.OriginRef, j.Action, j.Fallback, string(triggers), j.UpscaleAfter != nil, upscale.Model, upscale.Size, upscale.Strength, j.Enhance, addOns, j.RetryAttempts, l.prompt, l.negative,
-		l.size, l.aspect, l.seconds, l.seed, l.steps, l.count, l.loras, j.ResultTitle, j.RetryOf, j.Speed, j.Draft, j.History.Column(), string(characters), string(aside),
+		l.size, l.aspect, l.seconds, l.seed, l.steps, l.count, l.loras, j.ResultTitle, j.RetryOf, j.Speed, j.History.Column(), string(characters), string(aside),
 		j.ParentID, j.ParentID, j.AccountID).Scan(&id); err != nil {
 		return j, err
 	}

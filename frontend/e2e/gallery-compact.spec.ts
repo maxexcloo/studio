@@ -22,10 +22,9 @@ const items = [0, 1].map((i) => ({
   createdAt: Date.UTC(2026, 1, 20 - i, 8),
 }));
 
-/** Serves the gallery those two days, with Compact Days as given. */
-async function serve(page: Page, compactDays: boolean) {
+/** Serves the gallery those two days. */
+async function serve(page: Page) {
   await page.route(/\/api\/events/, () => {});
-  await page.route("**/api/preferences", (route) => route.fulfill({ json: { compactDays } }));
   await page.route("**/api/gallery/timeline?*", (route) =>
     route.fulfill({
       json: items.map((m) => ({
@@ -48,44 +47,11 @@ async function headingTops(page: Page) {
   return headings.evaluateAll((all) => all.map((h) => Math.round(h.getBoundingClientRect().top)));
 }
 
-test("Compact Days puts two small days on one row, each under its own heading", async ({
-  page,
-}) => {
-  await serve(page, false);
-  await open(page, "/images");
-  const [first, second] = await headingTops(page);
-  expect(second).toBeGreaterThan(first!);
-
-  await page.unrouteAll();
-  await serve(page, true);
+test("Two small days share one row, each under its own heading", async ({ page }) => {
+  await serve(page);
   await open(page, "/images");
   const [left, right] = await headingTops(page);
   expect(right).toBe(left);
-});
-
-test("The View menu's Display rows save to the account, and Videos has them too @shared", async ({
-  page,
-}) => {
-  // The account keeps its own for the other specs.
-  let prefs = {};
-  await page.route(/\/api\/events/, () => {});
-  await page.route("**/api/preferences", (route) => {
-    if (route.request().method() === "PATCH")
-      prefs = { ...prefs, ...route.request().postDataJSON() };
-    return route.fulfill({ json: prefs });
-  });
-  await open(page, "/videos");
-  await displayButton(page, "Videos").click();
-  const row = page.getByRole("menuitemcheckbox", { name: /^Compact Days/ });
-  await expect(page.getByRole("menuitem", { name: /^Captions/ })).toBeVisible();
-  const saved = page.waitForRequest(
-    (r) => r.method() === "PATCH" && r.url().endsWith("/api/preferences"),
-  );
-  await row.click();
-  expect((await saved).postDataJSON()).toEqual({ compactDays: true });
-  await expect(row).toBeChecked();
-  await row.click();
-  await expect(row).not.toBeChecked();
 });
 
 test("Each of the View menu's Show choices leaves the others as they were @shared", async ({
@@ -99,7 +65,7 @@ test("Each of the View menu's Show choices leaves the others as they were @share
     return route.fulfill({ json: prefs });
   });
   await open(page, "/images");
-  const parts = ["Actions", "Badges", "Captions", "Differences"];
+  const parts = ["Actions", "Badges", "Captions"];
   const row = (part: string) => page.getByRole("menuitem", { name: new RegExp(`^${part}`) });
   // With nothing between Always and Never, a part is a checkbox.
   const box = (part: string) =>

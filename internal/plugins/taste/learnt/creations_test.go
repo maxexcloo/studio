@@ -52,17 +52,6 @@ func TestCreationsTeachWithoutOutweighingRatings(t *testing.T) {
 	add("kept meadow", "made", "chat", "neutral", now-3*day, nil)
 	add("uploaded glade", "made", "upload", "neutral", now-2*day, nil)
 	add("dreamt glade", "made", "dream", "neutral", now-2*day, nil)
-	// Neither a liked draft's upgrade nor the draft for having one, once it is no longer liked.
-	draft := add("a draft", "made", "composer", "neutral", now, nil)
-	upgrade := add("an upgrade", "made", "composer", "neutral", now-2*day, &draft)
-	tastetest.Write(t, s.Store, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO jobs(id,account_id,kind,model,request,status,created_at,updated_at,origin,origin_ref)
-			VALUES (900,?,'image','made','{}','done',1,1,'dream','draft')`, a.ID)
-		if err == nil {
-			_, err = tx.ExecContext(ctx, "UPDATE media SET job_id=900 WHERE id=?", upgrade)
-		}
-		return err
-	})
 	quick := add("deleted swamp", "made", "composer", "neutral", now, nil)
 	old := add("old swamp", "made", "composer", "neutral", now-2*day, nil)
 	for _, id := range []int64{quick, old} {

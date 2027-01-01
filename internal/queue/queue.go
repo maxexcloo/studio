@@ -41,7 +41,6 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/queue/rewrites"
 	"github.com/maxexcloo/studio/internal/store"
-	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
@@ -64,9 +63,7 @@ type Queue struct {
 	hub         *events.Hub
 	prepareHook Prepare
 	cloudKind   func(model string) string
-	// cloudResolutions are a cloud model's resolutions (SetCloud).
-	cloudResolutions func(model string) []string
-	providers        map[string]Provider
+	providers   map[string]Provider
 	// quiet is how long Dream's waiting work stays waiting after anyone's own work last changed or
 	// they were last here (attended, in Unix milliseconds), and quietCancel, which q.mu guards with
 	// quietUntil, cancels the timer waiting to look again at quietUntil, when the first of that work may start.
@@ -75,11 +72,6 @@ type Queue struct {
 	quietUntil  time.Time
 	attended    atomic.Int64
 	onAttend    func()
-
-	// upgradeHold keeps an account's upgrades of liked drafts waiting (SetUpgradeHold), and
-	// upgradeTried is when each draft was last found impossible to upgrade; only UpgradeLiked uses it.
-	upgradeHold  func(context.Context, accounts.Account) bool
-	upgradeTried map[int64]time.Time
 
 	// dreamResumed wakes Dream once its pause for every account ends (SetDreamResumed).
 	dreamResumed func()
@@ -151,7 +143,7 @@ type Queue struct {
 
 func New(ctx context.Context, db *store.Store, files *media.Files, hub *events.Hub, providers map[string]Provider) *Queue {
 	q := &Queue{ctx: ctx, db: db, files: files, fitter: jobrequest.NewFitter(db, files), hub: hub, providers: providers, active: make(map[int64]*run),
-		passed: map[string]bool{}, deferred: map[int64]deferral{}, runWaits: map[int64]runWait{}, turns: map[int64]time.Time{}, upgradeTried: map[int64]time.Time{},
+		passed: map[string]bool{}, deferred: map[int64]deferral{}, runWaits: map[int64]runWait{}, turns: map[int64]time.Time{},
 		streaks: map[string]int{}, paused: map[string]time.Time{}, failedAt: map[string]time.Time{}, stopped: map[int64]int{}, textWake: make(chan struct{}), again: make(chan struct{}, 1),
 		storagePoll: 10 * time.Second, saveDelays: []time.Duration{time.Second, 3 * time.Second, 10 * time.Second}, preloaded: map[string]time.Time{}}
 	q.reuser = jobrequest.NewReuser(db, q.ProviderOf)

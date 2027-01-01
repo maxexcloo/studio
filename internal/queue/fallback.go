@@ -46,7 +46,7 @@ func (q *Queue) fallback(ctx context.Context, a accounts.Account, job jobs.Job, 
 		return job, false
 	}
 	local.RetryAttempts = job.RetryAttempts
-	local.EnhanceAddOns, local.SetAside, local.ResultTitle, local.Draft = job.EnhanceAddOns, job.SetAside, job.ResultTitle, job.Draft
+	local.EnhanceAddOns, local.SetAside, local.ResultTitle = job.EnhanceAddOns, job.SetAside, job.ResultTitle
 	local.History = job.History.Before()
 	// The model the cloud model's Library record names, then the account's and Studio's own
 	// defaults, then the closest working model.
@@ -151,7 +151,7 @@ func (q *Queue) fits(ctx context.Context, a accounts.Account, job jobs.Job, from
 			job.Enhance = settings.EnhanceGuides
 		}
 	}
-	moved, err := q.prepare(jobrequest.WithMoving(ctx), a, job, 0)
+	moved, err := q.prepare(jobrequest.WithMoving(ctx), a, job)
 	if err != nil {
 		return job, false
 	}

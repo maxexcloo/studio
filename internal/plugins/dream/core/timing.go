@@ -4,8 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"time"
-
-	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // estimateDays is how far back estimate reads what a run takes, and EstimateAfter how many runs of
@@ -17,7 +15,7 @@ const (
 
 // timedRuns picks Dream's own finished runs of a kind since a time, whose length RunSeconds and
 // ModelSeconds average.
-const timedRuns = `FROM jobs WHERE origin='dream' AND NOT ` + provenance.UpgradeJobSQL + ` AND kind=?
+const timedRuns = `FROM jobs WHERE origin='dream' AND kind=?
 	AND provider='radiance' AND status='done' AND updated_at-started_at BETWEEN 1 AND 3599999 AND created_at>=?`
 
 const averageSeconds = `coalesce(avg(updated_at-started_at),0)/1000.0`

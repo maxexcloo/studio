@@ -595,11 +595,3 @@ func (s *Store) EditMedia(ctx context.Context, account, id int64, title, notes *
 	return scanMedia(s.db.WriteDB.QueryRowContext(ctx, `UPDATE media SET title = coalesce(?1,title), title_auto = title_auto AND ?1 IS NULL, notes = coalesce(?2,notes)
 		WHERE account_id = ?3 AND id = ?4 AND deleted_at IS NULL RETURNING `+mediaReturning, title, notes, account, id))
 }
-
-// MaskedImage reports whether an image was made by an edit within a painted mask.
-func (s *Store) MaskedImage(ctx context.Context, account, id int64) (bool, error) {
-	var masked bool
-	err := s.db.ReadDB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM media m JOIN jobs j ON j.id = m.job_id
-		WHERE m.id = ? AND m.account_id = ? AND json_extract(j.request, '$.mask') IS NOT NULL)`, id, account).Scan(&masked)
-	return masked, err
-}

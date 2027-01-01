@@ -17,7 +17,7 @@ func jobSet(ctx context.Context, tx *sql.Tx, account, job int64) (int64, bool, e
 	var staged bool
 	var group int64
 	var origin string
-	if err := tx.QueryRowContext(ctx, `SELECT set_id, coalesce((SELECT staged FROM sets WHERE id = jobs.set_id), 0), coalesce(group_id, id), iif(`+provenance.UpgradeJobSQL+`, 'composer', origin)
+	if err := tx.QueryRowContext(ctx, `SELECT set_id, coalesce((SELECT staged FROM sets WHERE id = jobs.set_id), 0), coalesce(group_id, id), origin
 		FROM jobs WHERE account_id = ? AND id = ?`, account, job).Scan(&set, &staged, &group, &origin); err != nil {
 		return 0, false, err
 	}
@@ -74,9 +74,6 @@ func (s *Store) CompleteJob(ctx context.Context, j Job, results []items.Media) (
 		var shown []int64
 		if err := json.Unmarshal([]byte(characters), &shown); err != nil {
 			return err
-		}
-		if from == provenance.UpgradeOrigin {
-			from = provenance.Origin{Kind: provenance.OriginComposer}
 		}
 		var set int64
 		var staged bool
@@ -151,7 +148,7 @@ func (s *Store) CompleteJob(ctx context.Context, j Job, results []items.Media) (
 		if err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, "UPDATE media SET (job_id, draft, prompt_history) = (SELECT id, draft, iif(kind = 'upscale', '[]', prompt_history) FROM jobs WHERE id = ?) WHERE id IN (SELECT value FROM json_each(?))", j.ID, string(data)); err != nil {
+		if _, err := tx.ExecContext(ctx, "UPDATE media SET (job_id, prompt_history) = (SELECT id, iif(kind = 'upscale', '[]', prompt_history) FROM jobs WHERE id = ?) WHERE id IN (SELECT value FROM json_each(?))", j.ID, string(data)); err != nil {
 			return err
 		}
 		completed, err = scanJob(tx.QueryRowContext(ctx, `

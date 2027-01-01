@@ -67,7 +67,6 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		Tools:  s.tools(),
 		Init: func(context.Context) error {
 			deps.Queue.SetQuiet(cfg.Idle())
-			deps.Queue.SetUpgradeHold(s.review.HoldsUpgrades)
 			deps.Queue.SetDreamResumed(s.worker.Resumed)
 			return nil
 		},

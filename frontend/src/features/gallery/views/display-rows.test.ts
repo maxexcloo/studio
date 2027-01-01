@@ -20,9 +20,9 @@ const rows = (
   );
 
 test.each([
-  ["image", ["Actions", "Badges", "Captions", "Compact Days", "Differences", "Upscales as Items"]],
-  ["video", ["Actions", "Badges", "Captions", "Compact Days", "Differences"]],
-  ["audio", ["Actions", "Badges", "Compact Days", "Differences"]],
+  ["image", ["Actions", "Badges", "Captions", "Upscales as Items"]],
+  ["video", ["Actions", "Badges", "Captions"]],
+  ["audio", ["Actions", "Badges"]],
   ["discards", ["Actions", "Badges", "Captions"]],
 ] as const)("View in %s is Layout, then one Show section A–Z", (kind, shown) => {
   const all = rows(kind);
@@ -34,19 +34,19 @@ test.each([
   expect(all.some((r) => r.divider)).toBe(false);
 });
 
-test("Compact Days saves to the account, and Upscales as Items to the gallery", () => {
+test("Badges saves to the account, and Upscales as Items to the gallery", () => {
   const save = vi.fn(),
     choose = vi.fn();
   const press = (label: string) =>
     rows("image", save, choose).find((r) => r.label === label)!.onSelect!();
-  press("Compact Days");
-  expect(save).toHaveBeenCalledExactlyOnceWith({ compactDays: true });
+  press("Badges");
+  expect(save).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ tileBadges: "never" }));
   press("Upscales as Items");
   expect(choose).toHaveBeenCalledExactlyOnceWith({ upscales: true });
 });
 
 test("on a touch screen, rows with choices sit above the checkboxes", () => {
-  const show = { actions: "always", badges: "always", captions: "always", differences: "never" };
+  const show = { actions: "always", badges: "always", captions: "always" };
   const veil = (label: string) => ({ label, items: [{ label: "Show" }] });
   const all = showRows(show as TileShow, () => {}, undefined, [veil("Spoilers"), veil("NSFW")]);
   expect(all.map((r) => r.label)).toEqual(["NSFW", "Spoilers", "Actions", "Badges", "Captions"]);

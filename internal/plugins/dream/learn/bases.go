@@ -113,9 +113,9 @@ func BasesIn(ctx context.Context, tx *sql.Tx, account int64, limit int, chats []
 	}
 	rows, err := tx.QueryContext(ctx, `WITH used(id,at) AS (
 			SELECT j.parent_id,j.created_at FROM jobs j WHERE j.account_id=?1 AND j.parent_id IS NOT NULL AND j.kind!='upscale' AND j.action NOT IN ('upscale','frame')
-				AND j.status NOT IN ('failed','cancelled') AND NOT `+provenance.UpgradeJobSQL+`
+				AND j.status NOT IN ('failed','cancelled')
 			UNION ALL SELECT r.media_id,j.created_at FROM jobs j JOIN job_references r ON r.job_id=j.id WHERE j.account_id=?1 AND r.media_id IS NOT NULL
-				AND j.status NOT IN ('failed','cancelled') AND NOT `+provenance.UpgradeJobSQL+`
+				AND j.status NOT IN ('failed','cancelled')
 			UNION ALL SELECT parent_id,created_at FROM media WHERE account_id=?1 AND job_id IS NULL AND parent_id IS NOT NULL AND action NOT IN ('upscale','frame')),
 		usage AS MATERIALIZED (SELECT id,count(*) AS use_count,max(at) AS last_used_at FROM used GROUP BY id),
 		found AS (SELECT m.id,coalesce(u.use_count,0) AS use_count,coalesce(u.last_used_at,0) AS last_used_at,

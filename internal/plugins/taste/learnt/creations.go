@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/store/database"
-	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // How much what a person makes teaches beside a rating's 1: something they made again from, edited,
@@ -25,14 +24,12 @@ const (
 )
 
 // creations reads what the person's own unrated results teach, each prompt once by its best result.
-// An upgrade Studio made of a liked draft teaches nothing.
 func creations(ctx context.Context, tx *sql.Tx, account int64) ([]sample, error) {
 	rows, err := tx.QueryContext(ctx, `WITH since AS (SELECT coalesce((SELECT reset_at FROM taste_resets WHERE account_id=?1),0) AS at),
 		latest AS (SELECT * FROM media WHERE account_id=?1 AND (deleted_at IS NOT NULL)=0 AND hidden=0 AND verdict='neutral' AND kind<>'audio'
 			AND origin IN ('composer','chat') AND action IN ('','edit','recreate','animate','extend') AND prompt<>''
-			AND created_at>(SELECT at FROM since) AND NOT EXISTS (SELECT 1 FROM jobs WHERE id=media.job_id AND `+provenance.UpgradeJobSQL+`)),
-		made AS (SELECT *,EXISTS(SELECT 1 FROM media c WHERE c.account_id=?1 AND c.parent_id=m.id AND c.action<>'upscale' AND c.origin<>'dream'
-				AND NOT EXISTS (SELECT 1 FROM jobs WHERE id=c.job_id AND `+provenance.UpgradeJobSQL+`))
+			AND created_at>(SELECT at FROM since)),
+		made AS (SELECT *,EXISTS(SELECT 1 FROM media c WHERE c.account_id=?1 AND c.parent_id=m.id AND c.action<>'upscale' AND c.origin<>'dream')
 				OR EXISTS(SELECT 1 FROM gallery_collection_media g WHERE g.media_id=m.id) AS reused FROM latest m
 			WHERE NOT EXISTS (SELECT 1 FROM taste_choices c WHERE c.media_id=m.id)),
 		taught AS (SELECT * FROM made WHERE reused OR created_at<?2 ORDER BY created_at DESC,id DESC LIMIT ?3)

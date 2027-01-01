@@ -119,3 +119,8 @@ func TestAnimatingAPictureLikesIt(t *testing.T) {
 		t.Fatalf("Dream's own animation rated its picture %q", got)
 	}
 }
+
+func rate(t *testing.T, f apitest.Fixture, id int64, verdict string) {
+	t.Helper()
+	apitest.Request(t, f, "PUT", fmt.Sprintf("/api/media/%d/verdict", id), fmt.Sprintf(`{"verdict":%q}`, verdict), nil, 200).Body.Close()
+}

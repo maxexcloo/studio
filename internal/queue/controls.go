@@ -303,7 +303,7 @@ func again(old jobs.Job) jobs.Job {
 	return jobs.Job{Kind: old.Kind, Provider: old.Provider, Model: old.Model, Request: old.Request, References: old.References,
 		LoRATriggers: old.LoRATriggers, UpscaleAfter: old.UpscaleAfter, Enhance: old.Enhance, EnhanceAddOns: old.EnhanceAddOns, SetAside: old.SetAside, ResultTitle: old.ResultTitle, Fallback: old.Fallback, ParentID: old.ParentID,
 		SetID: old.SetID, GroupID: old.GroupID, Origin: old.Origin, OriginRef: old.OriginRef, OriginDetail: old.OriginDetail, Action: old.Action,
-		Speed: old.Speed, Draft: old.Draft, Characters: old.Characters, History: old.History.Before()}
+		Speed: old.Speed, Characters: old.Characters, History: old.History.Before()}
 }
 
 // RetrySmaller makes a failed job again at three quarters of each side, for one its model had no
@@ -538,7 +538,6 @@ func (q *Queue) Move(ctx context.Context, account int64, ids []int64, position i
 	}
 	waiting, err := q.db.Jobs.MoveWaiting(ctx, account, ids, position)
 	if err == nil {
-		waiting = slices.DeleteFunc(waiting, jobs.Job.Unseen)
 		q.Annotate(ctx, waiting)
 		jobs.QueueMoved.Publish(q.hub.Publish, account, waiting)
 	}
@@ -550,7 +549,7 @@ func (q *Queue) CancelWaiting(ctx context.Context, account int64) ([]jobs.Job, e
 	if err != nil {
 		return nil, err
 	}
-	return q.cancelEach(ctx, account, slices.DeleteFunc(list, jobs.Job.Unseen), true)
+	return q.cancelEach(ctx, account, list, true)
 }
 
 // CancelWaitingFrom stops the account's waiting jobs that one origin asked for, such as a conversation.
@@ -674,8 +673,8 @@ func (q *Queue) cancelWaiting(account int64, list []jobs.Job) (map[int64]jobs.Jo
 		delete(q.runWaits, job.ID)
 	}
 	q.mu.Unlock()
-	if shown := slices.DeleteFunc(slices.Clone(listed), jobs.Job.Unseen); len(shown) > 1 {
-		jobs.QueueMoved.Publish(q.hub.Publish, account, shown)
+	if len(listed) > 1 {
+		jobs.QueueMoved.Publish(q.hub.Publish, account, listed)
 	}
 	told, groups := map[provenance.Origin]bool{}, map[int64]bool{}
 	for _, job := range listed {

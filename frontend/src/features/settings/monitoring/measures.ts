@@ -126,20 +126,6 @@ export const traffic = (t: PluginTraffic): Stat[] => [
   shown("Cost", t.costUsd, "US$", (n) => n.toFixed(2)),
 ];
 
-export const fleetTimes = (f: {
-  loadSeconds?: number;
-  parkSeconds?: number;
-  restoreSeconds?: number;
-  decodeTps?: number;
-  prefillTps?: number;
-}): Stat[] => [
-  shown("Load", f.loadSeconds, "s"),
-  shown("Park", f.parkSeconds, "s"),
-  shown("Restore", f.restoreSeconds, "s"),
-  shown("Decode", f.decodeTps, "tok/s"),
-  shown("Prefill", f.prefillTps, "tok/s"),
-];
-
 export const gib = (n: number) => `${n.toFixed(1)} GiB`;
 
 /**

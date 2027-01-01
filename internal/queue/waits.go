@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"log/slog"
-	"slices"
 
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/jobs"
@@ -235,7 +234,6 @@ func (q *Queue) setWaits(ids []int64, why string) {
 		}
 		return
 	}
-	changed = slices.DeleteFunc(changed, jobs.Job.Unseen)
 	q.Annotate(q.ctx, changed)
 	accounts := map[int64][]jobs.Job{}
 	for _, job := range changed {
@@ -279,9 +277,6 @@ func (q *Queue) showWait(job jobs.Job, h hold) {
 		if q.ctx.Err() == nil {
 			slog.Warn("show how long a job waits", "job", job.ID, "error", err)
 		}
-		return
-	}
-	if shown.Unseen() {
 		return
 	}
 	waiting := []jobs.Job{shown}

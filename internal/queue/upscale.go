@@ -11,7 +11,6 @@ import (
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/jobs"
-	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // CatalogueProvider is the provider of upscales, which reads the models the account may use.
@@ -72,9 +71,9 @@ func (q *Queue) upscaleAfter(job jobs.Job) {
 	}
 }
 
-// UpscaleIdle queues an upscale of item to size, as jobrequest.AfterSize reads it, as Dream's work under ref. It
+// UpscaleIdle queues an upscale of item to size, as jobrequest.AfterSize reads it, as Dream's work. It
 // reports false for an item already that large, or that no upscaler takes.
-func (q *Queue) UpscaleIdle(ctx context.Context, a accounts.Account, item items.Media, size, ref string) (bool, error) {
+func (q *Queue) UpscaleIdle(ctx context.Context, a accounts.Account, item items.Media, size string) (bool, error) {
 	request, err := jobrequest.AfterSize(size)
 	if err != nil {
 		return false, err
@@ -97,6 +96,6 @@ func (q *Queue) UpscaleIdle(ctx context.Context, a accounts.Account, item items.
 	}
 	request.Strength = options.StrengthOn(engine, nil)
 	body, _ := json.Marshal(request)
-	_, err = q.Admit(ctx, a, jobs.Job{Kind: "upscale", Model: engine.ID, Request: body, ParentID: &item.ID, Origin: provenance.UpgradeOrigin.Kind, OriginRef: ref})
+	_, err = q.Admit(ctx, a, jobs.Job{Kind: "upscale", Model: engine.ID, Request: body, ParentID: &item.ID, Origin: "dream"})
 	return err == nil, err
 }
