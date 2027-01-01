@@ -158,9 +158,6 @@ func (r *Reporter) Partial(index, step int, preview Preview) {
 		return
 	}
 	r.run.shown[index] = time.Now()
-	if job.Unseen() {
-		return
-	}
 	jobPartial.Publish(r.queue.hub.Publish, job.AccountID, partial{index, step, fmt.Sprintf("/api/jobs/%d/previews/%d", job.ID, index)})
 }
 

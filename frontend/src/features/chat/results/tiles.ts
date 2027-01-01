@@ -32,7 +32,7 @@ export function placed(
   const cells = ratios.map((ratio, id) => ({
     item: { id, width: ratio, height: 1 } as StoreMedia,
   }));
-  const made = layout(cells, width, columns, 0, undefined, false, undefined, undefined, 0, {
+  const made = layout(cells, width, columns, 0, undefined, undefined, undefined, 0, {
     gap,
     line: 0,
     even,

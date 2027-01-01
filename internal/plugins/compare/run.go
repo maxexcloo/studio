@@ -15,7 +15,6 @@ import (
 
 	"github.com/maxexcloo/studio/internal/llm/prompts"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/items"
@@ -253,7 +252,7 @@ func (s *service) create(ctx context.Context, a accounts.Account, input runInput
 		}
 	}
 	out := submission{JobIDs: []int64{}}
-	err = s.Queue.AdmitBatch(jobrequest.WithBatch(ctx, batch), a, batch[:first], func(ctx context.Context, tx *sql.Tx, jobs []jobs.Job) error {
+	err = s.Queue.AdmitBatch(ctx, a, batch[:first], func(ctx context.Context, tx *sql.Tx, jobs []jobs.Job) error {
 		err := tx.QueryRowContext(ctx, `INSERT INTO comparisons(account_id,title,prompt,parent_id,source_id,created_at)
 			VALUES (?,?,?,?,?,?) RETURNING id`, a.ID, input.Title, input.Prompt, parent, input.SourceID, time.Now().UnixMilli()).Scan(&out.ID)
 		if err != nil {
@@ -404,19 +403,12 @@ func (s *service) retryVariant(ctx context.Context, a accounts.Account, in varia
 	if err := json.Unmarshal([]byte(request), &asked); err != nil {
 		return submission{}, err
 	}
-	// One drafted with its comparison stays the size of the rest.
+	// It stays the size it ran at, as the rest did.
 	asked.Size, asked.Resolution = cmp.Or(size, asked.Size), cmp.Or(resolution, asked.Resolution)
 	job := asked.Job(kind, provider)
 	job.Model, job.ParentID, job.Origin = model, source, "compare"
 	if err := tools.WantedJobs(ctx, s.Services, a, []jobs.Job{job}); err != nil {
 		return submission{}, err
-	}
-	if old != nil {
-		failed, err := s.Store.Jobs.Job(ctx, a.ID, *old)
-		if err != nil {
-			return submission{}, err
-		}
-		job.Draft = failed.Draft
 	}
 	out := submission{ID: in.ID, JobIDs: []int64{}}
 	err = s.Queue.AdmitBatch(ctx, a, []jobs.Job{job}, func(ctx context.Context, tx *sql.Tx, admitted []jobs.Job) error {

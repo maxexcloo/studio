@@ -36,13 +36,6 @@ type Preferences struct {
 	// ChatReadFrom is when unread tracking began, in milliseconds: a conversation never viewed is
 	// unread only for what changed after it.
 	ChatReadFrom int64 `json:"chatReadFrom,omitempty"`
-	// CompactDays lets gallery days too small for a row share one, each keeping its heading;
-	// unset means off.
-	CompactDays *bool `json:"compactDays,omitempty" tool:"Let short gallery days share a row."`
-	// DraftBulkImages chooses how liked bulk draft images upgrade: off (the default), upscale or remake.
-	DraftBulkImages *DraftMode `json:"draftBulkImages,omitempty" tool:"How liked bulk draft images upgrade: off (default) keeps them as made, upscale or remake."`
-	// DraftBulkMin is the minimum number of images in a run to create as ~1K drafts: 0 (off), 10, 20, 40 or 80.
-	DraftBulkMin *int `json:"draftBulkMin,omitempty" tool:"Minimum images in a run to create as ~1K drafts: 0 (off), 10, 20, 40 or 80."`
 	// EnterToGenerate sends the composer's prompt on Enter, with Shift+Enter for a new line; unset
 	// means on.
 	EnterToGenerate *bool `json:"enterToGenerate,omitempty" tool:"Enter sends the composer's prompt."`
@@ -70,13 +63,11 @@ type Preferences struct {
 	// ReviewFirst shows a prompt the assistant writes (a change, a motion or Enhance's rewrite) for
 	// review before it runs; unset means yes.
 	ReviewFirst *bool `json:"reviewFirst,omitempty" tool:"Show a prompt the assistant writes, to check it before it runs."`
-	// TileActions, TileBadges, TileCaptions and TileDifferences are how gallery tiles show their
-	// menu and buttons, their badges, their captions and what sets them apart from their run; unset
-	// takes the gallery's default.
-	TileActions     *TileShow `json:"tileActions,omitempty" tool:"Show gallery tiles' menu and buttons: always, hover or never."`
-	TileBadges      *TileShow `json:"tileBadges,omitempty" tool:"Show gallery tiles' badges: always, hover or never."`
-	TileCaptions    *TileShow `json:"tileCaptions,omitempty" tool:"Show gallery tiles' captions: always, hover or never."`
-	TileDifferences *TileShow `json:"tileDifferences,omitempty" tool:"Show what sets gallery tiles apart from their run: always or never."`
+	// TileActions, TileBadges and TileCaptions are how gallery tiles show their menu and buttons, their
+	// badges, and their captions with what sets them apart from their run; unset takes the gallery's default.
+	TileActions  *TileShow `json:"tileActions,omitempty" tool:"Show gallery tiles' menu and buttons: always, hover or never."`
+	TileBadges   *TileShow `json:"tileBadges,omitempty" tool:"Show gallery tiles' badges: always, hover or never."`
+	TileCaptions *TileShow `json:"tileCaptions,omitempty" tool:"Show gallery tiles' captions and what sets them apart from their run: always, hover or never."`
 }
 
 // ChatPreset is a saved setup of a text model, for chats and Studio's own writing: its model,
@@ -100,20 +91,6 @@ type ChatPreset struct {
 	TopP        *float64 `json:"topP,omitempty"`
 	// Uncensored presets are listed only to accounts with Uncensored Models access.
 	Uncensored bool `json:"uncensored,omitempty"`
-}
-
-// DraftMode is how bulk image creations draft at ~1K and promote liked results to higher resolution.
-type DraftMode string
-
-const (
-	DraftModeOff     DraftMode = "off"
-	DraftModeUpscale DraftMode = "upscale"
-	DraftModeRemake  DraftMode = "remake"
-)
-
-// Choices lists every DraftMode.
-func (DraftMode) Choices() []DraftMode {
-	return []DraftMode{DraftModeOff, DraftModeUpscale, DraftModeRemake}
 }
 
 // TileShow is when a part of a tile shows: always, while the tile is hovered, or never.
@@ -267,31 +244,10 @@ func keepSet(fields, patch reflect.Value) {
 // ErrPreferences explains what a preference accepts.
 var ErrPreferences = errors.New("Set each preference to one of its choices")
 
-// DraftThreshold returns the minimum image count to draft at ~1K, 0 when off.
-func (p Preferences) DraftThreshold() int {
-	if p.DraftBulkMin == nil {
-		return 0
-	}
-	return *p.DraftBulkMin
-}
-
-// DraftUpgrade is how liked bulk drafts upgrade: not at all unless the account chose a way.
-func (p Preferences) DraftUpgrade() DraftMode {
-	if p.DraftBulkImages == nil {
-		return DraftModeOff
-	}
-	return *p.DraftBulkImages
-}
-
-func draftMinValid(v *int) bool {
-	return v == nil || *v == 0 || *v == 10 || *v == 20 || *v == 40 || *v == 80
-}
-
 // Valid reports whether every set preference holds one of its choices.
 func (p Preferences) Valid() bool {
 	return (p.Appearance == nil || p.Appearance.Valid()) && len(p.Enhance) <= 200 && p.WorkOverrides.Valid() && p.menusValid() &&
-		choice(p.DraftBulkImages) && draftMinValid(p.DraftBulkMin) && choice(p.TileActions) && choice(p.TileBadges) && choice(p.TileCaptions) &&
-		choice(p.TileDifferences) && (p.TileDifferences == nil || *p.TileDifferences != TileShowHover)
+		choice(p.TileActions) && choice(p.TileBadges) && choice(p.TileCaptions)
 }
 
 // MaxChatInstructions bounds a chat's own instructions and MaxChatDraft an unsent message, in bytes.

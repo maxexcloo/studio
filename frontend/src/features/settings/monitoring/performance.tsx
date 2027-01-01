@@ -22,7 +22,7 @@ import {
   SUITES,
   useResultSuites,
 } from "./benchmarks";
-import { averages, fleetTimes, JOBS, traffic } from "./measures";
+import { averages, JOBS, traffic } from "./measures";
 import { usePerformance } from "./queries";
 
 type Sort = "name" | "runs" | "average" | "slow";
@@ -45,7 +45,7 @@ const [sorting, setSorting] = persisted("performance-sort", {
 const PERIODS = ["7", "30"].map((value) => ({ value, label: `${value} Days` }));
 const NO_FILTERS = { kind: "", family: "", where: "" };
 
-/** Performance: how fast each model runs here, Radiance's own timings, the cloud gateway's and benchmarks. */
+/** Performance: how fast each model runs here, the cloud gateway's speeds and benchmarks. */
 export default function Performance() {
   const [show, setShow] = kept("performance:show", "");
   const [days, setDays] = kept("performance:days", "30");
@@ -109,12 +109,6 @@ export default function Performance() {
           stats: averages(m),
         })),
     );
-  const fleet = () =>
-    sort(
-      (performance.data?.fleet ?? [])
-        .filter((f) => fleetTimes(f).some(([, v]) => v) && keep(f.model, f.modelName))
-        .map((f) => ({ key: f.model, name: f.modelName, stats: fleetTimes(f) })),
-    );
   const gateway = () =>
     sort(
       (performance.data?.gateway?.models ?? [])
@@ -127,9 +121,6 @@ export default function Performance() {
     ...byLabel([
       ...(performance.data?.models?.length ? [{ value: "averages", label: "Averages" }] : []),
       ...(performance.data?.gateway ? [{ value: "gateway", label: "Cloud Gateway" }] : []),
-      ...((performance.data?.fleet ?? []).some((f) => fleetTimes(f).some(([, v]) => v))
-        ? [{ value: "fleet", label: "Radiance Now" }]
-        : []),
       ...suites().map((s) => ({ value: s, label: SUITES[s] })),
     ]),
   ];
@@ -139,7 +130,6 @@ export default function Performance() {
     [...new Set(values.map(of).filter(Boolean))].sort(collate).map((v) => ({ value: v, label: v }));
   const allModels = () => [
     ...(performance.data?.models ?? []).map((m) => m.model),
-    ...(performance.data?.fleet ?? []).map((f) => f.model),
     ...(performance.data?.gateway?.models ?? []).map((t) => t.model),
   ];
   const reset = () => setFilters(NO_FILTERS);
@@ -189,7 +179,6 @@ export default function Performance() {
       [
         ...(shows("averages") ? averaged().rows : []),
         ...(shows("gateway") ? gateway().rows : []),
-        ...(shows("fleet") ? fleet().rows : []),
       ].map((r) => r.name),
     ).size;
   const narrowed = () => !!q().trim() || !!active();
@@ -264,17 +253,6 @@ export default function Performance() {
             ascending={gateway().ascending}
             sortKey={gateway().sortKey}
             rows={gateway().rows}
-          />
-        </Group>
-      </Show>
-      <Show when={fleet().rows.length && shows("fleet")}>
-        <Group collapsible title="Radiance Now" note={fleet().rows.length}>
-          <StatTable
-            nameLabel="Model"
-            sorted={fleet().sorted}
-            ascending={fleet().ascending}
-            sortKey={fleet().sortKey}
-            rows={fleet().rows}
           />
         </Group>
       </Show>

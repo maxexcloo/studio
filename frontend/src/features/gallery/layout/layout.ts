@@ -2,7 +2,7 @@ import type { StoreMedia } from "../../../api/types.gen";
 
 /** Day heading heights: [phone, desktop]. */
 export const HEADING = [28, 40] as const;
-/** The height of a tile's Differences line. */
+/** The height of a tile's differences line. */
 export const LINE = 18;
 /**
  * The gap between tiles and a line's height, which Appearance's Density and Size change; `square`
@@ -14,6 +14,25 @@ const METRICS = { gap: 6, line: LINE };
 export const LINE_MIN_WIDTH = 150;
 /** The height of a band, the unit the grid virtualises; taller than any tile's reach into the next. */
 export const BAND = 800;
+
+/** The day `y` down a layout and how far through it that is, the days sharing a row following on from one another. */
+export function dayAt({ days, height }: Pick<Layout, "days" | "height">, y: number) {
+  let row: string[] = [],
+    from = 0,
+    to = height;
+  for (const [day, top] of days) {
+    if (top > y) {
+      to = top;
+      break;
+    }
+    row = row.length && top === from ? [...row, day] : [day];
+    from = top;
+  }
+  if (!row.length) return undefined;
+  const at = Math.min(1, (y - from) / Math.max(1, to - from)) * row.length,
+    i = Math.min(row.length - 1, Math.floor(at));
+  return { day: row[i]!, f: at - i };
+}
 
 /**
  * The rows a page not shown yet draws, for a view `height` tall: its first screen, and what lies
@@ -68,7 +87,7 @@ type Shared = { top: number; used: number; bottom: number };
 /** The masonry's state before a cell, which a later layout can carry on from. */
 type Mark = {
   bottom: number;
-  /** The row compact days share. */
+  /** The row days that fit one share. */
   shared?: Shared;
   /** The current day's key and first cell, and its lanes while its tiles stack in them. */
   key?: string;
@@ -115,7 +134,6 @@ export function layout(
   columns: number,
   heading: number,
   lines: ReadonlyMap<number, string> = new Map(),
-  compact = false,
   prev?: Layout,
   wraps: (line: string, width: number) => number = () => 1,
   hold = 0,
@@ -145,7 +163,6 @@ export function layout(
   const ratioOf = (c: Cell) =>
     square || even ? 1 : Math.min(2.2, Math.max(0.5, c.item.width / c.item.height || 1));
   const days = heading > 0;
-  const sharing = compact && days;
   // A day's last row of half the lanes' tiles takes two lanes a tile, so a line may show there.
   const wide = 2 * lane + gap;
   const lined = wide >= LINE_MIN_WIDTH;
@@ -155,7 +172,7 @@ export function layout(
   };
   const keyOf = (cell: Cell) =>
     cell.under ?? (days ? dayKey((cell.from ?? cell.item).createdAt) : "");
-  const params = `${width} ${columns} ${heading} ${compact} ${gap} ${lineHeight} ${square} ${even} ${label}`;
+  const params = `${width} ${columns} ${heading} ${gap} ${lineHeight} ${square} ${even} ${label}`;
   const was =
     prev?.resume.params === params && (hold > 0 || !prev.resume.holds.size)
       ? prev.resume
@@ -168,16 +185,18 @@ export function layout(
       c.under === w.under &&
       (!lined || lines.get(c.item.id) === was.lines.get(c.item.id));
     while (from < both && same(cells[from], was.cells[from])) from++;
-    // Back to a cell the masonry can carry on before: one in a day's lanes, or a day's first that
-    // still starts a day.
-    const resumable = (i: number) =>
-      !!was.marks[i] &&
-      (!!was.marks[i]!.lanes || i === cells.length || keyOf(cells[i]) !== was.keys[i - 1]);
+    // Back to a cell the masonry can carry on before: one in a day's lanes, past as many as fit a
+    // row, as fewer may come to share one, or a day's first that still starts a day.
+    const resumable = (i: number) => {
+      const at = was.marks[i];
+      if (at?.lanes) return !days || i - at.start > columns;
+      return !!at && (i === cells.length || keyOf(cells[i]) !== was.keys[i - 1]);
+    };
     while (from > 0 && !resumable(from)) from--;
   }
   const mark = from ? was!.marks[from] : undefined;
   const holds = new Map(was?.holds);
-  if (was && hold > 0 && !sharing) {
+  if (was && hold > 0) {
     const present = new Set(cells.map((c) => c.item.id));
     for (const id of holds.keys()) if (!present.has(id)) holds.delete(id);
     // Keep at most one held anchor per day so repeated arrivals above the viewport flow across
@@ -236,8 +255,8 @@ export function layout(
       let end = i + 1;
       while (end < cells.length && keys[end] === key) end++;
       const at = cell.item.createdAt;
-      // Compact days: a day that fits one row shares it with the days after it, each keeping its heading.
-      if (sharing && !cell.under && end - i <= columns) {
+      // A day that fits one row shares it with the days after it, each keeping its heading.
+      if (days && !cell.under && end - i <= columns) {
         if (!shared || shared.used + end - i > columns) shared = { top: bottom, used: 0, bottom };
         heads.push({
           top: shared.top,
@@ -265,10 +284,7 @@ export function layout(
         dayTops.push([key, bottom]);
       }
       lanes = Array(columns).fill(bottom + height);
-    } else if (!sharing || i - start > columns) {
-      // Past a row's worth of cells, more of the same day can't make it compact.
-      marks[i] = snap();
-    }
+    } else marks[i] = snap();
     const row = cells.slice(i, ends[i]);
     if (
       !square &&
@@ -301,8 +317,7 @@ export function layout(
     placed.push({ cell, box: { ...across(at), top: lanes![at], height } });
     lanes![at] += height + lineOf(cell) + gap;
   }
-  if (lanes && widened < cells.length && (!sharing || cells.length - start > columns))
-    marks[cells.length] = snap();
+  if (lanes && widened < cells.length) marks[cells.length] = snap();
   if (lanes) bottom = Math.max(...lanes);
   const height = placed.length ? bottom - gap : 0;
   // Bands above where this layout carried on hold only kept tiles, so they keep their rows.

@@ -798,17 +798,17 @@ func TestAdministratorsReadTheJobsUnfinishedItemsLists(t *testing.T) {
 	}
 	want := map[int64]bool{}
 	for _, job := range []struct {
-		status, origin, ref string
-		cleared, listed     bool
+		status, origin  string
+		cleared, listed bool
 	}{
 		{status: "queued", listed: true}, {status: "running", listed: true}, {status: "cancelling", listed: true}, {status: "failed", listed: true}, {status: "cancelled", listed: true},
 		{status: "done"}, {status: "done", cleared: true}, {status: "failed", cleared: true}, {status: "cancelled", cleared: true},
-		{status: "failed", origin: "dream", listed: true}, {status: "cancelled", origin: "dream"}, {status: "queued", origin: "dream", ref: "draft"},
+		{status: "failed", origin: "dream", listed: true}, {status: "cancelled", origin: "dream"},
 	} {
 		id := int64(len(want) + 1)
 		want[id] = job.listed
-		apitest.Exec(t, f, `INSERT INTO jobs(id,account_id,kind,model,request,status,origin,origin_ref,archived_at,created_at,updated_at) VALUES (?,?,'image','fixture','{}',?,?,?,iif(?,1,NULL),1,1)`,
-			id, other.ID, job.status, cmp.Or(job.origin, "composer"), job.ref, job.cleared)
+		apitest.Exec(t, f, `INSERT INTO jobs(id,account_id,kind,model,request,status,origin,archived_at,created_at,updated_at) VALUES (?,?,'image','fixture','{}',?,?,iif(?,1,NULL),1,1)`,
+			id, other.ID, job.status, cmp.Or(job.origin, "composer"), job.cleared)
 	}
 	listed := apitest.ReadJSON[[]struct{ ID int64 }](t, apitest.Request(t, f, "GET", "/api/admin/jobs", "", nil, 200))
 	for id, open := range want {

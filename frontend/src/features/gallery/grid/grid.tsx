@@ -37,6 +37,7 @@ import {
   BAND,
   type Box,
   type Cell,
+  dayAt,
   HEADING,
   layout,
   type Layout,
@@ -72,8 +73,6 @@ type GridProps = {
   layout: TileLayout;
   /** What tiles show of their badges, actions and captions. */
   show: TileShow;
-  /** Days too small for a row share one. */
-  compactDays: boolean;
   /** Model names for captions; the line under a tile by item id. */
   models?: Model[];
   lines: ReadonlyMap<number, string>;
@@ -145,7 +144,6 @@ export function Grid(props: GridProps) {
     differs = createSettled(() => props.differs),
     upscaling = createSettled(() => props.upscaling),
     show = createSettled(() => props.show),
-    compactDays = createSettled(() => props.compactDays),
     models = createSettled(() => props.models && new Map(props.models.map((m) => [m.id, m])));
   // A grid whose page is hidden keeps its layout: measuring it would force a layout of what opens.
   // One mounted ahead of its first visit is laid out once, so a swipe finds its first screen drawn.
@@ -169,7 +167,6 @@ export function Grid(props: GridProps) {
       props.columns,
       props.days ? scaled(HEADING[desktop() ? 1 : 0]) : 0,
       lines(),
-      compactDays(),
       tileGap(),
       scaled(LINE),
       desktop(),
@@ -180,7 +177,7 @@ export function Grid(props: GridProps) {
     // forcing a layout as its page arrives.
     if (kept && from.every((value, i) => value === made[i])) return kept;
     made = from;
-    const [all, wide, columns, heading, held, compact, gap, line, large, even] = from;
+    const [all, wide, columns, heading, held, gap, line, large, even] = from;
     // The view's top in the grid: changes above it keep the tiles after them as they were. A
     // jump's newer pages arrive above it even at its top. Releasing clears held seams cleanly.
     const scrolled = offsetOf(props.scroller());
@@ -188,7 +185,7 @@ export function Grid(props: GridProps) {
     releasing = false;
     const top = drop ? 0 : Math.max(scrolled - margin(), scrolled > 0 || props.jump ? 1 : 0);
     const next = untrack(() =>
-      layout(all, wide, columns, heading, held, compact, kept, lineRows, top, {
+      layout(all, wide, columns, heading, held, kept, lineRows, top, {
         gap,
         line,
         square: even && !large,
@@ -201,17 +198,18 @@ export function Grid(props: GridProps) {
     return next;
   });
   const rows = () => built().rows;
-  // A tile's Differences line, as tall as the layout made room for under its picture.
+  // A tile's differences line, as tall as the layout made room for under its picture.
   const tileLine = (id: number, width: number) => {
     const text = width >= LINE_MIN_WIDTH ? lines().get(id) : undefined;
     return text ? { text, height: lineRows(text, width) * scaled(LINE) } : undefined;
   };
-  /** What a tile's Differences say, under it or in a phone's badge. */
-  const said = (id: number, width: number) => {
-    const d = differs().get(id);
-    if (props.reasons?.has(id)) return undefined;
-    if (desktop()) return tileLine(id, width) && d?.parts;
-    return show().differences === "never" ? undefined : d?.badge;
+  /** How an item's caption shows, and with it its differences: a sound always has them, having no picture to tell it by. */
+  const captions = (m: StoreMedia) => (m.kind === "audio" ? "always" : show().captions);
+  /** What a tile's differences say, under it or in its badge. */
+  const said = (m: StoreMedia, width: number) => {
+    const d = differs().get(m.id);
+    if (props.reasons?.has(m.id) || captions(m) === "never") return undefined;
+    return desktop() && captions(m) === "always" ? tileLine(m.id, width) && d?.parts : d?.badge;
   };
   const { pin, place: held } = createHeldPlace(
     () => props.scroller(),
@@ -382,20 +380,7 @@ export function Grid(props: GridProps) {
       place: (scrolled) => {
         const end = built().height + margin() - view,
           y = scrolled + (end > 0 ? Math.min(1, scrolled / end) * (view - margin()) : 0);
-        let day: string | undefined,
-          from = 0,
-          to = built().height;
-        for (const [d, top] of built().days) {
-          if (top > y) {
-            to = top;
-            break;
-          }
-          day = d;
-          from = top;
-        }
-        return day === undefined
-          ? undefined
-          : { day, f: Math.min(1, (y - from) / Math.max(1, to - from)) };
+        return dayAt(built(), y);
       },
     });
   });
@@ -557,7 +542,7 @@ export function Grid(props: GridProps) {
             const detail = createMemo(
               () =>
                 (inRuns(t().item) && t().item.setNotes) ||
-                tileDetail(t().item, models(), t().box.width, said(id, t().box.width)),
+                tileDetail(t().item, models(), t().box.width, said(t().item, t().box.width)),
               { equals: sameDetail },
             );
             const badge = createMemo(() => lineOf(differs().get(id)?.badge ?? []));

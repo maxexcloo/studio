@@ -145,13 +145,8 @@ func Ratio(aspect string) (float64, bool) {
 	return x / y, true
 }
 
-// DraftThreshold is the pixel ceiling for a ~1K draft image (StandardPixels with a 5% rounding margin),
-// and RemakePixels (1.5K) is the native remake target for models whose default is 1K but
-// whose card allows larger output.
-const (
-	DraftThreshold = StandardPixels * 105 / 100
-	RemakePixels   = 1456 * 1456
-)
+// DraftThreshold is the pixel ceiling for a ~1K draft image (StandardPixels with a 5% rounding margin).
+const DraftThreshold = StandardPixels * 105 / 100
 
 // ImageAspects and VideoAspects are the shapes Studio offers, in portrait and landscape pairs: an
 // image's from square outwards, a video's from widescreen in. ImageTiers are an image's resolutions by
@@ -159,7 +154,7 @@ const (
 var (
 	ImageAspects = []string{"1:1", "4:5", "3:4", "4:3", "2:3", "3:2", "9:16", "16:9"}
 	VideoAspects = []string{"16:9", "9:16", "3:2", "2:3", "4:3", "3:4", "1:1"}
-	ImageTiers   = []int{704 * 704, StandardPixels, RemakePixels, 2048 * 2048}
+	ImageTiers   = []int{704 * 704, StandardPixels, 1456 * 1456, 2048 * 2048}
 )
 
 // offeredRatio is the ratio of the offered image shape nearest a width and height.

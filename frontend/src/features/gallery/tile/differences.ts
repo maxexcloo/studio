@@ -167,7 +167,7 @@ function runDiffers(items: Facts[]): [number, Differs][] {
 /** The line under a desktop tile or in a phone's badge, each difference as its value ("Kromoss · 0.8 Detail · CFG 4"). */
 export const lineOf = (parts: Part[]) => parts.map((p) => p.short).join(" · ");
 
-/** An item's LoRAs but those its Differences already name (`said`), for its tile's caption. */
+/** An item's LoRAs but those its differences already name (`said`), for its tile's caption. */
 export const unsaidLoras = (item: StoreMedia, said: Part[] = []) =>
   (item.settings?.loras ?? []).filter((l) => !said.some((p) => p.lora === l.name));
 

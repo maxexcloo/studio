@@ -13,7 +13,7 @@ const MEASURED = 4000;
 let set = "",
   space = 0;
 
-/** How many rows a Differences line wraps to across a tile `width` wide, breaking as its text does. */
+/** How many rows a differences line wraps to across a tile `width` wide, breaking as its text does. */
 export function lineRows(line: string, width: number) {
   measure ??= document.createElement("canvas").getContext("2d");
   if (!measure) return 1;

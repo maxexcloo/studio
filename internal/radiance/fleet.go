@@ -46,10 +46,9 @@ type FleetModel struct {
 	VRAMByCard map[string]int64 `json:"vram_bytes_by_card"`
 	// LoadProgress is how far a loading model has got; nil while it isn't loading.
 	LoadProgress *LoadProgress `json:"load_progress"`
-	// LoadSeconds, ParkSeconds and RestoreSeconds are how long the model's last load, park and
+	// LoadSeconds and RestoreSeconds are how long the model's last load, park and
 	// return from parking took; zero before its first.
 	LoadSeconds    float64 `json:"load_seconds"`
-	ParkSeconds    float64 `json:"park_seconds"`
 	RestoreSeconds float64 `json:"restore_seconds"`
 	// TextServer marks a model served by the separate radiance.text-url server rather than the
 	// media server, so background pacing does not block text work on media GPU activity.
@@ -235,23 +234,6 @@ func (c *Client) logFailedLoads(fleet Fleet) {
 func (c *Client) Version(ctx context.Context) (string, error) {
 	fleet, err := c.FleetLoad(ctx)
 	return fleet.Version, err
-}
-
-// ModelStats are a resident text model's speeds now, in tokens a second.
-type ModelStats struct {
-	PrefillTPS float64 `json:"prefill_tps"`
-	DecodeTPS  float64 `json:"decode_tps"`
-}
-
-func (c *Client) Stats(ctx context.Context, model string) (ModelStats, error) {
-	var stats ModelStats
-	if c.text != nil {
-		if err := c.text.json(ctx, http.MethodGet, "/stats?model="+url.QueryEscape(model), nil, &stats); err == nil {
-			return stats, nil
-		}
-	}
-	err := c.json(ctx, http.MethodGet, "/stats?model="+url.QueryEscape(model), nil, &stats)
-	return stats, err
 }
 
 // ModelAction asks Radiance's fleet to load, park, unload, pin or unpin a model. A load answers

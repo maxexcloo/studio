@@ -41,7 +41,7 @@ func (s *Store) Usage(ctx context.Context, account int64, days int) ([]UsageReco
 	    FROM media WHERE job_id IN (SELECT id FROM j) GROUP BY job_id
 	  )
 	  SELECT date(j.created_at/1000,'unixepoch'),j.model,j.kind,j.provider,
-	    CASE WHEN j.origin='dream' AND j.origin_ref='draft' THEN 'composer' WHEN j.origin='composer' AND j.origin_ref<>'' THEN 'iterate' ELSE j.origin END,
+	    CASE WHEN j.origin='composer' AND j.origin_ref<>'' THEN 'iterate' ELSE j.origin END,
 	    sum(j.status='done'),sum(j.status='failed'),coalesce(sum(m.outputs),0),
 	    sum(CASE WHEN j.status='done' AND j.updated_at>j.started_at THEN j.updated_at-j.started_at ELSE 0 END),
 	    coalesce(sum(m.starred),0),coalesce(sum(m.marked),0)

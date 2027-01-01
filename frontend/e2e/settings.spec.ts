@@ -421,7 +421,6 @@ test("Workers shows its services, Pause Dream and Pause Generations, unfinished 
   await expect(page.getByRole("heading", { name: "Running", exact: true })).toBeVisible();
   // Pausing a service would hold every other spec's work, so this only finds the control.
   await expect(page.getByRole("button", { name: "Pause Images", exact: true })).toBeVisible();
-  await expect(page.getByText(/Card 0 · [\d.]+ GiB Free/)).toBeVisible();
 });
 
 test("Performance runs a smoke test on each model chosen and lists the runs", async ({ page }) => {

@@ -84,7 +84,7 @@ export const sameDetail = (a?: Detail | string, b?: Detail | string) =>
 /**
  * What a tile's caption says under its title: a sound's kind, blank until the models load so the
  * line keeps its place, else its model and LoRAs, which a tile too narrow for both on one line, as
- * a phone's are, puts under the model on up to two of their own. LoRAs its Differences name
+ * a phone's are, puts under the model on up to two of their own. LoRAs its differences name
  * (`said`) are left to them.
  */
 export function tileDetail(
@@ -165,9 +165,9 @@ export function Tile(props: {
   held: boolean;
   /** Why Dream set it aside by itself, above the caption. */
   reason?: string;
-  /** On a phone, what sets it apart from its run (`badgeOf`). */
+  /** What sets it apart from its run (`badgeOf`), above its caption on a phone or where that shows on hover. */
   badge?: string;
-  /** On desktop, what sets it apart from its run (Differences), under its picture inside its border, and that line's height. */
+  /** On desktop, what sets it apart from its run, under its picture inside its border, and that line's height. */
   line?: { text: string; height: number };
   onStar: (m: StoreMedia) => void;
   onHide: (m: StoreMedia) => void;
@@ -183,8 +183,11 @@ export function Tile(props: {
     const d = props.detail;
     return typeof d === "string" ? d : <DetailLine {...d} />;
   });
+  // Without a picture to tell it by, a sound always has its caption, and with it what sets it apart.
+  const captions = () => (audio() ? "always" : props.show.captions);
   const badge = () =>
-    props.reason ?? (!desktop() && props.show.differences !== "never" ? props.badge : undefined);
+    props.reason ??
+    (captions() !== "never" && !(desktop() && captions() === "always") ? props.badge : undefined);
   const image = () => props.item.kind === "image";
   const audio = () => props.item.kind === "audio";
   // Cap DPR at 2 so 3x phones keep gallery grid tiles on 512 px thumbnails instead of 2560 px display copies.
@@ -374,14 +377,13 @@ export function Tile(props: {
           />
         </Show>
         <TileFoot
-          // Without a picture to tell it by, a sound always has its caption.
-          caption={audio() ? "always" : props.show.captions}
+          caption={captions()}
           plain={audio()}
           title={props.title || props.item.title || (audio() && mediaLabel(props.item))}
           detail={detail()}
           lead={
             badge() && (
-              <span class={[PILL, "max-w-full self-start"]}>
+              <span class={[PILL, "max-w-full self-start", !props.reason && reveal(captions())]}>
                 <span class="truncate">{badge()}</span>
               </span>
             )

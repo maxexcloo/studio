@@ -41,7 +41,6 @@ type Request struct {
 	RecipeLoRAs     bool                `json:"recipe_loras_only,omitempty"`
 	Tier            string              `json:"tier,omitempty"`
 	Count           int                 `json:"count,omitempty"`
-	Total           int                 `json:"total,omitempty"`
 	NegativePrompt  string              `json:"negative_prompt,omitempty"`
 	References      []int64             `json:"references,omitempty"`
 	Characters      []string            `json:"characters,omitempty"`
@@ -486,18 +485,12 @@ func (c *call) modelJobs(ctx context.Context, model string, made provenance.Sett
 
 // check has the queue check a batch's settings on each model, which its prompts then keep.
 func (c *call) check(ctx context.Context) error {
-	images := 0
-	if c.req.Kind == "image" {
-		images = max(jobrequest.Total(ctx, c.results), c.req.Total)
-	}
 	for _, model := range c.models {
 		at := slices.IndexFunc(c.jobs, func(j jobs.Job) bool { return j.Model == model })
-		if err := c.Queue.CheckBatch(ctx, c.a, c.jobs[at], images); err != nil {
+		if err := c.Queue.Check(ctx, c.a, c.jobs[at]); err != nil {
 			return c.unlisted(err)
 		}
 	}
-	// The first prompts draft with the rest.
-	jobrequest.WithTotal(ctx, images)
 	c.batch.models, c.batch.switched = c.models, c.switched
 	return nil
 }
@@ -523,9 +516,6 @@ func (c *call) queue(ctx context.Context, raw []byte) (Outcome, error) {
 		c.batch.jobs = append(c.batch.jobs, earlier.jobs...)
 		report, err := c.report(ctx, c.a, c.batch.jobs)
 		return Outcome{Queued: report}, err
-	}
-	if c.req.Total > 0 {
-		ctx = jobrequest.WithTotal(ctx, c.req.Total)
 	}
 	admit := c.Queue.AdmitBatch
 	if c.batch.Batch != nil {

@@ -12,12 +12,10 @@ import { useModelNameOrId, useModels, useServices } from "../../../queries/model
 import { Button } from "../../../ui/buttons/button";
 import { SwitchRow } from "../../../ui/fields/switch";
 import { LoadingState } from "../../../ui/marks/empty";
-import { Meter } from "../../../ui/marks/progress";
 import { Group, Preview, RecordRow } from "../../../ui/rows/group";
 import { Row } from "../../../ui/rows/row";
 import { Stats } from "../../../ui/rows/stat-table";
 import { KINDS, running, ServiceState } from "../../activity/health";
-import { cardFill, FillCue } from "./card-memory";
 import { gib } from "./measures";
 import {
   useAdminJobAction,
@@ -195,58 +193,12 @@ export default function Workers() {
               </>
             )}
           </For>
-          <Show when={cards.data?.cards?.length}>
-            <Row
-              label="GPU Memory"
-              hint={
-                cards.data?.waiting
-                  ? `${count(cards.data.waiting, "request")} waiting for memory.`
-                  : undefined
-              }
-            >
-              <div class="flex flex-col items-end gap-2 text-sm text-muted tabular-nums">
-                <For each={cards.data!.cards!} keyed={(c) => c.card}>
-                  {(c) => {
-                    const total = () => c().totalBytes ?? 0;
-                    const used = () => Math.max(0, total() - c().freeBytes);
-                    // Requests waiting for memory are stalled while a card has none free.
-                    const fill = () =>
-                      cards.data?.waiting && c().freeBytes <= 0
-                        ? ({ tone: "danger", cue: "Stalled" } as const)
-                        : cardFill(used(), total());
-                    const cardName = () =>
-                      cards.data!.cards!.length > 1 ? `Card ${c().card}` : "GPU Memory";
-                    return (
-                      <Show
-                        when={total() > 0}
-                        fallback={
-                          <span>
-                            {cards.data!.cards!.length > 1 && `Card ${c().card} · `}
-                            {gib(c().freeBytes / 2 ** 30)} Free
-                            <FillCue {...fill()} />
-                          </span>
-                        }
-                      >
-                        <div class="flex flex-col items-end gap-1">
-                          <span>
-                            {cards.data!.cards!.length > 1 && `Card ${c().card} · `}
-                            {gib(used() / 2 ** 30)} of {gib(total() / 2 ** 30)}
-                            <FillCue {...fill()} />
-                          </span>
-                          <Meter
-                            label={`${cardName()} Used`}
-                            value={used()}
-                            max={total()}
-                            tone={fill().tone}
-                            class="w-40 max-w-full"
-                          />
-                        </div>
-                      </Show>
-                    );
-                  }}
-                </For>
-              </div>
-            </Row>
+          <Show when={cards.data?.waiting}>
+            {(waiting) => (
+              <Row label="Waiting for Memory">
+                <span class="text-sm text-muted">{count(waiting(), "Request")}</span>
+              </Row>
+            )}
           </Show>
         </Group>
       </Show>

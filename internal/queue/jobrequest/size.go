@@ -10,74 +10,8 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/jobs"
-	"github.com/maxexcloo/studio/internal/store/provenance"
 )
-
-// applyDraftSize scales a bulk image job down to ~1K, or its model's MinPixels, and marks it a draft
-// when the batch meets the account's Images Bulk Draft threshold. One already about 1K is a draft as
-// it is; one its model can't make smaller runs at full size and isn't, as there is nothing to upgrade.
-// A draft run again stays one. Dream's own work keeps the size Dream chose.
-func (f Fitter) applyDraftSize(ctx context.Context, a accounts.Account, job *jobs.Job, params map[string]json.RawMessage, batchImages int) error {
-	if job.Route() != "image" || job.Action == "upscale" {
-		return nil
-	}
-	again := job.Draft
-	if !again {
-		if job.Background() {
-			return nil
-		}
-		prefs, err := f.db.Settings.Preferences(ctx, a.ID)
-		if err != nil {
-			return err
-		}
-		minImages := prefs.DraftThreshold()
-		var count int
-		_ = json.Unmarshal(params["n"], &count)
-		if minImages <= 0 || max(batchImages, count) < minImages {
-			return nil
-		}
-		job.Draft = true
-	}
-	if job.Provider == provenance.ProviderCloud {
-		var res string
-		if json.Unmarshal(params["resolution"], &res) == nil && (res == "2k" || res == "4k") {
-			params["resolution"], _ = json.Marshal("1k")
-		}
-		var size string
-		if json.Unmarshal(params["size"], &size) == nil {
-			if w, h := radiance.Size(size); w > 0 && h > 0 && w*h > capability.DraftThreshold {
-				draft := capability.Set{Kind: "image", SizeMultiple: 16}.Fit(float64(w)/float64(h), capability.StandardPixels)
-				if dw, dh := radiance.Size(draft); dw > 0 && dh > 0 && dw*dh < w*h {
-					params["size"], _ = json.Marshal(draft)
-				}
-			}
-		}
-		return nil
-	}
-	card, _, err := KnownCard(ctx, f.db, job.Model)
-	if err != nil {
-		return err
-	}
-	var size string
-	_ = json.Unmarshal(params["size"], &size)
-	intended := cmp.Or(size, card.Capabilities.ImageDefaultSize)
-	w, h := radiance.Size(intended)
-	if w <= 0 || h <= 0 || w*h <= capability.DraftThreshold {
-		return nil
-	}
-	c := capability.ModelCapabilities(card)
-	draft := c.Draft(float64(w) / float64(h))
-	if dw, dh := radiance.Size(draft); dw > 0 && dh > 0 && dw*dh < w*h {
-		params["size"], _ = json.Marshal(draft)
-		return nil
-	}
-	// A draft run again comes in at its draft's size, under the model's own in that shape.
-	ow, oh := radiance.Size(c.Fit(float64(w)/float64(h), c.Area()))
-	job.Draft = again && w*h < ow*oh
-	return nil
-}
 
 // fitSize rounds an image job's "WxH" size down to its model's multiple, as Radiance does, and
 // refuses one larger than the model makes, once the model's card states its limits.
@@ -127,7 +61,7 @@ func (f Fitter) liftSize(ctx context.Context, job jobs.Job, params map[string]js
 	if width <= 0 || height <= 0 {
 		return nil
 	}
-	carried := job.RetryOf != 0 || job.ParentID != nil || job.Draft || job.Background() || Moving(ctx)
+	carried := job.RetryOf != 0 || job.ParentID != nil || job.Background() || Moving(ctx)
 	if asked && size != "" && !carried {
 		if err := c.CheckLeast(width, height); err != nil {
 			return err

@@ -1,4 +1,3 @@
-import type { JSX } from "@solidjs/web";
 import { Show } from "solid-js";
 
 import { MAX_IMAGE_COUNT, type StoreWorkDefaults } from "../../../api/types.gen";
@@ -102,8 +101,6 @@ type AccountProps = {
   own?: boolean;
   /** Whether the account may use uncensored models. */
   uncensored?: boolean;
-  /** Extra image rows placed right after Image Model so image settings stay grouped A–Z. */
-  afterImages?: JSX.Element;
 };
 
 /**
@@ -147,7 +144,6 @@ export function AccountRows(props: AccountProps) {
         comesTo={start("image")}
         studio={chosen("imageModelFast")}
       />
-      {props.afterImages}
       <Show when={props.uncensored}>
         <SwitchRow
           label="Prefer Uncensored"
