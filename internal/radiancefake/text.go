@@ -224,7 +224,7 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 		parts = []string{reply}
 	}
 	// Pick for Me gets the first of the approaches it lists.
-	if _, listed, ok := strings.Cut(system, "\n- "); ok && strings.Contains(system, `{"choice": `) {
+	if _, listed, ok := strings.Cut(system, "\n- "); ok && strings.Contains(system, `"choice": "<`) {
 		name, _, _ := strings.Cut(listed, ": ")
 		reply, _ := json.Marshal(map[string]string{"choice": name})
 		parts = []string{string(reply)}
