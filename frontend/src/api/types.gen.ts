@@ -3698,7 +3698,7 @@ export type AssistantTrailStepStarted = { "key": string; "status": string; "trai
 
 export type AssistantTrailStepWritten = { "change"?: string; "error"?: string; "jobIds"?: Array<number>; "key": string; "prompt"?: string; "trail": string; "varied": boolean; };
 
-export type BenchmarkEntry = { "at": number; "bytes"?: number; "error"?: string; "id": number; "loadSeconds"?: number; "model": string; "modelName"?: string; "quick": boolean; "requester": string; "restarted"?: boolean; "seconds"?: number; "status": string; "suite": StoreSuite; };
+export type BenchmarkEntry = { "at": number; "error"?: string; "id": number; "model": string; "modelName"?: string; "quick": boolean; "requester": string; "restarted"?: boolean; "status": string; "suite": StoreSuite; };
 
 export type BenchmarkRequestInput = { "model": string; "quick": boolean; "suite"?: StoreSuite; };
 
@@ -4528,9 +4528,9 @@ export type StoreBenchmark = { "id": number; "metrics": StoreBenchmarkMetrics; "
 
 export type StoreBenchmarkDetails = { "details"?: JSONValue; "id": number; "metrics": StoreBenchmarkMetrics; "model": string; "modelName": string; "provider": StoreProvider; "ranAt": number; "reasoning"?: string; "score"?: number; "setup"?: string; "suite": StoreSuite; "tasks"?: Record<string, number>; "version"?: string; };
 
-export type StoreBenchmarkMetrics = { "decodeAverage"?: number; "decodeMedian"?: number; "decodeP01"?: number; "decodeP99"?: number; "efficiency"?: number; "hostGib"?: number; "loadSeconds"?: number; "outputTokens"?: number; "perSecond"?: number; "prefill"?: number; "seconds"?: number; "ttftMs"?: number; "vramGib"?: number; };
+export type StoreBenchmarkMetrics = { "decodeAverage"?: number; "decodeMedian"?: number; "decodeP01"?: number; "decodeP99"?: number; "hostGib"?: number; "loadSeconds"?: number; "perSecond"?: number; "prefill"?: number; "seconds"?: number; "ttftMs"?: number; "vramGib"?: number; };
 
-export type StoreBenchmarkMetricsInput = { "decodeAverage"?: number | null; "decodeMedian"?: number | null; "decodeP01"?: number | null; "decodeP99"?: number | null; "efficiency"?: number | null; "hostGib"?: number | null; "loadSeconds"?: number | null; "outputTokens"?: number | null; "perSecond"?: number | null; "prefill"?: number | null; "seconds"?: number | null; "ttftMs"?: number | null; "vramGib"?: number | null; };
+export type StoreBenchmarkMetricsInput = { "decodeAverage"?: number | null; "decodeMedian"?: number | null; "decodeP01"?: number | null; "decodeP99"?: number | null; "hostGib"?: number | null; "loadSeconds"?: number | null; "perSecond"?: number | null; "prefill"?: number | null; "seconds"?: number | null; "ttftMs"?: number | null; "vramGib"?: number | null; };
 
 export type StoreCharacter = { "angle"?: number; "appearance": string; "body"?: number; "expressions"?: number; "face"?: number; "id": number; "name": string; "scene"?: number; "turnaround"?: number; };
 
@@ -4632,7 +4632,7 @@ export type StoreSettingsInput = { "aspect"?: string; "background"?: string; "co
 
 export type StoreSize = "large" | "small" | "standard";
 
-export type StoreSuite = "betterbench" | "media" | "mediabench" | "microbenchmark" | "qualitybench";
+export type StoreSuite = "betterbench" | "mediabench" | "qualitybench";
 
 export type StoreTileShow = "always" | "hover" | "never";
 

@@ -1,3 +1,4 @@
+import { useSearchParams } from "@solidjs/router";
 import { createMemo, For, Show } from "solid-js";
 
 import { kept } from "../../../lib/history/entry";
@@ -6,7 +7,7 @@ import { collate } from "../../../lib/lists/sort";
 import { persisted } from "../../../lib/saved/persisted";
 import { count } from "../../../lib/values/format";
 import { hasPlugin, useMe } from "../../../queries/account/settings";
-import { KINDS, useModels } from "../../../queries/models/models";
+import { KINDS, useModelNameOrId, useModels } from "../../../queries/models/models";
 import { ShowMenu, Toolbar } from "../../../ui/bars/toolbar";
 import { FacetChips } from "../../../ui/filters/active-filters";
 import { type FilterFacet, FilterFacets } from "../../../ui/filters/filter-facets";
@@ -51,6 +52,10 @@ export default function Performance() {
   const [days, setDays] = kept("performance:days", "30");
   const [q, setQ] = kept("performance:q", "");
   const [filters, setFilters] = kept("performance:filters", NO_FILTERS);
+  // A model's Show in Performance opens here on it alone, until its chip is removed.
+  const [search, setSearch] = useSearchParams<{ model?: string }>();
+  const only = () => search.model ?? "";
+  const nameOf = useModelNameOrId();
   const performance = usePerformance(() => Number(days()));
   const models = useModels();
   const me = useMe();
@@ -63,6 +68,7 @@ export default function Performance() {
   const whereOf = (model: string) => (model.startsWith("cloud/") ? "cloud" : "local");
   const keep = (model: string, name: string, kind?: string) =>
     matches(name, q()) &&
+    (!only() || model === only()) &&
     (!filters().kind || kindOf(model, kind) === filters().kind) &&
     (!filters().family || familyOf(model) === filters().family) &&
     (!filters().where || whereOf(model) === filters().where);
@@ -132,8 +138,25 @@ export default function Performance() {
     ...(performance.data?.models ?? []).map((m) => m.model),
     ...(performance.data?.gateway?.models ?? []).map((t) => t.model),
   ];
-  const reset = () => setFilters(NO_FILTERS);
-  const facets = (): FilterFacet[] =>
+  const showAll = () => setSearch({ model: undefined }, { replace: true });
+  const reset = () => {
+    setFilters(NO_FILTERS);
+    showAll();
+  };
+  const facets = (): FilterFacet[] => [
+    ...choiceFacets(),
+    ...(only()
+      ? [
+          {
+            title: "Model",
+            value: only(),
+            options: [{ value: only(), label: nameOf(only()) }],
+            onChange: (v: string) => void (v || showAll()),
+          },
+        ]
+      : []),
+  ];
+  const choiceFacets = (): FilterFacet[] =>
     [
       {
         key: "kind" as const,
@@ -172,7 +195,7 @@ export default function Performance() {
         options: f.options,
         onChange: (v: string) => setFilters({ ...filters(), [f.key]: v }),
       }));
-  const active = () => Object.values(filters()).filter(Boolean).length;
+  const active = () => [...Object.values(filters()), only()].filter(Boolean).length;
   // The models the tables shown list, once each, for the count beside search.
   const listed = () =>
     new Set(

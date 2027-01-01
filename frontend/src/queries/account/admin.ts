@@ -16,6 +16,16 @@ export const useUsage = (days: () => number, owner: () => string = () => "") =>
     select: (usage) => usage ?? [],
   }));
 
+/** Benchmark results, reread while one runs so its result appears. */
+export const useBenchmarks = () =>
+  useQuery(() => ({
+    ...settingsQueries.benchmarks(),
+    refetchInterval: (query) =>
+      query.state.data?.runner.runs?.some((r) => r.status === "queued" || r.status === "running")
+        ? 5_000
+        : false,
+  }));
+
 /** A hold on every account's work; the queue cache keeps its counts and takes the new hold. */
 const holding =
   (field: "dreamHeld" | "held", request: (paused: boolean) => Promise<unknown>) => () => {

@@ -49,11 +49,15 @@ export function Dialogs() {
 }
 
 function ChooseDialog(props: { choose: Choose; open: boolean }) {
-  // Each ask starts with nothing ticked.
-  const [ticked, setTicked] = createSignal<number[]>(() => {
-    void props.choose;
-    return [];
-  });
+  // Each ask starts with what it came with ticked, if anything.
+  const [ticked, setTicked] = createSignal<number[]>(() =>
+    props.choose.options.flatMap((o, i) => (o.picked ? [i] : [])),
+  );
+  // A long list opens at the first one ticked, once it is placed.
+  const atTicked = (el: HTMLElement) =>
+    requestAnimationFrame(() =>
+      el.querySelector("[aria-pressed=true]")?.scrollIntoView({ block: "nearest" }),
+    );
   const close = () => setChoosing(false);
   const toggle = (i: number) =>
     setTicked((was) => (was.includes(i) ? was.filter((x) => x !== i) : [...was, i]));
@@ -102,41 +106,43 @@ function ChooseDialog(props: { choose: Choose; open: boolean }) {
         </DialogFooter>
       }
     >
-      <For each={groups()} keyed={false}>
-        {(group, n) => (
-          <>
-            <Show when={n > 0 && !group().label}>
-              <hr class="my-1 border-separator" />
-            </Show>
-            <PickerGroup
-              label={groups().length > 1 ? group().label : undefined}
-              action={
-                <Show when={group().label && groups().length > 1 && group().rows.length > 1}>
-                  <SelectAll
-                    value={ticked()}
-                    ids={group().rows}
-                    of={group().label}
-                    onChange={setTicked}
-                  />
-                </Show>
-              }
-            >
-              <For each={group().rows} keyed={false}>
-                {(i) => (
-                  <Choice
-                    toggle
-                    on={ticked().includes(i())}
-                    hint={props.choose.options[i()]?.hint}
-                    onClick={() => toggle(i())}
-                  >
-                    {props.choose.options[i()]?.label}
-                  </Choice>
-                )}
-              </For>
-            </PickerGroup>
-          </>
-        )}
-      </For>
+      <div ref={atTicked}>
+        <For each={groups()} keyed={false}>
+          {(group, n) => (
+            <>
+              <Show when={n > 0 && !group().label}>
+                <hr class="my-1 border-separator" />
+              </Show>
+              <PickerGroup
+                label={groups().length > 1 ? group().label : undefined}
+                action={
+                  <Show when={group().label && groups().length > 1 && group().rows.length > 1}>
+                    <SelectAll
+                      value={ticked()}
+                      ids={group().rows}
+                      of={group().label}
+                      onChange={setTicked}
+                    />
+                  </Show>
+                }
+              >
+                <For each={group().rows} keyed={false}>
+                  {(i) => (
+                    <Choice
+                      toggle
+                      on={ticked().includes(i())}
+                      hint={props.choose.options[i()]?.hint}
+                      onClick={() => toggle(i())}
+                    >
+                      {props.choose.options[i()]?.label}
+                    </Choice>
+                  )}
+                </For>
+              </PickerGroup>
+            </>
+          )}
+        </For>
+      </div>
     </Modal>
   );
 }

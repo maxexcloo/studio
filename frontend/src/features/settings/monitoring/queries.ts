@@ -57,16 +57,6 @@ export const useRadianceHistory = (windowSeconds: () => number) =>
     refetchInterval: 5_000,
   }));
 
-/** Benchmark results, reread while one runs so its result appears. */
-export const useBenchmarks = () =>
-  useQuery(() => ({
-    ...settingsQueries.benchmarks(),
-    refetchInterval: (query) =>
-      query.state.data?.runner.runs?.some((r) => r.status === "queued" || r.status === "running")
-        ? 5_000
-        : false,
-  }));
-
 export const useBenchmarkDetails = (id: () => number | undefined) =>
   useQuery(() => ({
     ...settingsQueries.benchmarkDetails(id() ?? 0),

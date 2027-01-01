@@ -121,6 +121,9 @@ func TestToolsHideInactiveFeatures(t *testing.T) {
 	if !strings.Contains(full["maintenance"].Description, "update") {
 		t.Errorf("maintenance description omitted updates when updater is available: %q", full["maintenance"].Description)
 	}
+	if !strings.Contains(string(full["maintenance"].InputSchema), "Administration › Performance") {
+		t.Error("maintenance doesn't say where a benchmark's result is")
+	}
 	if !full["delete_benchmark"].MCPOnly || !full["delete_benchmark"].Destructive {
 		t.Errorf("delete_benchmark should be destructive and MCP-only: %+v", full["delete_benchmark"])
 	}

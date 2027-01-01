@@ -31,14 +31,14 @@ var ErrNotInstalled = errors.New("this benchmark isn't installed where Studio ru
 
 // Runner runs one benchmark at a time against Radiance, the rest waiting their turn in the
 // database, so a restart loses none (#5881), with the
-// tools' own commands, through sidecars that run them or, for a media test, by asking Radiance itself.
+// tools' own commands, through sidecars that run them or, for MediaBench, by asking Radiance itself.
 type Runner struct {
 	db *store.Store
 	// ctx ends a run when Studio stops.
 	ctx      context.Context
 	endpoint string
 	key      string
-	// radiance pins the model under test, describes it and runs media tests; nil does none.
+	// radiance pins the model under test, describes it and runs MediaBench; nil does neither.
 	radiance *radiance.Client
 	commands map[statistics.Suite]string
 	// Vision is the model that scores what MediaBench makes, asked as each run is scored; nil, or an
@@ -63,8 +63,8 @@ const sidecarStart = 2 * time.Minute
 
 // Status is what the runner offers and the runs asked for, newest first.
 type Status struct {
-	// Installed lists the suites whose command Studio finds or whose sidecar answers, and its own
-	// media tests where Studio reaches Radiance.
+	// Installed lists the suites whose command Studio finds or whose sidecar answers, and
+	// MediaBench where Studio reaches Radiance.
 	Installed []statistics.Suite `json:"installed"`
 	Runs      []Entry            `json:"runs"`
 }
@@ -100,8 +100,8 @@ func sidecar(command string) bool {
 	return strings.HasPrefix(command, "http://") || strings.HasPrefix(command, "https://")
 }
 
-// find returns a suite's command, or its sidecar's URL if it answers within a second; Studio's
-// own media tests have none and need only Radiance.
+// find returns a suite's command, or its sidecar's URL if it answers within a second; MediaBench
+// has none and needs only Radiance.
 func (r *Runner) find(suite statistics.Suite) (string, error) {
 	if suite.Media() {
 		if r.radiance == nil {
@@ -125,7 +125,7 @@ func (r *Runner) Status(ctx context.Context) (Status, error) {
 	if r == nil {
 		return status, nil
 	}
-	suites := []statistics.Suite{statistics.SuiteBetterBench, statistics.SuiteMediaBench, statistics.SuiteMicroBenchmark, statistics.SuiteQualityBench, statistics.SuiteMedia}
+	suites := []statistics.Suite{statistics.SuiteBetterBench, statistics.SuiteMediaBench, statistics.SuiteQualityBench}
 	// Suites sharing one sidecar URL probe /healthz only once.
 	type probe struct {
 		suite statistics.Suite
@@ -222,7 +222,7 @@ func (r *Runner) work() {
 		if entry.Starts > mostStarts {
 			err = errors.New("Studio stopped twice while this ran")
 		} else {
-			entry.Measured, err = r.perform(ctx, Run{Suite: entry.Suite, Model: entry.Model, Quick: entry.Quick})
+			err = r.perform(ctx, Run{Suite: entry.Suite, Model: entry.Model, Quick: entry.Quick})
 		}
 		r.mu.Lock()
 		// A run cut short was recorded by Stop, or is left running for Resume where Studio is stopping.
@@ -243,25 +243,23 @@ func (r *Runner) work() {
 }
 
 // perform runs one benchmark to its end.
-func (r *Runner) perform(ctx context.Context, run Run) (statistics.Measured, error) {
+func (r *Runner) perform(ctx context.Context, run Run) error {
 	command, err := r.find(run.Suite)
 	for err != nil && sidecar(r.commands[run.Suite]) && time.Now().Before(r.patient) {
 		select {
 		case <-ctx.Done():
-			return statistics.Measured{}, ctx.Err()
+			return ctx.Err()
 		case <-time.After(time.Second):
 		}
 		command, err = r.find(run.Suite)
 	}
 	switch {
 	case err != nil:
-		return statistics.Measured{}, ErrNotInstalled
-	case run.Suite == statistics.SuiteMedia:
-		return r.media(ctx, run.Model)
+		return ErrNotInstalled
 	case run.Suite == statistics.SuiteMediaBench:
-		return statistics.Measured{}, r.mediaBench(ctx, run)
+		return r.mediaBench(ctx, run)
 	}
-	return statistics.Measured{}, r.run(ctx, command, run)
+	return r.run(ctx, command, run)
 }
 
 // Stop ends the run under way and those waiting, without results, for good.
@@ -299,12 +297,6 @@ func (r *Runner) run(ctx context.Context, command string, run Run) error {
 	case statistics.SuiteBetterBench:
 		args = append(args, "--no-html", "--no-update-check")
 		env["BETTERBENCH_API_KEY"] = r.key
-	case statistics.SuiteMicroBenchmark:
-		args = append(args, "--concurrency", strconv.Itoa(concurrency(fleet)))
-		if !model.Capabilities.ImageInput {
-			args = append(args, "--text-only")
-		}
-		env["OPENCAST_BENCH_KEY"] = r.key
 	default:
 		args = append(args, "--yes")
 		env["QUALITYBENCH_API_KEY"] = r.key

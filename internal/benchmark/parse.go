@@ -1,5 +1,5 @@
-// Package benchmark reads BetterBench, microBenchmark and QualityBench results and runs them, and
-// Studio's own media tests, against Radiance.
+// Package benchmark reads BetterBench and QualityBench results and runs them, and
+// Studio's own MediaBench, against Radiance.
 package benchmark
 
 import (
@@ -14,16 +14,12 @@ import (
 // ErrResults is a results file that measured nothing.
 var ErrResults = errors.New("the results hold no measurements")
 
-// Parse reads a results file as BetterBench, microBenchmark or QualityBench writes it, and reports
+// Parse reads a results file as BetterBench or QualityBench writes it, and reports
 // whether it is one. QualityBench's runs with reasoning off and on each make a result.
 func Parse(raw []byte) ([]statistics.BenchmarkDetails, bool, error) {
 	var kind struct {
 		BetterBench  string `json:"betterbench_version"`
 		QualityBench string `json:"qualitybench_version"`
-		// microBenchmark's own report names no version.
-		Micro struct {
-			Score *float64 `json:"overall_score"`
-		} `json:"overall"`
 	}
 	if json.Unmarshal(raw, &kind) != nil {
 		return nil, false, nil
@@ -35,9 +31,6 @@ func Parse(raw []byte) ([]statistics.BenchmarkDetails, bool, error) {
 	case kind.QualityBench != "":
 		results, err := qualityBench(raw)
 		return results, true, err
-	case kind.Micro.Score != nil:
-		result, err := microBenchmark(raw)
-		return []statistics.BenchmarkDetails{result}, true, err
 	}
 	return nil, false, nil
 }
@@ -135,43 +128,6 @@ func qualityBench(raw []byte) ([]statistics.BenchmarkDetails, error) {
 		add(on, "on")
 	}
 	return results, nil
-}
-
-// microAreas are microBenchmark's categories as people read them.
-var microAreas = map[string]string{
-	"agentic_tools": "Tools & Agents",
-	"coding_exec":   "Coding",
-	"creative":      "Creative",
-	"grounding":     "Grounding",
-	"math_science":  "Maths & Science",
-	"multilingual":  "Languages",
-	"multimodal":    "Images",
-	"reasoning":     "Reasoning",
-	"safety":        "Safety",
-}
-
-func microBenchmark(raw []byte) (statistics.BenchmarkDetails, error) {
-	var file struct {
-		// Version is the upstream commit, which the sidecar's command adds.
-		Version string `json:"microbenchmark_version"`
-		Config  struct{ Model string }
-		Overall struct {
-			Score        *float64 `json:"overall_score"`
-			OutputTokens *float64 `json:"mean_completion_tokens"`
-			Efficiency   *float64 `json:"token_efficiency_score"`
-		}
-		Categories map[string]struct{ Accuracy float64 }
-	}
-	if err := json.Unmarshal(raw, &file); err != nil {
-		return statistics.BenchmarkDetails{}, err
-	}
-	areas := map[string]float64{}
-	for name, area := range file.Categories {
-		areas[cmp.Or(microAreas[name], name)] = 100 * area.Accuracy
-	}
-	return statistics.BenchmarkDetails{Details: raw, Benchmark: statistics.Benchmark{Suite: statistics.SuiteMicroBenchmark, Model: file.Config.Model,
-		Version: file.Version, Score: file.Overall.Score, Tasks: areas,
-		Metrics: statistics.BenchmarkMetrics{OutputTokens: file.Overall.OutputTokens, Efficiency: file.Overall.Efficiency}}}, nil
 }
 
 // ranAt reads the times the two tools write, zero for any other.

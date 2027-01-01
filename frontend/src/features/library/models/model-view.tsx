@@ -5,6 +5,7 @@ import { FacetChips } from "../../../ui/filters/active-filters";
 import { FilterFacets } from "../../../ui/filters/filter-facets";
 import { FilterPopup } from "../../../ui/filters/filter-popup";
 import { DialogFooter, Modal } from "../../../ui/layers/modal";
+import type { MenuItem } from "../../../ui/menus/menu";
 import type { SortChoice } from "../../../ui/menus/sort-menu";
 import { CopyButton } from "../../../ui/notices/copy-button";
 import { Highlighted } from "../../../ui/text/markdown-code";
@@ -14,6 +15,15 @@ export type Card = {
   state?: string;
   capabilities?: Record<string, unknown>;
   pinned?: boolean;
+};
+/** What a model's menu and a selection's bar offer of benchmarks, which Performance's own part gives. */
+export type ModelBenchmarks = {
+  /** Rows beside Load and Park. */
+  actions: (id: string) => MenuItem[];
+  /** Rows that lead to its results. */
+  places: (id: string) => MenuItem[];
+  /** A selection's press, or nothing where no benchmark takes any of it; `busy` while every one it could run on has one. */
+  several: (ids: string[]) => { busy: boolean; run: () => void } | undefined;
 };
 /** The composer output a model makes, if it makes one. */
 export const output = (m: Card) =>

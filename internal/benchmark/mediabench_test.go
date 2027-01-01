@@ -112,7 +112,7 @@ func TestStills(t *testing.T) {
 	var counts []int
 	for _, model := range []radiance.Model{{ID: radiancefake.ImageModel}, {ID: radiancefake.VideoModel}} {
 		model.Capabilities.Video = model.ID == radiancefake.VideoModel
-		made, err := runner.make(t.Context(), model, model.ID, mediaPrompt, json.RawMessage("1"))
+		made, err := runner.make(t.Context(), model, model.ID, warmUpPrompt, json.RawMessage("1"))
 		if err != nil {
 			t.Fatal(err)
 		}

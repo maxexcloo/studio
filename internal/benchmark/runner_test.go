@@ -118,8 +118,6 @@ func TestSidecarRuns(t *testing.T) {
 		switch {
 		case body.Suite == "betterbench" && len(body.Env) == 1 && body.Env["BETTERBENCH_API_KEY"] == "key":
 			fmt.Fprint(w, betterBenchFile)
-		case body.Suite == "microbenchmark" && len(body.Env) == 1 && body.Env["OPENCAST_BENCH_KEY"] == "key":
-			fmt.Fprint(w, microBenchmarkFile)
 		case body.Suite == "qualitybench" && len(body.Env) == 2 && body.Env["QUALITYBENCH_API_KEY"] == "key" && body.Env["QUALITYBENCH_NO_UPDATE_CHECK"] == "1":
 			fmt.Fprint(w, qualityBenchFile)
 		default:
@@ -128,9 +126,8 @@ func TestSidecarRuns(t *testing.T) {
 	})
 	db, sidecar, origin := database(t), serve(t, tools), serve(t, fleet)
 	runner := NewRunner(t.Context(), db, radiance.New(origin, "key"), origin, "key",
-		map[statistics.Suite]string{statistics.SuiteBetterBench: sidecar, statistics.SuiteMicroBenchmark: sidecar, statistics.SuiteQualityBench: sidecar})
-	for _, run := range []Run{{statistics.SuiteBetterBench, "pool", true}, {statistics.SuiteQualityBench, "pool", false}, {statistics.SuiteQualityBench, "kept", false},
-		{statistics.SuiteMicroBenchmark, "pool", false}, {statistics.SuiteMicroBenchmark, "kept", true}} {
+		map[statistics.Suite]string{statistics.SuiteBetterBench: sidecar, statistics.SuiteQualityBench: sidecar})
+	for _, run := range []Run{{statistics.SuiteBetterBench, "pool", true}, {statistics.SuiteQualityBench, "pool", false}, {statistics.SuiteQualityBench, "kept", false}} {
 		if err := runner.Start(run, "max"); err != nil {
 			t.Fatal(err)
 		}
@@ -145,8 +142,6 @@ func TestSidecarRuns(t *testing.T) {
 		"pin b", "betterbench" + base + "pool --no-html --no-update-check --quick", "unpin b",
 		"pin b", "qualitybench" + base + "pool --yes --sandbox native --concurrency 8 --thinking on --thinking-max-tokens 8192", "unpin b",
 		"qualitybench" + base + "kept --yes --sandbox native --concurrency 4 --thinking off",
-		"pin b", "microbenchmark" + base + "pool --concurrency 8", "unpin b",
-		"microbenchmark" + base + "kept --concurrency 4 --text-only --quick",
 	}
 	if !slices.Equal(events, want) {
 		t.Fatalf("events:\n%s\nwant:\n%s", strings.Join(events, "\n"), strings.Join(want, "\n"))
@@ -381,7 +376,7 @@ func TestEndedRunsAreTrimmedApartFromThoseWaiting(t *testing.T) {
 	db := database(t)
 	queue := func(n int) {
 		for range n {
-			if err := db.Statistics.QueueBenchmarkRun(t.Context(), statistics.BenchmarkRun{Suite: statistics.SuiteMedia, Model: "m"}); err != nil {
+			if err := db.Statistics.QueueBenchmarkRun(t.Context(), statistics.BenchmarkRun{Suite: statistics.SuiteMediaBench, Model: "m"}); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -401,33 +396,28 @@ func init() {
 	videoPoll = time.Millisecond
 }
 
-// A media test asks Radiance for an image or a video, measures it and keeps nothing; several run
-// in turn, each with its own row.
-func TestMediaTestsRunInTurnAndKeepNothing(t *testing.T) {
+// MediaBench needs only Radiance; several runs go in turn, each with its own row, and one that fails
+// doesn't hold up the rest.
+func TestMediaBenchRunsInTurn(t *testing.T) {
 	t.Parallel()
 	server := httptest.NewServer(radiancefake.New())
 	t.Cleanup(server.Close)
 	db := database(t)
 	runner := NewRunner(t.Context(), db, radiance.New(server.URL, "key"), server.URL, "key", nil)
-	if got := status(t, runner).Installed; !slices.Equal(got, []statistics.Suite{statistics.SuiteMediaBench, statistics.SuiteMedia}) {
+	if got := status(t, runner).Installed; !slices.Equal(got, []statistics.Suite{statistics.SuiteMediaBench}) {
 		t.Fatalf("installed %v", got)
 	}
-	for _, model := range []string{radiancefake.ImageModel, radiancefake.VideoModel, "missing"} {
-		if err := runner.Start(Run{Suite: statistics.SuiteMedia, Model: model}, "max"); err != nil {
+	for _, model := range []string{radiancefake.ImageModel, "missing", radiancefake.VideoModel} {
+		if err := runner.Start(Run{Suite: statistics.SuiteMediaBench, Model: model, Quick: true}, "max"); err != nil {
 			t.Fatal(err)
 		}
 	}
 	runner.Wait()
 	runs := status(t, runner).Runs
-	if len(runs) != 3 || runs[0].Status != "failed" || runs[0].Error == "" || runs[0].Model != "missing" {
+	if len(runs) != 3 || runs[1].Status != "failed" || runs[1].Error == "" || runs[1].Model != "missing" || runs[0].Status != "done" || runs[2].Status != "done" {
 		t.Fatalf("runs %+v", runs)
 	}
-	for _, run := range runs[1:] {
-		if run.Status != "done" || run.Bytes == 0 || run.Seconds == 0 {
-			t.Fatalf("run %+v", run)
-		}
-	}
-	if results, err := db.Statistics.Benchmarks(t.Context(), "", ""); err != nil || len(results) != 0 {
+	if results, err := db.Statistics.Benchmarks(t.Context(), "", ""); err != nil || len(results) != 2 {
 		t.Fatalf("stored results %+v, %v", results, err)
 	}
 }

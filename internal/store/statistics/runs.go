@@ -11,8 +11,7 @@ import (
 // runHistory is how many ended runs are kept.
 const runHistory = 50
 
-// BenchmarkRun is a benchmark run asked for, with who asked for it, how it went and, for a media
-// test, what it measured.
+// BenchmarkRun is a benchmark run asked for, with who asked for it and how it went.
 type BenchmarkRun struct {
 	ID        int64  `json:"id"`
 	Suite     Suite  `json:"suite"`
@@ -25,24 +24,15 @@ type BenchmarkRun struct {
 	// Restarted is a run that began again, as Studio stopped under it.
 	Restarted bool  `json:"restarted,omitempty"`
 	At        int64 `json:"at"`
-	Measured
 	// Starts is how often the run began.
 	Starts int `json:"-"`
 }
 
-// Measured is what a media test measured: the model's load where the test caused one, the run
-// after it and the size of what it made.
-type Measured struct {
-	LoadSeconds float64 `json:"loadSeconds,omitempty"`
-	Seconds     float64 `json:"seconds,omitempty"`
-	Bytes       int64   `json:"bytes,omitempty"`
-}
-
-const runColumns = "id,suite,model,quick,requester,status,error,starts,asked_at,load_seconds,seconds,bytes"
+const runColumns = "id,suite,model,quick,requester,status,error,starts,asked_at"
 
 func scanRun(row interface{ Scan(...any) error }) (BenchmarkRun, error) {
 	var r BenchmarkRun
-	err := row.Scan(&r.ID, &r.Suite, &r.Model, &r.Quick, &r.Requester, &r.Status, &r.Error, &r.Starts, &r.At, &r.LoadSeconds, &r.Seconds, &r.Bytes)
+	err := row.Scan(&r.ID, &r.Suite, &r.Model, &r.Quick, &r.Requester, &r.Status, &r.Error, &r.Starts, &r.At)
 	r.Restarted = r.Starts > 1
 	return r, err
 }
@@ -71,8 +61,8 @@ func (s *Store) StartBenchmarkRun(ctx context.Context) (BenchmarkRun, error) {
 // EndBenchmarkRun records how a run went, unless a person stopped it first.
 func (s *Store) EndBenchmarkRun(ctx context.Context, r BenchmarkRun) error {
 	return s.db.Write(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, "UPDATE benchmark_runs SET status=?,error=?,load_seconds=?,seconds=?,bytes=? WHERE id=? AND status='running'",
-			r.Status, r.Error, r.LoadSeconds, r.Seconds, r.Bytes, r.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, "UPDATE benchmark_runs SET status=?,error=? WHERE id=? AND status='running'",
+			r.Status, r.Error, r.ID); err != nil {
 			return err
 		}
 		return trimRuns(ctx, tx)

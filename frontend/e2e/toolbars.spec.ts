@@ -83,6 +83,12 @@ test("Pressing a table's sorted column again reverses it @shared", async ({ page
 
 test("Run All runs every benchmark on the models picked @shared", async ({ page }) => {
   const asked: unknown[] = [];
+  // The fixture server has one benchmark, and Run All shows from two.
+  await page.route("**/api/admin/benchmarks", (route) =>
+    route.fulfill({
+      json: { results: [], runner: { installed: ["mediabench", "qualitybench"], runs: [] } },
+    }),
+  );
   await page.route("**/api/admin/benchmarks/run", async (route) => {
     asked.push(route.request().postDataJSON());
     await route.fulfill({ status: 202, json: { installed: [], runs: [] } });

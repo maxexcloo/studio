@@ -74,6 +74,7 @@ import {
   type Card,
   type Facet,
   type Filters,
+  type ModelBenchmarks,
   type ModelSort,
 } from "./model-view";
 import { useDuplicates } from "./queries";
@@ -83,8 +84,8 @@ const [sorting, setSorting] = persisted("library-models-sort", {
   descending: false,
 });
 
-/** Models: Studio's model for each role (`roles`), then Radiance's models with their state, to load, park and pin. */
-export function Models(props: { roles: JSX.Element }) {
+/** Models: Studio's model for each role (`roles`), then Radiance's models with their state, to load, park, pin and benchmark. */
+export function Models(props: { roles: JSX.Element; benchmarks: ModelBenchmarks }) {
   const navigate = useNavigate();
   const [q, setQ] = kept("models:q", "");
   const [card, setCard] = createSignal<Card>();
@@ -167,6 +168,7 @@ export function Models(props: { roles: JSX.Element }) {
     },
   ];
   const placesOf = (m: Card): MenuItem[] => [
+    ...props.benchmarks.places(m.id),
     ...(output(m)
       ? [
           {
@@ -187,6 +189,7 @@ export function Models(props: { roles: JSX.Element }) {
   ];
   const radiance = (m: Card): MenuItem[] => [
     ...byLabel([
+      ...props.benchmarks.actions(m.id),
       ...(entryOf(m.id)
         ? [
             {
@@ -479,6 +482,7 @@ export function Models(props: { roles: JSX.Element }) {
           recordOf={recordOf}
           uncensoredOf={uncensoredOf}
           namedUncensored={namedUncensored}
+          benchmark={props.benchmarks.several(selection.selected())}
         />
       </Selected>
       <Show when={shownCard()}>

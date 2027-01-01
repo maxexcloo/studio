@@ -15,9 +15,11 @@ const (
 	oldWriter     = "plugins.dream.writer-model"
 	// DreamModels was the models Dream makes with, now each model's Use in Dream in Library.
 	DreamModels = "plugins.dream.models"
+	// MicroBenchmark was the command of a benchmark Studio no longer runs, which nothing replaces.
+	MicroBenchmark = "benchmarks.microbenchmark"
 )
 
-var retired = []string{oldText, oldBackground, oldWriter, DreamModels}
+var retired = []string{oldText, oldBackground, oldWriter, DreamModels, MicroBenchmark}
 
 // replaced is the old keys a role's setting took over.
 func replaced(key string) []string {

@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/solid-query";
-import { Show } from "solid-js";
+import { createSignal, Show } from "solid-js";
 
 import { settingsQueries } from "../../../data/cache/settings";
 import { useModelNameOrId } from "../../../queries/models/models";
 import { type Stat, Stats } from "../../../ui/rows/stat-table";
 import { Placed } from "../../config/placed";
 import { Models } from "../../library/models/models";
+import { BenchmarkDialog, useModelBenchmarks } from "../monitoring/benchmarks";
 
 /** Whether anyone is here, and the model Studio's background work uses now. */
 function AssistantNow() {
@@ -34,5 +35,18 @@ const Roles = () => (
   <Placed section="models" trail={{ "Default Models": () => <AssistantNow /> }} />
 );
 
-/** Administration › Models: the Library's models under Studio's choice for each role. */
-export const LibraryModels = () => <Models roles={<Roles />} />;
+/** Administration › Models: the Library's models under Studio's choice for each role, with Performance's dialog to benchmark them. */
+export function LibraryModels() {
+  const [picked, setPicked] = createSignal<string[]>([]);
+  const [open, setOpen] = createSignal(false);
+  const benchmarks = useModelBenchmarks((ids) => {
+    setPicked(ids);
+    setOpen(true);
+  });
+  return (
+    <>
+      <Models roles={<Roles />} benchmarks={benchmarks} />
+      <BenchmarkDialog open={open()} onOpenChange={setOpen} models={picked()} />
+    </>
+  );
+}

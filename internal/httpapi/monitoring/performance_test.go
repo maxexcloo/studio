@@ -2,6 +2,8 @@ package monitoring_test
 
 import (
 	"fmt"
+	"io"
+	"net/http"
 	"net/http/httptest"
 	"runtime"
 	"testing"
@@ -42,7 +44,7 @@ func TestBenchmarksTakeToolFilesAndStudioResults(t *testing.T) {
 		listed[0].Setup != "2 cards" || *listed[0].Metrics.Seconds != 3.9 || *listed[0].Metrics.VRAMGiB != 15.05 || listed[0].ID != media[0].ID {
 		t.Fatalf("MediaBench results: %+v", listed)
 	}
-	for _, bad := range []string{`{"suite":"other","model":"a","score":1}`, `{"suite":"betterbench","model":"a"}`, `{"suite":"betterbench","score":1}`,
+	for _, bad := range []string{`{"suite":"other","model":"a","score":1}`, `{"suite":"microbenchmark","model":"a","score":1}`, `{"suite":"betterbench","model":"a"}`, `{"suite":"betterbench","score":1}`,
 		`{"betterbench_version":"0.9","env":{"model":"a"}}`, `{"unknown":1}`, `[`} {
 		apitest.Request(t, f, "POST", "/api/admin/benchmarks", bad, nil, 400).Body.Close()
 	}
@@ -97,9 +99,18 @@ func TestRunAllBenchmarksQueuesWhatFitsTheModel(t *testing.T) {
 	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
+	// Holds a run until it is stopped, so those behind it wait.
+	sidecar := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/run" {
+			_, _ = io.Copy(io.Discard, r.Body)
+			<-r.Context().Done()
+		}
+	}))
+	t.Cleanup(sidecar.Close)
 	f := apitest.Studio(t, t.TempDir(), upstream.URL)
 	client := radiance.New(upstream.URL, "")
-	runner := benchmark.NewRunner(t.Context(), f.DB, client, upstream.URL, "", nil)
+	runner := benchmark.NewRunner(t.Context(), f.DB, client, upstream.URL, "",
+		map[statistics.Suite]string{statistics.SuiteBetterBench: sidecar.URL, statistics.SuiteQualityBench: sidecar.URL})
 	t.Cleanup(runner.Wait)
 	t.Cleanup(func() { _ = runner.Stop() })
 	api := httpapi.API{DB: f.DB, Radiance: client, Benchmarks: runner}
@@ -108,12 +119,15 @@ func TestRunAllBenchmarksQueuesWhatFitsTheModel(t *testing.T) {
 		status, _ := got.(benchmark.Status)
 		return status, err
 	}
-	status, err := run(radiancefake.ImageModel)
-	if err != nil || len(status.Runs) != 2 || status.Runs[0].Suite == status.Runs[1].Suite {
-		t.Fatalf("an image model's runs: %+v, %v", status.Runs, err)
+	status, err := run(radiancefake.ChatModel)
+	if err != nil || len(status.Runs) != 2 || status.Runs[0].Suite.Media() || status.Runs[1].Suite.Media() || status.Runs[0].Suite == status.Runs[1].Suite {
+		t.Fatalf("a text model's runs: %+v, %v", status.Runs, err)
 	}
-	// No text benchmark is installed here, so a text model has nothing to run.
-	if _, err := run(radiancefake.ChatModel); err == nil {
-		t.Fatal("a text model ran a media benchmark")
+	status, err = run(radiancefake.ImageModel)
+	if err != nil || len(status.Runs) != 3 || status.Runs[0].Suite != statistics.SuiteMediaBench {
+		t.Fatalf("with an image model's: %+v, %v", status.Runs, err)
+	}
+	if _, err := run("missing"); err == nil {
+		t.Fatal("a model Radiance doesn't have was queued")
 	}
 }

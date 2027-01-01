@@ -163,8 +163,6 @@
 # benchmarks:
 #   # BetterBench command or sidecar URL.
 #   betterbench: betterbench
-#   # microBenchmark command or sidecar URL.
-#   microbenchmark: microbenchmark
 #   # QualityBench command or sidecar URL.
 #   qualitybench: qualitybench
 

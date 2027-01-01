@@ -313,7 +313,7 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 		textURL, textKey = cfg.Radiance.TextURL, cfg.Radiance.TextAPIKey
 	}
 	benchmarks := benchmark.NewRunner(ctx, db, client, textURL, textKey,
-		map[statistics.Suite]string{statistics.SuiteBetterBench: cfg.Benchmarks.BetterBench, statistics.SuiteMicroBenchmark: cfg.Benchmarks.MicroBenchmark, statistics.SuiteQualityBench: cfg.Benchmarks.QualityBench})
+		map[statistics.Suite]string{statistics.SuiteBetterBench: cfg.Benchmarks.BetterBench, statistics.SuiteQualityBench: cfg.Benchmarks.QualityBench})
 	benchmarks.Vision = func() string { return services.StudioModels().Vision }
 	api := httpapi.API{
 		Auth: signIn, DB: db, Events: hub, Media: files, Gallery: described, Background: background,
@@ -513,6 +513,10 @@ func takeModels(ctx context.Context, db *store.Store, settings *appsettings.Sett
 	if settings != nil {
 		dreams, listed = settings.File.OldDreamModels()
 		for _, key := range settings.File.Retired() {
+			if key == config.MicroBenchmark {
+				slog.Warn("Studio no longer runs this benchmark, so its setting does nothing; take it out", "setting", key, "variable", config.EnvVar(key))
+				continue
+			}
 			slog.Warn("Studio read a setting Administration › Models or Library replaced; take it out", "setting", key)
 		}
 	}
