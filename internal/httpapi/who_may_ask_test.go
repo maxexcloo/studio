@@ -200,6 +200,12 @@ var routesFor = map[string][]string{
 		"GET /api/plugins/civitai/places",
 		"DELETE /api/plugins/civitai/places/{kind}/{key}",
 		"PUT /api/plugins/civitai/places/{kind}/{key}",
+		"GET /api/plugins/civitai/posts",
+		"POST /api/plugins/civitai/posts",
+		"DELETE /api/plugins/civitai/posts/{id}",
+		"POST /api/plugins/civitai/posts/{id}/publish",
+		"POST /api/plugins/civitai/posts/{id}/refresh",
+		"GET /api/plugins/civitai/posts/check",
 		"GET /api/plugins/civitai/resources",
 		"GET /api/plugins/civitai/runs",
 		"DELETE /api/plugins/civitai/runs/{id}",
@@ -709,7 +715,7 @@ func listed(t *testing.T, source string, names []string, lists map[string][]stri
 // toolsFor are the tools Chat and MCP offer by who may call them.
 var toolsFor = map[string][]string{
 	signedIn: {
-		"animate", "characters", "chat_presets", "civitai", "civitai_look", "civitai_save", "comparisons", "control_queue", "delete_character",
+		"animate", "characters", "chat_presets", "civitai", "civitai_look", "civitai_post", "civitai_save", "comparisons", "control_queue", "delete_character",
 		"delete_discards", "delete_media", "delete_project", "delete_recipe", "delete_storyboard", "delete_voice", "dream", "dream_variations",
 		"edit", "edit_project", "edit_taste", "gallery", "generate", "handover", "ideas", "import", "inspect_image", "judge_dream",
 		"library", "loras", "models", "moodboard", "more_like_this", "notifications", "preferences", "project", "queue", "rate_lora",

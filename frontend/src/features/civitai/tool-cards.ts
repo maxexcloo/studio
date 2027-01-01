@@ -70,10 +70,43 @@ const links = (value: Record<string, unknown>): ToolLink[] =>
     .slice(0, MOST)
     .map((m) => ({ label: m.name, href: `/browse/civitai/models/${m.id}` }));
 
+const POST_STATE: Record<string, string> = {
+  draft: "Draft",
+  failed: "Failed",
+  published: "Published",
+  sending: "Sending",
+  unsure: "Not Sure",
+};
+const isPost = (v: unknown): v is Record<string, unknown> =>
+  isRecord(v) && typeof v.state === "string" && v.state in POST_STATE;
+const postTitle = (p: Record<string, unknown>) => str(p.title) || "Untitled Post";
+/** The posts a call listed, or the one it made or changed. */
+const posted = (value: unknown) =>
+  (isRecord(value) && Array.isArray(value.items) ? value.items : [value]).filter(isPost);
+const postInfo: ToolReader["info"] = ({ value }) => {
+  const posts = posted(value);
+  return posts.length
+    ? finish({
+        badge: posts.length > 1 ? count(posts.length, "Post") : POST_STATE[str(posts[0]!.state)],
+        rows: posts.map((p) => ({
+          title: postTitle(p),
+          badges: [POST_STATE[str(p.state)]!, count(list(p.media).length, "Item")],
+          detail: str(p.problem) || undefined,
+        })),
+      })
+    : undefined;
+};
+const postLinks = (value: Record<string, unknown>): ToolLink[] =>
+  posted(value)
+    .filter((p) => str(p.url))
+    .slice(0, MOST)
+    .map((p) => ({ label: postTitle(p), href: str(p.url) }));
+
 const info: ToolReader["info"] = ({ args, value }) => civitaiInfo(args, value);
 export default {
   civitai: { info, links },
   civitai_install: {},
   civitai_look: {},
+  civitai_post: { info: postInfo, links: postLinks },
   civitai_save: { info },
 } satisfies PluginReaders<"civitai">;

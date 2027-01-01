@@ -64,6 +64,9 @@ const InstallSheet = lazy(() => import("./install").then((m) => ({ default: m.In
 const NewProjectForm = lazy(() =>
   import("../dream/projects/new-project").then((m) => ({ default: m.NewProjectForm })),
 );
+const PostDialog = lazy(() =>
+  import("../civitai/post-dialog").then((m) => ({ default: m.PostDialog })),
+);
 const ProjectDownloads = lazy(() =>
   import("../library/files/project-downloads").then((m) => ({ default: m.ProjectDownloads })),
 );
@@ -306,6 +309,7 @@ function Shell(props: { children: JSX.Element }) {
       <Loading fallback={null}>
         <ReportDialog />
         <NewProjectForm />
+        <PostDialog />
         <ProjectDownloads />
         <CharacterWizard />
         <Dialogs />

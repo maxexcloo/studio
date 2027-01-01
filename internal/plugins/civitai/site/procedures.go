@@ -17,16 +17,34 @@ import (
 type Procedures struct{ client *remote.Client }
 
 func (s *Service) Procedures(key string) (Procedures, error) {
+	return s.ProceduresWithin(key, 30*time.Second)
+}
+
+// ProceduresWithin is Procedures for work Civitai may take longer over, such as a post of many files.
+func (s *Service) ProceduresWithin(key string, timeout time.Duration) (Procedures, error) {
 	// It sits beside the public API: /api/trpc by /api/v1.
 	base := *s.Client.Base
 	base.Path = strings.TrimSuffix(base.Path, "/v1") + "/trpc"
-	client, err := remote.New(base.String(), key, 30*time.Second)
+	client, err := remote.New(base.String(), key, timeout)
 	return Procedures{client}, err
 }
 
-// Call runs a procedure, a query as GET and a change as POST.
+// Call runs a procedure, a query as GET and a change as POST. A time among a map's values goes with the hint
+// Civitai needs to read it as one.
 func (c Procedures) Call(ctx context.Context, method, procedure string, input, out any) error {
-	body, err := json.Marshal(map[string]any{"json": input})
+	sent := map[string]any{"json": input}
+	if fields, ok := input.(map[string]any); ok {
+		dates := map[string][]string{}
+		for name, value := range fields {
+			if _, date := value.(time.Time); date {
+				dates[name] = []string{"Date"}
+			}
+		}
+		if len(dates) > 0 {
+			sent["meta"] = map[string]any{"values": dates}
+		}
+	}
+	body, err := json.Marshal(sent)
 	if err != nil {
 		return err
 	}

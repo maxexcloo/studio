@@ -20,6 +20,7 @@ export default {
     "civitai.bookmark.changed": refresh(civitaiKeys.bookmarks),
     "civitai.hides.changed": refresh(hidesKey("civitai")),
     "civitai.places.changed": refresh(civitaiKeys.places),
+    "civitai.posts.changed": refresh(civitaiKeys.posts),
     "civitai.runs.changed": refresh(civitaiKeys.runs),
     "civitai.sync.changed": refresh(civitaiKeys.sync),
     // A finished update check marks outdated LoRAs in Library.

@@ -210,6 +210,14 @@ export interface StudioRoutes {
     response: CivitaiPlaceList;
     transport: "json";
   };
+  "DELETE /api/plugins/civitai/posts/{id}": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: void;
+    transport: "json";
+  };
   "DELETE /api/plugins/civitai/runs/{id}": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -1176,6 +1184,22 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: CivitaiPlaceList;
+    transport: "json";
+  };
+  "GET /api/plugins/civitai/posts": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: CivitaiPostList;
+    transport: "json";
+  };
+  "GET /api/plugins/civitai/posts/check": {
+    params: Record<string, never>;
+    query: { "id"?: string | string[]; };
+    headers: Record<string, never>;
+    request: void;
+    response: CivitaiPostNotices;
     transport: "json";
   };
   "GET /api/plugins/civitai/resources": {
@@ -2450,6 +2474,30 @@ export interface StudioRoutes {
     response: AgentDownload;
     transport: "json";
   };
+  "POST /api/plugins/civitai/posts": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: CivitaiDraftFormInput;
+    response: CivitaiPost;
+    transport: "json";
+  };
+  "POST /api/plugins/civitai/posts/{id}/publish": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: CivitaiPost;
+    transport: "json";
+  };
+  "POST /api/plugins/civitai/posts/{id}/refresh": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: CivitaiPost;
+    transport: "json";
+  };
   "POST /api/plugins/civitai/runs": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -3363,6 +3411,7 @@ export interface StudioEventMap {
   "civitai.bookmark.changed": Record<string, never>;
   "civitai.hides.changed": PluginHideChange;
   "civitai.places.changed": CivitaiPlaceChange;
+  "civitai.posts.changed": Record<string, never>;
   "civitai.runs.changed": Record<string, never>;
   "civitai.sync.changed": Record<string, never>;
   "civitai.updates.checked": Record<string, never>;
@@ -3461,6 +3510,7 @@ export const STUDIO_EVENT_NAMES = [
   "civitai.bookmark.changed",
   "civitai.hides.changed",
   "civitai.places.changed",
+  "civitai.posts.changed",
   "civitai.runs.changed",
   "civitai.sync.changed",
   "civitai.updates.checked",
@@ -3539,7 +3589,7 @@ export const STUDIO_EVENT_NAMES = [
 /** The tools each plugin gives the assistant, by its ID. */
 export interface PluginTools {
   "chat": "chat_presets";
-  "civitai": "civitai" | "civitai_install" | "civitai_look" | "civitai_save";
+  "civitai": "civitai" | "civitai_install" | "civitai_look" | "civitai_post" | "civitai_save";
   "compare": "comparisons" | "variants";
   "dream": "delete_discards" | "delete_project" | "dream" | "dream_variations" | "edit_project" | "judge_dream" | "project";
   "mcp": "handover" | "upload" | "upload_link";
@@ -3752,6 +3802,8 @@ export type CivitaiCreator = { "image"?: string; "username": string; };
 
 export type CivitaiCreatorInfo = { "image"?: string; "modelCount": number; "username": string; };
 
+export type CivitaiDraftFormInput = { "accepted"?: boolean; "again"?: boolean; "description"?: string; "media": Array<number> | null; "prompts": boolean; "title"?: string; };
+
 export type CivitaiGeneration = { "guidance"?: string; "model"?: string; "negative"?: string; "prompt"?: string; "resources"?: Array<CivitaiResource>; "sampler"?: string; "scheduler"?: string; "seed"?: string; "settings"?: Array<CivitaiSetting>; "steps"?: string; "tool"?: string; };
 
 export type CivitaiItem = { "baseModel"?: string; "createdAt"?: string; "duration"?: number; "generation"?: CivitaiGeneration; "height": number; "id": number; "kind": string; "mediaId"?: number; "nsfwLevel": string; "postId"?: number; "source": string; "stats"?: CivitaiMediaStats; "tags"?: Array<CivitaiMediaTag>; "thumbnail": string; "url": string; "username": string; "width": number; };
@@ -3785,6 +3837,12 @@ export type CivitaiPlaceChange = { "action": string; "key": string; "kind": stri
 export type CivitaiPlaceFormInput = { "name": string; };
 
 export type CivitaiPlaceList = { "items": Array<CivitaiSavedPlace> | null; };
+
+export type CivitaiPost = { "createdAt": number; "id": number; "media": Array<number> | null; "problem"?: string; "state": "sending" | "draft" | "published" | "failed" | "unsure"; "title"?: string; "url"?: string; };
+
+export type CivitaiPostList = { "items": Array<CivitaiPost> | null; };
+
+export type CivitaiPostNotices = { "hidden": Array<number> | null; "imported": Array<number> | null; "problem"?: string; "references": Array<number> | null; };
 
 export type CivitaiResource = { "baseModel"?: string; "hash"?: string; "modelId"?: number; "name"?: string; "type"?: string; "version"?: string; "versionId"?: number; "weight"?: number; };
 
