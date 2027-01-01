@@ -86,7 +86,10 @@ func TestAJobThatLeavesRadianceDropsItsRewrite(t *testing.T) {
 	if active == nil {
 		t.Fatalf("the job waits: %+v", h)
 	}
-	if _, ok := f.q.rewriter.State(job.ID); ok || active.rewritten != nil {
-		t.Error("its first rewrite was kept")
+	if active.rewritten != nil {
+		t.Errorf("it runs with its first rewrite, which ended %v", active.rewritten.Err)
+	}
+	if s, ok := f.q.rewriter.State(job.ID); ok {
+		t.Errorf("its first rewrite was kept: %+v", s)
 	}
 }
