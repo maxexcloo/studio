@@ -4,7 +4,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
@@ -17,9 +16,6 @@ func TestAChatLeadsItsClips(t *testing.T) {
 	for name, origin := range map[string]string{"a chat": "chat", "no chat": "composer"} {
 		services, a, sent := dreamtest.FakeChat(t, "resident", dreamtest.H3Reply)
 		s := New(&core.Service{Services: services})
-		if err := library.Migrate(t.Context(), s.Store); err != nil {
-			t.Fatal(err)
-		}
 		s.Core = dreamtest.ChatOrigin()
 		g := dreamtest.Shelf{T: t, DB: s.Store, A: a}
 		first := g.Image("a lantern", map[string]any{"origin": origin, "origin_ref": "c"})
@@ -39,9 +35,6 @@ func TestAClipReadsTheChatUpToItsImage(t *testing.T) {
 	t.Parallel()
 	services, a, sent := dreamtest.FakeChat(t, "resident", dreamtest.H3Reply)
 	s := New(&core.Service{Services: services})
-	if err := library.Migrate(t.Context(), s.Store); err != nil {
-		t.Fatal(err)
-	}
 	s.Core = dreamtest.ChatOrigin()
 	g := dreamtest.Shelf{T: t, DB: s.Store, A: a}
 	g.Image("the stair", dreamtest.InChat("c", nil))

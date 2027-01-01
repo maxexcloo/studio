@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
@@ -61,9 +60,6 @@ func TestEveryDreamPromptFollowsItsAccountsAccess(t *testing.T) {
 		for _, allowed := range []bool{false, true} {
 			services, a, sent := dreamtest.FakeChat(t, "resident", "no")
 			s := New(&core.Service{Services: services})
-			if err := library.Migrate(t.Context(), s.Store); err != nil {
-				t.Fatal(err)
-			}
 			a.Access.Features["uncensoredModels"] = allowed
 			write(s, a)
 			if len(*sent) == 0 || !strings.Contains((*sent)[0], prompts.Content(allowed)) || strings.Contains((*sent)[0], prompts.Content(!allowed)) {

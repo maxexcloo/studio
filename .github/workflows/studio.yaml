@@ -199,12 +199,16 @@ jobs:
         uses: maxexcloo/dotfiles/.github/actions/mise@main
         with:
           tools: ffmpeg go
-      # The slowest packages each run alone; rest is every other one.
-      - run: |
+      # The slowest packages each run alone; rest is every other one. The log reads as go test's own, then lists the
+      # slowest tests. SQLite's C, translated to Go, keeps its race detection but goes without the pointer checks -race
+      # adds, which took 40 to 50% of these jobs' test time.
+      - shell: bash
+        run: |
           case "$PACKAGES" in
             rest) go list ./... | grep -vE '/internal/(httpapi|plugins|queue)(/|$)' ;;
             *) go list "./internal/$PACKAGES/..." ;;
-          esac | xargs go test -vet=off -race -timeout 10m
+          esac | xargs go test -vet=off -race -timeout 10m -json \
+            -gcflags=modernc.org/sqlite/lib=-d=checkptr=0 -gcflags=modernc.org/libc=-d=checkptr=0 | go run ./cmd/testreport
         env:
           PACKAGES: ${{ matrix.packages }}
       - name: Prune Stale Go Build Cache

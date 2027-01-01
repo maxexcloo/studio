@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/generation"
-	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
@@ -150,9 +149,6 @@ func TestACharacterIsMadeOnTheAccountsModel(t *testing.T) {
 			upstream := httptest.NewServer(radiancefake.New())
 			t.Cleanup(upstream.Close)
 			db, a := dreamtest.ScreenStore(t)
-			if err := library.Migrate(ctx, db); err != nil {
-				t.Fatal(err)
-			}
 			g := dreamtest.Shelf{T: t, DB: db, A: a}
 			g.Exec(`INSERT INTO library_items(owner_id,kind,id,name,description,data,uncensored,version,reviewed_at)
 				VALUES (0,'models',?1,?1,'',json_object('kind','image','uncensoredVersion',?2),0,1,1)`, own, version)

@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/llm/h3"
@@ -39,9 +40,7 @@ func sectionedQueue(t *testing.T, card string) (*videoFleet, *queue.Queue, accou
 	}); err != nil {
 		t.Fatal(err)
 	}
-	server := httptest.NewServer(fleet)
-	t.Cleanup(server.Close)
-	client := radiance.New(server.URL, "")
+	client := radiance.New("http://radiance", "").Via(httptest.NewTestServer(t, fleet).Client().Transport)
 	client.Fits = q.Store().Models
 	q.SetProvider("video", provider.Radiance(q.Store(), q.Files(), client, time.Millisecond)["video"])
 	return fleet, q, a
@@ -89,49 +88,51 @@ func TestPromptHistoryHoldsThePromptAClipWasSentWith(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			const card = `{"video_generation":true,"video_keyframes":true,"video_min_frames":1,"video_max_frames":8,"video_max_long_frames":40,
+			synctest.Test(t, func(t *testing.T) {
+				const card = `{"video_generation":true,"video_keyframes":true,"video_min_frames":1,"video_max_frames":8,"video_max_long_frames":40,
 				"video_frame_step":1,"video_fps_num":8,"video_fps_den":1}`
-			fleet, q, a := sectionedQueue(t, card)
-			q.SetPrepare(func(_ context.Context, _ accounts.Account, job *jobs.Job, _ map[string]json.RawMessage) error {
-				job.InParts = c.parts != nil
-				return nil
-			})
-			q.SetExpand(func(_ context.Context, _ accounts.Account, _ *jobs.Job, params map[string]json.RawMessage) error {
-				if parts := jobrequest.ClipParts(params); len(parts) > 0 {
-					for i := range parts {
-						parts[i].Prompt = c.parts[i]
+				fleet, q, a := sectionedQueue(t, card)
+				q.SetPrepare(func(_ context.Context, _ accounts.Account, job *jobs.Job, _ map[string]json.RawMessage) error {
+					job.InParts = c.parts != nil
+					return nil
+				})
+				q.SetExpand(func(_ context.Context, _ accounts.Account, _ *jobs.Job, params map[string]json.RawMessage) error {
+					if parts := jobrequest.ClipParts(params); len(parts) > 0 {
+						for i := range parts {
+							parts[i].Prompt = c.parts[i]
+						}
+						jobrequest.SetClipParts(params, parts)
 					}
-					jobrequest.SetClipParts(params, parts)
+					return nil
+				})
+				const written = h3.FirstFrame + "\n\nthe lamp is lit"
+				request, _ := json.Marshal(map[string]any{"prompt": written, "seconds": json.RawMessage(c.seconds)})
+				job, err := q.Admit(t.Context(), a, jobs.Job{Kind: "video", Model: "first", References: pictures(t, q, a, "start", "end"), Request: request})
+				if err != nil {
+					t.Fatal(err)
 				}
-				return nil
+				done, _ := last(t, q, a, job)
+				if done.Status != "done" || len(done.Results) != 1 {
+					t.Fatalf("the clip is %s (%q) with %d results", done.Status, done.Error, len(done.Results))
+				}
+				prompts := fleet.prompts()
+				if len(prompts) != max(1, len(c.parts)) || !strings.Contains(prompts[len(prompts)-1], "Picture 2 (from Shot 1) aligns with") {
+					t.Fatalf("sent %q", prompts)
+				}
+				history, err := q.Store().Items.MediaPromptHistory(t.Context(), a.ID, done.Results[0].ID)
+				if err != nil || len(history) == 0 {
+					t.Fatalf("history %+v: %v", history, err)
+				}
+				if step := history[len(history)-1]; step.Step != provenance.StepSent || step.Prompt != strings.Join(prompts, "\n\n") {
+					t.Errorf("the sent step holds %q, want %q", step.Prompt, prompts)
+				}
+				if history[0].Prompt != written {
+					t.Errorf("the first step holds %q, want it as written", history[0].Prompt)
+				}
+				if made, err := q.Store().Items.Media(t.Context(), a.ID, done.Results[0].ID); err != nil || made.Prompt != written || strings.Contains(made.Settings.Sent, "Picture 2") {
+					t.Errorf("the clip keeps %q, sent %q: %v", made.Prompt, made.Settings.Sent, err)
+				}
 			})
-			const written = h3.FirstFrame + "\n\nthe lamp is lit"
-			request, _ := json.Marshal(map[string]any{"prompt": written, "seconds": json.RawMessage(c.seconds)})
-			job, err := q.Admit(t.Context(), a, jobs.Job{Kind: "video", Model: "first", References: pictures(t, q, a, "start", "end"), Request: request})
-			if err != nil {
-				t.Fatal(err)
-			}
-			done, _ := last(t, q, a, job)
-			if done.Status != "done" || len(done.Results) != 1 {
-				t.Fatalf("the clip is %s (%q) with %d results", done.Status, done.Error, len(done.Results))
-			}
-			prompts := fleet.prompts()
-			if len(prompts) != max(1, len(c.parts)) || !strings.Contains(prompts[len(prompts)-1], "Picture 2 (from Shot 1) aligns with") {
-				t.Fatalf("sent %q", prompts)
-			}
-			history, err := q.Store().Items.MediaPromptHistory(t.Context(), a.ID, done.Results[0].ID)
-			if err != nil || len(history) == 0 {
-				t.Fatalf("history %+v: %v", history, err)
-			}
-			if step := history[len(history)-1]; step.Step != provenance.StepSent || step.Prompt != strings.Join(prompts, "\n\n") {
-				t.Errorf("the sent step holds %q, want %q", step.Prompt, prompts)
-			}
-			if history[0].Prompt != written {
-				t.Errorf("the first step holds %q, want it as written", history[0].Prompt)
-			}
-			if made, err := q.Store().Items.Media(t.Context(), a.ID, done.Results[0].ID); err != nil || made.Prompt != written || strings.Contains(made.Settings.Sent, "Picture 2") {
-				t.Errorf("the clip keeps %q, sent %q: %v", made.Prompt, made.Settings.Sent, err)
-			}
 		})
 	}
 }
@@ -170,18 +171,20 @@ func TestAClipWithReferencesNamesItsOwnFrames(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			fleet, q, a := sectionedQueue(t, card)
-			request, _ := json.Marshal(map[string]any{"prompt": c.prompt, "seconds": "1"})
-			job, err := q.Admit(t.Context(), a, jobs.Job{Kind: "video", Model: "first", References: pictures(t, q, a, c.roles...), Request: request})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if done, _ := last(t, q, a, job); done.Status != "done" {
-				t.Fatalf("the clip is %s (%q)", done.Status, done.Error)
-			}
-			if sent := fleet.prompts(); len(sent) != 1 || sent[0] != c.want {
-				t.Errorf("sent %q, want %q", sent, c.want)
-			}
+			synctest.Test(t, func(t *testing.T) {
+				fleet, q, a := sectionedQueue(t, card)
+				request, _ := json.Marshal(map[string]any{"prompt": c.prompt, "seconds": "1"})
+				job, err := q.Admit(t.Context(), a, jobs.Job{Kind: "video", Model: "first", References: pictures(t, q, a, c.roles...), Request: request})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if done, _ := last(t, q, a, job); done.Status != "done" {
+					t.Fatalf("the clip is %s (%q)", done.Status, done.Error)
+				}
+				if sent := fleet.prompts(); len(sent) != 1 || sent[0] != c.want {
+					t.Errorf("sent %q, want %q", sent, c.want)
+				}
+			})
 		})
 	}
 }

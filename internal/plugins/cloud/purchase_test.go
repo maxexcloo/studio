@@ -1,14 +1,18 @@
 package cloud
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"math"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -16,12 +20,9 @@ import (
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
-// A cloud video the provider took is bought again only once the provider says it failed. Not
-// parallel: it changes videoPoll.
+// A cloud video the provider took is bought again only once the provider says it failed.
 func TestATakenCloudVideoIsBoughtAgainOnlyOnceItFailed(t *testing.T) {
-	poll := videoPoll
-	t.Cleanup(func() { videoPoll = poll })
-	videoPoll = time.Millisecond
+	t.Parallel()
 	const (
 		followed = `{"request_id":"video-1"}`
 		refused  = "The cloud provider refused this request — check its settings"
@@ -45,40 +46,42 @@ func TestATakenCloudVideoIsBoughtAgainOnlyOnceItFailed(t *testing.T) {
 		"unreadable ID": {`{"request_id":`, 200, ``, 1, untold},
 	} {
 		t.Run(name, func(t *testing.T) {
-			var submits atomic.Int32
-			gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.Method == http.MethodPost {
-					submits.Add(1)
-					fmt.Fprint(w, test.submit)
-					return
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				var submits atomic.Int32
+				gateway := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if r.Method == http.MethodPost {
+						submits.Add(1)
+						fmt.Fprint(w, test.submit)
+						return
+					}
+					w.WriteHeader(test.status)
+					fmt.Fprint(w, test.answer)
+				}))
+				q, db, account, _ := cloudVideos(t, t.TempDir(), inMemory, gateway.Client().Transport, time.Minute)
+				job, err := q.Admit(t.Context(), account, jobs.Job{Kind: "video", Provider: provenance.ProviderCloud, Model: "grok-imagine-video-1.5", Request: []byte(`{"prompt":"a gum tree"}`)})
+				if err != nil {
+					t.Fatal(err)
 				}
-				w.WriteHeader(test.status)
-				fmt.Fprint(w, test.answer)
-			}))
-			defer gateway.Close()
-			q, db, account, _ := cloudVideos(t, t.TempDir(), gateway.URL, time.Minute)
-			job, err := q.Admit(t.Context(), account, jobs.Job{Kind: "video", Provider: provenance.ProviderCloud, Model: "grok-imagine-video-1.5", Request: []byte(`{"prompt":"a gum tree"}`)})
-			if err != nil {
-				t.Fatal(err)
-			}
-			job = settle(t, db, job)
-			if test.submits == 1 {
-				// A retry would start within a millisecond.
-				time.Sleep(200 * time.Millisecond)
-			} else {
-				for deadline := time.Now().Add(20 * time.Second); submits.Load() < test.submits && time.Now().Before(deadline); {
-					time.Sleep(10 * time.Millisecond)
+				job = settle(t, db, job)
+				if test.submits == 1 {
+					// A retry would start within a millisecond.
+					time.Sleep(200 * time.Millisecond)
+				} else {
+					for deadline := time.Now().Add(20 * time.Second); submits.Load() < test.submits && time.Now().Before(deadline); {
+						time.Sleep(10 * time.Millisecond)
+					}
+					// The retry is a job of its own, in the first one's place.
+					jobs, err := db.Jobs.ListJobs(t.Context(), account.ID, 0, math.MaxInt64, 1)
+					if err != nil || len(jobs) != 1 {
+						t.Fatalf("the retry's job: %+v %v", jobs, err)
+					}
+					job = settle(t, db, jobs[0])
 				}
-				// The retry is a job of its own, in the first one's place.
-				jobs, err := db.Jobs.ListJobs(t.Context(), account.ID, 0, math.MaxInt64, 1)
-				if err != nil || len(jobs) != 1 {
-					t.Fatalf("the retry's job: %+v %v", jobs, err)
+				if submits.Load() != test.submits || job.Status != "failed" || job.Error != test.error {
+					t.Fatalf("%d submits ended %s (%q), want %d and failed (%q)", submits.Load(), job.Status, job.Error, test.submits, test.error)
 				}
-				job = settle(t, db, jobs[0])
-			}
-			if submits.Load() != test.submits || job.Status != "failed" || job.Error != test.error {
-				t.Fatalf("%d submits ended %s (%q), want %d and failed (%q)", submits.Load(), job.Status, job.Error, test.submits, test.error)
-			}
+			})
 		})
 	}
 }
@@ -100,43 +103,46 @@ func TestACloudOrderThatLostItsConnectionStops(t *testing.T) {
 		for kind, model := range map[string]string{"image": "grok-imagine-image-2.0", "video": "grok-imagine-video-1.5"} {
 			t.Run(kind+" "+name, func(t *testing.T) {
 				t.Parallel()
-				want := strings.ReplaceAll(test.error, "%s", kind)
-				var orders atomic.Int32
-				gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-					orders.Add(1)
-					_, _ = io.Copy(io.Discard, r.Body)
-					test.answer(w, r)
-				}))
-				defer gateway.Close()
-				address := gateway.URL
-				if test.answer == nil {
-					address = "http://127.0.0.1:1"
-				}
-				q, db, account, _ := cloudVideos(t, t.TempDir(), address, 500*time.Millisecond)
-				first, err := q.Admit(t.Context(), account, jobs.Job{Kind: kind, Provider: provenance.ProviderCloud, Model: model, Request: []byte(`{"prompt":"a gum tree"}`)})
-				if err != nil {
-					t.Fatal(err)
-				}
-				job := settle(t, db, first)
-				// A retry is a job of its own in the first one's place, and would start within a millisecond.
-				wait := 20 * time.Second
-				if test.error == lost {
-					wait = 200 * time.Millisecond
-				}
-				retried := false
-				for deadline := time.Now().Add(wait); !retried && time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
-					jobs, err := db.Jobs.ListJobs(t.Context(), account.ID, 0, math.MaxInt64, 1)
+				synctest.Test(t, func(t *testing.T) {
+					want := strings.ReplaceAll(test.error, "%s", kind)
+					var orders atomic.Int32
+					gateway := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+						orders.Add(1)
+						_, _ = io.Copy(io.Discard, r.Body)
+						test.answer(w, r)
+					}))
+					over := gateway.Client().Transport
+					if test.answer == nil {
+						over = &http.Transport{DialContext: func(context.Context, string, string) (net.Conn, error) {
+							return nil, &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED}
+						}}
+					}
+					q, db, account, _ := cloudVideos(t, t.TempDir(), inMemory, over, 500*time.Millisecond)
+					first, err := q.Admit(t.Context(), account, jobs.Job{Kind: kind, Provider: provenance.ProviderCloud, Model: model, Request: []byte(`{"prompt":"a gum tree"}`)})
 					if err != nil {
 						t.Fatal(err)
 					}
-					// The list can be read just as the retry takes the first job's place.
-					if retried = len(jobs) == 1 && jobs[0].ID != first.ID; retried {
-						job = settle(t, db, jobs[0])
+					job := settle(t, db, first)
+					// A retry is a job of its own in the first one's place, and would start within a millisecond.
+					wait := 20 * time.Second
+					if test.error == lost {
+						wait = 200 * time.Millisecond
 					}
-				}
-				if retried == (test.error == lost) || orders.Load() != test.orders || job.Status != "failed" || job.Error != want || !job.Retryable {
-					t.Fatalf("%d orders ended %s (%q), retried %v, want %d and failed (%q)", orders.Load(), job.Status, job.Error, retried, test.orders, want)
-				}
+					retried := false
+					for deadline := time.Now().Add(wait); !retried && time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+						jobs, err := db.Jobs.ListJobs(t.Context(), account.ID, 0, math.MaxInt64, 1)
+						if err != nil {
+							t.Fatal(err)
+						}
+						// The list can be read just as the retry takes the first job's place.
+						if retried = len(jobs) == 1 && jobs[0].ID != first.ID; retried {
+							job = settle(t, db, jobs[0])
+						}
+					}
+					if retried == (test.error == lost) || orders.Load() != test.orders || job.Status != "failed" || job.Error != want || !job.Retryable {
+						t.Fatalf("%d orders ended %s (%q), retried %v, want %d and failed (%q)", orders.Load(), job.Status, job.Error, retried, test.orders, want)
+					}
+				})
 			})
 		}
 	}

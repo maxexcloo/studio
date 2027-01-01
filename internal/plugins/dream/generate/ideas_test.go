@@ -9,7 +9,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
@@ -127,9 +126,6 @@ func TestNewIdeasTakeTurnsOnCloudModels(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamtest.DreamStore(t)
-	if err := library.Migrate(ctx, db); err != nil {
-		t.Fatal(err)
-	}
 	var steering taste.Steering
 	idea := func(count int) (wire.Card, wire.Inputs, writer.Writing) {
 		t.Helper()
@@ -179,9 +175,6 @@ func TestTasteIdeasKeepTheirBasisModelAndSize(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamtest.DreamStore(t)
-	if err := library.Migrate(ctx, db); err != nil {
-		t.Fatal(err)
-	}
 	var id int64
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,verdict,settings)
@@ -218,9 +211,6 @@ func TestClipsTakeTheirModelsFavouredLoRAs(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamtest.DreamStore(t)
-	if err := library.Migrate(ctx, db); err != nil {
-		t.Fatal(err)
-	}
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,verdict)
 			VALUES (?,'image','x',1,1,0,'image/png','a lantern in fog','still',0,'star')`, a.ID)
@@ -260,9 +250,6 @@ func TestClipsOfferTheLoRAsInLine(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamtest.DreamStore(t)
-	if err := library.Migrate(ctx, db); err != nil {
-		t.Fatal(err)
-	}
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,verdict)
 			VALUES (?,'image','x',1,1,0,'image/png','a lantern in fog','still',0,'star')`, a.ID)
@@ -294,9 +281,6 @@ func TestMakeJobsFiltersTextOnlyVideoModelsForStartFrameCards(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamtest.DreamStore(t)
-	if err := library.Migrate(ctx, db); err != nil {
-		t.Fatal(err)
-	}
 	s := New(&core.Service{Store: db, Core: dreamtest.Tasted(db, nil), Queue: queue.New(ctx, db, nil, nil, nil)})
 	var cardID int64
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
@@ -326,9 +310,6 @@ func TestAnIdeaWhoseModelWentIsAdaptedAndSaysSo(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamtest.DreamStore(t)
-	if err := library.Migrate(ctx, db); err != nil {
-		t.Fatal(err)
-	}
 	s := New(&core.Service{Store: db, Core: dreamtest.Tasted(db, nil), Queue: queue.New(ctx, db, nil, nil, nil)})
 	a.Access.Features = map[string]bool{"promptAssistant": true}
 	c := wire.Card{Kind: "image", Provider: provenance.ProviderRadiance, Members: 1, Source: "taste", Prompt: "a lantern sways",

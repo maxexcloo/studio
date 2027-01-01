@@ -3,7 +3,6 @@ package store_test
 import (
 	"database/sql"
 	"errors"
-	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -27,17 +26,7 @@ var byHand = []string{"library_item_versions", "library_items", "media_revisions
 func TestEveryTableIsErasedOrShared(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(db.Close)
-	sets := migrationSets(t)
-	for _, scope := range scopes(sets) {
-		if err := db.MigratePlugin(ctx, scope, os.DirFS(sets[scope])); err != nil {
-			t.Fatal(err)
-		}
-	}
+	db := everyTable(t)
 	var kept []string
 	if err := db.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `WITH RECURSIVE refs AS (

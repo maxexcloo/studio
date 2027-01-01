@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/events"
@@ -35,49 +36,50 @@ func TestEachBatchOfImagesTakesTheNextSeeds(t *testing.T) {
 	} {
 		t.Run(seed, func(t *testing.T) {
 			t.Parallel()
-			var sent []string
-			fake := radiancefake.New()
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				switch r.URL.Path {
-				case "/v1/models":
-					_, _ = fmt.Fprintf(w, `{"data":[{"id":%q,"object":"model","state":"resident","capabilities":{"image_generation":true,"image_max_batch":2}}]}`, radiancefake.ImageModel)
-					return
-				case "/v1/images/generations":
-					var request map[string]json.RawMessage
-					_ = json.NewDecoder(r.Body).Decode(&request)
-					sent = append(sent, string(request["seed"]))
-					// The fake takes no random seed.
-					delete(request, "seed")
-					body, _ := json.Marshal(request)
-					r.Body, r.ContentLength = io.NopCloser(bytes.NewReader(body)), int64(len(body))
+			synctest.Test(t, func(t *testing.T) {
+				var sent []string
+				fake := radiancefake.New()
+				server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					switch r.URL.Path {
+					case "/v1/models":
+						_, _ = fmt.Fprintf(w, `{"data":[{"id":%q,"object":"model","state":"resident","capabilities":{"image_generation":true,"image_max_batch":2}}]}`, radiancefake.ImageModel)
+						return
+					case "/v1/images/generations":
+						var request map[string]json.RawMessage
+						_ = json.NewDecoder(r.Body).Decode(&request)
+						sent = append(sent, string(request["seed"]))
+						// The fake takes no random seed.
+						delete(request, "seed")
+						body, _ := json.Marshal(request)
+						r.Body, r.ContentLength = io.NopCloser(bytes.NewReader(body)), int64(len(body))
+					}
+					fake.ServeHTTP(w, r)
+				}))
+				ctx, cancel := context.WithCancel(t.Context())
+				dir := t.TempDir()
+				db := testsqlite.OpenStoreAt(t, filepath.Join(dir, "studio.db"))
+				hub := events.New()
+				files, err := media.New(filepath.Join(dir, "studio"), db, hub)
+				if err != nil {
+					t.Fatal(err)
 				}
-				fake.ServeHTTP(w, r)
-			}))
-			t.Cleanup(server.Close)
-			ctx, cancel := context.WithCancel(t.Context())
-			dir := t.TempDir()
-			db := testsqlite.OpenStoreAt(t, filepath.Join(dir, "studio.db"))
-			hub := events.New()
-			files, err := media.New(filepath.Join(dir, "studio"), db, hub)
-			if err != nil {
-				t.Fatal(err)
-			}
-			q := queue.New(ctx, db, files, hub, provider.Radiance(db, files, radiance.New(server.URL, ""), time.Millisecond))
-			t.Cleanup(func() {
-				cancel()
-				q.Wait()
+				q := queue.New(ctx, db, files, hub, provider.Radiance(db, files, radiance.New("http://radiance", "").Via(server.Client().Transport), time.Millisecond))
+				t.Cleanup(func() {
+					cancel()
+					q.Wait()
+				})
+				a, err := db.Accounts.Account(ctx, "a", "a")
+				if err != nil {
+					t.Fatal(err)
+				}
+				job, err := q.Admit(ctx, a, jobs.Job{Kind: "image", Model: radiancefake.ImageModel, Request: []byte(`{"prompt":"a gum tree","n":5,"seed":` + seed + `}`)})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if done, _ := last(t, q, a, job); done.Status != "done" || len(done.Results) != 5 || !slices.Equal(sent, want) {
+					t.Errorf("%s (%q) with %d results, sent seeds %v, want %v", done.Status, done.Error, len(done.Results), sent, want)
+				}
 			})
-			a, err := db.Accounts.Account(ctx, "a", "a")
-			if err != nil {
-				t.Fatal(err)
-			}
-			job, err := q.Admit(ctx, a, jobs.Job{Kind: "image", Model: radiancefake.ImageModel, Request: []byte(`{"prompt":"a gum tree","n":5,"seed":` + seed + `}`)})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if done, _ := last(t, q, a, job); done.Status != "done" || len(done.Results) != 5 || !slices.Equal(sent, want) {
-				t.Errorf("%s (%q) with %d results, sent seeds %v, want %v", done.Status, done.Error, len(done.Results), sent, want)
-			}
 		})
 	}
 }

@@ -71,6 +71,12 @@ func New(origin, key string, timeout time.Duration) (*Client, error) {
 	return &Client{Base: u, token: key, http: &http.Client{Timeout: timeout, Transport: transport, CheckRedirect: FollowSameHost}}, nil
 }
 
+// Via has every request go over transport, such as a test's in-memory network, and returns c.
+func (c *Client) Via(transport http.RoundTripper) *Client {
+	c.http.Transport = transport
+	return c
+}
+
 func (c *Client) JSON(ctx context.Context, method, path string, body []byte, out any) error {
 	return c.json(ctx, method, path, body, nil, out)
 }

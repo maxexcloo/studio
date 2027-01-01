@@ -76,7 +76,7 @@ func transientDelay(err error, fallback time.Duration) (time.Duration, bool) {
 
 // listWait is how long a caller waits for the gateway's first list, which goes on being read for
 // whoever asks next.
-var listWait = 20 * time.Second
+const listWait = 20 * time.Second
 
 // gatewayModels keeps a gateway's model list. One read at a time serves everyone and belongs to no
 // caller, so a request that ends early, such as a closed page's, costs nobody else the cloud.

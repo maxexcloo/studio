@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/modelnames"
@@ -366,33 +367,36 @@ func TestChatOnlyCloudModeWithoutMediaURL(t *testing.T) {
 // A caller that leaves before the gateway's first list comes costs nobody else the cloud: the read
 // goes on, one for everyone, and a caller gives up on a slow one while the next still finds it.
 func TestTheFirstListOutlivesTheCallerThatAskedForIt(t *testing.T) {
-	var reads atomic.Int32
-	gate := make(chan struct{})
-	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		reads.Add(1)
-		<-gate
-		fmt.Fprint(w, `{"data":[{"id":"cloud/writer"}]}`)
-	}))
-	defer gateway.Close()
-	client, err := remote.New(gateway.URL, "key", 5*time.Second)
-	if err != nil {
-		t.Fatal(err)
-	}
-	m := &gatewayModels{client: client}
-	gone, leave := context.WithCancel(t.Context())
-	time.AfterFunc(50*time.Millisecond, leave)
-	if _, err := m.list(gone); !errors.Is(err, context.Canceled) {
-		t.Fatalf("a closed page's list: %v", err)
-	}
-	wait := listWait
-	listWait = 50 * time.Millisecond
-	_, err = m.list(t.Context())
-	listWait = wait
-	if !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("a slow list: %v", err)
-	}
-	time.AfterFunc(50*time.Millisecond, func() { close(gate) })
-	if models, err := m.list(t.Context()); err != nil || len(models) != 1 || reads.Load() != 1 {
-		t.Fatalf("the next caller got %v after %d reads: %v", models, reads.Load(), err)
-	}
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		var reads atomic.Int32
+		gate := make(chan struct{})
+		gateway := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			reads.Add(1)
+			<-gate
+			fmt.Fprint(w, `{"data":[{"id":"cloud/writer"}]}`)
+		}))
+		client, err := remote.New(inMemory, "key", time.Minute)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := &gatewayModels{client: client.Via(gateway.Client().Transport)}
+		gone, leave := context.WithCancel(t.Context())
+		time.AfterFunc(50*time.Millisecond, leave)
+		if _, err := m.list(gone); !errors.Is(err, context.Canceled) {
+			t.Fatalf("a closed page's list: %v", err)
+		}
+		start := time.Now()
+		_, err = m.list(t.Context())
+		if waited := time.Since(start); waited != listWait {
+			t.Errorf("a caller gave up after %s, want %s", waited, listWait)
+		}
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("a slow list: %v", err)
+		}
+		time.AfterFunc(50*time.Millisecond, func() { close(gate) })
+		if models, err := m.list(t.Context()); err != nil || len(models) != 1 || reads.Load() != 1 {
+			t.Fatalf("the next caller got %v after %d reads: %v", models, reads.Load(), err)
+		}
+	})
 }

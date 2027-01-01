@@ -18,7 +18,6 @@ import (
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/gallery"
-	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
@@ -131,9 +130,6 @@ func TestABadlyPlacedImageIsSetAsideAndMadeOnceMore(t *testing.T) {
 	db := dreamtest.NewScreenStore(t)
 	a, err := db.Accounts.SignIn(ctx, "fixture-owner", "Owner", true)
 	if err != nil {
-		t.Fatal(err)
-	}
-	if err := library.Migrate(ctx, db); err != nil {
 		t.Fatal(err)
 	}
 	s.Store, s.Core = db, dreamtest.Tasted(db, s.Radiance)
