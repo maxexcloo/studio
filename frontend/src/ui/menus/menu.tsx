@@ -10,7 +10,7 @@ import { swallowClick } from "../layers/backdrop";
 import { closeFocus, focus, pickedFrom, useOverlay } from "../layers/overlay";
 import { Icon } from "../marks/icon";
 import { CheckBox } from "../marks/selection-marks";
-import { type Batch, normaliseMenu, useSubmenu } from "./menu-items";
+import { type Batch, normaliseMenu, rowKey, useHeldRows, useSubmenu } from "./menu-items";
 import { atChosen, scrollList } from "./menu-scroll";
 
 /** A menu row: an action, a checked option or a submenu. `section` starts a labelled group. */
@@ -144,21 +144,12 @@ const MenuButton = createContext<() => HTMLElement | undefined>(() => undefined)
 /** A menu's rows (dropdown or context); a row without an icon keeps no room for one. */
 export function Items(props: { items: MenuItem[]; side?: Side; wide?: boolean }) {
   const button = useContext(MenuButton);
-  const key = (m: MenuItem) => `${m.section ?? ""}\n${m.label}`;
-  // While a submenu is open its menu's other rows hold still: rows arriving or going (suggestions
-  // being written) would move its trigger from under the pointer, which closes it.
   const [held, setHeld] = createSignal<string>();
-  const rows = createMemo<MenuItem[]>((was) => {
-    const open = held();
-    const all = normaliseMenu(props.items);
-    if (!open || !was) return all;
-    const now = all.find((m) => key(m) === open);
-    return was.map((m) => (now && key(m) === open ? now : m));
-  });
+  const rows = useHeldRows(() => normaliseMenu(props.items), held);
   return (
     // Keyed by section and label: callers rebuild their rows on each update, which must not remount
     // an open row or submenu.
-    <For each={rows()} keyed={key}>
+    <For each={rows()} keyed={rowKey}>
       {(item, i) => {
         const [side, setSide] = createSignal<Side>("right");
         const [corner, setCorner] = createSignal("bottom-start");
@@ -273,7 +264,9 @@ export function Items(props: { items: MenuItem[]; side?: Side; wide?: boolean })
                   } as object)}
                   onOpenChange={(open) => {
                     setSubOpen(open);
-                    setHeld((was) => (open ? key(item()) : was === key(item()) ? undefined : was));
+                    setHeld((was) =>
+                      open ? rowKey(item()) : was === rowKey(item()) ? undefined : was,
+                    );
                     if (!open) return;
                     if (trigger) setSide(sideFor(trigger, props.side ?? "right"));
                     setCorner((was) => over(trigger)?.placement ?? was);

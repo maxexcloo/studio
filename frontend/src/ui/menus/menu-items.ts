@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { createMemo, onSettled } from "solid-js";
+import { createEffect, createMemo, onSettled } from "solid-js";
 
 // The one thing `src/ui` names of the API: a selection's rows hand whole items to what runs on them.
 // oxlint-disable-next-line studio/feature-layers
@@ -86,6 +86,28 @@ export const useSubmenu = (item: () => MenuItem) => {
   const items = createMemo(() => item().items);
   onSettled(() => void (items() || item().onOpen?.()));
   return items;
+};
+
+/** What tells a menu's rows apart: callers rebuild them on each update. */
+export const rowKey = (m: MenuItem) => `${m.section ?? ""}\n${m.label}`;
+
+/**
+ * A menu's rows, which hold still but for the one named by `held`, whose submenu is open: rows
+ * arriving or going (suggestions being written) would move it from under the pointer, which closes
+ * it. They are held as last drawn. Rows rebuilt while a fetch holds the screen back are dropped
+ * before their icons are drawn, and showing those would leave blank icons that fill the menu.
+ */
+export const useHeldRows = (items: () => MenuItem[], held: () => string | undefined) => {
+  let drawn: MenuItem[] | undefined;
+  const rows = createMemo(() => {
+    const open = held();
+    const all = items();
+    if (!open || !drawn) return all;
+    const now = all.find((m) => rowKey(m) === open);
+    return drawn.map((m) => (now && rowKey(m) === open ? now : m));
+  });
+  createEffect(rows, (now) => void (drawn = now));
+  return rows;
 };
 
 /** What a menu copies, each row named by what it is: a Copy submenu, or a lone row that says Copy itself. */
