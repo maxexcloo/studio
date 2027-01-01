@@ -3,6 +3,7 @@ package benchmark
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -28,7 +29,8 @@ import (
 
 var ErrNotInstalled = errors.New("this benchmark isn't installed where Studio runs")
 
-// Runner runs one benchmark at a time against Radiance, the rest waiting their turn, with the
+// Runner runs one benchmark at a time against Radiance, the rest waiting their turn in the
+// database, so a restart loses none (#5881), with the
 // tools' own commands, through sidecars that run them or, for a media test, by asking Radiance itself.
 type Runner struct {
 	db *store.Store
@@ -45,16 +47,19 @@ type Runner struct {
 
 	wg sync.WaitGroup
 	mu sync.Mutex
-	// runs are those asked for since Studio started, oldest first, the ended ones trimmed to history.
-	runs     []*Entry
-	last     int64
+	// patient is until when a sidecar that doesn't answer is waited for, as it may be starting too.
+	patient  time.Time
 	working  bool
 	stopping bool
-	cancel   context.CancelFunc
+	// cancel ends the run under way; nil between runs.
+	cancel context.CancelFunc
 }
 
-// history is how many ended runs the runner remembers.
-const history = 50
+// mostStarts is how often a run begins before it fails, as Studio stopped under it each time.
+const mostStarts = 2
+
+// sidecarStart is how long a sidecar has to answer once Studio starts.
+const sidecarStart = 2 * time.Minute
 
 // Status is what the runner offers and the runs asked for, newest first.
 type Status struct {
@@ -78,26 +83,11 @@ type Request struct {
 	Quick bool             `json:"quick"`
 }
 
-// Entry is a run with who asked for it, how it went and, for a media test, what it measured.
+// Entry is a run asked for, with its model named.
 type Entry struct {
-	Run
 	// ModelName is the model as people read it, which the API fills in.
 	ModelName string `json:"modelName,omitempty"`
-	ID        int64  `json:"id"`
-	Requester string `json:"requester"`
-	// Status is queued, running, done, failed or stopped.
-	Status string `json:"status"`
-	Error  string `json:"error,omitempty"`
-	At     int64  `json:"at"`
-	Measured
-}
-
-// Measured is what a media test measured: the model's load where the test caused one, the run
-// after it and the size of what it made.
-type Measured struct {
-	LoadSeconds float64 `json:"loadSeconds,omitempty"`
-	Seconds     float64 `json:"seconds,omitempty"`
-	Bytes       int64   `json:"bytes,omitempty"`
+	statistics.BenchmarkRun
 }
 
 // NewRunner runs the commands against the Radiance at url; a command may be a name on the PATH
@@ -130,10 +120,10 @@ func (r *Runner) find(suite statistics.Suite) (string, error) {
 	return command, err
 }
 
-func (r *Runner) Status() Status {
+func (r *Runner) Status(ctx context.Context) (Status, error) {
 	status := Status{Installed: []statistics.Suite{}, Runs: []Entry{}}
 	if r == nil {
-		return status
+		return status, nil
 	}
 	suites := []statistics.Suite{statistics.SuiteBetterBench, statistics.SuiteMediaBench, statistics.SuiteMicroBenchmark, statistics.SuiteQualityBench, statistics.SuiteMedia}
 	// Suites sharing one sidecar URL probe /healthz only once.
@@ -168,12 +158,11 @@ func (r *Runner) Status() Status {
 			status.Installed = append(status.Installed, suite)
 		}
 	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	for _, run := range slices.Backward(r.runs) {
-		status.Runs = append(status.Runs, *run)
+	runs, err := r.db.Statistics.BenchmarkRuns(ctx)
+	for _, run := range runs {
+		status.Runs = append(status.Runs, Entry{BenchmarkRun: run})
 	}
-	return status
+	return status, err
 }
 
 // Start queues a run for requester, which begins once those before it end and records its
@@ -190,83 +179,105 @@ func (r *Runner) Start(run Run, requester string) error {
 	if r.stopping || r.ctx.Err() != nil {
 		return context.Canceled
 	}
-	r.last++
-	r.runs = append(r.runs, &Entry{Run: run, ID: r.last, Requester: requester, Status: "queued", At: time.Now().UnixMilli()})
+	if err := r.db.Statistics.QueueBenchmarkRun(r.ctx, statistics.BenchmarkRun{Suite: run.Suite, Model: run.Model, Quick: run.Quick, Requester: requester}); err != nil {
+		return err
+	}
+	r.begin()
+	return nil
+}
+
+// Resume goes on with the runs Studio last stopped with, the one under way from its beginning.
+func (r *Runner) Resume() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.patient = time.Now().Add(sidecarStart)
+	r.begin()
+}
+
+// begin works through the queue unless that is under way; the caller holds mu.
+func (r *Runner) begin() {
 	if !r.working {
 		r.working = true
 		r.wg.Go(r.work)
 	}
-	return nil
 }
 
 // work runs the queued runs in turn until none is left.
 func (r *Runner) work() {
 	for {
 		r.mu.Lock()
-		i := slices.IndexFunc(r.runs, func(e *Entry) bool { return e.Status == "queued" })
-		if i < 0 || r.ctx.Err() != nil {
+		entry, err := r.db.Statistics.StartBenchmarkRun(r.ctx)
+		if err != nil {
+			if !errors.Is(err, sql.ErrNoRows) && r.ctx.Err() == nil {
+				slog.Error("benchmark queue", "error", err)
+			}
 			r.working = false
 			r.mu.Unlock()
 			return
 		}
-		entry := r.runs[i]
-		entry.Status = "running"
 		ctx, cancel := context.WithCancel(r.ctx)
 		r.cancel = cancel
-		run := entry.Run
 		r.mu.Unlock()
 
-		var measured Measured
-		command, err := r.find(run.Suite)
-		switch {
-		case err != nil:
-			err = ErrNotInstalled
-		case run.Suite == statistics.SuiteMedia:
-			measured, err = r.media(ctx, run.Model)
-		case run.Suite == statistics.SuiteMediaBench:
-			err = r.mediaBench(ctx, run)
-		default:
-			err = r.run(ctx, command, run)
+		if entry.Starts > mostStarts {
+			err = errors.New("Studio stopped twice while this ran")
+		} else {
+			entry.Measured, err = r.perform(ctx, Run{Suite: entry.Suite, Model: entry.Model, Quick: entry.Quick})
 		}
 		r.mu.Lock()
-		switch {
-		case ctx.Err() != nil:
-			entry.Status = "stopped"
-		case err != nil:
-			slog.Warn("benchmark run", "suite", run.Suite, "model", run.Model, "error", err)
-			entry.Status, entry.Error = "failed", wording.Truncate(err.Error(), 500)
-		default:
-			entry.Status, entry.Measured = "done", measured
+		// A run cut short was recorded by Stop, or is left running for Resume where Studio is stopping.
+		if err == nil || ctx.Err() == nil {
+			entry.Status = "done"
+			if err != nil {
+				slog.Warn("benchmark run", "suite", entry.Suite, "model", entry.Model, "error", err)
+				entry.Status, entry.Error = "failed", wording.Truncate(err.Error(), 500)
+			}
+			if err := r.db.Statistics.EndBenchmarkRun(context.WithoutCancel(ctx), entry); err != nil {
+				slog.Error("benchmark run not recorded", "suite", entry.Suite, "model", entry.Model, "error", err)
+			}
 		}
 		cancel()
-		if extra := len(r.runs) - history; extra > 0 {
-			r.runs = slices.DeleteFunc(r.runs, func(e *Entry) bool {
-				ended := e.Status != "queued" && e.Status != "running" && extra > 0
-				if ended {
-					extra--
-				}
-				return ended
-			})
-		}
+		r.cancel = nil
 		r.mu.Unlock()
 	}
 }
 
-// Stop ends the run under way and those waiting, without results.
-func (r *Runner) Stop() {
+// perform runs one benchmark to its end.
+func (r *Runner) perform(ctx context.Context, run Run) (statistics.Measured, error) {
+	command, err := r.find(run.Suite)
+	for err != nil && sidecar(r.commands[run.Suite]) && time.Now().Before(r.patient) {
+		select {
+		case <-ctx.Done():
+			return statistics.Measured{}, ctx.Err()
+		case <-time.After(time.Second):
+		}
+		command, err = r.find(run.Suite)
+	}
+	switch {
+	case err != nil:
+		return statistics.Measured{}, ErrNotInstalled
+	case run.Suite == statistics.SuiteMedia:
+		return r.media(ctx, run.Model)
+	case run.Suite == statistics.SuiteMediaBench:
+		return statistics.Measured{}, r.mediaBench(ctx, run)
+	}
+	return statistics.Measured{}, r.run(ctx, command, run)
+}
+
+// Stop ends the run under way and those waiting, without results, for good.
+func (r *Runner) Stop() error {
 	if r == nil {
-		return
+		return nil
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for _, e := range r.runs {
-		switch e.Status {
-		case "queued":
-			e.Status = "stopped"
-		case "running":
-			r.cancel()
-		}
+	if err := r.db.Statistics.StopBenchmarkRuns(r.ctx); err != nil {
+		return err
 	}
+	if r.cancel != nil {
+		r.cancel()
+	}
+	return nil
 }
 
 // Wait returns once no run is under way.
@@ -326,7 +337,8 @@ func (r *Runner) run(ctx context.Context, command string, run Run) error {
 	for _, result := range results {
 		// A tool may shorten the model's ID; the run knows it.
 		result.Model, result.Provider = run.Model, provenance.ProviderRadiance
-		if _, err := r.db.Statistics.AddBenchmark(ctx, result); err != nil {
+		// Kept even as Studio stops, or the run would start again and record the first ones twice.
+		if _, err := r.db.Statistics.AddBenchmark(context.WithoutCancel(ctx), result); err != nil {
 			return err
 		}
 	}

@@ -223,7 +223,8 @@ func TestEveryPlaceThatNamesAModelIsDeclared(t *testing.T) {
 
 // kept are the columns named for a model or LoRAs that keep the name they were given, with why.
 var kept = map[string]string{
-	"benchmarks.model": "a benchmark says what it measured",
+	"benchmark_runs.model": "a waiting run keeps what it was asked for",
+	"benchmarks.model":     "a benchmark says what it measured",
 	// A run waiting for its LoRAs to install runs on what it was asked for, as a waiting job does.
 	"civitai_runs.loras":       "a waiting run keeps what it was asked for",
 	"civitai_runs.model":       "a waiting run keeps what it was asked for",

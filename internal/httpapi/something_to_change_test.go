@@ -29,6 +29,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiancefake"
+	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/jobs"
@@ -82,11 +83,20 @@ func (s *somethingToChange) state(t *testing.T) (now state) {
 	}
 	now.sent, now.restarts = s.sent.Load(), s.restarts.Load()
 	var runs []string
-	for _, run := range s.benchmarks.Status().Runs {
+	for _, run := range benchmarkRuns(t, s.DB) {
 		runs = append(runs, run.Status)
 	}
 	now.held = fmt.Sprint(s.Queue.Paused(), runs, s.updates.Status().State)
 	return now
+}
+
+func benchmarkRuns(t *testing.T, db *store.Store) []statistics.BenchmarkRun {
+	t.Helper()
+	runs, err := db.Statistics.BenchmarkRuns(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return runs
 }
 
 // ask fills in the fleet file's version, which each change to it moves on.
@@ -179,7 +189,7 @@ func newSomethingToChange(t *testing.T) *somethingToChange {
 			t.Fatal(err)
 		}
 	}
-	for deadline := time.Now().Add(5 * time.Second); s.benchmarks.Status().Runs[1].Status != "running"; time.Sleep(time.Millisecond) {
+	for deadline := time.Now().Add(5 * time.Second); benchmarkRuns(t, f.DB)[1].Status != "running"; time.Sleep(time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatal("the benchmark never ran")
 		}

@@ -91,7 +91,8 @@ func TestBenchmarkRunnerRecordsTheToolsResults(t *testing.T) {
 	}
 	runner.Wait()
 	results, err := f.DB.Statistics.Benchmarks(t.Context(), "", "chat")
-	if status := runner.Status(); err != nil || len(results) != 1 || len(status.Runs) != 1 || status.Runs[0].Status != "done" {
+	status, problem := runner.Status(t.Context())
+	if err != nil || problem != nil || len(results) != 1 || len(status.Runs) != 1 || status.Runs[0].Status != "done" {
 		t.Fatalf("results %+v, status %+v, %v", results, status, err)
 	}
 }
@@ -134,7 +135,7 @@ func TestRunAllBenchmarksQueuesWhatFitsTheModel(t *testing.T) {
 	client := radiance.New(upstream.URL, "")
 	runner := benchmark.NewRunner(t.Context(), f.DB, client, upstream.URL, "", nil)
 	t.Cleanup(runner.Wait)
-	t.Cleanup(runner.Stop)
+	t.Cleanup(func() { _ = runner.Stop() })
 	api := httpapi.API{DB: f.DB, Radiance: client, Benchmarks: runner}
 	run := func(model string) (benchmark.Status, error) {
 		got, err := api.Admin().RunBenchmark(t.Context(), accounts.Account{ID: 1, Role: accounts.Administrator, Access: accounts.Access{AllModels: true}}, benchmark.Request{Model: model, Quick: true})
