@@ -151,3 +151,31 @@ func TestTheEndPictureIsTheLastShots(t *testing.T) {
 		}
 	}
 }
+
+// A label is read however a writer dresses it, and a section from a field of its own only where the prompt lacks it.
+func TestSectionedReadsSectionsWhereverTheyAreGiven(t *testing.T) {
+	t.Parallel()
+	description, sound, music := "integrated_multimodal_description: [Shot 1] Live-action, she walks.", "overall_soundscape: Waves.", "non_diegetic_music: N/A"
+	for name, c := range map[string]struct {
+		prompt string
+		fields map[string]string
+		want   string
+	}{
+		"as asked":              {clip, nil, clip},
+		"prompt over a field":   {clip, map[string]string{"overall_soundscape": "Gulls."}, clip},
+		"bold":                  {"**integrated_multimodal_description:** [Shot 1] Live-action, she walks.\n\n**overall_soundscape**: Waves.\n\n**non_diegetic_music:** N/A", nil, clip},
+		"headings":              {"## integrated_multimodal_description: [Shot 1] Live-action, she walks.\n\n## overall_soundscape: Waves.\n\n## non_diegetic_music: N/A", nil, clip},
+		"another case":          {"Integrated Multimodal Description: [Shot 1] Live-action, she walks.\n\nOverall_Soundscape: Waves.\n\nNon-Diegetic Music: N/A", nil, clip},
+		"two fields":            {description, map[string]string{"overall_soundscape": "Waves.", "non_diegetic_music:": "N/A"}, clip},
+		"a field with a label":  {description, map[string]string{"overall_soundscape": sound, "non_diegetic_music": music}, clip},
+		"a field with two":      {description, map[string]string{"Overall Soundscape": "Waves.\n\n" + music}, clip},
+		"a field in the middle": {description + "\n\n" + music, map[string]string{"overall_soundscape": "Waves."}, clip},
+		"no prompt":             {"", map[string]string{"integrated_multimodal_description": "[Shot 1] Live-action, she walks.", "overall_soundscape": "Waves.", "non_diegetic_music": "N/A"}, clip},
+		"left out":              {description, map[string]string{"overall_soundscape": "", "summary": "She walks."}, description},
+		"words, not a label":    {description + " The overall soundscape: waves.", nil, description + " The overall soundscape: waves."},
+	} {
+		if got := Sectioned(c.prompt, c.fields); got != c.want {
+			t.Errorf("%s: got %q, want %q", name, got, c.want)
+		}
+	}
+}

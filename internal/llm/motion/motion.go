@@ -5,6 +5,7 @@ package motion
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"regexp"
@@ -273,7 +274,7 @@ func (b Brief) Instruction() string {
 	add(target.LeadLoRAs(b.LeadLoRAs))
 	add(target.Strengths(b.Model, b.Strengths))
 	add(b.Approach)
-	shape := `{"prompt": "<the prompt>", "summary": "<6 to 12 words naming the action and camera move>"`
+	shape := `{"prompt": "` + promptSlot(b.Prompting) + `", "summary": "<6 to 12 words naming the action and camera move>"`
 	if len(b.OfferedLoRAs) > 0 {
 		shape += `, "loras": ["<ID>"]`
 	}
@@ -314,6 +315,15 @@ func (b Brief) Instruction() string {
 	add(taste.Never(b.Never))
 	add(b.guide())
 	return prompts.Lines(parts...)
+}
+
+// promptSlot stands for the prompt in the shape of a reply. A sectioned one's labels read as fields of their own, so
+// it says that they all go in this one.
+func promptSlot(p models.Prompting) string {
+	if Structured(p) {
+		return "<all three sections>"
+	}
+	return "<the prompt>"
 }
 
 // gaze keeps eyes, and any words, off the camera.
@@ -594,10 +604,49 @@ type Written struct {
 	// Open is the writer's word that the person's instruction leaves what happens open.
 	Open answer `json:"open,omitempty"`
 	// By is the text model that wrote it.
-	By     string `json:"-"`
+	By string `json:"-"`
+	// fields are the reply's other fields that hold text, as a sectioned prompt's sections may be among them
+	// (h3.Sectioned).
+	fields map[string]string
 	usable bool
 	// faulted is a prompt found to have more wrong with it than what it leaves out.
 	faulted bool
+}
+
+// UnmarshalJSON reads a reply whose prompt is text, or an object of its sections.
+func (w *Written) UnmarshalJSON(data []byte) error {
+	type plain Written
+	reply := struct {
+		*plain
+		Prompt json.RawMessage `json:"prompt"`
+	}{plain: (*plain)(w)}
+	if err := json.Unmarshal(data, &reply); err != nil {
+		return err
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return err
+	}
+	w.Prompt, w.fields = "", map[string]string{}
+	if len(reply.Prompt) > 0 && reply.Prompt[0] == '{' {
+		if err := json.Unmarshal(reply.Prompt, &w.fields); err != nil {
+			return err
+		}
+		if h3.Sectioned("", w.fields) == "" {
+			return errors.New("the prompt is an object without a section")
+		}
+		return nil
+	}
+	for name, value := range fields {
+		var text string
+		if json.Unmarshal(value, &text) == nil {
+			w.fields[name] = text
+		}
+	}
+	if len(reply.Prompt) == 0 {
+		return nil
+	}
+	return json.Unmarshal(reply.Prompt, &w.Prompt)
 }
 
 // events are things that happen, read from whatever a writer answers with, as an answer about a prompt is
@@ -724,6 +773,7 @@ func (b Brief) Check(w *Written) string {
 	}
 	w.Open = w.Open && answer(b.undecided())
 	if Structured(b.Prompting) {
+		text = h3.Sectioned(text, w.fields)
 		at := 0
 		for _, label := range h3.Labels {
 			i := strings.Index(text[at:], label)

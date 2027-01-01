@@ -170,7 +170,9 @@ func Write[T any](ctx context.Context, messages []radiance.ChatMessage, ask func
 				"length", len(reply))
 			return answer, "", ErrUnusable
 		}
-		slog.Info("A text model's first reply was sent back", "job", Job(ctx), "trace", radiance.Trace(ctx), "model", trace.model, "problem", logged(problem))
+		fields, cut := shape(cleaned)
+		slog.Info("A text model's first reply was sent back", "job", Job(ctx), "trace", radiance.Trace(ctx), "model", trace.model, "problem", logged(problem),
+			"fields", fields, "length", len(cleaned), "cutShort", cut)
 		messages = append(messages, radiance.ChatMessage{Role: "assistant", Content: cleaned},
 			radiance.ChatMessage{Role: "user", Content: problem + " Reply again with only the JSON object asked for."})
 	}
