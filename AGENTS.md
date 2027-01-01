@@ -2,7 +2,7 @@
 
 ## Scope
 
-- Studio is a Go binary (`cmd/`, `internal/`) embedding a Solid 2 web app (`frontend/`) and compiled-in plugins, for media made with [Radiance](https://codeberg.org/StillDeadcode/radiance).
+- Studio is a Go binary (`cmd/`, `internal/`) embedding a Solid 2 web app (`frontend/`) and compiled-in plugins, for media made with [Radiance](https://radiance.stilldeadco.de/).
 - Start from [`docs/architecture.md`](docs/architecture.md).
 - Before web work, read `frontend/AGENTS.md` and the Owner's Rules in `frontend/DESIGN.md`.
 - Opening comments hold the owner's decisions; read before editing `internal/assistant`, `internal/config`, `internal/llm`, `internal/plugin` (plugins, routes, tools), `internal/queue` (limits, retries, fallbacks), `internal/safety`, `internal/plugins/chat`, `internal/plugins/mcp`, `.github/workflows/`.

@@ -57,7 +57,7 @@ export default function About() {
           <Link href="https://github.com/github/mona-sans">GitHub</Link>
         </Row>
         <Row label="Radiance" hint="Runs the image, video and text models.">
-          <Link href="https://codeberg.org/StillDeadcode/radiance">Codeberg</Link>
+          <Link href="https://radiance.stilldeadco.de/">Website</Link>
         </Row>
         <Row label="VCTK Corpus" hint="The starter voices, under CC BY 4.0, converted to MP3.">
           <Link href="https://datashare.ed.ac.uk/handle/10283/3443">Edinburgh</Link>
