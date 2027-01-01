@@ -51,28 +51,23 @@ test("A fleet file Radiance hasn't loaded offers Reload until it has", async ({ 
     stale = false;
     return route.fulfill({ status: 204 });
   });
-  await open(page, "/administration/radiance");
+  await open(page, "/administration/workers");
   const notice = page.getByRole("status").filter({ hasText: "Radiance needs a reload" });
   // A phone's Administration shows its own over the shell's, which shows first and is then covered.
   const shownIn = isPhone(page)
-    ? page.getByRole("dialog", { name: "Radiance", exact: true }).getByRole("status")
+    ? page.getByRole("dialog", { name: "Workers", exact: true }).getByRole("status")
     : notice;
   await shownIn.getByRole("button", { name: "Reload", exact: true }).click();
   await expect(notice).toHaveCount(0);
-  // Radiance's own page holds its file and its reload.
+  // Workers holds Radiance's file and its reload.
   await page.getByRole("button", { name: "More", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: /radiance\.yaml/ })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: /^Reload Radiance/ })).toBeVisible();
 });
 
-test("Upkeep keeps each task with its hours and how it stands @shared", async ({ page }) => {
-  const saved = () =>
-    page.waitForResponse(
-      (r) =>
-        r.request().method() === "PUT" &&
-        new URL(r.url()).pathname.startsWith("/api/admin/settings/background.captions-window") &&
-        r.ok(),
-    );
+test("Upkeep keeps each task with how it stands, and one set of hours for all @shared", async ({
+  page,
+}) => {
   await page.route("**/api/admin/gallery/descriptions", async (route) => {
     const response = await route.fetch();
     const tasks = [
@@ -86,18 +81,7 @@ test("Upkeep keeps each task with its hours and how it stands @shared", async ({
     .filter({ has: page.getByRole("heading", { name: "Titles & Captions", exact: true }) });
   await expect(box.getByText("12 waiting until 01:00, or until Studio is idle.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Run Catch Up", exact: true })).toBeEnabled();
-  // Unset, a task keeps Upkeep's hours; a start alone makes a span, and Use Default puts it back.
-  const hours = box.locator("[data-slot=select]");
-  await expect(hours).toHaveText(/Default · 01:00 – 07:00/);
-  await hours.getByRole("button").click();
-  let done = saved();
-  await page.getByRole("option", { name: "22:30", exact: true }).click();
-  expect((await done).request().postDataJSON()).toEqual({ value: "22:30-04:30" });
-  await expect(hours).toHaveCount(2);
-  done = saved();
-  await box.getByRole("button", { name: "Use Default", exact: true }).click();
-  await done;
-  await expect(hours).toHaveCount(1);
+  await expect(page.getByText("Hours", { exact: true })).toHaveCount(1);
 });
 
 test("Upkeep's groups run A–Z, then the one that only acts @shared", async ({ page }) => {

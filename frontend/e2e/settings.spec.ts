@@ -19,7 +19,8 @@ const SECTIONS = [
   ["administration/generation", "Generation"],
   ["administration/workers", "Workers"],
   ["administration/usage", "Usage"],
-  ["administration/radiance", "Radiance"],
+  // Workers took Radiance's page in, and its address still lands there.
+  ["administration/radiance", "Workers"],
   ["administration/performance", "Performance"],
   ["administration/upkeep", "Upkeep"],
   ["settings/shortcuts", "Keyboard Shortcuts"],
@@ -406,7 +407,7 @@ test("Groups creates, edits and deletes an access group @shared", async ({ page,
   await request.delete(`/api/admin/groups/${(await other.json()).id}`);
 });
 
-test("Workers shows its services, Pause Dream and Pause Generations, unfinished work and a way to Radiance's models @shared", async ({
+test("Workers shows its services, Pause Dream and Pause Generations, unfinished work and Radiance's cards and figures @shared", async ({
   page,
 }) => {
   await open(page, "/administration/workers");
@@ -421,6 +422,15 @@ test("Workers shows its services, Pause Dream and Pause Generations, unfinished 
   await expect(page.getByRole("heading", { name: "Running", exact: true })).toBeVisible();
   // Pausing a service would hold every other spec's work, so this only finds the control.
   await expect(page.getByRole("button", { name: "Pause Images", exact: true })).toBeVisible();
+  // Under the work, its boxes run A–Z.
+  const boxes = await page
+    .getByRole("dialog", { name: "Administration", exact: true })
+    .locator("h3:not(nav h3)")
+    .allTextContents();
+  const rest = boxes.slice(boxes.findIndex((name) => name.startsWith("Card 0")));
+  for (const name of ["Generations", "Models", "Radiance", "Services"])
+    expect(rest).toContain(name);
+  expect(rest).toEqual(rest.toSorted((a, b) => a.localeCompare(b, "en-AU")));
 });
 
 test("Performance runs a smoke test on each model chosen and lists the runs", async ({ page }) => {

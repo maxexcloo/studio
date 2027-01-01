@@ -53,9 +53,9 @@ test("Every section's title sits on one row, and its boxes at one left edge, too
     title: await place(heading("Settings", 2)),
     box: await place(heading("After You Like", 3)),
   };
-  await open(page, "/administration/workers");
-  expect((await place(heading("Workers", 2))).middle).toBe(alone.title.middle);
-  expect(await place(heading("Running", 3))).toEqual(alone.box);
+  await open(page, "/administration/generation");
+  expect((await place(heading("Generation", 2))).middle).toBe(alone.title.middle);
+  expect(await place(heading("Activity", 3))).toEqual(alone.box);
   await open(page, "/administration/templates");
   expect((await place(heading("Animate", 3))).x).toBe(alone.box.x);
 });

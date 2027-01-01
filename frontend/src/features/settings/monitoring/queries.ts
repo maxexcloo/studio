@@ -1,5 +1,5 @@
-// What Administration's Monitoring pages read and do: jobs, cards, performance, benchmarks and Radiance.
-import { useMutation, useQuery } from "@tanstack/solid-query";
+// What Administration's Monitoring pages read and do: jobs, performance, benchmarks and Radiance.
+import { keepPreviousData, useMutation, useQuery } from "@tanstack/solid-query";
 
 import { api } from "../../../api/client";
 import type { BenchmarkRequestInput } from "../../../api/types.gen";
@@ -9,8 +9,6 @@ import { queryClient } from "../../../queries/client/client";
 
 export const useAdminJobs = () =>
   useQuery(() => ({ ...settingsQueries.jobs(), select: (jobs) => jobs ?? [] }));
-
-export const useCards = () => useQuery(() => settingsQueries.cards());
 
 export const useAdminJobAction = () =>
   useMutation(() => ({
@@ -51,10 +49,11 @@ export const useServiceAction = () =>
 export const usePerformance = (days: () => number) =>
   useQuery(() => settingsQueries.performance(days()));
 
-/** Radiance's live fleet snapshot and recent /history series, refreshed every 5 s while visible. */
+/** Radiance's live fleet snapshot and recent /history series, refreshed every 5 s while visible; another window keeps what shows until it is read. */
 export const useRadianceHistory = (windowSeconds: () => number) =>
   useQuery(() => ({
     ...settingsQueries.radianceHistory(windowSeconds()),
+    placeholderData: keepPreviousData,
     refetchInterval: 5_000,
   }));
 

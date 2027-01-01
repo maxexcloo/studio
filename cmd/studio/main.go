@@ -7,6 +7,7 @@ import (
 	"bufio"
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -192,6 +193,9 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 			}
 		}
 		settings.Running = settings.File.Values(settings.List, stored)
+		if err := carrySaved(ctx, db, settings, stored); err != nil {
+			return err
+		}
 	}
 	db.Models.SetRoles(models.Roles(cfg.Models))
 	words, err := safety.Read(cfg.Safety.WordsFile)
@@ -486,6 +490,19 @@ func checkStored(ctx context.Context, settings *appsettings.Settings, dataDir st
 		return err
 	}
 	return checkPlugins(cfg, plugin.Services{PublicURL: cfg.Server.PublicURL})
+}
+
+// carrySaved names the settings that left the app but still run on a value it saved, and forgets such a
+// value once studio.yaml or the environment sets its key, so taking that out again means the default.
+func carrySaved(ctx context.Context, db *store.Store, settings *appsettings.Settings, stored map[string]json.RawMessage) error {
+	applying, done := settings.File.Saved(settings.List, stored)
+	for _, key := range applying {
+		slog.Warn("Studio runs on a value saved in the app for a setting only studio.yaml sets now; add it there", "setting", key, "value", string(stored[key]), "variable", config.EnvVar(key))
+	}
+	if len(done) == 0 {
+		return nil
+	}
+	return db.Settings.ForgetSettings(ctx, done)
 }
 
 // takeModels moves the model settings from before the roles onto Library's records, and names those

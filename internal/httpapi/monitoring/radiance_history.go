@@ -22,7 +22,7 @@ const (
 	maxHistoryPoints     = 240
 )
 
-// RadianceHistory is Administration › Monitoring › Radiance's telemetry snapshot and recent
+// RadianceHistory is Administration › Workers' telemetry snapshot of Radiance and recent
 // time-series from Radiance's HTTP /history endpoint.
 type RadianceHistory struct {
 	Available        bool                  `json:"available"`
