@@ -1,6 +1,7 @@
 package dream
 
 import (
+	"context"
 	"database/sql"
 	"io/fs"
 	"os"
@@ -9,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
+	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
 	"github.com/maxexcloo/studio/internal/plugins/dream/migrations"
 	"github.com/maxexcloo/studio/internal/plugins/dream/quality"
 	"github.com/maxexcloo/studio/internal/store"
@@ -22,18 +23,15 @@ import (
 func migratedBefore(t *testing.T, before string) (*store.Store, accounts.Account, fs.FS) {
 	t.Helper()
 	ctx := t.Context()
-	db, err := testsqlite.OpenAt(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	// 145 moves Taste's old cast into Dream's cards.
+	taste := testsqlite.Layer{Key: "taste", Migrate: func(ctx context.Context, db *store.Store) error {
+		return db.MigratePlugin(ctx, "taste", os.DirFS("../taste/migrations"))
+	}}
+	db, err := testsqlite.OpenLayered(ctx, filepath.Join(t.TempDir(), "studio.sqlite"), dreamtest.LibraryLayer, taste)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(db.Close)
-	if err := library.Migrate(ctx, db); err != nil {
-		t.Fatal(err)
-	}
-	// 145 moves Taste's old cast into Dream's cards.
-	if err := db.MigratePlugin(ctx, "taste", os.DirFS("../taste/migrations")); err != nil {
-		t.Fatal(err)
-	}
 	if err := db.MigratePlugin(ctx, "dream", testsqlite.MigrationsBefore(t, migrations.Files, before)); err != nil {
 		t.Fatal(err)
 	}

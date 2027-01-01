@@ -149,9 +149,17 @@ func openFrom(ctx context.Context, path string, bytes func() ([]byte, error)) (*
 // before is empty.
 func MigrationsBefore(t testing.TB, source fs.FS, before string) fs.FS {
 	t.Helper()
-	steps, err := database.Migrations(source)
+	set, err := migrationsBefore(source, before)
 	if err != nil {
 		t.Fatal(err)
+	}
+	return set
+}
+
+func migrationsBefore(source fs.FS, before string) (fs.FS, error) {
+	steps, err := database.Migrations(source)
+	if err != nil {
+		return nil, err
 	}
 	set := fstest.MapFS{}
 	for _, step := range steps {
@@ -159,14 +167,46 @@ func MigrationsBefore(t testing.TB, source fs.FS, before string) fs.FS {
 			set[step.Name] = &fstest.MapFile{Data: []byte(step.SQL)}
 		}
 	}
-	return set
+	return set, nil
+}
+
+// replayed holds, by the migration it stops before, a database DatabaseBefore replayed the history into.
+var replayed sync.Map // map[string]func() ([]byte, error)
+
+func bytesBefore(before string) ([]byte, error) {
+	load, _ := replayed.LoadOrStore(before, sync.OnceValues(func() ([]byte, error) {
+		dir, err := os.MkdirTemp("", "studio-template")
+		if err != nil {
+			return nil, err
+		}
+		defer os.RemoveAll(dir)
+		set, err := migrationsBefore(store.Schema, before)
+		if err != nil {
+			return nil, err
+		}
+		path := filepath.Join(dir, "studio.sqlite")
+		db, err := database.Open(context.Background(), path, "sqlite", set)
+		if err != nil {
+			return nil, err
+		}
+		db.Close()
+		return os.ReadFile(path)
+	}))
+	return load.(func() ([]byte, error))()
 }
 
 // DatabaseBefore makes a database holding statements and migrated only up to Studio's own migration
-// named before, and returns its path.
+// named before, and returns its path. The history is replayed once for each such migration and copied after.
 func DatabaseBefore(t testing.TB, before string, statements ...string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "studio.sqlite")
+	data, err := bytesBefore(before)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	db, err := database.Open(t.Context(), path, "sqlite", MigrationsBefore(t, store.Schema, before))
 	if err != nil {
 		t.Fatal(err)

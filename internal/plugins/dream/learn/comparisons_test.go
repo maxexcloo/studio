@@ -12,7 +12,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
@@ -127,6 +126,16 @@ func TestLoRACatalogueFailsClosed(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	rename := func(from, to string) {
+		t.Helper()
+		if err := db.Write(t.Context(), func(tx *sql.Tx) error {
+			_, err := tx.Exec("ALTER TABLE " + from + " RENAME TO " + to)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rename("library_items", "missing_items")
 	if got, err := s.LoRACatalogue(t.Context(), a, 1, []string{radiancefake.ImageModel}); err != nil || len(got) != 0 {
 		t.Fatalf("offered LoRAs without knowing which are uncensored: %v, %v", got, err)
 	}
@@ -134,9 +143,7 @@ func TestLoRACatalogueFailsClosed(t *testing.T) {
 	if got, err := s.LoRACatalogue(t.Context(), a, 1, []string{radiancefake.ImageModel}); err != nil || len(got) != 0 {
 		t.Fatalf("offered LoRAs without knowing which are unreviewed: %v, %v", got, err)
 	}
-	if err := library.Migrate(t.Context(), db); err != nil {
-		t.Fatal(err)
-	}
+	rename("missing_items", "library_items")
 	if got, err := s.LoRACatalogue(t.Context(), a, 1, []string{radiancefake.ImageModel}); err != nil || len(got[radiancefake.ImageModel]) == 0 {
 		t.Fatalf("an account with uncensored access lost its LoRAs: %v, %v", got, err)
 	}

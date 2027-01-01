@@ -11,7 +11,6 @@ import (
 
 	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/domains/domainstest"
-	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/library/templates"
 	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
@@ -84,9 +83,6 @@ func TestClipsStartFromLikedImagesOfRecentChats(t *testing.T) {
 func TestAClipsWriterChoosesAmongTheTickedModifiers(t *testing.T) {
 	t.Parallel()
 	g := dreamtest.NewShelf(t)
-	if err := library.Migrate(t.Context(), g.DB); err != nil {
-		t.Fatal(err)
-	}
 	picture := g.Image("a quiet pier", dreamtest.Star)
 	project := g.Add("dream_projects", map[string]any{"account_id": g.A.ID, "name": "Harbour", "description": "", "styles": "[]", "avoid": "", "enabled": 1, "options": `{"animationTheme":"Run after it."}`})
 	ticked := []templates.Template{{Name: "Handheld", Instruction: "The camera is handheld."}, {Name: "Music", Instruction: "Add a score."},

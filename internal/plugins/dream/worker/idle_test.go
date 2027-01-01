@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/events"
-	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
 	"github.com/maxexcloo/studio/internal/queue"
@@ -38,9 +37,6 @@ func TestDreamSaysItsQueuedCardsWaitForPeople(t *testing.T) {
 			t.Parallel()
 			ctx := t.Context()
 			db, a := dreamtest.ScreenStore(t)
-			if err := library.Migrate(ctx, db); err != nil {
-				t.Fatal(err)
-			}
 			g := dreamtest.Shelf{T: t, DB: db, A: a}
 			status := core.Learning
 			if c.before != "" {
@@ -105,9 +101,6 @@ func TestTheKindFurthestBehindGoesFirst(t *testing.T) {
 func furthestBehind(t *testing.T, written, rests bool, unseen int, why string) {
 	ctx := t.Context()
 	db, a := dreamtest.ScreenStore(t)
-	if err := library.Migrate(ctx, db); err != nil {
-		t.Fatal(err)
-	}
 	g := dreamtest.Shelf{T: t, DB: db, A: a}
 	g.Exec(`INSERT INTO dream_accounts(account_id,paused,status,error,settings) VALUES (?,0,'learning','','{"mixComparisons":0,"pauseAfterUnseenVideos":1}')`, a.ID)
 	now := time.Now().UnixMilli()
@@ -176,9 +169,6 @@ func TestDreamSaysWhyNoKindHasAnythingToMake(t *testing.T) {
 			t.Parallel()
 			ctx := t.Context()
 			db, a := dreamtest.ScreenStore(t)
-			if err := library.Migrate(ctx, db); err != nil {
-				t.Fatal(err)
-			}
 			g := dreamtest.Shelf{T: t, DB: db, A: a}
 			g.Exec(`INSERT INTO dream_accounts(account_id,paused,status,error,settings) VALUES (?,0,'learning','','{"mixComparisons":100,"pauseAfterUnseenVideos":1}')`, a.ID)
 			videos := 0

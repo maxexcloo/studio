@@ -14,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
@@ -332,9 +331,6 @@ func TestSuggestionsAskOnlyWithRoomAndKeepWhatWasWritten(t *testing.T) {
 	ctx := t.Context()
 	services, a, sent := dreamtest.FakeChat(t, "resident", `{"field":"avoid","text":"boats","why":"They keep appearing"}`, "I'm sorry, but I can't help with that request.")
 	s := New(&core.Service{Services: services})
-	if err := library.Migrate(ctx, s.Store); err != nil {
-		t.Fatal(err)
-	}
 	proposals := core.NewScheduler()
 	s.Proposals, s.Enabled, s.Publish = &proposals, func(string) bool { return false }, func(int64, string, any) error { return nil }
 	count := func(status string) (n int) {

@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/events"
-	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
@@ -225,9 +224,6 @@ func TestDreamResumesWhenAConfiguredModelReturns(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamtest.DreamStore(t)
-	if err := library.Migrate(ctx, db); err != nil {
-		t.Fatal(err)
-	}
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `INSERT INTO dream_accounts(account_id,paused,status,error,settings)
 			VALUES (?,0,'failed','No Model for Dream','{"mixComparisons":0}')`, a.ID)
@@ -285,9 +281,6 @@ func TestDreamLoadsNothingWhilePeoplesWorkRuns(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamtest.DreamStore(t)
-	if err := library.Migrate(ctx, db); err != nil {
-		t.Fatal(err)
-	}
 	other, err := db.Accounts.SignIn(ctx, "fixture-other", "Other", false)
 	if err != nil {
 		t.Fatal(err)
@@ -326,9 +319,6 @@ func TestDreamWaitsWhilePeoplesWorkIsQueued(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamtest.DreamStore(t)
-	if err := library.Migrate(ctx, db); err != nil {
-		t.Fatal(err)
-	}
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO dream_accounts(account_id,paused,status,error,settings)
 			VALUES (?,0,'learning','','{"mixComparisons":0}')`, a.ID); err != nil {
@@ -462,9 +452,6 @@ func TestSeveralCardsGenerateAtOnceBesideOwnWork(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamtest.ScreenStore(t)
-	if err := library.Migrate(ctx, db); err != nil {
-		t.Fatal(err)
-	}
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO dream_accounts(account_id,paused,status,error,settings)
 			VALUES (?,0,'learning','','{"mixComparisons":0}')`, a.ID); err != nil {
@@ -707,9 +694,6 @@ func TestNothingIsMadeInPlaceOfAnUnwrittenIdea(t *testing.T) {
 			t.Parallel()
 			ctx := t.Context()
 			db, a := dreamtest.ScreenStore(t)
-			if err := library.Migrate(ctx, db); err != nil {
-				t.Fatal(err)
-			}
 			if err := db.Write(ctx, func(tx *sql.Tx) error {
 				if _, err := tx.ExecContext(ctx, `INSERT INTO dream_accounts(account_id,paused,status,error,settings)
 					VALUES (?,0,'learning','','{"mixComparisons":30}')`, a.ID); err != nil {

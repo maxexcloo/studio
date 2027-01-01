@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
@@ -43,9 +42,6 @@ func TestNeverReachesEveryDreamWriter(t *testing.T) {
 
 	services, b, sent := dreamtest.FakeChat(t, "resident", dreamtest.H3Reply)
 	s := New(&core.Service{Services: services})
-	if err := library.Migrate(ctx, s.Store); err != nil {
-		t.Fatal(err)
-	}
 	c := wire.Card{Kind: "video", Source: "explore", Prompt: "A woman runs.", Inputs: json.RawMessage(`{"model":"h3"}`), Clip: wire.ClipWriting{Excluded: []string{"hats", "music"}}}
 	s.writer.WriteClip(ctx, b, &c, map[string]capability.Set{"h3": {Kind: "video", Audio: true}}, 8, "sometimes")
 	// H3's own section labels, such as its music line, are not what the clip shows.

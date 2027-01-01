@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/events"
-	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
@@ -36,9 +35,6 @@ func newSettleFixture(t *testing.T, job jobs.Job, reruns, paused int) *settleFix
 	t.Helper()
 	ctx, stop := context.WithCancel(t.Context())
 	db, a := dreamtest.ScreenStore(t)
-	if err := library.Migrate(ctx, db); err != nil {
-		t.Fatal(err)
-	}
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO dream_accounts(account_id,paused,status,settings) VALUES (?,?,'learning','{"mixComparisons":0}')`, a.ID, paused); err != nil {
 			return err

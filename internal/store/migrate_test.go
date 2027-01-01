@@ -1,6 +1,7 @@
 package store_test
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"maps"
@@ -36,6 +37,27 @@ func migrationSets(t *testing.T) map[string]string {
 func scopes(sets map[string]string) []string {
 	first := []string{"library", "taste"}
 	return append(first, slices.DeleteFunc(slices.Sorted(maps.Keys(sets)), func(scope string) bool { return slices.Contains(first, scope) })...)
+}
+
+// everyTable opens a store with each plugin's tables too, for tests that only read the schema: it is migrated once
+// and copied for each.
+func everyTable(t *testing.T) *store.Store {
+	t.Helper()
+	sets := migrationSets(t)
+	plugins := testsqlite.Layer{Key: "every plugin", Migrate: func(ctx context.Context, db *store.Store) error {
+		for _, scope := range scopes(sets) {
+			if err := db.MigratePlugin(ctx, scope, os.DirFS(sets[scope])); err != nil {
+				return err
+			}
+		}
+		return nil
+	}}
+	db, err := testsqlite.OpenLayered(t.Context(), filepath.Join(t.TempDir(), "studio.sqlite"), plugins)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
+	return db
 }
 
 func TestMigrationNamesIncrease(t *testing.T) {
@@ -116,7 +138,7 @@ func TestEachTableHasOneOwner(t *testing.T) {
 }
 
 // A new database starts from each set's baseline and an older one replays the history the baseline
-// folds in, so both must end with the same schema, records and first rows.
+// folds in, so both must end with the same schema, records and first rows. Neither is a copy.
 func TestBaselinesMatchTheirHistory(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
@@ -139,7 +161,13 @@ func TestBaselinesMatchTheirHistory(t *testing.T) {
 		}
 		return db
 	}
-	fresh, replayed := open(filepath.Join(t.TempDir(), "studio.sqlite")), open(testsqlite.DatabaseBefore(t, all))
+	history := filepath.Join(t.TempDir(), "studio.sqlite")
+	db, err := database.Open(ctx, history, "sqlite", testsqlite.MigrationsBefore(t, store.Schema, all))
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	fresh, replayed := open(filepath.Join(t.TempDir(), "studio.sqlite")), open(history)
 	compare := func(scope string) {
 		t.Helper()
 		got, want := contents(t, fresh), contents(t, replayed)
@@ -223,17 +251,7 @@ func contents(t *testing.T, db *store.Store) map[string]string {
 func TestDeletesSearchReferencesByIndex(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	sets := migrationSets(t)
-	for _, scope := range scopes(sets) {
-		if err := db.MigratePlugin(ctx, scope, os.DirFS(sets[scope])); err != nil {
-			t.Fatal(err)
-		}
-	}
+	db := everyTable(t)
 	for _, statement := range []string{"DELETE FROM media WHERE id=1", "DELETE FROM dream_cards WHERE id=1"} {
 		rows, err := db.ReadDB.QueryContext(ctx, "EXPLAIN QUERY PLAN "+statement)
 		if err != nil {

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/events"
@@ -117,8 +118,7 @@ func (v *videoFleet) models() []string {
 
 func newVideoQueue(t *testing.T, fleet *videoFleet) (*queue.Queue, accounts.Account) {
 	t.Helper()
-	server := httptest.NewServer(fleet)
-	t.Cleanup(server.Close)
+	client := radiance.New("http://radiance", "").Via(httptest.NewTestServer(t, fleet).Client().Transport)
 	ctx, cancel := context.WithCancel(t.Context())
 	dir := t.TempDir()
 	db, err := testsqlite.OpenAt(ctx, filepath.Join(dir, "studio.db"))
@@ -130,7 +130,7 @@ func newVideoQueue(t *testing.T, fleet *videoFleet) (*queue.Queue, accounts.Acco
 	if err != nil {
 		t.Fatal(err)
 	}
-	q := queue.New(ctx, db, files, hub, provider.Radiance(db, files, radiance.New(server.URL, ""), time.Millisecond))
+	q := queue.New(ctx, db, files, hub, provider.Radiance(db, files, client, time.Millisecond))
 	t.Cleanup(func() {
 		cancel()
 		q.Wait()
@@ -222,31 +222,33 @@ func TestAFailedVideoRecoversByItsCause(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			q, a := newVideoQueue(t, test.fleet)
-			q.AutoRetry(10*time.Millisecond, 1)
-			job, err := q.Admit(t.Context(), a, jobs.Job{Kind: "video", Model: "first", Request: []byte(
-				`{"prompt":"a gum tree","seed":7,"seconds":2,"loras":["bark:0.8"],"negative_prompt":"blur","guidance_scale":4,"size":"1280x720"}`)})
-			if err != nil {
-				t.Fatal(err)
-			}
-			end, results := last(t, q, a, job)
-			if got := test.fleet.models(); !slices.Equal(got, test.ran) || results != test.results || end.Error != test.error {
-				t.Fatalf("ran on %v with %d results and error %q, want %v, %d and %q", got, results, end.Error, test.ran, test.results, test.error)
-			}
-			if end.Model == "first" {
-				return
-			}
-			if end.Fallback != "Switched from First after a failure" {
-				t.Errorf("the switched job says %q", end.Fallback)
-			}
-			// What was asked goes with the job; what the new model wouldn't take stays behind.
-			test.fleet.mu.Lock()
-			defer test.fleet.mu.Unlock()
-			sent := test.fleet.sent[len(test.fleet.sent)-1]
-			delete(sent, "model")
-			if got, _ := json.Marshal(sent); string(got) != `{"loras":["bark:0.8"],"prompt":"a gum tree","seconds":2,"seed":7,"target":{"aspect_ratio":"16:9","short_edge":720}}` {
-				t.Errorf("the switched job sent %s", got)
-			}
+			synctest.Test(t, func(t *testing.T) {
+				q, a := newVideoQueue(t, test.fleet)
+				q.AutoRetry(10*time.Millisecond, 1)
+				job, err := q.Admit(t.Context(), a, jobs.Job{Kind: "video", Model: "first", Request: []byte(
+					`{"prompt":"a gum tree","seed":7,"seconds":2,"loras":["bark:0.8"],"negative_prompt":"blur","guidance_scale":4,"size":"1280x720"}`)})
+				if err != nil {
+					t.Fatal(err)
+				}
+				end, results := last(t, q, a, job)
+				if got := test.fleet.models(); !slices.Equal(got, test.ran) || results != test.results || end.Error != test.error {
+					t.Fatalf("ran on %v with %d results and error %q, want %v, %d and %q", got, results, end.Error, test.ran, test.results, test.error)
+				}
+				if end.Model == "first" {
+					return
+				}
+				if end.Fallback != "Switched from First after a failure" {
+					t.Errorf("the switched job says %q", end.Fallback)
+				}
+				// What was asked goes with the job; what the new model wouldn't take stays behind.
+				test.fleet.mu.Lock()
+				defer test.fleet.mu.Unlock()
+				sent := test.fleet.sent[len(test.fleet.sent)-1]
+				delete(sent, "model")
+				if got, _ := json.Marshal(sent); string(got) != `{"loras":["bark:0.8"],"prompt":"a gum tree","seconds":2,"seed":7,"target":{"aspect_ratio":"16:9","short_edge":720}}` {
+					t.Errorf("the switched job sent %s", got)
+				}
+			})
 		})
 	}
 }
@@ -290,25 +292,27 @@ func TestAFinishedVideoIsDownloadedAgainOnlyWhenTheConnectionDrops(t *testing.T)
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			fleet := &videoFleet{download: test.download(t)}
-			q, a := newVideoQueue(t, fleet)
-			q.AutoRetry(time.Millisecond, 1)
-			q.SetSaveDelays(time.Millisecond, time.Millisecond)
-			job, err := q.Admit(t.Context(), a, jobs.Job{Kind: "video", Model: "first", Request: []byte(`{"prompt":"a gum tree"}`)})
-			if err != nil {
-				t.Fatal(err)
-			}
-			end, results := last(t, q, a, job)
-			fleet.mu.Lock()
-			downloads := fleet.downloads
-			fleet.mu.Unlock()
-			if renders := len(fleet.models()); renders != 1 || downloads != test.downloads || results != test.results || end.Error != test.error {
-				t.Fatalf("%d renders, %d downloads, %d results and error %q, want 1, %d, %d and %q",
-					renders, downloads, results, end.Error, test.downloads, test.results, test.error)
-			}
-			if failures := q.Streak("first"); failures != 0 {
-				t.Errorf("the model counts %d failures, none its own", failures)
-			}
+			synctest.Test(t, func(t *testing.T) {
+				fleet := &videoFleet{download: test.download(t)}
+				q, a := newVideoQueue(t, fleet)
+				q.AutoRetry(time.Millisecond, 1)
+				q.SetSaveDelays(time.Millisecond, time.Millisecond)
+				job, err := q.Admit(t.Context(), a, jobs.Job{Kind: "video", Model: "first", Request: []byte(`{"prompt":"a gum tree"}`)})
+				if err != nil {
+					t.Fatal(err)
+				}
+				end, results := last(t, q, a, job)
+				fleet.mu.Lock()
+				downloads := fleet.downloads
+				fleet.mu.Unlock()
+				if renders := len(fleet.models()); renders != 1 || downloads != test.downloads || results != test.results || end.Error != test.error {
+					t.Fatalf("%d renders, %d downloads, %d results and error %q, want 1, %d, %d and %q",
+						renders, downloads, results, end.Error, test.downloads, test.results, test.error)
+				}
+				if failures := q.Streak("first"); failures != 0 {
+					t.Errorf("the model counts %d failures, none its own", failures)
+				}
+			})
 		})
 	}
 }
@@ -316,28 +320,30 @@ func TestAFinishedVideoIsDownloadedAgainOnlyWhenTheConnectionDrops(t *testing.T)
 // A model without the memory to load keeps its retries where no other model can take the job.
 // Not parallel, as it shortens refusalDelay.
 func TestAnUnloadedVideoOnlyItsModelTakesRetriesThere(t *testing.T) {
-	delay := *queue.RefusalDelay
-	*queue.RefusalDelay = time.Millisecond
-	t.Cleanup(func() { *queue.RefusalDelay = delay })
-	fleet := &videoFleet{refuse: func(string) (int, string) {
-		return 503, `{"error":{"message":"no room","code":"insufficient_memory"}}`
-	}}
-	q, a := newVideoQueue(t, fleet)
-	q.AutoRetry(10*time.Millisecond, 1)
-	q.SetPrepare(func(_ context.Context, _ accounts.Account, job *jobs.Job, _ map[string]json.RawMessage) error {
-		if job.Model != "first" {
-			return failures.ErrInvalidJob
+	synctest.Test(t, func(t *testing.T) {
+		delay := *queue.RefusalDelay
+		*queue.RefusalDelay = time.Millisecond
+		t.Cleanup(func() { *queue.RefusalDelay = delay })
+		fleet := &videoFleet{refuse: func(string) (int, string) {
+			return 503, `{"error":{"message":"no room","code":"insufficient_memory"}}`
+		}}
+		q, a := newVideoQueue(t, fleet)
+		q.AutoRetry(10*time.Millisecond, 1)
+		q.SetPrepare(func(_ context.Context, _ accounts.Account, job *jobs.Job, _ map[string]json.RawMessage) error {
+			if job.Model != "first" {
+				return failures.ErrInvalidJob
+			}
+			return nil
+		})
+		job, err := q.Admit(t.Context(), a, jobs.Job{Kind: "video", Model: "first", Request: []byte(`{"prompt":"a gum tree"}`)})
+		if err != nil {
+			t.Fatal(err)
 		}
-		return nil
+		want := slices.Repeat([]string{"first"}, 2*(queue.RefusalTries+1))
+		if end, _ := last(t, q, a, job); !slices.Equal(fleet.models(), want) || end.Status != "failed" {
+			t.Fatalf("ran on %v and ended %s", fleet.models(), end.Status)
+		}
 	})
-	job, err := q.Admit(t.Context(), a, jobs.Job{Kind: "video", Model: "first", Request: []byte(`{"prompt":"a gum tree"}`)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := slices.Repeat([]string{"first"}, 2*(queue.RefusalTries+1))
-	if end, _ := last(t, q, a, job); !slices.Equal(fleet.models(), want) || end.Status != "failed" {
-		t.Fatalf("ran on %v and ended %s", fleet.models(), end.Status)
-	}
 }
 
 // localVideo stands for a cloud provider that offers a job's request to a local model.
