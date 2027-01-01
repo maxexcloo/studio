@@ -3,11 +3,13 @@ package generate
 import (
 	"time"
 
+	"github.com/maxexcloo/studio/internal/llm/ideas"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/projects"
 	"github.com/maxexcloo/studio/internal/plugins/dream/writer"
 	"github.com/maxexcloo/studio/internal/store/characters"
+	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // history fills in what the writer learns from the account's taste and Dream's latest work.
@@ -32,7 +34,7 @@ func (b builder) history(w *writer.Writing) error {
 		}
 	}
 	if w.Recent, err = core.Column(b.ctx, b.tx, `SELECT prompt FROM dream_cards WHERE account_id=? AND source IN ('explore','taste','project','steer','comparison')
-		AND status!='withdrawn' ORDER BY id DESC LIMIT ?`, b.account.ID, writer.RecentIdeas); err != nil {
+		AND status!='withdrawn' ORDER BY id DESC LIMIT ?`, b.account.ID, ideas.RecentIdeas); err != nil {
 		return err
 	}
 	if w.Project != nil {
@@ -42,7 +44,7 @@ func (b builder) history(w *writer.Writing) error {
 		if err != nil {
 			return err
 		}
-		w.Recent = core.Distinct(append(own, w.Recent...), writer.RecentIdeas)
+		w.Recent = wording.Distinct(append(own, w.Recent...), ideas.RecentIdeas)
 		if w.Sources, err = projects.SourceLines(b.ctx, b.tx, b.account.ID, w.Project.ID); err != nil {
 			return err
 		}
@@ -62,6 +64,6 @@ func (b builder) history(w *writer.Writing) error {
 	if err != nil {
 		return err
 	}
-	w.Disliked = core.Distinct(disliked, writer.RecentDisliked)
+	w.Disliked = wording.Distinct(disliked, writer.RecentDisliked)
 	return nil
 }

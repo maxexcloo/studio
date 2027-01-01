@@ -91,7 +91,7 @@ func TestWriterBriefTakesTheLatestChatNotes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	user := w.Messages(accounts.Account{}, "")[1].Content
+	user := w.Fresh(accounts.Account{}, "").Messages("")[1].Content
 	if !strings.Contains(user, "- More rainy streets\n- No text in images") || strings.Contains(user, "Loves trams") {
 		t.Errorf("the brief should carry the latest 2 notes: %s", user)
 	}
@@ -124,11 +124,11 @@ func TestDreamRespectsDislikesInClipsProblemsAndUsable(t *testing.T) {
 
 	// writing.problem rejects soft dislikes unless the project brief asks for them.
 	w := writer.Writing{Avoided: []string{"low angle"}}
-	if got := w.Problem("A low-angle shot of a cyclist."); !strings.Contains(got, `"low angle"`) {
+	if got := w.Fresh(accounts.Account{}, "").Problem("A low-angle shot of a cyclist."); !strings.Contains(got, `"low angle"`) {
 		t.Errorf("problem should reject soft-disliked phrase, got %q", got)
 	}
 	w.Project = &wire.Project{Brief: wire.Brief{Description: "Low angle street photography"}}
-	if got := w.Problem("A low-angle shot of a cyclist."); got != "" {
+	if got := w.Fresh(accounts.Account{}, "").Problem("A low-angle shot of a cyclist."); got != "" {
 		t.Errorf("project brief asking for a soft-disliked phrase should be allowed, got %q", got)
 	}
 
@@ -216,7 +216,7 @@ func TestDreamRespectsDislikesInClipsProblemsAndUsable(t *testing.T) {
 	}
 
 	// writing.problem rejects prompts that refer back to another prompt.
-	if got := (writer.Writing{}).Problem("The same woman from before walks along the pier."); !strings.Contains(got, "refers to another prompt") {
+	if got := (writer.Writing{}).Fresh(accounts.Account{}, "").Problem("The same woman from before walks along the pier."); !strings.Contains(got, "refers to another prompt") {
 		t.Errorf("writing.problem should reject RefersBack, got %q", got)
 	}
 }

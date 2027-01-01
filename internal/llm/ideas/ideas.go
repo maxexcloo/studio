@@ -8,6 +8,9 @@
 // writer: freshness comes from which of the person's own things a call is shown, from the digest of
 // what their recent work overuses, and from the choice among ideas. A step that falls back or fails
 // says so in the plan's Lost, never silently.
+//
+// What Dream makes with nobody asking is written here too: a new idea (Fresh), a picture from one the person
+// saved (Saved) and a character (NewPerson).
 package ideas
 
 import (

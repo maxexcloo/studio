@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	"github.com/maxexcloo/studio/internal/plugins/dream/projects"
@@ -43,7 +44,7 @@ func (b builder) steered() (wire.Card, error) {
 	if err != nil {
 		return wire.Card{}, err
 	}
-	if core.Excluded(prompt, b.steering.Phrases()) {
+	if taste.Excluded(prompt, b.steering.Phrases()) {
 		*b.dropSteers = true
 		return wire.Card{}, nil
 	}

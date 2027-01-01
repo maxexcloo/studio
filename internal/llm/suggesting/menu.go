@@ -27,6 +27,12 @@ type Step struct {
 	Request string `json:"request"`
 }
 
+// Words are all a menu item says, each part on a line of its own, for checking what it names.
+func (s Step) Words() string { return strings.Join([]string{s.Label, s.Brief, s.Request}, "\n") }
+
+// Brief is the line under a menu item's label, as menus show it.
+func Brief(text string) string { return prompts.MenuBrief(text, 34) }
+
 // menu keeps the items clean reads with a label, one per label, up to changesAsked.
 func menu[T any](items []T, clean func(T) (T, string)) []T {
 	kept, seen := []T{}, map[string]bool{}
@@ -43,8 +49,8 @@ func menu[T any](items []T, clean func(T) (T, string)) []T {
 // steps are a reply's usable changes, without those asking for what is unwanted.
 func steps(items []Step, unwanted func(prompt string) string) []Step {
 	return menu(items, func(step Step) (Step, string) {
-		step = Step{Label: prompts.MenuText(step.Label, 40), Brief: prompts.MenuText(step.Brief, 34), Request: prompts.MenuText(step.Request, 500)}
-		if step.Request == "" || unwanted(step.Request) != "" {
+		step = Step{Label: prompts.MenuText(step.Label, 40), Brief: Brief(step.Brief), Request: prompts.MenuText(step.Request, 500)}
+		if step.Request == "" || unwanted(step.Words()) != "" {
 			return step, ""
 		}
 		return step, prompts.MenuKey(step.Label)

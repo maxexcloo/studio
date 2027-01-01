@@ -13,6 +13,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/llm/rewriting"
 	"github.com/maxexcloo/studio/internal/llm/suggesting"
+	"github.com/maxexcloo/studio/internal/llm/taste"
 )
 
 func storeSteps(list []suggesting.Step) string {
@@ -22,6 +23,10 @@ func storeSteps(list []suggesting.Step) string {
 
 func readSteps(data string) (list []suggesting.Step, err error) {
 	err = json.Unmarshal([]byte(data), &list)
+	for i := range list {
+		// Older ones may start in lower case.
+		list[i].Brief = suggesting.Brief(list[i].Brief)
+	}
 	return list, err
 }
 
@@ -52,6 +57,21 @@ func (s *Service) recall(ctx context.Context, key savedKey) {
 		return
 	}
 	s.saved.warm(key, draft, uint64(from))
+}
+
+// standing is saved next steps without those that name what the account's Taste never includes, which may have
+// been marked since they were written, but for what own names. It reports false where that leaves none.
+func (s *Service) standing(ctx context.Context, account int64, draft Draft, own ...string) (Draft, bool, error) {
+	never, err := s.neverBut(ctx, account, own...)
+	if err != nil {
+		return Draft{}, false, err
+	}
+	had := len(draft.Steps) + len(draft.Motion)
+	ruled := func(step suggesting.Step) bool { return taste.Unwanted(step.Words(), never) != "" }
+	// Every menu shares the lists held in memory.
+	draft.Steps = slices.DeleteFunc(slices.Clone(draft.Steps), ruled)
+	draft.Motion = slices.DeleteFunc(slices.Clone(draft.Motion), ruled)
+	return draft, had == 0 || len(draft.Steps)+len(draft.Motion) > 0, nil
 }
 
 // keep saves next steps in memory and with their item, unless newer ones are on their way or the item

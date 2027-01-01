@@ -160,6 +160,13 @@ func (s Steering) Allowing(own ...string) Steering {
 	return s
 }
 
+// Excluded reports whether a prompt names a word or tag the account's taste never includes, leaving
+// out the labels of a model's format.
+func Excluded(prompt string, never []string) bool {
+	text := h3.Descriptive(prompt)
+	return slices.ContainsFunc(never, func(e string) bool { return Names(text, e) })
+}
+
 // Unwanted is why a prompt Studio wrote must be written again, naming the words and tags of never
 // it includes, or "".
 func Unwanted(prompt string, never []string) string {

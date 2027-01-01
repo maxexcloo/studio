@@ -137,8 +137,15 @@ func setCharacters(ctx context.Context, tx *sql.Tx, account int64, conversation 
 // Kept are the characters a conversation keeps, as they are saved now, in the order picked.
 func (s *Service) Kept(ctx context.Context, account int64, id string) ([]characters.Character, error) {
 	c, err := s.Lookup(ctx, account, id)
-	if err != nil || len(c.Characters) == 0 {
+	if err != nil {
 		return nil, err
+	}
+	return s.keptIn(ctx, account, c)
+}
+
+func (s *Service) keptIn(ctx context.Context, account int64, c wire.Conversation) ([]characters.Character, error) {
+	if len(c.Characters) == 0 {
+		return nil, nil
 	}
 	saved, err := s.Store.Characters.All(ctx, account)
 	if err != nil {

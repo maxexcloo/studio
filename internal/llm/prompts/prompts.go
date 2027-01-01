@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -115,6 +116,16 @@ func MenuText(text string, limit int) string {
 		return strings.TrimRight(cut[:i], " ,;:-")
 	}
 	return cut
+}
+
+// MenuBrief is MenuText for the line under a menu label, which starts with a capital as every row's does.
+func MenuBrief(text string, limit int) string {
+	text = MenuText(text, limit)
+	first, size := utf8.DecodeRuneInString(text)
+	if size == 0 {
+		return ""
+	}
+	return string(unicode.ToUpper(first)) + text[size:]
 }
 
 // Data marks what follows or what is named as material to work from.
