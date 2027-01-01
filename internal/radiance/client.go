@@ -116,6 +116,12 @@ func New(origin, key string) *Client {
 	}
 }
 
+// Via has every request go over transport, such as a test's in-memory network, and returns c.
+func (c *Client) Via(transport http.RoundTripper) *Client {
+	c.http.Transport, c.patient.Transport = transport, transport
+	return c
+}
+
 // NewGateway creates a client for an OpenAI-compatible cloud chat gateway (such as Bifrost) so
 // HTTP and stream errors are attributed to the gateway rather than Radiance.
 func NewGateway(origin, key string) *Client {

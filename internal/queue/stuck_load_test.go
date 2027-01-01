@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"slices"
 	"sync"
@@ -28,35 +28,6 @@ import (
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
-// pipes is a listener whose connections are in memory, so a test's clock can pass while they wait.
-type pipes struct {
-	conns chan net.Conn
-	done  chan struct{}
-}
-
-func (p pipes) Accept() (net.Conn, error) {
-	select {
-	case c := <-p.conns:
-		return c, nil
-	case <-p.done:
-		return nil, net.ErrClosed
-	}
-}
-
-func (p pipes) Close() error { close(p.done); return nil }
-
-func (p pipes) Addr() net.Addr { return &net.TCPAddr{} }
-
-func (p pipes) dial(ctx context.Context, _, _ string) (net.Conn, error) {
-	ours, theirs := net.Pipe()
-	select {
-	case p.conns <- theirs:
-		return ours, nil
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	}
-}
-
 // failingLoad accepts an image request, then says it is loading a model whose load keeps failing.
 func failingLoad(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
@@ -75,18 +46,10 @@ func failingLoad(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// pipedQueue is a queue whose Radiance is handler, reached in memory. Its test can't be parallel,
-// as it swaps the default transport the client copies.
+// pipedQueue is a queue whose Radiance is handler, reached in memory, so a test's clock can pass while it waits.
 func pipedQueue(t *testing.T, handler http.Handler) (*queue.Queue, *store.Store, accounts.Account) {
 	t.Helper()
-	wire := pipes{make(chan net.Conn), make(chan struct{})}
-	server := &http.Server{Handler: handler}
-	go func() { _ = server.Serve(wire) }()
-	original := http.DefaultTransport
-	http.DefaultTransport = &http.Transport{DialContext: wire.dial, DisableKeepAlives: true}
-	client := radiance.New("http://radiance", "")
-	http.DefaultTransport = original
-
+	client := radiance.New("http://radiance", "").Via(httptest.NewTestServer(t, handler).Client().Transport)
 	ctx, cancel := context.WithCancel(t.Context())
 	dir := t.TempDir()
 	db, err := testsqlite.OpenAt(ctx, filepath.Join(dir, "studio.db"))
@@ -102,7 +65,6 @@ func pipedQueue(t *testing.T, handler http.Handler) (*queue.Queue, *store.Store,
 	t.Cleanup(func() {
 		cancel()
 		q.Wait()
-		_ = server.Close()
 		db.Close()
 	})
 	account, err := db.Accounts.Account(ctx, "fixture", "Fixture")

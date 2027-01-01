@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/events"
@@ -164,81 +165,85 @@ func (f affinityFixture) idle() {
 }
 
 func TestResidentModelsGoFirstUntilALoadHasWaitedItsTurn(t *testing.T) {
-	f := newAffinityFixture(t)
-	if first := f.admit("warm", ""); f.next() != first.ID {
-		t.Fatal("the first job should start at once")
-	}
-	// Another account's Chat work lines up behind this one's, so only its overdue load goes first.
-	other := f
-	var err error
-	if other.account, err = f.q.db.Accounts.Account(t.Context(), "other", "Other"); err != nil {
-		t.Fatal(err)
-	}
-	cold := other.admit("cold", "chat")
-	warm := f.admit("warm", "")
-	f.idle()
-	if job, _ := f.q.db.Jobs.Job(t.Context(), other.account.ID, cold.ID); job.Waiting != "Waiting for Warm to finish" {
-		t.Errorf("a deferred load shows %q", job.Waiting)
-	}
-	f.provider.finish <- struct{}{}
-	if got := f.next(); got != warm.ID {
-		t.Fatalf("job %d started, want the resident model's %d before the load", got, warm.ID)
-	}
-	f.idle()
+	synctest.Test(t, func(t *testing.T) {
+		f := newAffinityFixture(t)
+		if first := f.admit("warm", ""); f.next() != first.ID {
+			t.Fatal("the first job should start at once")
+		}
+		// Another account's Chat work lines up behind this one's, so only its overdue load goes first.
+		other := f
+		var err error
+		if other.account, err = f.q.db.Accounts.Account(t.Context(), "other", "Other"); err != nil {
+			t.Fatal(err)
+		}
+		cold := other.admit("cold", "chat")
+		warm := f.admit("warm", "")
+		f.idle()
+		if job, _ := f.q.db.Jobs.Job(t.Context(), other.account.ID, cold.ID); job.Waiting != "Waiting for Warm to finish" {
+			t.Errorf("a deferred load shows %q", job.Waiting)
+		}
+		f.provider.finish <- struct{}{}
+		if got := f.next(); got != warm.ID {
+			t.Fatalf("job %d started, want the resident model's %d before the load", got, warm.ID)
+		}
+		f.idle()
 
-	// Once the load has waited its turn the resident model starts nothing new: the load goes when
-	// the model's run ends, and the model's later work waits until the load has run.
-	setAffinityLimit(t, f.q, 10*time.Millisecond)
-	time.Sleep(20 * time.Millisecond)
-	later := f.admit("warm", "")
-	f.idle()
-	f.provider.finish <- struct{}{}
-	if got := f.next(); got != cold.ID {
-		t.Fatalf("job %d started, want the load %d that waited its turn", got, cold.ID)
-	}
-	f.idle()
-	if job, _ := f.q.db.Jobs.Job(t.Context(), f.account.ID, later.ID); job.Waiting != "Waiting for Cold to load" {
-		t.Errorf("work behind an overdue load shows %q", job.Waiting)
-	}
-	f.provider.finish <- struct{}{}
-	if got := f.next(); got != later.ID {
-		t.Fatalf("job %d started, want the resident model's %d after the load", got, later.ID)
-	}
-	if job, _ := f.q.db.Jobs.Job(t.Context(), other.account.ID, cold.ID); job.Waiting != "" {
-		t.Errorf("a released load still shows %q", job.Waiting)
-	}
+		// Once the load has waited its turn the resident model starts nothing new: the load goes when
+		// the model's run ends, and the model's later work waits until the load has run.
+		setAffinityLimit(t, f.q, 10*time.Millisecond)
+		time.Sleep(20 * time.Millisecond)
+		later := f.admit("warm", "")
+		f.idle()
+		f.provider.finish <- struct{}{}
+		if got := f.next(); got != cold.ID {
+			t.Fatalf("job %d started, want the load %d that waited its turn", got, cold.ID)
+		}
+		f.idle()
+		if job, _ := f.q.db.Jobs.Job(t.Context(), f.account.ID, later.ID); job.Waiting != "Waiting for Cold to load" {
+			t.Errorf("work behind an overdue load shows %q", job.Waiting)
+		}
+		f.provider.finish <- struct{}{}
+		if got := f.next(); got != later.ID {
+			t.Fatalf("job %d started, want the resident model's %d after the load", got, later.ID)
+		}
+		if job, _ := f.q.db.Jobs.Job(t.Context(), other.account.ID, cold.ID); job.Waiting != "" {
+			t.Errorf("a released load still shows %q", job.Waiting)
+		}
+	})
 }
 
 func TestMultiModelBatchDrainsResidentModelBeforeColdModels(t *testing.T) {
-	f := newAffinityFixture(t)
-	batch := []jobs.Job{
-		{Kind: "image", Model: "cold", Request: []byte(`{"prompt":"c1"}`)},
-		{Kind: "image", Model: "warm", Request: []byte(`{"prompt":"w1"}`)},
-		{Kind: "image", Model: "cold", Request: []byte(`{"prompt":"c2"}`)},
-		{Kind: "image", Model: "warm", Request: []byte(`{"prompt":"w2"}`)},
-	}
-	if err := f.q.AdmitBatch(t.Context(), f.account, batch, nil); err != nil {
-		t.Fatal(err)
-	}
-	// All warm jobs finish back-to-back before cold starts, then all cold jobs run together.
-	if got := f.next(); got != batch[1].ID {
-		t.Fatalf("job %d started first, want resident model job %d", got, batch[1].ID)
-	}
-	f.idle()
-	f.provider.finish <- struct{}{}
-	if got := f.next(); got != batch[3].ID {
-		t.Fatalf("job %d started second, want resident model job %d", got, batch[3].ID)
-	}
-	f.idle()
-	f.provider.finish <- struct{}{}
-	if got := f.next(); got != batch[0].ID {
-		t.Fatalf("job %d started third, want cold model job %d", got, batch[0].ID)
-	}
-	f.idle()
-	f.provider.finish <- struct{}{}
-	if got := f.next(); got != batch[2].ID {
-		t.Fatalf("job %d started fourth, want cold model job %d", got, batch[2].ID)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		f := newAffinityFixture(t)
+		batch := []jobs.Job{
+			{Kind: "image", Model: "cold", Request: []byte(`{"prompt":"c1"}`)},
+			{Kind: "image", Model: "warm", Request: []byte(`{"prompt":"w1"}`)},
+			{Kind: "image", Model: "cold", Request: []byte(`{"prompt":"c2"}`)},
+			{Kind: "image", Model: "warm", Request: []byte(`{"prompt":"w2"}`)},
+		}
+		if err := f.q.AdmitBatch(t.Context(), f.account, batch, nil); err != nil {
+			t.Fatal(err)
+		}
+		// All warm jobs finish back-to-back before cold starts, then all cold jobs run together.
+		if got := f.next(); got != batch[1].ID {
+			t.Fatalf("job %d started first, want resident model job %d", got, batch[1].ID)
+		}
+		f.idle()
+		f.provider.finish <- struct{}{}
+		if got := f.next(); got != batch[3].ID {
+			t.Fatalf("job %d started second, want resident model job %d", got, batch[3].ID)
+		}
+		f.idle()
+		f.provider.finish <- struct{}{}
+		if got := f.next(); got != batch[0].ID {
+			t.Fatalf("job %d started third, want cold model job %d", got, batch[0].ID)
+		}
+		f.idle()
+		f.provider.finish <- struct{}{}
+		if got := f.next(); got != batch[2].ID {
+			t.Fatalf("job %d started fourth, want cold model job %d", got, batch[2].ID)
+		}
+	})
 }
 
 // models finishes each run in turn, returning the models that started from the one running now on.
@@ -276,30 +281,32 @@ func (f affinityFixture) line() string {
 func TestScenesAcrossModelsRunOneModelAtATime(t *testing.T) {
 	for _, kind := range []string{"image", "video"} {
 		t.Run(kind, func(t *testing.T) {
-			f := newLoadingFixture(t, &loads{})
-			setAffinityLimit(t, f.q, time.Millisecond)
-			ctx := jobrequest.WithOrigin(t.Context(), provenance.Origin{Kind: "chat", Ref: "talk"}, "turn")
-			for range 3 {
-				var scene []jobs.Job
-				for _, model := range []string{"warm", "cold", "cool"} {
-					scene = append(scene, jobs.Job{Kind: kind, Model: model, Request: []byte(`{"prompt":"a gum tree"}`)})
+			synctest.Test(t, func(t *testing.T) {
+				f := newLoadingFixture(t, &loads{})
+				setAffinityLimit(t, f.q, time.Millisecond)
+				ctx := jobrequest.WithOrigin(t.Context(), provenance.Origin{Kind: "chat", Ref: "talk"}, "turn")
+				for range 3 {
+					var scene []jobs.Job
+					for _, model := range []string{"warm", "cold", "cool"} {
+						scene = append(scene, jobs.Job{Kind: kind, Model: model, Request: []byte(`{"prompt":"a gum tree"}`)})
+					}
+					if err := f.q.AdmitBatch(ctx, f.account, scene, nil); err != nil {
+						t.Fatal(err)
+					}
 				}
-				if err := f.q.AdmitBatch(ctx, f.account, scene, nil); err != nil {
-					t.Fatal(err)
+				f.next()
+				f.idle()
+				time.Sleep(5 * time.Millisecond)
+				if got := f.line(); got != "warm warm cold cold cold cool cool cool" {
+					t.Errorf("the queue shows %s, want each model's jobs together", got)
 				}
-			}
-			f.next()
-			f.idle()
-			time.Sleep(5 * time.Millisecond)
-			if got := f.line(); got != "warm warm cold cold cold cool cool cool" {
-				t.Errorf("the queue shows %s, want each model's jobs together", got)
-			}
-			if got := f.models("warm", 8); got != "warm warm warm cold cold cold cool cool cool" {
-				t.Errorf("models ran in the order %s", got)
-			}
-			if got := f.provider.loads.models; len(got) != 3 {
-				t.Errorf("models loaded in the order %v, want each once", got)
-			}
+				if got := f.models("warm", 8); got != "warm warm warm cold cold cold cool cool cool" {
+					t.Errorf("models ran in the order %s", got)
+				}
+				if got := f.provider.loads.models; len(got) != 3 {
+					t.Errorf("models loaded in the order %v, want each once", got)
+				}
+			})
 		})
 	}
 }
@@ -346,23 +353,25 @@ func TestWorkHeldForAnEndedOverdueLoadKeepsItsPlace(t *testing.T) {
 // An account's loaded model gives way to another account's overdue load, never to its own, and
 // takes up its work again after.
 func TestOnlyAnotherAccountsOverdueLoadInterruptsABatch(t *testing.T) {
-	f := newLoadingFixture(t, &loads{})
-	setAffinityLimit(t, f.q, time.Millisecond)
-	f.admit("warm", "")
-	f.next()
-	for _, model := range []string{"cold", "warm", "cold", "warm"} {
-		f.admit(model, "")
-	}
-	other := f
-	var err error
-	if other.account, err = f.q.db.Accounts.Account(t.Context(), "other", "Other"); err != nil {
-		t.Fatal(err)
-	}
-	other.admit("cool", "chat")
-	time.Sleep(5 * time.Millisecond)
-	if got := f.models("warm", 5); got != "warm cool warm warm cold cold" {
-		t.Fatalf("models ran in the order %s", got)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		f := newLoadingFixture(t, &loads{})
+		setAffinityLimit(t, f.q, time.Millisecond)
+		f.admit("warm", "")
+		f.next()
+		for _, model := range []string{"cold", "warm", "cold", "warm"} {
+			f.admit(model, "")
+		}
+		other := f
+		var err error
+		if other.account, err = f.q.db.Accounts.Account(t.Context(), "other", "Other"); err != nil {
+			t.Fatal(err)
+		}
+		other.admit("cool", "chat")
+		time.Sleep(5 * time.Millisecond)
+		if got := f.models("warm", 5); got != "warm cool warm warm cold cold" {
+			t.Fatalf("models ran in the order %s", got)
+		}
+	})
 }
 
 func TestParkedModelsGoBeforeColdOnes(t *testing.T) {
@@ -401,24 +410,26 @@ func TestHeatRanksActiveResidentParkedCold(t *testing.T) {
 // A job a person moved to the front runs next though it needs its model loaded, alone, and the
 // loaded model's work follows it.
 func TestAMovedJobRunsWhereItWasPut(t *testing.T) {
-	f := newAffinityFixture(t)
-	f.admit("warm", "")
-	f.next()
-	f.admit("warm", "")
-	f.admit("warm", "")
-	f.admit("cool", "")
-	cold := f.admit("cold", "")
-	if _, err := f.q.Move(t.Context(), f.account.ID, []int64{cold.ID}, 0); err != nil {
-		t.Fatal(err)
-	}
-	f.provider.finish <- struct{}{}
-	if got := f.next(); got != cold.ID {
-		t.Fatalf("job %d started, want the moved job %d", got, cold.ID)
-	}
-	f.idle()
-	if got := f.models("cold", 3); got != "cold warm warm cool" {
-		t.Fatalf("models ran in the order %s", got)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		f := newAffinityFixture(t)
+		f.admit("warm", "")
+		f.next()
+		f.admit("warm", "")
+		f.admit("warm", "")
+		f.admit("cool", "")
+		cold := f.admit("cold", "")
+		if _, err := f.q.Move(t.Context(), f.account.ID, []int64{cold.ID}, 0); err != nil {
+			t.Fatal(err)
+		}
+		f.provider.finish <- struct{}{}
+		if got := f.next(); got != cold.ID {
+			t.Fatalf("job %d started, want the moved job %d", got, cold.ID)
+		}
+		f.idle()
+		if got := f.models("cold", 3); got != "cold warm warm cool" {
+			t.Fatalf("models ran in the order %s", got)
+		}
+	})
 }
 
 // A mixed-model Chat run whose loads are all overdue at once still runs each model's waiting jobs
@@ -553,44 +564,48 @@ func (f affinityFixture) runs(want ...jobs.Job) {
 // Waiting images run ahead of a video however overdue its load, one already sent but not taken
 // included, and the video runs once none waits.
 func TestWaitingImagesGoAheadOfAnOverdueVideo(t *testing.T) {
-	f := newLoadingFixture(t, &loads{})
-	f.admitKind("video", "warm", "")
-	f.next()
-	cold := f.admitKind("video", "cold", "")
-	f.age(cold)
-	first, second := f.admit("cool", ""), f.as("other").admit("chill", "chat")
-	f.idle()
-	f.runs(first, second, cold)
-	yields := func() bool {
-		return (&Reporter{queue: f.q, run: f.q.activeRun(cold.ID)}).Yield()
-	}
-	if yields() {
-		t.Error("a video gave way with no image waiting")
-	}
-	image := f.admit("cool", "")
-	if !yields() {
-		t.Error("an overdue video Radiance hasn't taken should give way to a waiting image")
-	}
-	f.runs(image, cold)
+	synctest.Test(t, func(t *testing.T) {
+		f := newLoadingFixture(t, &loads{})
+		f.admitKind("video", "warm", "")
+		f.next()
+		cold := f.admitKind("video", "cold", "")
+		f.age(cold)
+		first, second := f.admit("cool", ""), f.as("other").admit("chill", "chat")
+		f.idle()
+		f.runs(first, second, cold)
+		yields := func() bool {
+			return (&Reporter{queue: f.q, run: f.q.activeRun(cold.ID)}).Yield()
+		}
+		if yields() {
+			t.Error("a video gave way with no image waiting")
+		}
+		image := f.admit("cool", "")
+		if !yields() {
+			t.Error("an overdue video Radiance hasn't taken should give way to a waiting image")
+		}
+		f.runs(image, cold)
+	})
 }
 
 // A video model that holds its turn keeps it from other videos, not from a waiting image.
 func TestAVideoModelsTurnHoldsNoImageBack(t *testing.T) {
-	f := newLoadingFixture(t, &loads{})
-	f.admitKind("video", "warm", "")
-	f.next()
-	first := f.admitKind("video", "cold", "")
-	f.age(first)
-	f.runs(first)
-	f.q.mu.Lock()
-	held := f.q.hasTurn("cold")
-	f.q.mu.Unlock()
-	if !held {
-		t.Fatal("the overdue video's model holds no turn")
-	}
-	other, second, image := f.admitKind("video", "chill", ""), f.admitKind("video", "cold", ""), f.admit("cool", "")
-	f.idle()
-	f.runs(image, second, other)
+	synctest.Test(t, func(t *testing.T) {
+		f := newLoadingFixture(t, &loads{})
+		f.admitKind("video", "warm", "")
+		f.next()
+		first := f.admitKind("video", "cold", "")
+		f.age(first)
+		f.runs(first)
+		f.q.mu.Lock()
+		held := f.q.hasTurn("cold")
+		f.q.mu.Unlock()
+		if !held {
+			t.Fatal("the overdue video's model holds no turn")
+		}
+		other, second, image := f.admitKind("video", "chill", ""), f.admitKind("video", "cold", ""), f.admit("cool", "")
+		f.idle()
+		f.runs(image, second, other)
+	})
 }
 
 // Of two video models with no image waiting, another account's overdue one takes its turn.
@@ -631,23 +646,25 @@ func TestAMovedVideoGoesAheadOfItsAccountsImage(t *testing.T) {
 		"moved": {}, "overdue": {overdue: true}, "another account's image": {others: true}, "overdue with another account's image": {true, true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			f := newLoadingFixture(t, &loads{})
-			f.admitKind("video", "warm", "")
-			f.next()
-			video := f.admitKind("video", "cold", "")
-			image := f.admit("cool", "")
-			if _, err := f.q.Move(t.Context(), f.account.ID, []int64{video.ID}, 0); err != nil {
-				t.Fatal(err)
-			}
-			if c.overdue {
-				f.age(video)
-			}
-			want := []jobs.Job{video, image}
-			if c.others {
-				want = []jobs.Job{f.as("other").admit("chill", ""), video, image}
-			}
-			f.idle()
-			f.runs(want...)
+			synctest.Test(t, func(t *testing.T) {
+				f := newLoadingFixture(t, &loads{})
+				f.admitKind("video", "warm", "")
+				f.next()
+				video := f.admitKind("video", "cold", "")
+				image := f.admit("cool", "")
+				if _, err := f.q.Move(t.Context(), f.account.ID, []int64{video.ID}, 0); err != nil {
+					t.Fatal(err)
+				}
+				if c.overdue {
+					f.age(video)
+				}
+				want := []jobs.Job{video, image}
+				if c.others {
+					want = []jobs.Job{f.as("other").admit("chill", ""), video, image}
+				}
+				f.idle()
+				f.runs(want...)
+			})
 		})
 	}
 }
@@ -837,18 +854,20 @@ func TestAdmitRefusesAModelRadianceDoesNotList(t *testing.T) {
 // A model paused after repeated failures can't start its waiting jobs, so a load one of them asked
 // for before the pause holds no other model back.
 func TestPausedModelsOverdueLoadHoldsNothingBack(t *testing.T) {
-	f := newAffinityFixture(t)
-	f.q.SetBreaker(Breaker{After: 2, For: time.Hour})
-	f.admit("warm", "")
-	f.next()
-	cold := f.admit("cold", "")
-	for range 2 {
-		f.q.failed(cold, nil)
-	}
-	setAffinityLimit(t, f.q, time.Millisecond)
-	time.Sleep(5 * time.Millisecond)
-	f.provider.finish <- struct{}{}
-	if job := f.admit("warm", ""); f.next() != job.ID {
-		t.Fatal("another model's job didn't start")
-	}
+	synctest.Test(t, func(t *testing.T) {
+		f := newAffinityFixture(t)
+		f.q.SetBreaker(Breaker{After: 2, For: time.Hour})
+		f.admit("warm", "")
+		f.next()
+		cold := f.admit("cold", "")
+		for range 2 {
+			f.q.failed(cold, nil)
+		}
+		setAffinityLimit(t, f.q, time.Millisecond)
+		time.Sleep(5 * time.Millisecond)
+		f.provider.finish <- struct{}{}
+		if job := f.admit("warm", ""); f.next() != job.ID {
+			t.Fatal("another model's job didn't start")
+		}
+	})
 }
