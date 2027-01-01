@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/events"
@@ -124,7 +125,7 @@ func (s *Service) Edit(ctx context.Context, a accounts.Account, in wire.Conversa
 	if in.Summary != nil {
 		*in.Summary = strings.TrimSpace(*in.Summary)
 	}
-	if !in.Valid() || in.Title != nil && (*in.Title == "" || len(*in.Title) > 160) || in.Summary != nil && (*in.Summary == "" || len(*in.Summary) > settings.MaxChatInstructions) {
+	if !in.Valid() || in.Title != nil && (*in.Title == "" || utf8.RuneCountInString(*in.Title) > wire.MaxTitle) || in.Summary != nil && (*in.Summary == "" || len(*in.Summary) > settings.MaxChatInstructions) {
 		return c, assistant.ErrInput
 	}
 	// Renaming keeps a model that has since gone.
@@ -256,7 +257,7 @@ func (s *Service) Fork(ctx context.Context, a accounts.Account, in wire.ForkRequ
 		return c, err
 	}
 	const suffix = " (fork)"
-	f := wire.Conversation{ID: rand.Text(), Title: wording.Truncate(c.Title, 160-len(suffix)) + suffix, Model: c.Model, Status: "idle",
+	f := wire.Conversation{ID: rand.Text(), Title: wording.Truncate(c.Title, wire.MaxTitle-len(suffix)) + suffix, Model: c.Model, Status: "idle",
 		UpdatedAt: time.Now().UnixMilli(), Instructions: c.Instructions, Thinking: c.Thinking, Variety: c.Variety, Servers: c.Servers, Characters: c.Characters,
 		Enhance: c.Enhance, EnhanceAddOns: c.EnhanceAddOns, Temperature: c.Temperature, TopP: c.TopP, FallbackModel: c.FallbackModel}
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {

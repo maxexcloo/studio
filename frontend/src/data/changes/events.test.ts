@@ -379,10 +379,14 @@ test("media changes refresh gallery facets once they settle", () => {
   expect(client.getQueryState(keys.facets({ kind: "video" }))?.isInvalidated).toBe(false);
 });
 
-test("a saved collection refreshes its own media and the collection list, not other lists", () => {
+test("a saved collection refreshes its own media, timeline and counts and the collection list, not others", () => {
   const client = seed([{}, { collection: "a" }, { collection: "b" }], pages([[media(1)]]));
   client.setQueryData(keys.collections, []);
   client.setQueryData(keys.views, []);
+  for (const collection of ["a", "b"]) {
+    client.setQueryData(keys.facets({ collection }), {});
+    client.setQueryData(keys.timeline({ collection }), {});
+  }
   send(client, {
     payload: { count: 1, kinds: { image: 1 }, id: "a", name: "A" },
     type: "gallery.collection.saved",
@@ -393,6 +397,10 @@ test("a saved collection refreshes its own media and the collection list, not ot
   expect(stale(keys.media({ collection: "a" }))).toBe(true);
   expect(stale(keys.media({ collection: "b" }))).toBe(false);
   expect(stale(keys.media({}))).toBe(false);
+  expect(stale(keys.facets({ collection: "a" }))).toBe(true);
+  expect(stale(keys.facets({ collection: "b" }))).toBe(false);
+  expect(stale(keys.timeline({ collection: "a" }))).toBe(true);
+  expect(stale(keys.timeline({ collection: "b" }))).toBe(false);
 });
 
 test("queue state replaces the cached state", () => {
