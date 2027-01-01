@@ -17,7 +17,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/events"
-	"github.com/maxexcloo/studio/internal/library/migrations"
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/civitaitest"
@@ -35,7 +35,7 @@ type fixture struct {
 
 func newFixture(t *testing.T) *fixture {
 	f := &fixture{Fixture: civitaitest.New(t), key: "good"}
-	if err := f.Services.Store.MigratePlugin(t.Context(), "library", migrations.Files); err != nil {
+	if err := library.Migrate(t.Context(), f.Services.Store); err != nil {
 		t.Fatal(err)
 	}
 	files, err := media.New(filepath.Join(f.Services.DataDir, "media"), f.Services.Store, events.New())
