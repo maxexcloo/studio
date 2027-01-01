@@ -2,7 +2,7 @@
 
 For whoever changes Studio, person or agent: what lives where, which way imports go, and where to start. [`features.md`](features.md) says what Studio does.
 
-Each subject has one place, holding its code, wording, defaults and tests. Every Go package opens with a comment saying what it is for and what its owner has decided, so read that before the code: `go doc ./internal/<package>`. Tests keep the import orders below. When one fails, the code is usually in the wrong place, and the list is right.
+Each subject has one place, holding its code, wording, defaults and tests. Every Go package opens with a comment saying what it is for and what its owner has decided, so read that before the code: `go doc ./internal/<package>`. `internal/comments_test.go` fails for a package without one, and `internal/architecture_test.go` for a path here that has moved. Tests keep the import orders below. When one fails, the code is usually in the wrong place, and the list is right.
 
 ## Where to Start
 
