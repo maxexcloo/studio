@@ -59,7 +59,9 @@ func (b Brief) Ideas(base ideas.Brief) ideas.Brief {
 	switch {
 	case b.Audio && b.Decided.Silent:
 		goal = append(goal, "Nobody speaks, as the theme or a modifier asks, unless the person's own words have someone speak.")
-	case !b.Audio || !b.Decided.Speech && !b.Talk:
+	case b.Audio && b.Talk:
+		goal = append(goal, Talking+" "+Answering)
+	case !b.Audio || !b.Decided.Speech:
 		goal = append(goal, Sound(b.Audio))
 	}
 	base.Kind, base.Model, base.Whole, base.Goal = "video", b.Model, true, strings.Join(goal, " ")

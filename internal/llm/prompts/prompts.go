@@ -22,7 +22,7 @@ const AmericanEnglish = "Write prompts in American English spelling, with quoted
 const NoFiller = "Leave out filler, quality tags and generation settings."
 
 // Footage keeps a clip's prompt from describing a photograph.
-const Footage = `Write moving footage, never a photograph: a photographic style is live-action footage, and nobody poses for a picture.`
+const Footage = `Write moving footage, never a photograph: a photographic style is live action, and nobody poses.`
 
 // Craft is how every prompt for a generation model is written: aims, each said here alone, as rules added to a
 // long text are lost. It shows no example of a person or what they wear, as writers copy one into picture after

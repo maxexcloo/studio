@@ -111,7 +111,7 @@ func TestOpenAnimateTemplatesFollowThePictureNotADraw(t *testing.T) {
 		if steps := res.Prompts[0].Steps; len(steps) != 2 || steps[0].Step != provenance.StepIdea || !strings.Contains(ask[0].Content+ask[1].Content, steps[0].Prompt) {
 			t.Errorf("%s: the clip should be written from its idea: %+v", theme, steps)
 		}
-		want := []string{"as calm or as wild as it is", "House guide: name the lens first.", "Shipyards at night", "Knotted rope textures", "kn0t", "The camera is handheld"}
+		want := []string{"as quiet or as wild as the scene", "House guide: name the lens first.", "Shipyards at night", "Knotted rope textures", "kn0t", "The camera is handheld"}
 		no := []string{"\n- Chase: ", "spilled, chased, broken", "Choose the one approach below"}
 		if fresh {
 			want = append(want, "a detail only this picture has", "sails over the lighthouse")

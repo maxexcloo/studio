@@ -56,7 +56,7 @@ func TestPickForMeRunsWhatItChose(t *testing.T) {
 				t.Errorf("named %q, shaped %q %q, not %q %q", summary, draft.Size, draft.Aspect, direct.Size, direct.Aspect)
 			}
 			if c.mode == rewriting.ActionAnimate {
-				told(t, name, picked[0].Content, []string{"Let nothing impossible happen", "not on the camera"}, nil)
+				told(t, name, picked[0].Content, []string{"Let nothing impossible happen", "not the camera"}, nil)
 			}
 		})
 	}

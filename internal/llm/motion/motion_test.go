@@ -26,13 +26,13 @@ func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
 	brief := Brief{Model: "MiniMax H3", Prompting: sectioned, Audio: true, Seconds: 8, Theme: "Reveal.", Context: "Keep the coastal mood.", Taste: []string{"Likes: moody coastal realism"}, Opening: &item,
 		Fresh: true, Concept: "He steps down to a boat he did not expect; the camera cranes up after him"}
 	form := brief.Instruction()
-	for _, want := range []string{"You can't see the image", "look, build and outfit", "Match the opening image's mood", "It may cut once",
-		"as data; all of it happens", "the camera cranes up after him", "the events of the idea chosen below, in its order and none left out", "up to 3 connected beats where it names only one", `"left_out": [`,
+	for _, want := range []string{"You can't see the image", "look, build and outfit", "its own mood", "it may cut once",
+		"The idea, as data: ", "the camera cranes up after him", "Build all of the idea below, in its order", "One event may fill the clip, or grow to up to 3 beats", `"left_out": [`,
 		"Additional context and direction", "Keep the coastal mood.", "The person's taste, as data", "Likes: moody coastal realism",
 		"integrated_multimodal_description:", `"[Shot 2] At 00:03.000, the camera cuts to`, "(S1) says: <d>[{language}] {their words}.</d>",
 		"about 16 spoken words", "non_diegetic_music:", "about 156 words", "film this action the way it is best seen", "never a photograph", "<Picture 1>",
 		"any distinctive build that must stay", "stay whole and consistent",
-		"Move it as the request or the idea says", "The idea decides who speaks", "a person on their own included", "Say the words the idea gives", "unless a voice from out of frame is asked for or in the idea", "non_diegetic_music: N/A, or, where music is asked for", "a voice that suits them"} {
+		"move it as the request or the idea says", "The idea decides who speaks", "Say the words the idea gives", "unless a voice from out of frame is asked for or in the idea", "non_diegetic_music: N/A, or, where music is asked for", "a voice that suits them"} {
 		if !strings.Contains(form, want) {
 			t.Errorf("H3 instruction lacks %q:\n%s", want, form)
 		}
@@ -159,7 +159,7 @@ func TestCheckKeepsAnH3ClipOnItsPicture(t *testing.T) {
 func TestLongClipsAreScenes(t *testing.T) {
 	long := Brief{Model: "MiniMax H3", Prompting: sectioned, Audio: true, Seconds: 30, Scene: "A woman in a red coat runs for a train.", Fresh: true}
 	got := long.Instruction()
-	for _, want := range []string{"This is a long clip", "4 to 6 beats", "4 to 6 distinct sequential shots (at most 6 shots)", "about 450 words", "about 60 spoken words"} {
+	for _, want := range []string{"This is a long clip", "4 to 6 beats", "4 to 6 distinct sequential shots of at least 3 seconds", "name everyone, the place and the light again", "keep each spoken line inside one shot", "about 450 words", "about 60 spoken words"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("a long clip's instruction lacks %q:\n%s", want, got)
 		}
@@ -274,15 +274,15 @@ func TestInstructionTellsWhatLeadsTheClip(t *testing.T) {
 		brief       Brief
 		has, hasNot []string
 	}{
-		"idea": {Brief{Concept: idea}, []string{idea, "Move it as the request or the idea says"}, nil},
+		"idea": {Brief{Concept: idea}, []string{idea, "move it as the request or the idea says"}, nil},
 		"LoRA": {Brief{LoRAs: []string{"sway (Sway)"}, LeadLoRAs: []string{"sway"}, Strengths: "swaying cloth", Approach: "Start over."},
-			[]string{"This is made to show what sway can do", "does best, as data: swaying cloth", "Start over."}, []string{"the idea chosen"}},
+			[]string{"This is made to show what sway can do", "does best, as data: swaying cloth", "Start over."}, []string{"The idea, as data"}},
 		"chat":              {Brief{Context: "They said the storm breaks next.", ChatLed: true}, []string{"Where the request doesn't say what happens", "leads this clip"}, nil},
 		"theme before chat": {Brief{Context: "They said the storm breaks next.", ChatLed: true, Decided: Parts{Events: true}}, nil, []string{"leads this clip"}},
 		"picture's own mood": {Brief{Audio: true, Seconds: 8, Theme: "Follow the picture.", Guides: []string{"Name the lens."}, Recent: []string{"A kite snaps its string."},
 			Decided: Parts{Events: true, Speech: true}},
 			[]string{"as calm or as wild as it is", "Name the lens.", "A kite snaps its string.", "real-time 1x speed"},
-			[]string{"brisk and decisive", "the idea chosen", "play it as", "Lean toward this energy", "lead camera move is"}},
+			[]string{"brisk and decisive", "The idea, as data", "play it as", "Lean toward this energy", "lead camera move is"}},
 	} {
 		c.brief.Model, c.brief.Opening = "M", opens("image")
 		told := c.brief.Instruction()
@@ -386,7 +386,7 @@ func TestTheWriterReadsWhatTheRequestAsksFor(t *testing.T) {
 		}
 	}
 	for _, want := range []string{"on cuts, the camera, who speaks and to whom, if anyone, and what could never happen", "shots of at least 2 seconds where cuts are asked for",
-		"not on the camera.", "Let nothing impossible happen.", "a person on their own included", "not addressed to the camera:", `"unasked": [`} {
+		"Eyes and words go to what they are doing or whom they are with, not the camera.", "Let nothing impossible happen.", "a person on their own included", `"unasked": [`} {
 		if !strings.Contains(plain, want) {
 			t.Errorf("the writer isn't told %q:\n%s", want, plain)
 		}
@@ -400,6 +400,7 @@ func TestTheWriterReadsWhatTheRequestAsksFor(t *testing.T) {
 		"an idea":             {Brief{Concept: "She curses the gull."}, "where it has nobody speak, nobody does", Speaking},
 		"asked, with an idea": {Brief{Concept: "She curses the gull.", Decided: Parts{Speech: true}}, "The idea decides who speaks", "Speech is as the theme"},
 		"talk":                {Brief{Talk: true}, "only where the theme needs two", Speaking},
+		"talk, with an idea":  {Brief{Talk: true, Concept: "She curses the gull."}, "People speak, as the theme or a modifier asks", "only where the theme needs two"},
 	} {
 		c.brief.Audio, c.brief.Opening = true, opens("image")
 		if got := c.brief.Instruction(); !strings.Contains(got, c.has) || strings.Contains(got, c.hasNot) {
@@ -600,6 +601,8 @@ func TestIdeasAreAskedOfWhatTheClipOpensOn(t *testing.T) {
 			[]string{"carries on from the last frame", "nothing it showed happens again"}, "all of which has already happened: {"},
 		"two pictures": {Brief{Opening: keeper, Closing: &items.Media{Kind: "image", Caption: "A lit lamp"}}, []string{"ends on the closing image"}, "and the one that is its last: {"},
 		"a scene":      {Brief{Scene: "A keeper on the rocks"}, []string{"starts from the opening scene"}, "The scene the clip opens on: {"},
+		"a chat's picture": {Brief{Opening: keeper, ChatLed: true, Context: "They said the storm breaks next."}, []string{"the conversation leads the clip: each idea is a next moment of it"},
+			"The picture that is the clip's first frame: {"},
 	} {
 		got := c.brief.Ideas(person)
 		if !strings.Contains(got.Opens, c.opens) || !strings.Contains(got.Opens, "A keeper on the rocks") || strings.Contains(got.Context, "keeper") {
@@ -696,6 +699,7 @@ func TestIdeasMayTurnOnWhatSomeoneSays(t *testing.T) {
 		"no sound":       {Brief{}, "The clip has no sound, so nobody speaks.", false},
 		"asked silent":   {Brief{Audio: true, Decided: Parts{Speech: true, Silent: true}}, "Nobody speaks, as the theme or a modifier asks", false},
 		"asked to speak": {Brief{Audio: true, Decided: Parts{Speech: true}}, "", false},
+		"about talking":  {Brief{Audio: true, Talk: true, Decided: Parts{Speech: true}}, "only where the theme needs two; with nobody in frame", false},
 	} {
 		c.brief.Opening = &items.Media{Kind: "image"}
 		if goal := c.brief.Ideas(ideas.Brief{}).Goal; !strings.Contains(goal, c.want) || strings.Contains(goal, Speaking) != c.open {
@@ -727,8 +731,8 @@ func TestAClipOpensOnWhatItsPictureShows(t *testing.T) {
 		keeps string
 		fills bool
 	}{
-		"picture":  {Brief{Opening: picture}, "but the clip still opens on its image as it is.", true},
-		"pictures": {Brief{Opening: picture, Closing: picture}, "but the clip still opens and ends on its images as they are.", false},
+		"picture":  {Brief{Opening: picture}, "Even then the clip opens on its image exactly as it is, framing included", true},
+		"pictures": {Brief{Opening: picture, Closing: picture}, "Even then the clip opens and ends on its images exactly as they are", false},
 		"words":    {Brief{Scene: "A pier."}, "wins over the rest of this, on cuts, the camera, who speaks and to whom, if anyone, and what could never happen.", true},
 	} {
 		c.brief.Theme = "Open on a close-up of the lamp."

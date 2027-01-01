@@ -10,7 +10,8 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 )
 
-// A clip opening on a chat's item is a next moment of that chat.
+// A clip opening on a chat's item is a next moment of that chat: its idea is asked for as one (motion.Brief.Ideas),
+// and its writer leaves out what was said of other pictures.
 func TestAChatLeadsItsClips(t *testing.T) {
 	t.Parallel()
 	for name, origin := range map[string]string{"a chat": "chat", "no chat": "composer"} {
@@ -24,7 +25,7 @@ func TestAChatLeadsItsClips(t *testing.T) {
 		if err := s.WriteClip(t.Context(), a, &c, cards, 8, "off"); err != nil {
 			t.Fatal(name, err)
 		}
-		if led := origin == "chat"; strings.Contains((*sent)[0], "leads this clip") != led {
+		if led := origin == "chat"; strings.Contains((*sent)[0], "leave out what they said about another picture") != led {
 			t.Errorf("%s: whether the chat leads should be %v", name, led)
 		}
 	}
