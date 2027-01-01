@@ -1,6 +1,7 @@
 package assistant
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"net/http/httptest"
@@ -8,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/library/templates"
+	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
 	"github.com/maxexcloo/studio/internal/llm/rewriting"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -142,6 +144,21 @@ func TestAnimateTellsOfTheModelAndItsLoRAs(t *testing.T) {
 		}
 		told(t, name, (*asked)[len(*asked)-1][0].Content, []string{"Steady hands and rope work", "Knotted rope textures", "kn0t"}, nil)
 	}
+}
+
+// A moodboard's prompt is written for the LoRAs it comes with.
+func TestAMoodboardsWriterIsToldOfItsLoRAs(t *testing.T) {
+	t.Parallel()
+	s, a, _, asked := openStudio(t, `{"name":"Nets","brief":"Work on a pier","look":"soft, gray","prompt":"A pier in fog"}`)
+	s.Assistant = &choosing.Assistant{Model: "cloud/talker", CloudChat: func(ctx context.Context, model string, messages []radiance.ChatMessage) (string, error) {
+		reply, err := s.Cloud.Converse(ctx, model, messages, nil, nil)
+		return reply.Content, err
+	}}
+	board := moodboard{Model: radiancefake.ImageModel, LoRAs: []LoraPick{{Name: "netting", Strength: .8}}}
+	if err := s.boardLook(t.Context(), a, nil, nil, &board); err != nil {
+		t.Fatal(err)
+	}
+	told(t, "moodboard", (*asked)[0][0].Content, []string{"Knotted rope textures", "kn0t"}, nil)
 }
 
 func TestOpenChangeTemplatesRewriteFromThePicture(t *testing.T) {
