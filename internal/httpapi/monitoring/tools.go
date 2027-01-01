@@ -30,7 +30,7 @@ func Tools(on plugin.Services) map[string]plugin.Tool {
 	readParts := []string{"health", "Upkeep", "usage", "performance", "connections", "unfinished work"}
 	actParts := []string{"pause, resume or stop a Radiance service", "resume a paused model", "catch up on Upkeep", "restart Studio"}
 	if hasBenchmarks {
-		actionDesc += "; benchmarks/run_benchmark/stop_benchmark: read, queue or stop benchmarks"
+		actionDesc += "; benchmarks/run_benchmark/stop_benchmark: read, queue or stop benchmarks; a run's result comes once it ends, in benchmarks and Administration › Performance"
 		modelDesc += "; run_benchmark/benchmarks: target model"
 		benchProps = `
 "suite":{` + plugin.Enum(append([]statistics.Suite{"all"}, statistics.Suite("").Choices()...)...) + `,"description":"run_benchmark/benchmarks: benchmark suite, or all."},
@@ -182,7 +182,7 @@ func (s services) maintenance(ctx context.Context, a accounts.Account, raw json.
 	return status, nil
 }
 
-// benchmarks reads, queues or stops benchmark runs, as Administration › Benchmarks does.
+// benchmarks reads, queues or stops benchmark runs, as Administration › Performance does.
 func (s services) benchmarks(ctx context.Context, a accounts.Account, action, suite, model string, quick bool) (any, error) {
 	admin := tools.Admin(s.Services)
 	if admin.Benchmarks == nil {

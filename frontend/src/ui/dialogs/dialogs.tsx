@@ -34,7 +34,15 @@ export type Choose = {
   title: string;
   action: string;
   /** The choices in order, a section starting a heading and a divider an unheaded group, as in a menu. */
-  options: { label: string; hint?: string; section?: string; divider?: boolean; run: () => void }[];
+  options: {
+    label: string;
+    hint?: string;
+    section?: string;
+    divider?: boolean;
+    /** Starts ticked. */
+    picked?: boolean;
+    run: () => void;
+  }[];
   /** Takes the places of all those ticked at once, in place of running each. */
   together?: (at: number[]) => void;
 };

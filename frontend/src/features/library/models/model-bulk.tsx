@@ -8,7 +8,7 @@ import { MarkReviewed } from "../list/review";
 import { BulkButton } from "../list/selection";
 import { useSaveItem } from "../record/queries";
 import { turnedOn, useTurnModels } from "./model-list";
-import { type Card } from "./model-view";
+import { type Card, type ModelBenchmarks } from "./model-view";
 
 /** What a model selection can do at once, A–Z. */
 export function ModelBulk(props: {
@@ -18,6 +18,7 @@ export function ModelBulk(props: {
   recordOf: (m: Card) => LibraryEntry;
   uncensoredOf: (id: string) => boolean;
   namedUncensored: (id: string) => boolean;
+  benchmark: ReturnType<ModelBenchmarks["several"]>;
 }) {
   const me = useMe();
   const act = useRadianceAction();
@@ -42,6 +43,17 @@ export function ModelBulk(props: {
   return (
     <>
       <MarkReviewed records={props.cards.map((m) => props.savedOf(m.id))} />
+      <Show when={props.benchmark}>
+        {(b) => (
+          <BulkButton
+            disabled={b().busy}
+            title={b().busy ? "Benchmarks are waiting or running." : undefined}
+            onClick={() => b().run()}
+          >
+            Benchmark
+          </BulkButton>
+        )}
+      </Show>
       <Show when={records().some(turnedOn)}>
         <BulkButton onClick={() => turn(records(), false)}>Disable</BulkButton>
       </Show>

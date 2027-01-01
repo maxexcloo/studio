@@ -90,10 +90,13 @@ export const BulkButton = (props: {
   danger?: boolean;
   pressed?: boolean;
   disabled?: boolean;
+  /** Why it can't be pressed, or what it does. */
+  title?: string;
 }) => (
   <Button
     variant="ghost"
     size="sm"
+    title={props.title}
     class="shrink-0"
     tone={props.danger ? "danger" : undefined}
     aria-pressed={props.pressed === undefined ? undefined : props.pressed ? "true" : "false"}
