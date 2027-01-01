@@ -180,7 +180,7 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 		resetLong()
 		return err
 	}
-	c.Prompt = core.TrimPrompt(written.Prompt)
+	c.Prompt, c.By = core.TrimPrompt(written.Prompt), written.By
 	written.Note(&in.Ideas[0])
 	for _, note := range clip.Notes {
 		if !strings.Contains(in.Ideas[0].Detail, note) {
@@ -246,7 +246,7 @@ func (s *Service) WriteRemasterPrompt(ctx context.Context, a accounts.Account, c
 		}
 		return err
 	}
-	c.Prompt = core.TrimPrompt(written.Prompt)
+	c.Prompt, c.By = core.TrimPrompt(written.Prompt), written.By
 	return nil
 }
 

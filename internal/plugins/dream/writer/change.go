@@ -35,7 +35,7 @@ func (s *Service) Changed(ctx context.Context, a accounts.Account, w Writing) (s
 	}
 	w.Known, w.about = s.hydrateLoRAAbout(ctx, a, w.Known, w.LoRAs)
 	w.strengths = s.strengths(ctx, a, w.Model)
-	written, err := w.Applied(a, target.GuideIn(w.Model, guides, w.run())).Write(ctx, s.Ask(a, models))
+	written, _, err := w.Applied(a, target.GuideIn(w.Model, guides, w.run())).Write(ctx, s.Ask(a, models))
 	if err != nil {
 		if !errors.Is(err, choosing.ErrNoModel) {
 			slog.Warn("Dream's writer failed", "error", err)
@@ -47,21 +47,21 @@ func (s *Service) Changed(ctx context.Context, a accounts.Account, w Writing) (s
 
 // AdaptPrompt rewrites sourcePrompt into the format and conventions of targetModel's prompting
 // guide for a model comparison: it preserves the exact subject, pose, clothing, setting, light and
-// framing while stripping idioms that harm targetModel.
-func (s *Service) AdaptPrompt(ctx context.Context, a accounts.Account, models []radiance.Model, sourcePrompt, targetModel string, never []string) (string, error) {
+// framing while stripping idioms that harm targetModel. by is the text model that wrote it.
+func (s *Service) AdaptPrompt(ctx context.Context, a accounts.Account, models []radiance.Model, sourcePrompt, targetModel string, never []string) (prompt, by string, err error) {
 	guides, err := guides.Texts(ctx, s.Store, a, radiance.Kin(models, targetModel))
 	if err != nil {
 		slog.Warn("Dream's writer could not read the model's prompting guide", "model", targetModel, "error", err)
 	}
-	written, err := rewriting.Fitted{Prompt: sourcePrompt, Model: targetModel, Guide: target.GuideIn(targetModel, guides, target.GuideRun{Kind: "image"}),
+	written, by, err := rewriting.Fitted{Prompt: sourcePrompt, Model: targetModel, Guide: target.GuideIn(targetModel, guides, target.GuideRun{Kind: "image"}),
 		Never: never, Explicit: a.Access.Features["uncensoredModels"]}.Write(ctx, s.Ask(a, models))
 	if err != nil {
 		if !errors.Is(err, choosing.ErrNoModel) {
 			slog.Warn("Dream's prompt adapter failed", "model", targetModel, "error", err)
 		}
-		return "", err
+		return "", "", err
 	}
-	return core.TrimPrompt(written), nil
+	return core.TrimPrompt(written), by, nil
 }
 
 // WriteComparisonPrompts adapts each non-source model side of a model comparison to that model's
@@ -92,7 +92,7 @@ func (s *Service) WriteComparisonPrompts(ctx context.Context, a accounts.Account
 		if radiance.Kin(models, side.Model)[0] == sourceFamily {
 			continue
 		}
-		adapted, err := s.AdaptPrompt(ctx, a, models, c.Prompt, side.Model, never)
+		adapted, by, err := s.AdaptPrompt(ctx, a, models, c.Prompt, side.Model, never)
 		if errors.Is(err, choosing.ErrNoModel) {
 			// With no text model to adapt it, every side runs the prompt as it is.
 			return nil
@@ -100,7 +100,7 @@ func (s *Service) WriteComparisonPrompts(ctx context.Context, a accounts.Account
 		if err != nil {
 			return err
 		}
-		prompts[i], changed = adapted, true
+		prompts[i], changed, c.By = adapted, true, by
 	}
 	if changed {
 		in.Prompts = prompts

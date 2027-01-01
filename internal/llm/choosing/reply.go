@@ -233,8 +233,8 @@ func (w Writers) card(ctx context.Context, a accounts.Account, id string) Choice
 }
 
 // WriteAs has the chat model id answer a writer's messages in a JSON object, read into T and
-// checked by check (asking.Write).
-func WriteAs[T any](ctx context.Context, w Writers, a accounts.Account, id string, messages []radiance.ChatMessage, check func(*T) string) (T, error) {
+// checked by check, and says which model wrote it (asking.Write).
+func WriteAs[T any](ctx context.Context, w Writers, a accounts.Account, id string, messages []radiance.ChatMessage, check func(*T) string) (answer T, by string, err error) {
 	return asking.Write(ctx, messages, w.Asking(ctx, a, id), check)
 }
 

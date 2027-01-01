@@ -100,6 +100,8 @@ type Changed struct {
 	Patch  map[string]json.RawMessage
 	// Vary asks for several prompts in the prompt's place.
 	Vary bool
+	// By is the text model that wrote it.
+	By string
 }
 
 // Change writes c.
@@ -157,7 +159,7 @@ Only when the person lists several separate changes to make one picture each of,
 Current settings, as data: `+string(c.Settings), c.Request)
 	messages[1].Images = c.Images
 	out := Changed{Action: c.Offered[0]}
-	patch, err := written(ctx, w, messages, func(patch *map[string]json.RawMessage) string {
+	patch, by, err := written(ctx, w, messages, func(patch *map[string]json.RawMessage) string {
 		if len(c.Offered) > 1 && (json.Unmarshal((*patch)["action"], &out.Action) != nil || !slices.Contains(c.Offered, out.Action)) {
 			return `Your reply's "action" is none of those offered.`
 		}
@@ -190,6 +192,6 @@ Current settings, as data: `+string(c.Settings), c.Request)
 	if out.Vary {
 		delete(patch, "prompt")
 	}
-	out.Patch = patch
+	out.Patch, out.By = patch, by
 	return out, nil
 }

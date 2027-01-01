@@ -505,7 +505,7 @@ func TestAWriterFailsOnlyOverAnUnusablePrompt(t *testing.T) {
 		{"no picture", h3.Check, strings.ReplaceAll(sections("turns."), "<Picture 1>", "view"), "", "", 2},
 	} {
 		asks := 0
-		got, err := asking.Write(t.Context(), nil, func(context.Context, []radiance.ChatMessage) (string, error) {
+		got, _, err := asking.Write(t.Context(), nil, func(context.Context, []radiance.ChatMessage) (string, error) {
 			reply := c.first
 			if asks++; asks == 2 && c.second != "" {
 				reply = c.second
@@ -648,7 +648,7 @@ func TestAPromptThatLeavesOutItsIdeaIsAskedForAgainOnce(t *testing.T) {
 			"Kept 1 · The prompt leaves out of it: the gull lands"},
 	} {
 		asks, told := 0, ""
-		got, err := asking.Write(t.Context(), nil, func(_ context.Context, messages []radiance.ChatMessage) (string, error) {
+		got, _, err := asking.Write(t.Context(), nil, func(_ context.Context, messages []radiance.ChatMessage) (string, error) {
 			if asks++; len(messages) > 0 {
 				told = messages[len(messages)-1].Content
 			}
@@ -752,7 +752,7 @@ func TestAClipOpensOnWhatItsPictureShows(t *testing.T) {
 		"no picture": {nil, []string{dog}, "A keeper stands with a dog.", 1, ""},
 	} {
 		asks := 0
-		got, err := asking.Write(t.Context(), nil, func(context.Context, []radiance.ChatMessage) (string, error) {
+		got, _, err := asking.Write(t.Context(), nil, func(context.Context, []radiance.ChatMessage) (string, error) {
 			asks++
 			return c.replies[min(asks, len(c.replies))-1], nil
 		}, Brief{Seconds: 8, Opening: c.opening}.Check)

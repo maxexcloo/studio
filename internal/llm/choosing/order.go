@@ -26,36 +26,36 @@ type Request struct {
 // InOrder has a text model write a request's answer, read and checked as asking.Write does, in the one
 // order such work follows: the cloud's model that reads pictures, then Radiance's, then without the
 // pictures the cloud's text model, then Radiance's. The next is asked where one is out, there is none or its
-// replies are unusable, and where Radiance's model that reads pictures fails. A refusal is final.
-func InOrder[T any](ctx context.Context, w Writers, a accounts.Account, r Request, check func(*T) string) (T, error) {
+// replies are unusable, and where Radiance's model that reads pictures fails. A refusal is final. by is who answered.
+func InOrder[T any](ctx context.Context, w Writers, a accounts.Account, r Request, check func(*T) string) (answer T, by string, err error) {
 	ctx, done := asking.WithCall(WithAccount(ctx, a))
 	defer done()
 	if r.Seeing != nil {
-		answer, err := asking.Write(ctx, r.Seeing, w.AskCloudVision, check)
+		answer, by, err := asking.Write(ctx, r.Seeing, w.AskCloudVision, check)
 		if !givesWay(ctx, err) {
-			return answer, err
+			return answer, by, err
 		}
 		if !r.CloudFirst && !r.CloudOnly {
 			if model := w.seer(ctx, a); model != "" {
-				answer, err = WriteAs(ctx, w, a, model, r.Seeing, check)
+				answer, by, err = WriteAs(ctx, w, a, model, r.Seeing, check)
 				if err == nil || ctx.Err() != nil || errors.Is(err, radiance.ErrRefused) {
-					return answer, err
+					return answer, by, err
 				}
 				slog.Warn("A model that reads images failed; a text writer takes over", "job", asking.Job(ctx), "model", model, "error", err)
 			}
 		}
 	}
-	answer, err := asking.Write(ctx, r.Blind, w.AskCloud, check)
+	answer, by, err = asking.Write(ctx, r.Blind, w.AskCloud, check)
 	if !givesWay(ctx, err) || r.CloudOnly {
-		return answer, err
+		return answer, by, err
 	}
 	model, none := w.LocalModel(ctx, a, r.Preferred)
 	switch {
 	case none != nil && errors.Is(err, asking.ErrUnusable):
 		// What the cloud wrote says more than that no other model was free.
-		return answer, err
+		return answer, by, err
 	case none != nil:
-		return answer, none
+		return answer, by, none
 	}
 	messages := r.Blind
 	if r.CloudFirst && r.Seeing != nil && w.card(ctx, a, model).Capabilities.ImageInput {

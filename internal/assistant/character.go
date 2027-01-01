@@ -5,9 +5,7 @@ import (
 	"database/sql"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/llm/choosing"
-	"github.com/maxexcloo/studio/internal/llm/prompts"
-	"github.com/maxexcloo/studio/internal/llm/taste"
+	"github.com/maxexcloo/studio/internal/llm/ideas"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -32,61 +30,33 @@ func (s *Service) writeCharacter(ctx context.Context, a accounts.Account, input 
 			return Draft{}, err
 		}
 	}
-	var text []string
-	if words != "" {
-		text = append(text, "Words: "+words)
-	}
-	var images []string
+	known := ideas.Known{Words: words}
 	switch {
 	case len(ids) == 0:
 	case writer.Capabilities.ImageInput:
-		if images, err = s.ImageURLs(ctx, a.ID, ids); err != nil {
+		if known.Images, err = s.ImageURLs(ctx, a.ID, ids); err != nil {
 			return Draft{}, err
 		}
-		if len(images) == 0 && words == "" {
+		if len(known.Images) == 0 && words == "" {
 			return Draft{}, sql.ErrNoRows
-		}
-		if len(images) > 0 {
-			text = append(text, "Pictures of them are attached.")
 		}
 	default:
 		item, err := s.Store.Items.Media(ctx, a.ID, ids[0])
 		if err != nil {
 			return Draft{}, err
 		}
-		description, err := s.describe(ctx, a, item)
-		if err != nil {
+		if known.Described, err = s.describe(ctx, a, item); err != nil {
 			return Draft{}, err
 		}
-		text = append(text, "A picture of them: "+description)
 	}
-	instruction, never := prompts.WriteCharacter, []string(nil)
-	if s.On("taste") {
-		steering, err := s.Taste().Steering(ctx, a.ID, "writing")
-		if err != nil {
-			return Draft{}, err
-		}
-		never = steering.Allowing(text...).Phrases()
-		instruction = prompts.Lines(instruction, taste.Never(never))
+	if known.Taste, err = s.Always(ctx, a.ID, "writing"); err != nil {
+		return Draft{}, err
 	}
-	messages := prompts.Written(a, instruction, strings.Join(text, "\n"))
-	messages[1].Images = images
-	var draft Draft
-	_, err = choosing.WriteAs(ctx, s.Texts(), a, input.Model, messages, func(reply *struct{ Name, Appearance string }) string {
-		draft.Name, draft.Text = wording.Line(reply.Name, 80), wording.Line(reply.Appearance, 1000)
-		if draft.Text == "" {
-			return `Your reply had no "appearance".`
-		}
-		// Pictures of them show what they show.
-		if len(images) > 0 {
-			return ""
-		}
-		return taste.Unwanted(draft.Text, never)
-	})
+	written, err := known.Write(ctx, a, s.Texts().Asking(ctx, a, input.Model))
 	if err != nil {
 		return Draft{}, err
 	}
-	return draft, nil
+	return Draft{Name: written.Name, Text: written.Appearance, by: written.By}, nil
 }
 
 // inventPerson chooses someone new for a character (package ideas): for the person's taste, and unlike
@@ -104,10 +74,7 @@ func (s *Service) inventPerson(ctx context.Context, a accounts.Account, input In
 		brief.Beside = append(brief.Beside, c.Appearance)
 	}
 	brief.Beside = append(brief.Beside, input.Offered...)
-	// Pictures are no measure of who a new person should be.
-	brief.Recent = nil
-	brief.Goal = "Each idea is one adult to be a character in many pictures: who they are to look at, leaving out what they are doing and where, and as unlike the others as real people are."
-	plan, err := s.IdeasBy(ctx, a, input.Model).Choose(ctx, brief, 1)
+	plan, err := s.IdeasBy(ctx, a, input.Model).Choose(ctx, ideas.Someone(brief), 1)
 	if err != nil {
 		return "", err
 	}

@@ -8,7 +8,6 @@ import (
 
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/library/guides"
-	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/rewriting"
 	"github.com/maxexcloo/studio/internal/plugins/chat/promptlist"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
@@ -110,7 +109,6 @@ func (s *Service) Enhanced(ctx context.Context, a accounts.Account, c wire.Conve
 		addOns = slices.DeleteFunc(slices.Clone(addOns), func(id string) bool { return id == settings.AddOnNegative })
 	}
 	ctx, writer := s.writerModel(ctx, a, c.Model)
-	ctx, writers := asking.WithWriters(ctx)
 	input := assistant.Input{Model: writer, GenerationModel: model, TemplateID: how.Level, AddOns: &addOns, ReferenceIDs: args.References}
 	for _, l := range args.LoRAs {
 		input.LoRAs = append(input.LoRAs, l.Name)
@@ -120,10 +118,10 @@ func (s *Service) Enhanced(ctx context.Context, a accounts.Account, c wire.Conve
 		return nil, nil, err
 	}
 	for i := range out {
-		Wrote(ctx, list[i], out[i].Prompt, provenance.PromptStep{Step: provenance.StepEnhanced, Model: writers.Last(), Detail: name})
+		Wrote(ctx, list[i], out[i].Prompt, provenance.PromptStep{Step: provenance.StepEnhanced, Model: out[i].By, Detail: name})
 		out[i].Prompt = completed(ctx, always, out[i].Prompt)
 		if out[i].Negative != "" {
-			negated(ctx, out[i].Prompt, out[i].Negative, writers.Last())
+			negated(ctx, out[i].Prompt, out[i].Negative, out[i].By)
 		}
 	}
 	return out, guide, nil

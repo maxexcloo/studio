@@ -165,6 +165,12 @@ func TestWritersDesignAroundLibraryNotes(t *testing.T) {
 	if len(in.Ideas) != 1 || !strings.Contains((*sent)[len(*sent)-1], in.Ideas[0].Prompt) {
 		t.Errorf("the clip should be written from its idea: %+v", in.Ideas)
 	}
+	for _, card := range []*wire.Card{&c, &clip} {
+		card.KeepWriter()
+		if got := wire.ReadInputs(card.Inputs).Writer; got != "writer" {
+			t.Errorf("a card written by the writer says it was %q", got)
+		}
+	}
 }
 
 func seedOf(job jobs.Job) string {

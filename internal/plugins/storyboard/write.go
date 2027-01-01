@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/domains"
-	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/characters"
@@ -74,7 +73,6 @@ func (s *service) write(ctx context.Context, a accounts.Account, in writeForm) (
 	s.changed(a.ID, in.ID)
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), writeTimeout)
 	defer cancel()
-	ctx, writers := asking.WithWriters(ctx)
 	written, err := s.Writer().Shots(ctx, a, domains.ShotBrief{Brief: board.Brief, Count: in.Count, Characters: cast, ImageModel: board.ImageModel, VideoModel: board.VideoModel})
 	s.finish(in.ID)
 	if err != nil {
@@ -88,7 +86,7 @@ func (s *service) write(ctx context.Context, a accounts.Account, in writeForm) (
 	shots := make([]shotInput, len(written.Shots))
 	for i, t := range written.Shots {
 		shots[i] = shotInput{Prompt: t.Prompt, Camera: t.Camera, Seconds: min(max(int(math.Round(t.Seconds)), 0), settings.MaxVideoSeconds),
-			history: history.With(provenance.PromptStep{Step: provenance.StepWritten, Model: writers.Last(), Prompt: words(t.Prompt, t.Camera)})}
+			history: history.With(provenance.PromptStep{Step: provenance.StepWritten, Model: written.Writer, Prompt: words(t.Prompt, t.Camera)})}
 		for _, c := range cast {
 			if slices.ContainsFunc(t.Characters, func(name string) bool { return strings.EqualFold(strings.TrimSpace(name), c.Name) }) {
 				shots[i].Characters = append(shots[i].Characters, c.ID)

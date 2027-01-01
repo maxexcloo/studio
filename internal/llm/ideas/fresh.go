@@ -81,6 +81,8 @@ type FreshPrompt struct {
 	LoRAs  []string
 	// Characters are the names of the saved characters it shows.
 	Characters []string
+	// By is the text model that wrote it.
+	By string `json:"-"`
 }
 
 // aims are what this idea alone is asked for, for whoever names it and whoever writes it.
@@ -314,7 +316,7 @@ func opening(text string) string {
 // compared by words where it wasn't by meaning. An unusable reply is rewritten once.
 func (c Compiler) Fresh(ctx context.Context, f Fresh, b Brief, idea string) (written FreshPrompt, lost string, err error) {
 	const retry = "Keep the idea and play it out differently, in its action, setting details and composition; do not paraphrase the rejected prompt."
-	written, err = asking.Write(asking.WithJob(ctx, "dream"), f.Messages(idea), c.Ask, func(written *FreshPrompt) string {
+	written, by, err := asking.Write(asking.WithJob(ctx, "dream"), f.Messages(idea), c.Ask, func(written *FreshPrompt) string {
 		written.Prompt = strings.TrimSpace(written.Prompt)
 		if wrong := f.Problem(written.Prompt); wrong != "" {
 			return wrong + " " + retry
@@ -325,5 +327,6 @@ func (c Compiler) Fresh(ctx context.Context, f Fresh, b Brief, idea string) (wri
 		}
 		return ""
 	})
+	written.By = by
 	return written, lost, err
 }

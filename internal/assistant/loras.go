@@ -74,7 +74,7 @@ func (s *Service) suggestLoRAs(ctx context.Context, a accounts.Account, input In
 	if len(names) == 0 {
 		return Draft{}, nil
 	}
-	picked, err := s.suggester(a, input.Model).LoRAs(ctx, input.GenerationModel, input.Prompt, input.Context, candidates)
+	picked, by, err := s.suggester(a, input.Model).LoRAs(ctx, input.GenerationModel, input.Prompt, input.Context, candidates)
 	if err != nil {
 		return Draft{}, err
 	}
@@ -82,7 +82,7 @@ func (s *Service) suggestLoRAs(ctx context.Context, a accounts.Account, input In
 	for i, pick := range picked {
 		reply[i] = LoraPick{Name: pick.Name, Strength: pick.Strength, Reason: pick.Reason}
 	}
-	draft := Draft{LoRAs: loraPicks(names, reply, k.Of)}
+	draft := Draft{LoRAs: loraPicks(names, reply, k.Of), by: by}
 	var chosen []string
 	for i, pick := range draft.LoRAs {
 		draft.LoRAs[i].Title = k.Name(pick.Name)
