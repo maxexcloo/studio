@@ -142,10 +142,22 @@ const over = (trigger: HTMLElement | undefined) => {
 const MenuButton = createContext<() => HTMLElement | undefined>(() => undefined);
 
 /** A menu's rows (dropdown or context); a row without an icon keeps no room for one. */
-export function Items(props: { items: MenuItem[]; side?: Side; wide?: boolean }) {
+export function Items(props: {
+  items: MenuItem[];
+  side?: Side;
+  wide?: boolean;
+  /** A submenu, whose rows hold still while it is open. */
+  sub?: boolean;
+}) {
   const button = useContext(MenuButton);
   const [held, setHeld] = createSignal<string>();
-  const rows = useHeldRows(() => normaliseMenu(props.items), held);
+  // A choice made here that keeps the submenu open may change its other rows, which then show.
+  const [chosen, setChosen] = createSignal(false);
+  const rows = useHeldRows(
+    () => normaliseMenu(props.items),
+    held,
+    () => !!props.sub && !chosen(),
+  );
   return (
     // Keyed by section and label: callers rebuild their rows on each update, which must not remount
     // an open row or submenu.
@@ -186,6 +198,7 @@ export function Items(props: { items: MenuItem[]; side?: Side; wide?: boolean })
               if (modified) return;
               // Now, as Kobalte closes the menu only after the row has acted.
               pickedFrom(button());
+              if (item().keepOpen ?? item().toggle) setChosen(true);
               item().onSelect?.();
             }}
             // Kobalte picks a row on pointerup and closes the menu before a phone's click arrives.
@@ -381,7 +394,7 @@ export function Items(props: { items: MenuItem[]; side?: Side; wide?: boolean })
                         </div>
                       </Show>
                       <div ref={scrollList} class={LIST}>
-                        <Items items={sub()} side={side()} wide={props.wide} />
+                        <Items items={sub()} side={side()} wide={props.wide} sub />
                       </div>
                     </DropdownMenu.SubContent>
                   </DropdownMenu.Portal>

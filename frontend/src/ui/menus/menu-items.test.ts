@@ -353,3 +353,31 @@ test("Rows rebuilt while a fetch is under way are not held with their icons undr
   expect(menu.shown()[0]).toBe("Character 3");
   menu.dispose();
 });
+
+test("An open submenu's rows show their own changes, but none arrives, goes or moves", () => {
+  const [items, setItems] = createSignal<MenuItem[]>([{ label: "Loading…", disabled: true }]);
+  const create: MenuItem = { label: "New…", divider: true };
+  const { dispose, rows } = createRoot((dispose) => ({
+    dispose,
+    rows: useHeldRows(
+      items,
+      () => undefined,
+      () => true,
+    ),
+  }));
+  const shown = (now: MenuItem[]) => {
+    setItems(now);
+    flush();
+    return rows().map((r) => `${r.section ?? (r.divider ? "–" : "")} ${r.label} ${r.hint ?? ""}`);
+  };
+  flush();
+  // It fills in first.
+  const full = ["People Cal 1", " Dot 1", "– New… "];
+  expect(
+    shown([{ label: "Cal", section: "People", hint: "1" }, { label: "Dot", hint: "1" }, create]),
+  ).toEqual(full);
+  expect(
+    shown([{ label: "Abe", section: "People", hint: "1" }, { label: "Cal", hint: "2" }, create]),
+  ).toEqual(["People Cal 2", " Dot 1", "– New… "]);
+  dispose();
+});

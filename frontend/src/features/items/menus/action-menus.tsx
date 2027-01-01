@@ -10,7 +10,7 @@ import {
 
 import type { StoreMedia } from "../../../api/types.gen";
 import type { MenuItem } from "../../../ui/menus/menu";
-import { type Batch, shared } from "../../../ui/menus/menu-items";
+import { type Batch, LOADING } from "../../../ui/menus/menu-items";
 import type { Options, useItemJobs } from "../runs/item-jobs";
 import type { Mode } from "../runs/suggestions";
 
@@ -27,7 +27,7 @@ type Key = keyof Loaded["menus"];
 const mountIn = <T,>(owner: Owner | null, hooks: () => T) =>
   untrack(runWithOwner(owner, () => createMemo(() => untrack(hooks))));
 
-const PENDING: MenuItem[] = [shared({ label: "Loading…", disabled: true })];
+const PENDING: MenuItem[] = [LOADING];
 /** How long an item shows before its suggestions are asked for, so paging past one asks nothing. */
 export const PREPARE_AFTER = 500;
 

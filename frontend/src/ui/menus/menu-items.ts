@@ -88,23 +88,55 @@ export const useSubmenu = (item: () => MenuItem) => {
   return items;
 };
 
+/** What a list shows until it is read, in one item's menu and a selection's. */
+export const LOADING = shared({ label: "Loading…", disabled: true });
+
 /** What tells a menu's rows apart: callers rebuild them on each update. */
 export const rowKey = (m: MenuItem) => `${m.section ?? ""}\n${m.label}`;
+
+/** Each row by its section and the name it keeps, whichever row of the section opens it. */
+const byPlace = (rows: MenuItem[]) => {
+  const places = new Map<string, MenuItem>();
+  let section = "";
+  for (const m of rows) {
+    if (m.section || m.divider) section = m.section ?? "";
+    let place = `${section}\n${keyOf(m)}`;
+    while (places.has(place)) place += "\n";
+    places.set(place, m);
+  }
+  return places;
+};
 
 /**
  * A menu's rows, which hold still but for the one named by `held`, whose submenu is open: rows
  * arriving or going (suggestions being written) would move it from under the pointer, which closes
- * it. They are held as last drawn. Rows rebuilt while a fetch holds the screen back are dropped
+ * it. While `still`, as an open submenu is, each row goes on showing its own changes, but none
+ * arrives, goes or moves until it next opens, once it has filled in (no greyed Loading… is left).
+ *
+ * They are held as last drawn. Rows rebuilt while a fetch holds the screen back are dropped
  * before their icons are drawn, and showing those would leave blank icons that fill the menu.
  */
-export const useHeldRows = (items: () => MenuItem[], held: () => string | undefined) => {
+export const useHeldRows = (
+  items: () => MenuItem[],
+  held: () => string | undefined,
+  still: () => boolean = () => false,
+) => {
   let drawn: MenuItem[] | undefined;
   const rows = createMemo(() => {
-    const open = held();
+    const open = held(),
+      hold = still();
     const all = items();
-    if (!open || !drawn) return all;
-    const now = all.find((m) => rowKey(m) === open);
-    return drawn.map((m) => (now && rowKey(m) === open ? now : m));
+    if (!drawn) return all;
+    if (open) {
+      const now = all.find((m) => rowKey(m) === open);
+      return drawn.map((m) => (now && rowKey(m) === open ? now : m));
+    }
+    if (!hold || !drawn.length || drawn.some(status)) return all;
+    const now = byPlace(all);
+    return [...byPlace(drawn)].map(([place, was]) => {
+      const m = now.get(place);
+      return m ? led(m, was) : was;
+    });
   });
   createEffect(rows, (now) => void (drawn = now));
   return rows;
