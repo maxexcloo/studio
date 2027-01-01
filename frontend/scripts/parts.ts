@@ -576,7 +576,7 @@ export const PARTS: Record<string, Record<string, Part>> = {
   },
   settings: {
     monitoring: {
-      job: "Administration's Monitoring pages: Performance and its benchmarks, Radiance, Usage and Workers, and the figures they share.",
+      job: "Administration's Monitoring pages: Performance and its benchmarks, Usage, Workers and Radiance within it, and the figures they share.",
       open: [],
     },
     models: {

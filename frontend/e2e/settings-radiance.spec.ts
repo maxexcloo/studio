@@ -1,9 +1,9 @@
 import { expect, open, test } from "./fixtures";
 
-test("Monitoring › Radiance shows /history telemetry & /admin/radiance/ proxies Radiance @shared", async ({
+test("Monitoring › Workers shows /history telemetry & /admin/radiance/ proxies Radiance @shared", async ({
   page,
 }) => {
-  await open(page, "/administration/radiance");
+  await open(page, "/administration/workers");
   const card = page.locator("section", {
     has: page.getByRole("heading", { name: "Card 0 · Fixture Accelerator", exact: true }),
   });
@@ -41,7 +41,7 @@ test("The radiance.yaml editor opens on the file as it is now, not a copy read e
     reads += 1;
     return route.fulfill({ json: { version: `v${reads}`, text: `models: {} # read ${reads}\n` } });
   });
-  await open(page, "/administration/radiance");
+  await open(page, "/administration/workers");
   const dialog = page.getByRole("dialog", { name: "radiance.yaml", exact: true });
   for (const read of [1, 2]) {
     await page.getByRole("button", { name: "More", exact: true }).click();

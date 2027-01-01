@@ -522,14 +522,6 @@ export interface StudioRoutes {
     response: StoreBenchmarkDetails;
     transport: "json";
   };
-  "GET /api/admin/cards": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: HttpapiCards;
-    transport: "json";
-  };
   "GET /api/admin/connections": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -4081,12 +4073,6 @@ export type HttpapiBenchmarks = { "results": Array<StoreBenchmark> | null; "runn
 export type HttpapiBulkFormInput = { "action": string; "except"?: Array<number> | null; "ids"?: Array<number> | null; "query"?: string; "upTo"?: number; };
 
 export type HttpapiBulkResult = { "error"?: string; "id": number; "was"?: string; };
-
-export type HttpapiCard = { "card": number; "models"?: Array<HttpapiCardModel>; };
-
-export type HttpapiCardModel = { "bytes"?: number; "doing"?: string; "model": string; "state": string; };
-
-export type HttpapiCards = { "cards": Array<HttpapiCard> | null; "waiting"?: number; };
 
 export type HttpapiCatalogue = { "data": Array<HttpapiModelEntry> | null; "defaults": Record<string, GenerationResolution> | null; "object": string; "speeds": Record<string, Record<string, string> | null> | null; };
 

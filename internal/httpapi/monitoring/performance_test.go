@@ -2,10 +2,8 @@ package monitoring_test
 
 import (
 	"fmt"
-	"net/http"
 	"net/http/httptest"
 	"runtime"
-	"slices"
 	"testing"
 	"time"
 
@@ -66,11 +64,8 @@ func TestBenchmarksTakeToolFilesAndStudioResults(t *testing.T) {
 	if got := apitest.ReadJSON[monitoring.Performance](t, apitest.Request(t, f, "GET", "/api/admin/performance", "", nil, 200)); got.Gateway != nil || got.Models == nil {
 		t.Fatalf("performance: %+v", got)
 	}
-	if got := apitest.ReadJSON[monitoring.Cards](t, apitest.Request(t, f, "GET", "/api/admin/cards", "", nil, 200)); got.Cards == nil || len(got.Cards) != 0 {
-		t.Fatalf("cards with Radiance away: %+v", got)
-	}
 	apitest.Exec(t, f, "UPDATE accounts SET role='user' WHERE id=1")
-	for _, route := range [][2]string{{"GET", "/api/admin/cards"}, {"GET", "/api/admin/performance"}, {"GET", "/api/admin/benchmarks"}, {"GET", path}, {"POST", "/api/admin/benchmarks"},
+	for _, route := range [][2]string{{"GET", "/api/admin/performance"}, {"GET", "/api/admin/benchmarks"}, {"GET", path}, {"POST", "/api/admin/benchmarks"},
 		{"DELETE", path}, {"POST", "/api/admin/benchmarks/run"}, {"DELETE", "/api/admin/benchmarks/run"}} {
 		apitest.Request(t, f, route[0], route[1], "{}", nil, 403).Body.Close()
 	}
@@ -94,34 +89,6 @@ func TestBenchmarkRunnerRecordsTheToolsResults(t *testing.T) {
 	status, problem := runner.Status(t.Context())
 	if err != nil || problem != nil || len(results) != 1 || len(status.Runs) != 1 || status.Runs[0].Status != "done" {
 		t.Fatalf("results %+v, status %+v, %v", results, status, err)
-	}
-}
-
-func TestCardsSayWhatTheyHoldAndHowManyWait(t *testing.T) {
-	t.Parallel()
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/admin/fleet" {
-			http.NotFound(w, r)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprint(w, `{"version":"1.0","models":[{"id":"qwen","state":"waiting","waiting":2,"waiting_for":"accelerator"},`+
-			`{"id":"flux","state":"loading","doing":"restoring","vram_bytes_by_card":{"1":4096}},`+
-			`{"id":"krea","state":"parked","vram_bytes_by_card":{"1":512}},`+
-			`{"id":"qwen:lora","adapter":true,"state":"waiting","waiting":2}],`+
-			`"cards":[{"card":0},{"card":1}]}`)
-	}))
-	defer upstream.Close()
-	f := apitest.Studio(t, t.TempDir(), upstream.URL)
-	all := apitest.ReadJSON[monitoring.Cards](t, apitest.Request(t, f, "GET", "/api/admin/cards", "", nil, 200))
-	got := all.Cards
-	if all.Waiting != 2 || len(got) != 2 {
-		t.Fatalf("cards: %+v", all)
-	}
-	// A model Radiance is moving is on each card's list, with what it holds there, and a parked one says so.
-	if want := []monitoring.CardModel{{Model: "flux", State: "loading", Bytes: 4096, Doing: "restoring"}, {Model: "krea", State: "parked", Bytes: 512}}; len(got[0].Models) != 1 ||
-		got[0].Models[0].Bytes != 0 || !slices.Equal(got[1].Models, want) {
-		t.Fatalf("models on the cards: %+v", got)
 	}
 }
 

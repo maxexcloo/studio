@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -230,6 +231,62 @@ func TestFileValuesStayWhenTakenOut(t *testing.T) {
 	}
 	if c, err := file(t, "").Resolve(settings, kept); err != nil || c.Models.Vision != "from-file" {
 		t.Errorf("after taking it out: %q, %v", c.Models.Vision, err)
+	}
+}
+
+func TestSettingsThatLeftTheAppKeepWhatItSaved(t *testing.T) {
+	settings := config.Settings(nil)
+	left := []string{"background.captions-window", "background.dream-reviews-window", "background.embeddings-window",
+		"generation.pause-after-failures", "generation.pause-minutes", "generation.retry-attempts", "generation.retry-delay-seconds"}
+	stored := map[string]json.RawMessage{
+		"background.captions-window": json.RawMessage(`"22:00-23:00"`),
+		"generation.pause-minutes":   json.RawMessage(`90`),
+		"generation.retry-attempts":  json.RawMessage(`4`),
+		"generation.upscale-runs":    json.RawMessage(`2`),
+	}
+	none, err := config.Read("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	readOnly := file(t, "gallery: { archive-unrated-days: 3 }\n")
+	if err := os.Chmod(readOnly.Path(), 0o400); err != nil {
+		t.Fatal(err)
+	}
+	for name, f := range map[string]config.File{"no file": none, "a writable file": file(t, ""), "a read-only file": readOnly} {
+		for _, s := range f.EditableSettings(settings) {
+			if slices.Contains(left, s.Key) {
+				t.Errorf("%s: the app still sets %s", name, s.Key)
+			}
+		}
+		c, err := f.Resolve(settings, stored)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.Generation.RetryAttempts != 4 || c.Generation.PauseMinutes != 90 || c.Background.CaptionsWindow != "22:00-23:00" || c.Generation.RetryDelay != 30 {
+			t.Errorf("%s: %+v, %+v", name, c.Generation, c.Background)
+		}
+		raw, err := f.ExportYAML(settings, stored)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, line := range []string{"captions-window: 22:00-23:00", "pause-minutes: 90", "retry-attempts: 4"} {
+			if !strings.Contains(string(raw), line) {
+				t.Errorf("%s: the export lacks %s:\n%s", name, line, raw)
+			}
+		}
+	}
+	// The file and the environment take over from what the app saved, and neither is stored in its place.
+	t.Setenv("STUDIO_GENERATION_PAUSE_MINUTES", "15")
+	f := file(t, "generation: { retry-attempts: 2 }\n")
+	if c, err := f.Resolve(settings, stored); err != nil || c.Generation.RetryAttempts != 2 || c.Generation.PauseMinutes != 15 {
+		t.Errorf("%+v, %v", c.Generation, err)
+	}
+	if applying, done := f.Saved(settings, stored); !slices.Equal(applying, []string{"background.captions-window"}) ||
+		!slices.Equal(done, []string{"generation.retry-attempts", "generation.pause-minutes"}) {
+		t.Errorf("applying %v, done with %v", applying, done)
+	}
+	if kept := f.Kept(settings, nil); kept["generation.retry-attempts"] != nil {
+		t.Errorf("kept %s", kept)
 	}
 }
 

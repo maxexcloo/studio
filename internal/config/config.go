@@ -8,7 +8,9 @@
 //
 // Every setting Studio doesn't need to start is app:"true". The file alone keeps where data lives,
 // the server's address, sign-in, commands Studio runs, nested blocks and maps (Cloud's gateways,
-// adapter paths) and the variables naming keys.
+// adapter paths) and the variables naming keys. Numbers few ever change, retries, pauses and each
+// background task's own hours, are app:"saved" (Setting.Saved): only the file and the environment set
+// them, and what the app saved before that applies until either does.
 //
 // Precedence is STUDIO_<KEY> environment variables, then studio.yaml, then SQLite, then defaults.
 // Edits in Administration write back to a writable studio.yaml, preserving its comments, while
@@ -121,13 +123,13 @@ type Models struct {
 }
 
 type Generation struct {
-	RetryAttempts int `yaml:"retry-attempts" min:"0" max:"10" doc:"Before switching model." default:"1" app:"true"`
-	RetryDelay    int `yaml:"retry-delay-seconds" min:"1" max:"3600" doc:"Doubles with each retry." default:"30" app:"true"`
+	RetryAttempts int `yaml:"retry-attempts" min:"0" max:"10" doc:"Retries on the same model before switching." default:"1" app:"saved"`
+	RetryDelay    int `yaml:"retry-delay-seconds" min:"1" max:"3600" doc:"Seconds before the first retry; doubles with each." default:"30" app:"saved"`
 	UpscaleRuns   int `yaml:"upscale-runs" min:"1" max:"16" doc:"How many run at once." default:"1" app:"true"`
 	AudioRuns     int `yaml:"audio-runs" min:"1" max:"16" doc:"How many run at once." default:"1" app:"true"`
 	CloudRuns     int `yaml:"cloud-runs" min:"1" max:"32" needs:"cloud" doc:"Images and videos each." default:"4" app:"true"`
-	PauseAfter    int `yaml:"pause-after-failures" min:"0" max:"100" doc:"In a row; 0 never pauses." default:"5" app:"true"`
-	PauseMinutes  int `yaml:"pause-minutes" min:"1" max:"1440" doc:"Before a paused model runs." default:"30" app:"true"`
+	PauseAfter    int `yaml:"pause-after-failures" min:"0" max:"100" doc:"Failures in a row before a model pauses; 0 never." default:"5" app:"saved"`
+	PauseMinutes  int `yaml:"pause-minutes" min:"1" max:"1440" doc:"Minutes before a paused model runs again." default:"30" app:"saved"`
 }
 
 type Gallery struct {
@@ -146,9 +148,9 @@ type Background struct {
 	DreamReviews   bool `yaml:"dream-reviews" needs:"dream" doc:"Reviews Dream results and checks its images." default:"true" app:"true"`
 	DreamProposals bool `yaml:"dream-proposals" needs:"dream" doc:"Suggests Dream projects." default:"true" app:"true"`
 	// Each task below keeps hours of its own, or the window's while unset.
-	CaptionsWindow     string `yaml:"captions-window" options:"hours" unset:"background.window" doc:"When captions run; unset, Upkeep's hours." example:"01:00-07:00" app:"true"`
-	EmbeddingsWindow   string `yaml:"embeddings-window" options:"hours" unset:"background.window" doc:"When embeddings go before Dream; unset, Upkeep's hours." example:"01:00-07:00" app:"true"`
-	DreamReviewsWindow string `yaml:"dream-reviews-window" options:"hours" needs:"dream" unset:"background.window" doc:"When Dream reviews run; unset, Upkeep's hours." example:"01:00-07:00" app:"true"`
+	CaptionsWindow     string `yaml:"captions-window" options:"hours" doc:"When captions run; unset, Upkeep's hours." example:"01:00-07:00" app:"saved"`
+	EmbeddingsWindow   string `yaml:"embeddings-window" options:"hours" doc:"When embeddings go before Dream; unset, Upkeep's hours." example:"01:00-07:00" app:"saved"`
+	DreamReviewsWindow string `yaml:"dream-reviews-window" options:"hours" doc:"When Dream reviews run; unset, Upkeep's hours." example:"01:00-07:00" app:"saved"`
 	// From and To are the window's times after midnight in Location.
 	From, To time.Duration  `yaml:"-"`
 	Location *time.Location `yaml:"-"`
@@ -240,12 +242,12 @@ func (f File) WithSetting(key string, value any) File {
 }
 
 // EditableSettings returns the settings administrators can edit in-app for this File:
-// every scalar/list setting (except data-dir) when studio.yaml is writable or no config file is
-// used, or only app:"true" settings when running against a read-only studio.yaml.
+// every scalar/list setting (except data-dir and the app:"saved" ones) when studio.yaml is writable
+// or no config file is used, or only app:"true" settings when running against a read-only studio.yaml.
 func (f File) EditableSettings(settings []Setting) []Setting {
 	if f.Writable() || f.Path() == "" {
 		return slices.DeleteFunc(slices.Clone(settings), func(s Setting) bool {
-			return !s.Editable() || s.Key == "data-dir"
+			return !s.Editable() || s.Saved || s.Key == "data-dir"
 		})
 	}
 	return AppSettings(settings)
@@ -295,7 +297,7 @@ func (f File) values(settings []Setting, stored map[string]json.RawMessage) (map
 			values[s.Key] = Value{v, "env"}
 			continue
 		}
-		allowStored := s.App || (noFile && s.Editable() && s.Key != "data-dir")
+		allowStored := s.App || s.Saved || (noFile && s.Editable() && s.Key != "data-dir")
 		if v, ok := lookup(tree, s.Key); ok {
 			values[s.Key] = Value{v, "file"}
 		} else if raw, ok := stored[s.Key]; ok && allowStored {
@@ -335,6 +337,23 @@ func (f File) Kept(settings []Setting, stored map[string]json.RawMessage) map[st
 		}
 	}
 	return kept
+}
+
+// Saved is the app:"saved" settings that hold a value from the app: those it still sets, and those the
+// environment or the file sets now, whose value from the app has no more use.
+func (f File) Saved(settings []Setting, stored map[string]json.RawMessage) (applying, done []string) {
+	values := f.Values(settings, stored)
+	for _, s := range settings {
+		if _, ok := stored[s.Key]; !ok || !s.Saved {
+			continue
+		}
+		if values[s.Key].Source == "app" {
+			applying = append(applying, s.Key)
+		} else {
+			done = append(done, s.Key)
+		}
+	}
+	return applying, done
 }
 
 // Value is a setting's value and its source: env, file, app or default.

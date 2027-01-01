@@ -28,12 +28,9 @@ const left = (u: GalleryStatus) =>
 /** The box each of Upkeep's settings sits in: its tasks by what they work on, then the hours they share. */
 const BOXES: Record<string, string> = {
   captions: "Titles & Captions",
-  "captions-window": "Titles & Captions",
   "dream-proposals": "Dream",
   "dream-reviews": "Dream",
-  "dream-reviews-window": "Dream",
   embeddings: "Search",
-  "embeddings-window": "Search",
   titles: "Titles & Captions",
 };
 const boxOf = (key: string) =>
@@ -104,7 +101,7 @@ const updateHint = (s?: UpdaterStatus) => {
   return "Checks GitHub Releases for a newer standalone binary.";
 };
 
-/** Upkeep: its tasks by what they work on, each with its hours and how it stands, the hours they share, the server's settings, export, restart and setup steps, then metadata left naming what is gone. */
+/** Upkeep: its tasks by what they work on, each with how it stands, the hours they share, the server's settings, export, restart and setup steps, then metadata left naming what is gone. */
 export default function Upkeep() {
   const navigate = useNavigate();
   const deployment = useDeployment();

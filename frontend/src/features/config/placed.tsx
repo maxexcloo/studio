@@ -29,11 +29,8 @@ import { ZoneSelect } from "./zone-select";
 /** Labels that say more than a setting's key. */
 const LABELS: Record<string, string> = {
   "auth.password-sign-in": "Password Sign-In",
-  "background.captions-window": "Hours",
   "background.dream-proposals": "Suggestions",
   "background.dream-reviews": "Reviews",
-  "background.dream-reviews-window": "Hours",
-  "background.embeddings-window": "Hours",
   "background.timezone": "Time Zone",
   "background.window": "Hours",
   "benchmarks.betterbench": "BetterBench",
@@ -447,7 +444,6 @@ function Setting(props: {
                             <HoursSelect
                               label={label()}
                               value={(value() ?? undefined) as string | undefined}
-                              inherited={s().default ? undefined : s().effective}
                               disabled={locked()}
                               onChange={set}
                             />

@@ -1,4 +1,5 @@
-import { Activity, ExternalLink, FileCode, RefreshCw } from "lucide";
+// Radiance's part of Administration › Workers: its toolbar, cards, models and figures, live and over recent minutes.
+import { ExternalLink, FileCode, RefreshCw } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type {
@@ -12,18 +13,19 @@ import { useModelNameOrId } from "../../../queries/models/models";
 import { ShowMenu, Toolbar } from "../../../ui/bars/toolbar";
 import { Button } from "../../../ui/buttons/button";
 import { EachOpening } from "../../../ui/layers/opening";
-import { Empty, LoadingState } from "../../../ui/marks/empty";
+import { Empty } from "../../../ui/marks/empty";
 import { Icon } from "../../../ui/marks/icon";
 import { Meter, METER_TONES } from "../../../ui/marks/progress";
 import { Menu, MoreButton } from "../../../ui/menus/menu";
 import { toast } from "../../../ui/notices/toast";
 import { Group } from "../../../ui/rows/group";
+import { Row } from "../../../ui/rows/row";
 import { type Stat, StatTable, Stats } from "../../../ui/rows/stat-table";
 import { useFleet, useReloadRadiance } from "../../library/files/fleet-queries";
 import { RadianceConfigDialog } from "../../library/files/radiance-config";
 import { cardFill, FillCue } from "./card-memory";
 import { gib, wholeOver } from "./measures";
-import { useRadianceHistory } from "./queries";
+import type { useRadianceHistory } from "./queries";
 
 const WINDOWS = [
   { value: "300", label: "5 Minutes" },
@@ -70,103 +72,24 @@ const fmtGib = (bytes: number | undefined) =>
 const fmtSec = (s: number | undefined) =>
   s && s > 0 ? (s < 10 ? s.toFixed(1) : String(Math.round(s))) : undefined;
 
-/** Radiance: live fleet telemetry and recent /history trends for accelerators and models. */
-export default function Radiance() {
-  const [windowSeconds, setWindowSeconds] = createSignal("300");
-  const history = useRadianceHistory(() => Number(windowSeconds()));
-  const modelName = useModelNameOrId();
+type History = ReturnType<typeof useRadianceHistory>;
+
+/** Workers' toolbar: how far back the cards' graphs go, Radiance's own file and reload where Studio has them, and its dashboard. */
+export function RadianceBar(props: { seconds: string; onSeconds: (seconds: string) => void }) {
   const fleet = useFleet();
   const reloadRadiance = useReloadRadiance();
   const [editingConfig, setEditingConfig] = createSignal(false);
-
-  const live = () => history.data?.live;
-  const cards = () => live()?.cards ?? [];
-  const models = createMemo(() =>
-    [...(live()?.models ?? [])].sort(
-      (a, b) =>
-        (STATE_ORDER[a.state] ?? 9) - (STATE_ORDER[b.state] ?? 9) ||
-        collate(a.modelName || modelName(a.id), b.modelName || modelName(b.id)),
-    ),
-  );
-  const overviewStats = createMemo((): Stat[] => {
-    const f = live();
-    if (!f) return [];
-    const list = f.models ?? [];
-    const loaded = list.filter((m) => m.state === "resident").length;
-    const parked = list.filter((m) => m.state === "parked").length;
-    const failed = list.filter((m) => m.state === "failed").length;
-    const active = list.reduce((sum, m) => sum + (m.inFlight ?? 0), 0);
-    const waiting = list.reduce((sum, m) => sum + (m.waiting ?? 0), 0);
-    const modelVram = list.reduce((sum, m) => sum + (m.vramBytes ?? 0), 0);
-    const totalVram = (f.cards ?? []).reduce((sum, c) => sum + (c.vramBytes ?? 0), 0);
-    const hostUsed = f.host?.heldBytes ?? list.reduce((sum, m) => sum + (m.hostBytes ?? 0), 0);
-    const hostBudget = f.host?.budgetBytes ?? 0;
-    const power = (f.cards ?? []).reduce((sum, c) => sum + (c.powerW ?? 0), 0);
-    return [
-      ["Version", f.version || undefined],
-      ["Uptime", f.uptimeSeconds ? long(f.uptimeSeconds * 1000) : undefined],
-      ["Models Loaded", list.length ? `${loaded} of ${list.length}` : undefined],
-      ["Models Parked", wholeOver(parked)],
-      ["Models Failed", wholeOver(failed)],
-      ["Requests Running", wholeOver(active)],
-      ["Requests Waiting", wholeOver(waiting)],
-      [
-        "Model VRAM",
-        modelVram > 0
-          ? totalVram > 0
-            ? `${gib(modelVram / GiB)} of ${gib(totalVram / GiB)}`
-            : gib(modelVram / GiB)
-          : undefined,
-      ],
-      [
-        "Host Memory",
-        hostUsed > 0
-          ? hostBudget > 0
-            ? `${gib(hostUsed / GiB)} of ${gib(hostBudget / GiB)}`
-            : gib(hostUsed / GiB)
-          : undefined,
-      ],
-      ["Power", power > 0 ? `${Math.round(power)} W` : undefined],
-    ];
-  });
-
-  const modelRows = createMemo(() =>
-    models().map((m: HttpapiRadianceHistoryModel) => ({
-      key: m.id,
-      name: m.modelName || modelName(m.id),
-      flag: [stateOf(m), m.pinned ? "Pinned" : ""].filter(Boolean).join(" · "),
-      stats: [
-        ["VRAM", fmtGib(m.vramBytes), m.vramBytes || undefined, "GiB"],
-        ["Host", fmtGib(m.hostBytes), m.hostBytes || undefined, "GiB"],
-        [
-          "Active",
-          m.inFlight || m.waiting
-            ? m.waiting
-              ? `${m.inFlight ?? 0} (+${m.waiting})`
-              : String(m.inFlight)
-            : undefined,
-          (m.inFlight ?? 0) + (m.waiting ?? 0) || undefined,
-        ],
-        ["Loads", wholeOver(m.loads), m.loads || undefined],
-        ["Parks", wholeOver(m.parks), m.parks || undefined],
-        ["Last Load", fmtSec(m.loadSeconds), m.loadSeconds || undefined, "s"],
-      ] as Stat[],
-    })),
-  );
-
   return (
     <>
       <Toolbar
-        noun="Radiance"
+        noun="Workers"
         start={
-          <>
-            <ShowMenu
-              label="Window"
-              value={windowSeconds()}
-              options={WINDOWS}
-              onChange={setWindowSeconds}
-            />
-          </>
+          <ShowMenu
+            label="Window"
+            value={props.seconds}
+            options={WINDOWS}
+            onChange={props.onSeconds}
+          />
         }
         imports={
           <Show when={fleet()?.version}>
@@ -207,64 +130,143 @@ export default function Radiance() {
           </Button>
         }
       />
-      <Show when={!history.isPending} fallback={<LoadingState label="Loading Radiance" />}>
-        <Show
-          when={!history.isError && history.data?.available}
-          fallback={
-            <Empty
-              icon={Activity}
-              hint={
-                history.isError
-                  ? "Couldn't read Radiance telemetry."
-                  : history.data?.error || "Radiance did not answer."
-              }
-              action={
-                <Button variant="secondary" onClick={() => void history.refetch()}>
-                  Try Again
-                </Button>
-              }
-            >
-              Radiance Unavailable
-            </Empty>
-          }
-        >
-          <Show
-            when={overviewStats().some(([, v]) => v) || cards().length || modelRows().length}
-            fallback={
-              <Empty icon={Activity} hint="Live telemetry for accelerators and models shows here.">
-                No Telemetry Yet
-              </Empty>
-            }
-          >
-            <Show when={overviewStats().some(([, v]) => v)}>
-              <Group
-                title="Overview"
-                note={
-                  history.data && !history.data.historyAvailable ? "Live Snapshot Only" : undefined
-                }
-              >
-                <div class="py-3">
-                  <Stats stats={overviewStats()} />
-                </div>
-              </Group>
-            </Show>
-            <For each={cards()} keyed={(c) => c.card}>
-              {(card) => (
-                <AcceleratorCard card={card()} columns={history.data?.columns ?? undefined} />
-              )}
-            </For>
-            <Show when={modelRows().length}>
-              <Group collapsible title="Models" note={modelRows().length}>
-                <StatTable nameLabel="Model" rows={modelRows()} />
-              </Group>
-            </Show>
-          </Show>
-        </Show>
-      </Show>
       <EachOpening of={editingConfig()} onClose={() => setEditingConfig(false)}>
         {(_, opening) => <RadianceConfigDialog {...opening} />}
       </EachOpening>
     </>
+  );
+}
+
+/** Each graphics card's memory, load and recent graphs. */
+export const Cards = (props: { history: History }) => (
+  <For each={props.history.data?.live?.cards ?? []} keyed={(c) => c.card}>
+    {(card) => <AcceleratorCard card={card()} columns={props.history.data?.columns ?? undefined} />}
+  </For>
+);
+
+/** Every model Radiance serves: its state, memory, requests and loads. */
+export function FleetModels(props: { history: History }) {
+  const modelName = useModelNameOrId();
+  const models = createMemo(() =>
+    [...(props.history.data?.live?.models ?? [])].sort(
+      (a, b) =>
+        (STATE_ORDER[a.state] ?? 9) - (STATE_ORDER[b.state] ?? 9) ||
+        collate(a.modelName || modelName(a.id), b.modelName || modelName(b.id)),
+    ),
+  );
+  const rows = createMemo(() =>
+    models().map((m: HttpapiRadianceHistoryModel) => ({
+      key: m.id,
+      name: m.modelName || modelName(m.id),
+      flag: [stateOf(m), m.pinned ? "Pinned" : ""].filter(Boolean).join(" · "),
+      stats: [
+        ["VRAM", fmtGib(m.vramBytes), m.vramBytes || undefined, "GiB"],
+        ["Host", fmtGib(m.hostBytes), m.hostBytes || undefined, "GiB"],
+        [
+          "Active",
+          m.inFlight || m.waiting
+            ? m.waiting
+              ? `${m.inFlight ?? 0} (+${m.waiting})`
+              : String(m.inFlight)
+            : undefined,
+          (m.inFlight ?? 0) + (m.waiting ?? 0) || undefined,
+        ],
+        ["Loads", wholeOver(m.loads), m.loads || undefined],
+        ["Parks", wholeOver(m.parks), m.parks || undefined],
+        ["Last Load", fmtSec(m.loadSeconds), m.loadSeconds || undefined, "s"],
+      ] as Stat[],
+    })),
+  );
+  return (
+    <Show when={rows().length}>
+      <Group collapsible title="Models" note={rows().length}>
+        <StatTable nameLabel="Model" rows={rows()} />
+      </Group>
+    </Show>
+  );
+}
+
+/** Radiance as a whole: its version, models, requests, memory and power, or why it says nothing. */
+export function RadianceFigures(props: { history: History }) {
+  const figures = createMemo((): Stat[] => {
+    const f = props.history.data?.live;
+    if (!f) return [];
+    const list = f.models ?? [];
+    const loaded = list.filter((m) => m.state === "resident").length;
+    const parked = list.filter((m) => m.state === "parked").length;
+    const failed = list.filter((m) => m.state === "failed").length;
+    const active = list.reduce((sum, m) => sum + (m.inFlight ?? 0), 0);
+    // A model that waits for memory without saying for how many requests is one.
+    const waiting = list.reduce(
+      (sum, m) => sum + (m.waiting || (m.state === "waiting" ? 1 : 0)),
+      0,
+    );
+    const modelVram = list.reduce((sum, m) => sum + (m.vramBytes ?? 0), 0);
+    const totalVram = (f.cards ?? []).reduce((sum, c) => sum + (c.vramBytes ?? 0), 0);
+    const hostUsed = f.host?.heldBytes ?? list.reduce((sum, m) => sum + (m.hostBytes ?? 0), 0);
+    const hostBudget = f.host?.budgetBytes ?? 0;
+    const power = (f.cards ?? []).reduce((sum, c) => sum + (c.powerW ?? 0), 0);
+    return [
+      ["Version", f.version || undefined],
+      ["Uptime", f.uptimeSeconds ? long(f.uptimeSeconds * 1000) : undefined],
+      ["Models Loaded", list.length ? `${loaded} of ${list.length}` : undefined],
+      ["Models Parked", wholeOver(parked)],
+      ["Models Failed", wholeOver(failed)],
+      ["Requests Running", wholeOver(active)],
+      ["Requests Waiting", wholeOver(waiting)],
+      [
+        "Model VRAM",
+        modelVram > 0
+          ? totalVram > 0
+            ? `${gib(modelVram / GiB)} of ${gib(totalVram / GiB)}`
+            : gib(modelVram / GiB)
+          : undefined,
+      ],
+      [
+        "Host Memory",
+        hostUsed > 0
+          ? hostBudget > 0
+            ? `${gib(hostUsed / GiB)} of ${gib(hostBudget / GiB)}`
+            : gib(hostUsed / GiB)
+          : undefined,
+      ],
+      ["Power", power > 0 ? `${Math.round(power)} W` : undefined],
+    ];
+  });
+  const some = () => figures().some(([, v]) => v);
+  return (
+    <Group
+      title="Radiance"
+      note={
+        props.history.data?.available && !props.history.data.historyAvailable
+          ? "Live Snapshot Only"
+          : undefined
+      }
+    >
+      <Show
+        when={!props.history.isError && props.history.data?.available}
+        fallback={
+          <Row
+            label="Unavailable"
+            hint={
+              props.history.isError
+                ? "Couldn't read Radiance's figures."
+                : props.history.data?.error || "Radiance did not answer."
+            }
+          >
+            <Button size="sm" variant="secondary" onClick={() => void props.history.refetch()}>
+              Try Again
+            </Button>
+          </Row>
+        }
+      >
+        <Show when={some()} fallback={<Empty compact>No Figures Yet</Empty>}>
+          <div class="py-3">
+            <Stats stats={figures()} />
+          </div>
+        </Show>
+      </Show>
+    </Group>
   );
 }
 
