@@ -6,6 +6,7 @@ package h3
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -40,6 +41,46 @@ const (
 
 // Labels lists the sections' labels in order.
 var Labels = []string{Description, Soundscape, Music}
+
+// loose is a section's label at the start of a line as a writer may dress it: in bold, as a heading or code, in
+// another case or with spaces.
+var loose = regexp.MustCompile("(?im)^[ \\t]*(?:#+[ \\t]*)?[*`]*(integrated[_ ]multimodal[_ ]description|overall[_ ]soundscape|non[_-]diegetic[_ ]music)[*`]*[ \\t]*:[*`]*")
+
+// label is the label name stands for, however it is dressed, or "".
+func label(name string) string {
+	dressed := loose.FindStringSubmatch(strings.TrimRight(name, ": ") + ":")
+	if dressed == nil {
+		return ""
+	}
+	return strings.NewReplacer(" ", "_", "-", "_").Replace(strings.ToLower(dressed[1])) + ":"
+}
+
+// Sectioned is a prompt with each section's label as H3 takes it. One it lacks is taken from fields, where its
+// writer gave it under its own name beside the prompt, and goes ahead of those after it. What neither holds stays
+// out.
+func Sectioned(prompt string, fields map[string]string) string {
+	plain := func(text string) string { return strings.TrimSpace(loose.ReplaceAllStringFunc(text, label)) }
+	given := map[string]string{}
+	for _, name := range slices.Sorted(maps.Keys(fields)) {
+		if l := label(name); l != "" && given[l] == "" {
+			given[l] = strings.TrimSpace(strings.TrimPrefix(plain(fields[name]), l))
+		}
+	}
+	prompt = plain(prompt)
+	for i, l := range Labels {
+		if given[l] == "" || strings.Contains(prompt, l) {
+			continue
+		}
+		at := len(prompt)
+		for _, later := range Labels[i+1:] {
+			if before := strings.Index(prompt, later); before >= 0 {
+				at = min(at, before)
+			}
+		}
+		prompt = strings.TrimSpace(strings.TrimSpace(prompt[:at]) + "\n\n" + l + " " + given[l] + "\n\n" + prompt[at:])
+	}
+	return prompt
+}
 
 // format is what a sectioned prompt adds around its description: section labels, shot markers and cut
 // times, speaker IDs and dialogue tags, and a section that says there is nothing in it.

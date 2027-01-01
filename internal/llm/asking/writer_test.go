@@ -122,8 +122,32 @@ func TestASentBackReplyIsLoggedWithItsReason(t *testing.T) {
 		})
 		slog.SetDefault(prev)
 		line, _, _ := strings.Cut(logs.String(), "\n")
-		if err != nil || !strings.Contains(line, "first reply was sent back") || !strings.Contains(line, "job=ideas-prompt") || !strings.Contains(line, want) || strings.Contains(line, "lighthouse") || strings.Contains(line, "keeper") {
+		if err != nil || !strings.Contains(line, "first reply was sent back") || !strings.Contains(line, "job=ideas-prompt") || !strings.Contains(line, want) || !strings.Contains(line, "fields=prompt length=25 cutShort=false") || strings.Contains(line, "lighthouse") || strings.Contains(line, "keeper") {
 			t.Errorf("%v, logged %s", err, logs.String())
+		}
+	}
+}
+
+// A reply's shape is its fields' names and whether it ends early, with none of its words.
+func TestShapeTellsNoneOfAReplysWords(t *testing.T) {
+	t.Parallel()
+	for reply, want := range map[string]struct {
+		fields string
+		cut    bool
+	}{
+		`{"prompt":"a {lamp}","overall_soundscape:":"b","unasked":[{"c":1}]}`: {"prompt,overall_soundscape:,unasked", false},
+		"Sure {friend}:\n```json\n{\"prompt\":\"a\"}\n```":                    {"prompt", false},
+		`{"prompt":"a","prompt":"b"}`:                                         {"prompt,prompt", false},
+		`{"prompt":"a"} {"overall_soundscape":1}`:                             {"prompt | overall_soundscape", false},
+		`{"A keeper winds the lamp":"a"}`:                                     {"?", false},
+		"{\"summary\":\"a\",\"prompt\":\"b\nc\"}":                             {"summary,prompt", false},
+		`{"summary":"a","prompt":"b`:                                          {"summary,prompt", true},
+		`{"prompt":"a",`:                                                      {"prompt", true},
+		`{"prompt":"a"`:                                                       {"prompt", true},
+		"A keeper winds the lamp.":                                            {"", false},
+	} {
+		if fields, cut := shape(reply); fields != want.fields || cut != want.cut {
+			t.Errorf("%s: got %q, cut short %v", reply, fields, cut)
 		}
 	}
 }
