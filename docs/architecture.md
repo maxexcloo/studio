@@ -8,25 +8,29 @@ Each subject has one place, holding its code, wording, defaults and tests. Every
 
 Each row names the place a change is made, then what else it reaches.
 
-| To change                                                             | Start at                                                                              | Then                                                                                                                                       |
-| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| What a text model is told                                             | The job's package in `internal/llm` ([below](#language-model-work))                   | `docs/review-rubric.md`                                                                                                                    |
-| How a reply is asked for, checked, retried or called a refusal        | `internal/llm/asking`                                                                 |                                                                                                                                            |
-| Which text model writes, and what stands in when it is out or refuses | `internal/llm/choosing`                                                               | A chat's own reply: `internal/plugins/chat/turn/stream.go`                                                                                 |
-| Which model makes an image or video                                   | `internal/generation/resolve.go`                                                      | The model chosen for each role: `internal/store/models/roles.go`                                                                           |
-| What a cloud job falls back to                                        | `internal/queue/fallback.go`                                                          | When it does: `internal/plugins/cloud/fallback.go`. The model a record names: `internal/library/modelrecords/modelrecords.go` (`Fallback`) |
-| Retries, limits and the order jobs run in                             | `internal/queue`                                                                      | Why one failed, in words: `internal/queue/failures`                                                                                        |
-| What a model's card allows                                            | `internal/queue/capability`                                                           | On screen: `frontend/src/features/models/profile.ts`                                                                                       |
-| A gallery filter                                                      | `internal/store/listing/filter.go` (`GalleryFilter`, `Valid`, `filterWhere`)          | [Every step](#a-gallery-filter)                                                                                                            |
-| How much Dream makes in a day                                         | `internal/plugins/dream/core/policy.go` (`Allowance`, `OwnAllowance`)                 | [Every step](#a-dream-limit)                                                                                                               |
-| What Dream decides to make                                            | `internal/plugins/dream/worker/choose.go`                                             | Its words: `internal/plugins/dream/writer`, which asks `internal/llm`                                                                      |
-| What a chat's model may call                                          | `internal/plugins/chat/calls`                                                         | The tool itself is with its subject                                                                                                        |
-| A tool for Chat and MCP                                               | `tools.go` beside the subject's routes, in a part of `internal/httpapi` or the plugin | `internal/httpapi/mcp_coverage_test.go`                                                                                                    |
-| A route or an event's payload                                         | The subject's part of `internal/httpapi`, or its plugin                               | `go generate ./cmd/studiocontract`                                                                                                         |
-| A setting                                                             | The field's tags in `internal/config`, or the plugin's settings type                  | `go test ./cmd/studio -run Example -update`, `docs/configuration.md`                                                                       |
-| A table                                                               | A new numbered file in the `migrations` folder of whoever owns it                     | The one part that writes the table                                                                                                         |
-| A menu's rows for an item                                             | `frontend/src/features/items/menus`                                                   | The same menu serves every screen                                                                                                          |
-| A component                                                           | `frontend/src/ui`                                                                     | `frontend/DESIGN.md`                                                                                                                       |
+| To change                                                             | Start at                                                                                                                        | Then                                                                                                                                                |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| What a text model is told                                             | The job's package in `internal/llm` ([below](#language-model-work))                                                             | `docs/review-rubric.md`                                                                                                                             |
+| What an Enhance level, an Animate approach or a recreation asks for   | `internal/library/templates/builtins.go`                                                                                        | They are templates an administrator can edit; `internal/llm` wraps their words                                                                      |
+| How a reply is asked for, checked, retried or called a refusal        | `internal/llm/asking`                                                                                                           |                                                                                                                                                     |
+| Which text model writes, and what stands in when it is out or refuses | `internal/llm/choosing`: `assistant.go` for Studio's own choice and its stand-ins, `writers.go` and `reply.go` for an account's | A chat's own reply: `internal/plugins/chat/turn/stream.go`                                                                                          |
+| Which model makes an image or video                                   | `internal/generation/resolve.go`                                                                                                | The model chosen for each role: `internal/store/models/roles.go`                                                                                    |
+| What a cloud job falls back to                                        | `internal/queue/fallback.go`                                                                                                    | When it does: `internal/plugins/cloud/fallback.go`. The model a record names: `internal/library/modelrecords/modelrecords.go` (`Fallback`)          |
+| Retries, limits and the order jobs run in                             | `internal/queue`                                                                                                                | The model's own retries: `internal/queue/fleet/wait.go` (`LoadFailLimit`)                                                                           |
+| What a person reads when a job fails                                  | `internal/queue/failures`                                                                                                       | A model that wouldn't load: `internal/radiance/client.go` (`loadFailures`, `LoadRefusal`). One that waited too long: `internal/queue/fleet/wait.go` |
+| What a model's card allows                                            | `internal/queue/capability`                                                                                                     | On screen: `frontend/src/features/models/profile.ts`                                                                                                |
+| A gallery filter                                                      | `internal/store/listing/filter.go` (`GalleryFilter`, `Valid`, `filterWhere`)                                                    | [Every step](#a-gallery-filter)                                                                                                                     |
+| How much Dream makes in a day                                         | `internal/plugins/dream/core/policy.go` (`Allowance`, `OwnAllowance`, `TodaysJobs`)                                             | [Every step](#a-dream-limit)                                                                                                                        |
+| What Dream decides to make                                            | `internal/plugins/dream/worker/choose.go`                                                                                       | Its words: `internal/plugins/dream/writer`, which asks `internal/llm`                                                                               |
+| What a chat's model may call                                          | `internal/plugins/chat/calls`                                                                                                   | Every tool is offered by itself; `internal/plugins/chat/calls/offer.go` (`coreTools`) lists those always sent whole                                 |
+| A tool for Chat and MCP                                               | `tools.go` beside the subject's routes, in a part of `internal/httpapi` or the plugin                                           | `internal/httpapi/mcp_coverage_test.go`                                                                                                             |
+| A route or an event's payload                                         | The subject's part of `internal/httpapi`, or its plugin                                                                         | `go generate ./cmd/studiocontract`                                                                                                                  |
+| A setting                                                             | The field's tags in `internal/config`, or the plugin's settings type                                                            | `go test ./cmd/studio -run Example -update`, `docs/configuration.md`                                                                                |
+| A table                                                               | A new numbered file in the `migrations` folder of whoever owns it                                                               | The one part that writes the table                                                                                                                  |
+| A menu's rows for an item                                             | `frontend/src/features/items/menus`                                                                                             | The same menu serves every screen                                                                                                                   |
+| What a gallery tile or its details show                               | `frontend/src/features/gallery/tile`                                                                                            | The viewer's: `frontend/src/features/viewer/details`. How a fact reads: `frontend/src/features/items/facts`                                         |
+| Any other screen                                                      | Its folder in `frontend/src/features`                                                                                           | `frontend/scripts/parts.ts` says what each folder in one does                                                                                       |
+| A component                                                           | `frontend/src/ui`                                                                                                               | `frontend/DESIGN.md`                                                                                                                                |
 
 ## The Server
 
@@ -39,7 +43,7 @@ Each row names the place a change is made, then what else it reaches.
 | Plugins               | `internal/plugins`: `chat`, `civitai`, `cloud`, `compare`, `dream`, `mcp`, `push`, `reddit`, `shares`, `storyboard`, `taste`                                                                                                  |
 | What every Studio has | `internal/assistant` (writing for screens, tools and jobs), `internal/generation` (from a request to its jobs), `internal/library` (models, LoRAs, templates, guides), `internal/tools` (what tools share)                    |
 | The contract          | `internal/plugin` (what a plugin gives and is given), `internal/domains` (what the parts ask of each other)                                                                                                                   |
-| Work                  | `internal/queue` (jobs), `internal/gallery` (describing and embedding), `internal/upkeep` (when background work may run), `internal/benchmark`                                                                                |
+| Work                  | `internal/queue` (jobs), `internal/gallery` (finding, marking and collecting items, describing and embedding them), `internal/upkeep` (when background work may run), `internal/benchmark`                                    |
 | Language models       | `internal/llm`                                                                                                                                                                                                                |
 | Kept & fetched        | `internal/store` (the database), `internal/media` (files), `internal/radiance` and `internal/remote` (other servers), `internal/modelnames` (what a model's name says), `internal/auth`, `internal/agent`, `internal/updater` |
 | Plain rules           | `internal/config`, `internal/events`, `internal/safety`, `internal/wording`, `internal/disk`                                                                                                                                  |
@@ -64,21 +68,21 @@ A tree of packages lists its parts in the order they may import one another, in 
 
 Every prompt Studio writes, and every call to a text or vision model, is in `internal/llm`. Callers hand it what they know and store what comes back. It knows no plugin, route, tool or queue. Choose the package by the job:
 
-| Package                                     | Its job                                                                       |
-| ------------------------------------------- | ----------------------------------------------------------------------------- |
-| `internal/llm/asking`                       | One question and its answer: sampling, reasoning, reading the reply, refusals |
-| `internal/llm/choosing`                     | Which model is asked, and which stands in                                     |
-| `internal/llm/prompts`, `internal/llm/h3`   | Blocks several prompts share, and prompts written in sections                 |
-| `internal/llm/target`, `internal/llm/taste` | What a writer is told of the model and of the person                          |
-| `internal/llm/ideas`                        | What to make: prompt ideas, characters, Dream's ideas                         |
-| `internal/llm/motion`                       | How a clip moves: motion prompts, a long clip's parts, a storyboard's shots   |
-| `internal/llm/rewriting`                    | Changing a prompt: Enhance, a change asked for, variations, negatives         |
-| `internal/llm/seeing`                       | Reading pictures: descriptions, faults, scores                                |
-| `internal/llm/suggesting`                   | What to do next: menus, next messages, templates, LoRAs                       |
-| `internal/llm/naming`                       | Short names: a chat's title, a run, a theme                                   |
-| `internal/llm/conversing`                   | A chat's reply: its instructions, and what of the thread fits                 |
+| Package                                     | Its job                                                                            |
+| ------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `internal/llm/asking`                       | One question and its answer: sampling, reasoning, reading the reply, refusals      |
+| `internal/llm/choosing`                     | Which model is asked, and which stands in                                          |
+| `internal/llm/prompts`, `internal/llm/h3`   | Blocks several prompts share, and prompts written in sections                      |
+| `internal/llm/target`, `internal/llm/taste` | What a writer is told of the model and of the person                               |
+| `internal/llm/ideas`                        | What to make: prompt ideas, characters, Dream's ideas                              |
+| `internal/llm/motion`                       | How a clip moves: motion prompts, a long clip's parts, a storyboard's shots        |
+| `internal/llm/rewriting`                    | Changing a prompt: how Enhance is asked, a change asked for, variations, negatives |
+| `internal/llm/seeing`                       | Reading pictures: descriptions, faults, scores                                     |
+| `internal/llm/suggesting`                   | What to do next: menus, next messages, templates, LoRAs                            |
+| `internal/llm/naming`                       | Short names: a chat's title, a run, a theme                                        |
+| `internal/llm/conversing`                   | A chat's reply: its instructions, and what of the thread fits                      |
 
-Three kinds of text a model reads sit elsewhere: a tool's description is with the tool, built-in templates are in `internal/library/templates/builtins.go`, and how each family of models takes its prompts is in `internal/store/models/prompting.json`.
+Three kinds of text a model reads sit elsewhere: a tool's description is with the tool, the built-in templates, Enhance's levels among them, are in `internal/library/templates/builtins.go`, and how each family of models takes its prompts is in `internal/store/models/prompting.json`.
 
 ### The Database
 
@@ -126,9 +130,9 @@ Requests are the hardest to place:
 ### The Path of One Change
 
 1. A press calls a change from `queries` or the feature's `queries.ts`. Most show their result at once (`data/changes/mutations.ts`) and put it back if the request fails.
-2. The request goes to a route in `internal/httpapi` or a plugin, which saves it and sends an event, from `internal/events`.
+2. The request goes to a route in `internal/httpapi` or a plugin, which saves it and sends an event. An event is declared beside what it is about (`events.Of`), often in an `events.go`, and `internal/events` carries it.
 3. Every open screen of the account hears it (`data/changes/stream.ts`), and `data/changes/events.ts`, or the plugin's `events.ts`, changes the cache.
-4. What reads the cache draws again. Screens don't ask again or poll.
+4. What reads the cache draws again. Screens don't ask again or poll, but for what changes without an event, such as Radiance's own state.
 
 ### Subjects in Several Places
 
@@ -148,7 +152,7 @@ Requests are the hardest to place:
 3. `internal/httpapi/gallery/search_tools.go`: the same filter for Chat and MCP.
 4. `go generate ./cmd/studiocontract`.
 5. `frontend/src/app/gallery/gallery-state.ts`: the choice, where it starts, and its place in `FILTERS` or `FACETS`.
-6. `frontend/src/features/gallery/filters`: as a request and in saved views (`filters.ts`), in the panel (`filter-body.tsx`) and among the chips (`filter-chips.tsx`).
+6. `frontend/src/features/gallery/filters`: as a request and in saved views, both ways (`filters.ts`), in the panel (`filter-body.tsx`) and among the chips (`filter-chips.tsx`).
 
 ### A Dream Limit
 
