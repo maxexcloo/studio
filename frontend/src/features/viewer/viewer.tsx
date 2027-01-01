@@ -210,7 +210,9 @@ export default function Viewer() {
   let pswp: PhotoSwipe | undefined,
     items: StoreMedia[] = [];
   const zoom = zoomShortcuts(() => pswp);
-  const loadMore = () => pswp && loadNear(source, pswp.currIndex, items.length);
+  // A failed page changes what the effects below read, so they leave it to a step or Try Again.
+  const loadMore = () =>
+    pswp && !source.isFetchNextPageError && loadNear(source, pswp.currIndex, items.length);
   const openMenu = (name: string) =>
     document.querySelector<HTMLElement>(`[data-menu="${name}"]`)?.click();
   const star = (m: StoreMedia, x = innerWidth / 2, y = innerHeight / 2) => {

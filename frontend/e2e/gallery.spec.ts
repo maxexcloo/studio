@@ -14,6 +14,7 @@ import {
   chooseView,
   closeFilters,
   closeViewer,
+  listOnly,
   onePage,
   openFilters,
   openResults,
@@ -35,13 +36,16 @@ test("Search narrows the gallery to matching prompts", async ({ page, request })
   const owl = unique("A paper owl");
   const [foxTile] = (await generate(request, { prompt: fox })).results;
   const [owlTile] = (await generate(request, { prompt: owl })).results;
+  await listOnly(page, request, [foxTile!, owlTile!]);
   await open(page, "/images");
   await expect(tile(page, foxTile!)).toBeVisible();
+  await expect(tile(page, owlTile!)).toBeVisible();
   const search = await searchGallery(page, fox);
   await expect(tile(page, foxTile!)).toBeVisible();
   await expect(tile(page, owlTile!)).toBeHidden();
   await search.fill("");
   await expect(tile(page, owlTile!)).toBeVisible();
+  await expect(tile(page, foxTile!)).toBeVisible();
 });
 
 test("Like in the viewer, then the Liked filter keeps only liked items", async ({
@@ -383,6 +387,7 @@ test("Runs folds each request's results into one tile that deals them out in pla
   const bells = (await generate(request, { prompt: unique("A run of bells"), count: 3 })).results;
   const newest = Math.max(...bells);
   const others = bells.filter((id) => id !== newest);
+  await listOnly(page, request, bells);
   await open(page, "/images");
   await chooseView(page, "Runs");
   // The run's newest item stands for it, with its count.
@@ -420,6 +425,36 @@ test("Runs folds each request's results into one tile that deals them out in pla
   await expect(page).toHaveURL(/\/images$/);
 });
 
+test("A run whose next page can't be read asks for it once, whatever else arrives @shared", async ({
+  page,
+  request,
+}) => {
+  const { results } = await generate(request, { prompt: unique("A failing run"), count: 3 });
+  const newest = Math.max(...results);
+  const letIn = await listOnly(page, request, results);
+  let asked = 0;
+  await open(page, "/images");
+  await chooseView(page, "Runs");
+  await page.route(/\/api\/media\?/, async (route) => {
+    const url = new URL(route.request().url());
+    if (!url.searchParams.has("set")) return route.fallback();
+    if (url.searchParams.has("cursor")) {
+      asked++;
+      return route.fulfill({ status: 404, json: {} });
+    }
+    url.searchParams.set("limit", "2");
+    return route.continue({ url: url.toString() });
+  });
+  await tile(page, newest).click();
+  await expect.poll(() => asked).toBe(1);
+  // Another result redraws the gallery around the run, which is no reason to ask again.
+  const [other] = (await generate(request, { prompt: unique("Another bell") })).results;
+  await letIn(other!);
+  await expect(tile(page, other!)).toBeVisible();
+  await page.waitForTimeout(1000);
+  expect(asked).toBe(1);
+});
+
 test("A run's tile is told by its title and notes, which its menu and Details edit @shared", async ({
   page,
   request,
@@ -427,6 +462,7 @@ test("A run's tile is told by its title and notes, which its menu and Details ed
   const made = (await generate(request, { prompt: unique("A run with notes"), count: 2 })).results;
   const newest = Math.max(...made);
   const title = unique("Bells at dusk");
+  await listOnly(page, request, made);
   await open(page, "/images");
   await chooseView(page, "Runs");
   await tile(page, newest).click({ button: "right" });
@@ -490,6 +526,7 @@ test("Imported and Uploads show external items without generations @shared", asy
   const sharedId = Number(
     new URL(share.headers().location!, "http://studio").searchParams.get("shared"),
   );
+  await listOnly(page, request, [generated!, uploaded, sharedId]);
   await open(page, "/images");
   await expect(tile(page, generated!)).toBeVisible();
   await expect(tile(page, uploaded)).toBeHidden();
@@ -537,6 +574,7 @@ test("Imported audio lists under Videos' Imported view and plays in the viewer @
 test("Failed and waiting work stay out of the gallery @shared", async ({ page, request }) => {
   const prompt = unique("A hidden kettle");
   const [done] = (await generate(request, { prompt })).results;
+  await listOnly(page, request, [done!]);
   await page.route(/\/api\/jobs\?.*status=/, async (route) => {
     const response = await route.fetch();
     const body = (await response.json()) as { items?: object[] };

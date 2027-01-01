@@ -326,13 +326,15 @@ export function Grid(props: GridProps) {
       if (id !== undefined && now !== was) pin(id);
     },
   );
-  createEffect(
-    () => {
-      const end = props.dealtEnd;
-      return end && tiles().some((t) => t.item.id === end.id) ? end : undefined;
-    },
-    (end) => end?.load(),
-  );
+  // A memo, so only another end, or the same one drawn again, asks on: any item that arrives changes the
+  // tiles, and each would ask again for a page that failed.
+  const endDrawn = createMemo(() => {
+    const id = props.dealtEnd?.id;
+    return tiles().some((t) => t.item.id === id) ? id : undefined;
+  });
+  createEffect(endDrawn, (id) => {
+    if (id !== undefined) untrack(() => props.dealtEnd)?.load();
+  });
 
   // The grid's top in what scrolls: the window's when the page scrolls with it.
   // The view's height is kept with it, as the scrubber follows every frame of a scroll.
@@ -385,12 +387,13 @@ export function Grid(props: GridProps) {
     });
   });
 
-  createEffect(
-    () => virtual.items()[0]?.index ?? 0,
-    (first) => {
-      if (first < 4) nextScrollFrame(props.scroller(), (top) => top > 0 && props.onStart?.());
-    },
+  // As `endDrawn`, so scrolling on near the top doesn't ask again for a page before it that failed.
+  const startNear = createMemo(() =>
+    (virtual.items()[0]?.index ?? 0) < 4 ? cells()[0]?.item.id : undefined,
   );
+  createEffect(startNear, (id) => {
+    if (id !== undefined) nextScrollFrame(props.scroller(), (top) => top > 0 && props.onStart?.());
+  });
   // Asks once the overscan reaches the last band, so the first screen loads one page. A page that
   // leaves the end near, or that a refetch cancelled, is followed by another.
   createEffect(
