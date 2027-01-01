@@ -23,8 +23,9 @@ test("A tile puts its LoRAs under its model, and the viewer's bar keeps one heig
   request,
 }) => {
   const prompt = unique("A tide chart");
-  // A lone result fills the row, so two make narrow tiles.
-  const [plain] = (await generate(request, { prompt })).results;
+  // A lone result fills the row, so two make narrow tiles. The other has a prompt of its own, as in one
+  // run the LoRA would set this tile apart, which a badge says in place of its caption.
+  const [plain] = (await generate(request, { prompt: `${prompt}, at dusk` })).results;
   const { results } = await generate(request, { prompt });
   const id = results[0]!;
   await page.route(/\/api\/events/, () => {});

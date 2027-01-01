@@ -12,7 +12,6 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/jobs"
@@ -186,7 +185,7 @@ func (s *service) resume(ctx context.Context, a accounts.Account, in resumeForm)
 		if err := tools.WantedJobs(ctx, s.Services, a, jobs); err != nil {
 			return submission{}, err
 		}
-		err = s.Queue.AdmitBatch(jobrequest.WithBatch(ctx, whole), a, jobs, settle)
+		err = s.Queue.AdmitBatch(ctx, a, jobs, settle)
 	}
 	if err == nil {
 		s.changed(a.ID, in.ID, "variants")

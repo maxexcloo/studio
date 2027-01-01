@@ -18,12 +18,6 @@ func FixDetail(fault string) string {
 	return "Fix This · " + fault
 }
 
-// UpgradeOrigin marks the job upgrading a liked draft. The queue treats it as Dream's work, while
-// what it makes is the composer's, as the draft it came from. UpgradeJobSQL matches it.
-var UpgradeOrigin = Origin{Kind: "dream", Ref: "draft"}
-
-const UpgradeJobSQL = "(origin = 'dream' AND origin_ref = 'draft')"
-
 // ImportedOrigins are every item brought in from outside Studio rather than generated here; it stays
 // out of the default gallery unless asked for. UploadedOrigins are what the Uploads view lists: files
 // uploaded, shared, or imported from a URL. The browser reads both from types.gen.ts.

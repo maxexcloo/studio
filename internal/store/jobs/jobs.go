@@ -107,8 +107,6 @@ type Job struct {
 	InParts bool `json:"-"`
 	// ResultTitle titles each result the job makes, in place of the describer's.
 	ResultTitle string `json:"-"`
-	// Draft says a bulk run made the job small, as Images Bulk Draft asks, which its results keep.
-	Draft bool `json:"-"`
 	// Characters are the saved characters the job shows, which its results keep. Before admission nil
 	// is unsaid, which takes its parent's, and empty is none.
 	Characters []int64 `json:"-"`
@@ -239,12 +237,6 @@ func (j Job) Untaken() bool {
 // work, runs at low priority and notifies nobody.
 func (j Job) Background() bool { return j.Origin == "dream" }
 
-// Unseen reports whether the job is a liked draft's upgrade (UpgradeOrigin), which no list, count or
-// event shows.
-func (j Job) Unseen() bool {
-	return j.Origin == provenance.UpgradeOrigin.Kind && j.OriginRef == provenance.UpgradeOrigin.Ref
-}
-
 // JobResult is a result a job made, with what a thumbnail needs to show it.
 type JobResult struct {
 	ID     int64  `json:"id"`
@@ -289,8 +281,8 @@ func jobFields(line, staged, title, notes string) string {
 
 // The columns after jobFields: all of a job, or without its request, which a list leaves out.
 const (
-	jobDetails = ", request, lora_triggers, upscale_after, upscale_model, upscale_size, upscale_strength, enhance, enhance_add_ons, result_title, draft, prompt_history, set_aside"
-	jobSummary = ", 'null', '{}', 0, '', '', NULL, '', NULL, result_title, draft, '[]', '[]'"
+	jobDetails = ", request, lora_triggers, upscale_after, upscale_model, upscale_size, upscale_strength, enhance, enhance_add_ons, result_title, prompt_history, set_aside"
+	jobSummary = ", 'null', '{}', 0, '', '', NULL, '', NULL, result_title, '[]', '[]'"
 )
 
 var (
@@ -314,7 +306,7 @@ func scanJob(row database.Scanner) (Job, error) {
 	err := row.Scan(&j.ID, &j.AccountID, &j.Kind, &j.Provider, &j.Model, &j.ParentID, &j.Status, &j.Progress, &j.Error, &j.RadianceID, &results,
 		&j.CreatedAt, &j.UpdatedAt, &j.SetID, &j.Staged, &j.Line, &j.Moved, &j.Retryable, &j.GroupID, &j.Fallback, &j.Origin,
 		&j.OriginDetail, &j.OriginRef, &j.Action, &j.Prompt, &s.Size, &s.AspectRatio, &s.Seconds, &s.Seed, &s.Steps, &s.Count,
-		&s.NegativePrompt, &loras, &references, &j.Temporary, &j.RetryAt, &j.RetryAttempts, &j.Waiting, &j.ErrorDetail, &j.StartedAt, &j.RetryOf, &j.SetTitle, &j.SetNotes, &j.Speed, &j.ErrorCode, &characters, &request, &triggers, &upscaleAfter, &upscale.Model, &upscale.Size, &upscale.Strength, &j.Enhance, &addOns, &j.ResultTitle, &j.Draft, &history, &aside)
+		&s.NegativePrompt, &loras, &references, &j.Temporary, &j.RetryAt, &j.RetryAttempts, &j.Waiting, &j.ErrorDetail, &j.StartedAt, &j.RetryOf, &j.SetTitle, &j.SetNotes, &j.Speed, &j.ErrorCode, &characters, &request, &triggers, &upscaleAfter, &upscale.Model, &upscale.Size, &upscale.Strength, &j.Enhance, &addOns, &j.ResultTitle, &history, &aside)
 	if err != nil {
 		return j, err
 	}
@@ -380,7 +372,7 @@ func (s *Store) AnyJob(ctx context.Context, actor, id int64) (Job, error) {
 var JobStatuses = []string{"queued", "running", "cancelling", "done", "failed", "cancelled"}
 
 func listJobsFilter(account, group, before int64, limit int, statuses ...string) (string, []any, bool) {
-	where := []string{"account_id = ?", "id < ?", "archived_at IS NULL", "NOT " + provenance.UpgradeJobSQL}
+	where := []string{"account_id = ?", "id < ?", "archived_at IS NULL"}
 	args := []any{account, before}
 	if group != 0 {
 		where = append(where, "coalesce(group_id,id) = ?")
@@ -402,7 +394,7 @@ func listJobsFilter(account, group, before int64, limit int, statuses ...string)
 	return "WHERE " + strings.Join(where, " AND ") + " ORDER BY id DESC LIMIT ?", args, true
 }
 
-// ListJobs pages an account's unarchived jobs a person may see (not Unseen) newest first, optionally only those in group (0 for any) or with the given statuses.
+// ListJobs pages an account's unarchived jobs newest first, optionally only those in group (0 for any) or with the given statuses.
 func (s *Store) ListJobs(ctx context.Context, account, group, before int64, limit int, statuses ...string) ([]Job, error) {
 	filter, args, ok := listJobsFilter(account, group, before, limit, statuses...)
 	if !ok {

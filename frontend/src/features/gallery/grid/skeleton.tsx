@@ -15,7 +15,6 @@ export function Skeleton(props: {
   days: boolean;
   /** Whether the date scrubber takes its room beside the grid. */
   scrubber: boolean;
-  compactDays?: boolean;
   cells?: Cell[];
   lines?: ReadonlyMap<number, string>;
 }) {
@@ -44,7 +43,6 @@ export function Skeleton(props: {
       props.columns,
       heading,
       props.lines,
-      props.compactDays,
       undefined,
       lineRows,
       0,

@@ -14,7 +14,6 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store/jobs"
-	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -411,7 +410,7 @@ func TestWaitingJobsLineUpImagesBeforeVideosThenByOrigin(t *testing.T) {
 }
 
 // Pausing Dream for every account keeps its waiting work, and new work of its, through a restart,
-// while people's work and liked drafts' upgrades go on; resuming starts it and wakes Dream.
+// while people's work goes on; resuming starts it and wakes Dream.
 func TestHoldDreamKeepsOnlyDreamsWork(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())
@@ -456,7 +455,7 @@ func TestHoldDreamKeepsOnlyDreamsWork(t *testing.T) {
 			t.Fatal("an idle account wasn't told Dream is paused")
 		}
 	}
-	for _, job := range []jobs.Job{{Model: "dream", Origin: "dream"}, {Model: "own"}, {Model: "upgrade", Origin: provenance.UpgradeOrigin.Kind, OriginRef: provenance.UpgradeOrigin.Ref}} {
+	for _, job := range []jobs.Job{{Model: "dream", Origin: "dream"}, {Model: "own"}} {
 		job.Kind, job.Request = "image", []byte(`{"prompt":"a gum tree"}`)
 		if _, err := q.Admit(ctx, account, job); err != nil {
 			t.Fatal(err)
@@ -471,7 +470,7 @@ func TestHoldDreamKeepsOnlyDreamsWork(t *testing.T) {
 			t.Fatalf("submitted %v, want %v", got, want)
 		}
 	}
-	recorded("own", "upgrade")
+	recorded("own")
 	if state, err := db.Jobs.QueueState(ctx, account.ID); err != nil || !state.DreamHeld || state.Held || state.Paused || state.Queued != 1 {
 		t.Fatalf("Dream's pause isn't told apart: %+v %v", state, err)
 	}
@@ -479,14 +478,14 @@ func TestHoldDreamKeepsOnlyDreamsWork(t *testing.T) {
 	if err := queue.New(ctx, db, files, hub, map[string]queue.Provider{"image": provider}).Resume(); err != nil {
 		t.Fatal(err)
 	}
-	recorded("own", "upgrade")
+	recorded("own")
 	if woken != 0 {
 		t.Fatal("Dream was woken while paused")
 	}
 	if err := q.HoldDream(ctx, false); err != nil {
 		t.Fatal(err)
 	}
-	recorded("dream", "own", "upgrade")
+	recorded("dream", "own")
 	if state, err := db.Jobs.QueueState(ctx, account.ID); err != nil || state.DreamHeld || woken != 1 {
 		t.Fatalf("Dream didn't resume: %+v, woken %d times, %v", state, woken, err)
 	}

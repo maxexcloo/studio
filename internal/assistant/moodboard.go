@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/generation"
 	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/llm/asking"
+	"github.com/maxexcloo/studio/internal/llm/prompts"
 	"github.com/maxexcloo/studio/internal/llm/seeing"
 	"github.com/maxexcloo/studio/internal/llm/target"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -184,6 +185,15 @@ func (s *Service) boardLook(ctx context.Context, a accounts.Account, models []ra
 	if err != nil {
 		return err
 	}
+	names := make([]string, len(out.LoRAs))
+	for i, pick := range out.LoRAs {
+		names[i] = pick.Name
+	}
+	loaded, err := loras.About(ctx, s.Store, a, names)
+	if err != nil {
+		return err
+	}
+	about = prompts.Lines(about, target.LoRASelection(loaded, nil))
 	pinned := make([]seeing.Pinned, len(items))
 	images := make([]string, 0, len(items))
 	for i, m := range items {

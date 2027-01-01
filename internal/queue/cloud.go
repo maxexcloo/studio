@@ -5,10 +5,9 @@ import (
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
-// SetCloud sets what names the kind of media a cloud model makes, empty for any other model, and
-// the resolutions it takes, smallest first, none where it lists none.
-func (q *Queue) SetCloud(kind func(model string) string, resolutions func(model string) []string) {
-	q.cloudKind, q.cloudResolutions = kind, resolutions
+// SetCloud sets what names the kind of media a cloud model makes, empty for any other model.
+func (q *Queue) SetCloud(kind func(model string) string) {
+	q.cloudKind = kind
 }
 
 // cloudMakes is the kind of media a cloud model makes, by its name for one only the cloud serves and

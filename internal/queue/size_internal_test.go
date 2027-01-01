@@ -14,7 +14,6 @@ import (
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
-	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 func TestDefaultSizeTakesAnEditsLastPictureShape(t *testing.T) {
@@ -55,7 +54,7 @@ func TestDefaultSizeTakesAnEditsLastPictureShape(t *testing.T) {
 }
 
 // A model that needs about four megapixels never runs under them: a smaller size asked for is refused,
-// and one that comes with a run made again is lifted. A bulk run it can't draft is no draft.
+// and one that comes with a run made again is lifted.
 func TestAnImageNeverRunsUnderItsModelsFewestPixels(t *testing.T) {
 	t.Parallel()
 	f := newAffinityFixture(t)
@@ -65,10 +64,6 @@ func TestAnImageNeverRunsUnderItsModelsFewestPixels(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := f.q.db.Models.SaveModelMinPixels(ctx, map[string]int{"warm": 2048 * 2048}); err != nil {
-		t.Fatal(err)
-	}
-	bulk := 10
-	if _, err := f.q.db.Settings.PatchPreferences(ctx, f.account.ID, settings.Preferences{DraftBulkMin: &bulk}); err != nil {
 		t.Fatal(err)
 	}
 	picture := items.Media{AccountID: f.account.ID, Kind: "image", Path: "old.png", Width: 832, Height: 1248, MIME: "image/png", Model: "warm", Prompt: "a gum tree",
@@ -83,40 +78,34 @@ func TestAnImageNeverRunsUnderItsModelsFewestPixels(t *testing.T) {
 	sized := func(size string) jobs.Job {
 		return jobs.Job{Kind: "image", Model: "warm", Request: []byte(`{"prompt":"a gum tree","size":"` + size + `"}`)}
 	}
-	dreamt, retried, drafted := sized("832x1248"), sized("832x1248"), sized("832x1248")
-	dreamt.Origin, retried.RetryOf, drafted.Draft = "dream", 1, true
+	dreamt, retried := sized("832x1248"), sized("832x1248")
+	dreamt.Origin, retried.RetryOf = "dream", 1
 	for name, c := range map[string]struct {
-		job    jobs.Job
-		images int
-		want   string
+		job  jobs.Job
+		want string
 	}{
-		"one the model makes":              {sized("2048x2048"), 0, "2048x2048"},
-		"a shape rounded down":             {sized("1664x2496"), 0, "1664x2496"},
-		"a wide shape":                     {sized("2720x1536"), 0, "2720x1536"},
-		"a bulk run":                       {sized("1664x2496"), 10, "1664x2496"},
-		"a bulk run at the default":        {jobs.Job{Kind: "image", Model: "warm", Request: []byte(`{"prompt":"a gum tree","n":10}`)}, 10, ""},
-		"an older item made again":         {again, 0, "1664x2496"},
-		"an older item made again in bulk": {again, 10, "1664x2496"},
-		"Dream's":                          {dreamt, 0, "1664x2496"},
-		"a retry":                          {retried, 0, "1664x2496"},
-		"a draft from a smaller model":     {drafted, 0, "1664x2496"},
+		"one the model makes":      {sized("2048x2048"), "2048x2048"},
+		"a shape rounded down":     {sized("1664x2496"), "1664x2496"},
+		"a wide shape":             {sized("2720x1536"), "2720x1536"},
+		"the default":              {jobs.Job{Kind: "image", Model: "warm", Request: []byte(`{"prompt":"a gum tree","n":10}`)}, ""},
+		"an older item made again": {again, "1664x2496"},
+		"Dream's":                  {dreamt, "1664x2496"},
+		"a retry":                  {retried, "1664x2496"},
 	} {
-		job, err := f.q.prepare(ctx, f.account, c.job, c.images)
+		job, err := f.q.prepare(ctx, f.account, c.job)
 		if err != nil {
 			t.Errorf("%s: %v", name, err)
 			continue
 		}
 		var got struct{ Size string }
-		if err := json.Unmarshal(job.Request, &got); err != nil || got.Size != c.want || job.Draft {
-			t.Errorf("%s runs at %q, draft %v, want %q: %v", name, got.Size, job.Draft, c.want, err)
+		if err := json.Unmarshal(job.Request, &got); err != nil || got.Size != c.want {
+			t.Errorf("%s runs at %q, want %q: %v", name, got.Size, c.want, err)
 		}
 	}
 	for _, size := range []string{"832x1248", "1024x1024", "1536x2304"} {
-		for _, images := range []int{0, 10} {
-			var field failures.FieldError
-			if _, err := f.q.prepare(ctx, f.account, sized(size), images); !errors.Is(err, failures.ErrInvalidJob) || !errors.As(err, &field) || field.Field != "request.size" {
-				t.Errorf("%s in a run of %d: %v", size, images, err)
-			}
+		var field failures.FieldError
+		if _, err := f.q.prepare(ctx, f.account, sized(size)); !errors.Is(err, failures.ErrInvalidJob) || !errors.As(err, &field) || field.Field != "request.size" {
+			t.Errorf("%s: %v", size, err)
 		}
 	}
 	// Nor does one its card had no memory for run smaller than its model makes.
@@ -141,17 +130,9 @@ func TestAnImageNeverRunsUnderItsModelsFewestPixels(t *testing.T) {
 		t.Fatal(err)
 	}
 	for size, want := range map[string]string{"1535x1537": "1536x1536", "2048x2048": "2048x2048"} {
-		job, err := f.q.prepare(ctx, f.account, sized(size), 0)
+		job, err := f.q.prepare(ctx, f.account, sized(size))
 		if err != nil || !strings.Contains(string(job.Request), want) {
 			t.Errorf("%s became %s, want %s: %v", size, job.Request, want, err)
 		}
-	}
-	// One that can draft some of the way down does, and a draft run again stays one.
-	job, err := f.q.prepare(ctx, f.account, sized("2048x2048"), 10)
-	if err != nil || !job.Draft || !strings.Contains(string(job.Request), "1536x1536") {
-		t.Fatalf("a bulk run became %s, draft %v: %v", job.Request, job.Draft, err)
-	}
-	if job, err = f.q.prepare(ctx, f.account, job, 0); err != nil || !job.Draft {
-		t.Fatalf("a draft run again: draft %v, %v", job.Draft, err)
 	}
 }

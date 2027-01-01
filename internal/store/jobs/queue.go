@@ -10,7 +10,6 @@ import (
 
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
-	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
@@ -41,10 +40,9 @@ type HeldModel struct {
 const DreamHeldSQL = `EXISTS (SELECT 1 FROM studio_settings WHERE key='` + settings.DreamHoldKey + `')`
 
 // HeldJobSQL matches a queued job held by an account pause, group pause, held model, queue hold,
-// paused Radiance service or, for Dream's own work, Dream's pause for everyone. A liked draft's
-// upgrade is the person's, so that last leaves it going, as their own pause of Dream does.
+// paused Radiance service or, for Dream's own work, Dream's pause for everyone.
 const HeldJobSQL = `(EXISTS (SELECT 1 FROM queue_hold)
-	OR jobs.origin='dream' AND NOT ` + provenance.UpgradeJobSQL + ` AND ` + DreamHeldSQL + `
+	OR jobs.origin='dream' AND ` + DreamHeldSQL + `
 	OR coalesce((SELECT paused FROM queue_controls WHERE account_id=jobs.account_id),0)
 	OR EXISTS (SELECT 1 FROM queue_group_holds h WHERE h.account_id=jobs.account_id AND h.group_id=coalesce(jobs.group_id,jobs.id))
 	OR EXISTS (SELECT 1 FROM queue_model_holds h WHERE h.account_id=jobs.account_id AND h.group_id=coalesce(jobs.group_id,jobs.id) AND h.model=jobs.model)
@@ -64,7 +62,7 @@ func (s *Store) QueueState(ctx context.Context, account int64) (QueueState, erro
 	    WHERE account_id=?1 AND coalesce(group_id,id)=g AND status='done') n FROM (SELECT DISTINCT coalesce(group_id,id) g
 	    FROM jobs WHERE account_id=?1 AND status IN ('queued','running','cancelling'))) WHERE n>0),
 	  coalesce(sum(status='queued'),0),coalesce(sum(status IN ('running','cancelling')),0),coalesce(sum(status='failed'),0)
-	  FROM jobs WHERE account_id=?1 AND archived_at IS NULL AND status IN ('queued','running','cancelling','failed') AND NOT `+provenance.UpgradeJobSQL, account).
+	  FROM jobs WHERE account_id=?1 AND archived_at IS NULL AND status IN ('queued','running','cancelling','failed')`, account).
 		Scan(&state.Paused, &state.Held, &state.DreamHeld, &groups, &models, &done, &state.Queued, &state.Running, &state.Failed)
 	if err == nil {
 		err = errors.Join(json.Unmarshal([]byte(groups), &state.HeldGroups), json.Unmarshal([]byte(models), &state.HeldModels),
@@ -337,7 +335,7 @@ func (s *Store) GroupJobs(ctx context.Context, account, group int64, statuses ..
 
 // FailedJobs lists the account's unarchived failed jobs, oldest first.
 func (s *Store) FailedJobs(ctx context.Context, account int64) ([]Job, error) {
-	return s.jobs(ctx, jobsColumns, `WHERE account_id=? AND status='failed' AND archived_at IS NULL AND NOT `+provenance.UpgradeJobSQL+` ORDER BY id`, account)
+	return s.jobs(ctx, jobsColumns, `WHERE account_id=? AND status='failed' AND archived_at IS NULL ORDER BY id`, account)
 }
 
 // MoveWaiting moves the account's waiting jobs ids, keeping their order, to position among its other
@@ -540,7 +538,7 @@ type KindLoad struct {
 // QueueLoad counts the account's unfinished jobs by route, the kind prefixed by any provider but Radiance.
 func (s *Store) QueueLoad(ctx context.Context, account int64) (map[string]KindLoad, error) {
 	rows, err := s.db.ReadDB.QueryContext(ctx, `SELECT CASE provider WHEN 'radiance' THEN kind ELSE provider || '.' || kind END, sum(status='queued'), sum(status IN ('running','cancelling'))
-		FROM jobs WHERE account_id=? AND status IN ('queued','running','cancelling') AND NOT `+provenance.UpgradeJobSQL+` GROUP BY 1`, account)
+		FROM jobs WHERE account_id=? AND status IN ('queued','running','cancelling') GROUP BY 1`, account)
 	if err != nil {
 		return nil, err
 	}

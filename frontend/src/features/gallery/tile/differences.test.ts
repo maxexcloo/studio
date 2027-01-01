@@ -108,7 +108,7 @@ test("a tile's line gives values", () => {
   expect(lineOf(parts)).toMatch(/^MOSS Turbo · 512 × \d+$/);
 });
 
-test("a caption leaves out the LoRAs its Differences name and keeps those the run shares", () => {
+test("a caption leaves out the LoRAs its differences name and keeps those the run shares", () => {
   const items = [0.4, 0.8].map((strength, i) =>
     media(i + 1, {
       prompt: "a fjord",

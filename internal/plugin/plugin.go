@@ -187,9 +187,6 @@ type Cloud struct {
 	// Kind is the kind of media a model the gateway lists makes, empty for any other. It answers from
 	// the list last read, never asking the gateway; nil without the Cloud plugin.
 	Kind func(id string) string
-	// Resolutions are those a cloud model takes, smallest first, none where it lists none; nil without
-	// the Cloud plugin.
-	Resolutions func(id string) []string
 	// Quota is the share of the provider's quota used, from 0 to 100, and when it resets; ok is false
 	// where the provider reports none. nil without the Cloud plugin.
 	Quota func(ctx context.Context) (used float64, resets time.Time, ok bool)
@@ -370,7 +367,7 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 		if part.Cloud != nil {
 			*services.Cloud = *part.Cloud
 			if services.Queue != nil {
-				services.Queue.SetCloud(part.Cloud.Kind, part.Cloud.Resolutions)
+				services.Queue.SetCloud(part.Cloud.Kind)
 			}
 		}
 		if part.Posts != nil {

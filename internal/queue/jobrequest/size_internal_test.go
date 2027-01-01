@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
@@ -22,16 +21,6 @@ func TestResizeLiftsASizeUnderTheModelsFloor(t *testing.T) {
 		if Resize(card, params); string(params["size"]) != want {
 			t.Errorf("a floor of %d made %s, want %s", floor, params["size"], want)
 		}
-	}
-}
-
-// Dream chooses its own sizes, however many images its card makes.
-func TestDreamsRunsAreNotBulkDrafts(t *testing.T) {
-	t.Parallel()
-	job := jobs.Job{Kind: "image", Origin: "dream"}
-	params := map[string]json.RawMessage{"size": json.RawMessage(`"2048x2048"`)}
-	if err := (Fitter{}).applyDraftSize(t.Context(), accounts.Account{}, &job, params, 100); err != nil || job.Draft || string(params["size"]) != `"2048x2048"` {
-		t.Errorf("Dream's run became %s, draft %v: %v", params["size"], job.Draft, err)
 	}
 }
 

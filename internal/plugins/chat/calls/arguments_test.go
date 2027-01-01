@@ -36,7 +36,7 @@ func TestAssistantArgumentsKeepNamedModelsAndMakeOne(t *testing.T) {
 // last, as each queues once it is written.
 func TestChatIsOfferedOnlyPromptsItWrites(t *testing.T) {
 	t.Parallel()
-	offered := chatSchema(json.RawMessage(`{"type":"object","properties":{"prompt":{"type":"string"},"prompts":{"type":"array"},"total":{"type":"integer"},"models":{"type":"array"}}}`))
+	offered := chatSchema(json.RawMessage(`{"type":"object","properties":{"prompt":{"type":"string"},"prompts":{"type":"array"},"models":{"type":"array"}}}`))
 	var schema struct{ Properties json.RawMessage }
 	if err := json.Unmarshal(offered, &schema); err != nil {
 		t.Fatal(err)

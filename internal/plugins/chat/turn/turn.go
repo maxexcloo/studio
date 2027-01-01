@@ -20,7 +20,6 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/chat/runner"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/queue/fleet"
-	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/safety"
@@ -68,7 +67,7 @@ func (s *Service) begin(ctx context.Context, a accounts.Account, id, model strin
 		if !modelnames.IsCloud(c.Model) {
 			slog.Info("Chat reply goes to Radiance", "conversation", c.ID, "model", c.Model, "trace", radiance.Trace(work))
 		}
-		last, err := s.reply(jobrequest.WithRequest(work), a, c, chosen.Model)
+		last, err := s.reply(work, a, c, chosen.Model)
 		s.mu.Lock()
 		delete(s.running, c.ID)
 		s.mu.Unlock()

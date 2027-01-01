@@ -25,9 +25,8 @@ type Fitter struct {
 func NewFitter(db *store.Store, files *media.Files) Fitter { return Fitter{db, files} }
 
 // Fit checks a job's references, mask, size and length against its model's card, and settles what the
-// card decides: sized says whether the request named its size, and batchImages how many images it is
-// admitted with, which may draft it.
-func (f Fitter) Fit(ctx context.Context, a accounts.Account, job *jobs.Job, params map[string]json.RawMessage, sized bool, batchImages int) error {
+// card decides: sized says whether the request named its size.
+func (f Fitter) Fit(ctx context.Context, a accounts.Account, job *jobs.Job, params map[string]json.RawMessage, sized bool) error {
 	ctx, err := withKnownCard(ctx, f.db, job.Model)
 	if err != nil {
 		return err
@@ -43,9 +42,6 @@ func (f Fitter) Fit(ctx context.Context, a accounts.Account, job *jobs.Job, para
 	}
 	if err := f.liftSize(ctx, *job, params, sized); err != nil {
 		return failures.FieldError{Field: "request.size", Err: err}
-	}
-	if err := f.applyDraftSize(ctx, a, job, params, batchImages); err != nil {
-		return err
 	}
 	if err := f.fitSize(ctx, *job, params); err != nil {
 		return failures.FieldError{Field: "request.size", Err: err}

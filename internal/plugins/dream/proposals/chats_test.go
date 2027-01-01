@@ -17,13 +17,12 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 )
 
-// Dream drafts a brief edit from a project's liked results and a project from a chat with liked
-// results; accepting that project attaches the chat.
-func TestDraftsFromKeptResultsAndALikedChat(t *testing.T) {
+// Dream drafts a project from a chat with liked results, and accepting it attaches the chat. What was lately liked of
+// a project drafts no edit of its brief, which would narrow it.
+func TestDraftsFromALikedChatAndNotAProjectsLikes(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	services, a, _ := dreamtest.FakeChat(t, "resident",
-		`{"field":"styles","text":"long exposure","why":"They share long exposures"}`,
+	services, a, sent := dreamtest.FakeChat(t, "resident",
 		`{"name":"Harbour Nights","description":"a working harbour after dark","styles":"sodium light","scope":"Fixed: harbours at night; open: boats, weather, people","examples":["a trawler unloading under floodlights","rain on an empty quay","a crane against the stars","fishers mending nets by lamplight","fog rolling over moored boats"],"why":"From the chat"}`)
 	s := New(&core.Service{Services: services})
 	s.Enabled = func(name string) bool { return name == "chat" }
@@ -42,7 +41,7 @@ func TestDraftsFromKeptResultsAndALikedChat(t *testing.T) {
 				return err
 			}
 		}
-		for i := range keptLeast {
+		for i := range 6 {
 			var media, card int64
 			if err = tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at)
 				VALUES (?,'image','x',1,1,0,'image/png',?,'m',?) RETURNING id`, a.ID, fmt.Sprint("a reef, long exposure ", i), now).Scan(&media); err != nil {
@@ -62,13 +61,10 @@ func TestDraftsFromKeptResultsAndALikedChat(t *testing.T) {
 		t.Fatal(err)
 	}
 	drafted, err := s.drafts(ctx, a)
-	if err != nil || len(drafted) != 2 {
-		t.Fatalf("drafts: %+v, %v", drafted, err)
+	if err != nil || len(drafted) != 1 || len(*sent) != 1 {
+		t.Fatalf("drafts after %d asks: %+v, %v", len(*sent), drafted, err)
 	}
-	edit, made := drafted[0], drafted[1]
-	if !strings.HasPrefix(edit.Key, "kept:") || edit.Draft.Brief.Styles != "long exposure" || len(edit.Evidence) != keptLeast {
-		t.Fatalf("the liked results should propose a brief edit: %+v", edit)
-	}
+	made := drafted[0]
 	if made.Key != "chat:c1" || made.Kind != "project" || made.Title != "Harbour Nights" || len(made.Evidence) != 4 || len(made.Examples) != 5 {
 		t.Fatalf("the liked chat should propose a project: %+v", made)
 	}

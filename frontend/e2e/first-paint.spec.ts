@@ -41,7 +41,7 @@ const pages: Record<
   Usage: { path: "/administration/usage", last: (page) => [page.getByRole("table").first()] },
   Workers: {
     path: "/administration/workers",
-    last: (page) => [page.getByText(/Card 0 · [\d.]+ GiB Free/)],
+    last: (page) => [page.getByRole("button", { name: "Pause Images", exact: true })],
   },
   Appearance: {
     path: "/settings/appearance",

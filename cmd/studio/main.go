@@ -400,7 +400,7 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 	if described != nil {
 		tasks.Go("describe", func() { described.Run(ctx) })
 	}
-	tasks.Go("upgrade liked drafts", func() { jobs.RunUpgrades(ctx, idleFor) })
+	benchmarks.Resume()
 	tasks.Go("benchmark", func() { <-ctx.Done(); benchmarks.Wait() })
 	// Until the jobs a stop lets finish have, so their samples are kept too.
 	tasks.Go("keep performance samples", func() { db.Statistics.KeepSamples(jobCtx) })

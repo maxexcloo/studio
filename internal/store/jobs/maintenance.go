@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/store/accounts"
-	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // UnfinishedCount counts queued, running and cancelling jobs.
@@ -29,7 +28,7 @@ type AccountJob struct {
 // openJob matches a job an administrator sees whoever's it is: one unfinished, or failed or cancelled and still in
 // the queue. Dream's cancelled jobs are its own to clear, as a discarded card's.
 const openJob = `(archived_at IS NULL AND status IN ('queued','running','cancelling','failed','cancelled')
-	AND NOT (origin='dream' AND status='cancelled') AND NOT ` + provenance.UpgradeJobSQL + `)`
+	AND NOT (origin='dream' AND status='cancelled'))`
 
 // OpenJobs lists every account's unfinished jobs, then the failed and cancelled ones still in the
 // queue, at most 500.

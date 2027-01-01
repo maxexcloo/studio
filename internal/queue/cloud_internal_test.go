@@ -9,7 +9,7 @@ import (
 func TestAModelTheGatewayListsRunsInTheCloud(t *testing.T) {
 	t.Parallel()
 	q := &Queue{}
-	q.SetCloud(func(id string) string { return map[string]string{"gpt-image-1": "image"}[id] }, nil)
+	q.SetCloud(func(id string) string { return map[string]string{"gpt-image-1": "image"}[id] })
 	for _, test := range []struct {
 		kind, model string
 		want        provenance.Provider

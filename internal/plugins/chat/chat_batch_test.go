@@ -208,14 +208,14 @@ type queuedJob struct {
 func jobsOf(t *testing.T, f apitest.Fixture) (out []queuedJob) {
 	t.Helper()
 	if err := f.DB.Read(t.Context(), func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(t.Context(), `SELECT j.prompt,j.model,j.status,s.title,j.set_id,coalesce(j.group_id,j.id),j.draft,j.prompt_history FROM jobs j JOIN sets s ON s.id=j.set_id ORDER BY j.id`)
+		rows, err := tx.QueryContext(t.Context(), `SELECT j.prompt,j.model,j.status,s.title,j.set_id,coalesce(j.group_id,j.id),j.prompt_history FROM jobs j JOIN sets s ON s.id=j.set_id ORDER BY j.id`)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
 			var j queuedJob
-			if err := rows.Scan(&j.Prompt, &j.Model, &j.Status, &j.Title, &j.Set, &j.Group, &j.Draft, &j.History); err != nil {
+			if err := rows.Scan(&j.Prompt, &j.Model, &j.Status, &j.Title, &j.Set, &j.Group, &j.History); err != nil {
 				return err
 			}
 			out = append(out, j)
@@ -290,8 +290,7 @@ func lastResult(messages []said) string {
 // again is n copies of the first picture's prompt, all but the first of which are reworded before they queue.
 func again(n int) []string { return slices.Repeat(pictures[:1], n) }
 
-// A whole call's prompts are one run named once, and the first drafts with the rest of a bulk run, though it
-// queues before them.
+// A whole call's prompts are one run named once, though the first queues before the rest.
 func TestChatQueuesAWholeCallAsOneRun(t *testing.T) {
 	t.Parallel()
 	first := make(chan struct{})
@@ -313,7 +312,6 @@ func TestChatQueuesAWholeCallAsOneRun(t *testing.T) {
 		},
 	}
 	f := batchStudio(t, t.TempDir(), s.serve(t))
-	apitest.Request(t, f, "PATCH", "/api/preferences", `{"draftBulkMin":10}`, nil, 200).Body.Close()
 	path := ask(t, f)
 	until(t, "the first picture to queue", func() bool { return len(jobsOf(t, f)) == 1 })
 	if got := read(t, f, path); !strings.Contains(got.Messages[len(got.Messages)-1].Content, `"jobs":[{`) {
@@ -327,11 +325,6 @@ func TestChatQueuesAWholeCallAsOneRun(t *testing.T) {
 	jobs := jobsOf(t, f)
 	if queued := promptsOf(jobs); !slices.Equal(queued, []string{pictures[0], pictures[4]}) {
 		t.Fatalf("queued %q", queued)
-	}
-	for _, j := range jobs {
-		if !j.Draft {
-			t.Fatalf("part of a bulk run is no draft: %+v", jobs)
-		}
 	}
 	until(t, "the run's name", func() bool { return jobsOf(t, f)[0].Title == "Named Run" })
 	oneRun(t, jobsOf(t, f), "Named Run")

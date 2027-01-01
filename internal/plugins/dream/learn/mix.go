@@ -35,10 +35,6 @@ const (
 	testCeiling = .5
 	newDays     = 30
 	newWeight   = 3
-	// A model liked less than poorRate of at least poorAfter judged results is only experimented with
-	// (experimentShare).
-	poorAfter = 8
-	poorRate  = .3
 	// What comparisons taught of a model multiplies its weight by scoreFloor to scoreCeiling, so one
 	// often compared can't crowd out models liked more.
 	scoreFloor   = .25
@@ -68,9 +64,8 @@ type Tally struct{ Liked, Total int }
 // rate is the like rate by Laplace's rule, so an untried model or LoRA starts at one half.
 func (t Tally) rate() float64 { return float64(t.Liked+1) / float64(t.Total+2) }
 
-func (t Tally) Poor() bool {
-	return t.Total >= poorAfter && float64(t.Liked)/float64(t.Total) < poorRate
-}
+// Poor reports whether a model or LoRA is liked too seldom to use but as an experiment (experimentShare).
+func (t Tally) Poor() bool { return taste.Poor(t.Liked, t.Total) }
 
 // Mix is what Dream's latest results of one kind say of its models ("model:<id>") and LoRAs
 // ("lora:<name>").
@@ -326,7 +321,7 @@ func (m Mix) Explore(models []string, chosen, exploration string, rng *rand.Rand
 // LessLiked reports whether the person has judged a model's results and liked fewer than half.
 func (m Mix) LessLiked(model string) bool {
 	t := m.Judged["model:"+model]
-	return t.Total >= poorAfter/2 && 2*t.Liked < t.Total
+	return t.Total >= taste.PoorAfter/2 && 2*t.Liked < t.Total
 }
 
 // Offers reports whether Dream may choose a LoRA itself: not one Taste rules out or leans away from,

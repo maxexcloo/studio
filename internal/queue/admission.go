@@ -110,14 +110,8 @@ func (q *Queue) save(ctx context.Context, a accounts.Account, batch []jobs.Job, 
 	if err := q.ctx.Err(); err != nil {
 		return nil, err
 	}
-	batchImages, refused := jobrequest.CountImages(ctx, batch)
-	defer func() {
-		if err != nil {
-			refused()
-		}
-	}()
 	for i, job := range batch {
-		prepared, err := q.checked(ctx, a, job, batchImages)
+		prepared, err := q.checked(ctx, a, job)
 		if err != nil {
 			return nil, err
 		}
@@ -201,8 +195,8 @@ func (q *Queue) publishPrompt(ctx context.Context, job jobs.Job) {
 }
 
 // checked prepares a job for a provider Studio has.
-func (q *Queue) checked(ctx context.Context, a accounts.Account, job jobs.Job, batchImages int) (jobs.Job, error) {
-	prepared, err := q.prepare(ctx, a, job, batchImages)
+func (q *Queue) checked(ctx context.Context, a accounts.Account, job jobs.Job) (jobs.Job, error) {
+	prepared, err := q.prepare(ctx, a, job)
 	if err != nil {
 		return job, err
 	}
@@ -222,12 +216,7 @@ func (q *Queue) admitJob(ctx context.Context, tx *sql.Tx, _ int, job jobs.Job) (
 
 // Check runs every admission check Admit does without queueing, in a transaction it then rolls back.
 func (q *Queue) Check(ctx context.Context, a accounts.Account, job jobs.Job) error {
-	return q.CheckBatch(ctx, a, job, 0)
-}
-
-// CheckBatch runs Check on one job of a request making a number of images, which may draft it.
-func (q *Queue) CheckBatch(ctx context.Context, a accounts.Account, job jobs.Job, images int) error {
-	prepared, err := q.checked(ctx, a, job, images)
+	prepared, err := q.checked(ctx, a, job)
 	if err != nil {
 		return err
 	}
@@ -243,10 +232,10 @@ func (q *Queue) Prepare(ctx context.Context, a accounts.Account, job jobs.Job) (
 	if q.providers[job.Route()] == nil {
 		return job, failures.ErrUnknownKind
 	}
-	return q.prepare(ctx, a, job, 0)
+	return q.prepare(ctx, a, job)
 }
 
-func (q *Queue) prepare(ctx context.Context, a accounts.Account, job jobs.Job, batchImages int) (jobs.Job, error) {
+func (q *Queue) prepare(ctx context.Context, a accounts.Account, job jobs.Job) (jobs.Job, error) {
 	if provider, ok := q.providers[job.Route()].(AccountProvider); ok {
 		if err := provider.Authorize(ctx, a, job.Model); err != nil {
 			return job, failures.FieldError{Field: "model", Err: err}
@@ -319,7 +308,7 @@ func (q *Queue) prepare(ctx context.Context, a accounts.Account, job jobs.Job, b
 			job.History = job.History.With(provenance.PromptStep{Step: provenance.StepDefaults, Prompt: with, Negative: against})
 		}
 	}
-	if err := q.fitter.Fit(ctx, a, &job, params, sized, batchImages); err != nil {
+	if err := q.fitter.Fit(ctx, a, &job, params, sized); err != nil {
 		return job, err
 	}
 	if !a.Access.Features["loras"] {

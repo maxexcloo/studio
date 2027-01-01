@@ -124,7 +124,7 @@ func (s *Service) Again(ctx context.Context, a accounts.Account, c wire.Conversa
 				ctx = generation.WithTyped(ctx)
 			}
 			_, said := promptlist.AskedBefore(call.Records[:call.Prior], nil)
-			b := s.newBatch(jobrequest.WithRequest(ctx), a, c, batchCall{id: call.ID, tool: call.Tool, args: args, asked: call.Asked, said: said,
+			b := s.newBatch(ctx, a, c, batchCall{id: call.ID, tool: call.Tool, args: args, asked: call.Asked, said: said,
 				before: promptlist.Earlier(earlier), repeat: true, rerun: true, person: person, tell: tell, how: how})
 			result, err = b.run()
 			saved = b.Saved()

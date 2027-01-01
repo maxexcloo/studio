@@ -45,8 +45,8 @@ func TestMCPPreferencesAccountsAndConversationQueue(t *testing.T) {
 
 	apitest.Request(t, f, "PATCH", "/api/preferences", `{"chatDraft":"half a thought"}`, nil, 200).Body.Close()
 	var changed struct{ Preferences map[string]any }
-	call("set_preferences", `{"changes":{"compactDays":true,"imageCount":2,"upscaleSize":"2x"}}`, &changed)
-	if changed.Preferences["compactDays"] != true || changed.Preferences["imageCount"] != float64(2) || changed.Preferences["chatDraft"] != nil {
+	call("set_preferences", `{"changes":{"enterToGenerate":false,"imageCount":2,"upscaleSize":"2x"}}`, &changed)
+	if changed.Preferences["enterToGenerate"] != false || changed.Preferences["imageCount"] != float64(2) || changed.Preferences["chatDraft"] != nil {
 		t.Fatalf("changed preferences: %+v", changed)
 	}
 	if reply := call("set_preferences", `{"changes":{"chatDraft":"x"}}`, nil); !reply.IsError || !strings.Contains(reply.Content[0].Text, "tileCaptions") {

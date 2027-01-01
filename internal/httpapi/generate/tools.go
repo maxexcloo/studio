@@ -68,7 +68,6 @@ var generateSchema = `"kind":{` + plugin.Enum(provenance.Kinds...) + `,"descript
 "scheduler":{"type":"string","description":"Scheduler supported by the model."},
 "settings":{"type":"object","description":"Extra model settings by Studio name (e.g. quality, background, feather, instructions, voice); named arguments above take precedence."},
 "prompt":{"type":"string","description":"One finished, standalone prompt (never referring to earlier prompts or turns)."},
-"total":{"type":"integer","minimum":1,"description":"When one request is split across calls, how many images it makes in all; give the same total in each."},
 "prompts":{"type":"array","items":{"type":"string"},"maxItems":100,"description":"Several distinct, standalone prompts."}`
 
 type services struct{ plugin.Services }

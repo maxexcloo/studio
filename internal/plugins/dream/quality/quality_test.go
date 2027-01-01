@@ -258,6 +258,14 @@ func TestAMalformedPersonIsMadeAgainOnce(t *testing.T) {
 	if today, judged := counts(); today != 1 || judged != 1 {
 		t.Errorf("both pictures count %d towards the day and %d against their model, want 1 and 1", today, judged)
 	}
+	// A picture of something they saved is made again as any other idea's.
+	saved := card("single", "saved", `{"model":"soft","saved":{"site":"civitai","key":"1"}}`, nil)
+	if err := s.remake(ctx, a.ID, saved, "soft", wrong{malformed: "three arms"}); err != nil {
+		t.Fatal(err)
+	}
+	if status, prompt, inputs := next(saved); status != "decided" || prompt != "A woman on a bench." || inputs != `{"model":"soft","saved":{"site":"civitai","key":"1"}}` {
+		t.Errorf("a saved item's picture should be made again as it was: %s %q %s", status, prompt, inputs)
+	}
 	// A pair is judged side by side, and a change's prompt says only what it changed, so neither is made again.
 	for _, id := range []int64{card("pair", "comparison", `{}`, nil), card("single", "change", `{}`, nil)} {
 		if err := s.remake(ctx, a.ID, id, "soft", wrong{malformed: "three arms"}); err != nil {

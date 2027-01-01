@@ -19,6 +19,7 @@ func Tidied(name string, raw json.RawMessage) json.RawMessage {
 	if name == "generate" {
 		delete(args, "repeat")
 		delete(args, "same_person")
+		delete(args, "total")
 		// An argument Chat once had, which a call kept from then may still give.
 		delete(args, "scenes")
 		// Some models write "model", as one ID or a list, however often the tool refuses it.
@@ -53,7 +54,7 @@ func Tidied(name string, raw json.RawMessage) json.RawMessage {
 }
 
 // chatArguments are what Chat says of generate's arguments in place of the tool's own words, in the
-// order it offers them, last of all: repeat and same_person, which only Chat reads, and those that keep
+// order it offers them, last of all: repeat, same_person and total, which only Chat reads, and those that keep
 // each prompt apart and let it queue as it is written.
 var chatArguments = []struct{ name, schema, description string }{
 	{"enhance", "", "Only when the user asks for it in this request, as this chat's settings already say how its prompts are enhanced: off runs them word for word; guides only adapts their form to each model's prompting guide; or " + tools.ImproveStyles + ", which rewrites the call's prompts together."},
@@ -62,7 +63,7 @@ var chatArguments = []struct{ name, schema, description string }{
 	{"repeat", `{"type":"boolean"}`, "True only when the user asks for the same prompt again; otherwise Studio rewrites any prompt that repeats an earlier one of the chat."},
 	{"same_person", `{"type":"boolean"}`, "True when one person who isn't saved runs through all the prompts. Studio gives the first picture to the rest as their reference, so it shows that person alone, face plain to see. Further calls for them take the same title."},
 	{"prompt", "", "For one picture: a finished, standalone prompt (never referring to earlier prompts or turns). Several pictures go together in prompts, never in a call each."},
-	{"total", "", "With prompts: how many images they make in all, counting other calls for the same request, which take the same title. Give it after every other argument and before prompts."},
+	{"total", `{"type":"integer","minimum":1}`, "With prompts: how many images they make in all, counting other calls for the same request, which take the same title. Give it after every other argument and before prompts."},
 	{"prompts", "", "Several distinct, standalone prompts, at most 20 a call, always the last argument: each starts as soon as you finish writing it."},
 }
 

@@ -7,14 +7,6 @@ import (
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
-type batchKey struct{}
-
-// WithBatch names all the jobs those admitted under ctx run beside, such as the images a comparison
-// holds for later, so that they draft alike.
-func WithBatch(ctx context.Context, jobs []jobs.Job) context.Context {
-	return context.WithValue(ctx, batchKey{}, jobs)
-}
-
 type originKey struct{}
 
 type jobOrigin struct {

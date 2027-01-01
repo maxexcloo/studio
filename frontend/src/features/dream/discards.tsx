@@ -202,7 +202,6 @@ export function Discards() {
                 columns={columnsOf("discards")}
                 layout={choices("discards").layout}
                 show={galleryShow(prefs.data)}
-                compactDays={false}
                 models={models.isSuccess ? models.data : undefined}
                 lines={NONE}
                 differs={NONE}

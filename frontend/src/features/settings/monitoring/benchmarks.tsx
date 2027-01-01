@@ -58,7 +58,11 @@ const underWay = (r: BenchmarkEntry) => r.status === "queued" || r.status === "r
 const RunRow = (props: { run: BenchmarkEntry }) => (
   <RecordRow
     name={props.run.modelName ?? ""}
-    flags={[SUITES[props.run.suite], STATUSES[props.run.status]]}
+    flags={[
+      SUITES[props.run.suite],
+      STATUSES[props.run.status],
+      props.run.restarted && "Started Again",
+    ]}
     meta={props.run.error}
     wrapMeta
     facts={

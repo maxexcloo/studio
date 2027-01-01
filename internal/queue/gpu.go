@@ -15,7 +15,6 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/jobs"
-	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // typicalImage is how many seconds an image is taken to need before its model has made any.
@@ -520,7 +519,7 @@ func (q *Queue) Preload(ctx context.Context, model string) {
 			next.Kind = "video"
 		}
 		if radiance.InBackground(ctx) {
-			next.Origin = provenance.UpgradeOrigin.Kind
+			next.Origin = "dream"
 		}
 		member, _ := q.member(next, 1, typicalImage)
 		target = cmp.Or(member, card.RoutesTo, q.fitting(model), card.Pool[0])

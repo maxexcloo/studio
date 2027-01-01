@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -35,6 +36,15 @@ func database(t *testing.T) *store.Store {
 	}
 	t.Cleanup(func() { db.Close() })
 	return db
+}
+
+func status(t *testing.T, runner *Runner) Status {
+	t.Helper()
+	status, err := runner.Status(context.WithoutCancel(t.Context()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return status
 }
 
 func serve(t *testing.T, mux *http.ServeMux) string {
@@ -64,7 +74,7 @@ func TestStatusOffersSidecarsThatAnswer(t *testing.T) {
 	}()
 	runner := NewRunner(t.Context(), database(t), nil, "http://radiance", "key", map[statistics.Suite]string{
 		statistics.SuiteBetterBench: "http://" + down.Addr().String(), statistics.SuiteQualityBench: serve(t, http.NewServeMux()) + "/"})
-	if got := runner.Status().Installed; !slices.Equal(got, []statistics.Suite{statistics.SuiteQualityBench}) {
+	if got := status(t, runner).Installed; !slices.Equal(got, []statistics.Suite{statistics.SuiteQualityBench}) {
 		t.Fatalf("installed %v", got)
 	}
 	if err := runner.Start(Run{Suite: statistics.SuiteBetterBench, Model: "chat"}, "max"); err != ErrNotInstalled {
@@ -126,7 +136,7 @@ func TestSidecarRuns(t *testing.T) {
 		}
 		runner.Wait()
 		results, err := db.Statistics.Benchmarks(t.Context(), run.Suite, run.Model)
-		if status := runner.Status(); err != nil || len(results) != 1 || status.Runs[0].Status != "done" || status.Runs[0].Requester != "max" {
+		if status := status(t, runner); err != nil || len(results) != 1 || status.Runs[0].Status != "done" || status.Runs[0].Requester != "max" {
 			t.Fatalf("%+v: results %+v, status %+v, %v", run, results, status, err)
 		}
 	}
@@ -154,7 +164,7 @@ func TestSidecarFailureIsReported(t *testing.T) {
 		t.Fatal(err)
 	}
 	runner.Wait()
-	if got := runner.Status().Runs[0]; got.Status != "failed" || got.Error != "the benchmark failed: 500 Internal Server Error" {
+	if got := status(t, runner).Runs[0]; got.Status != "failed" || got.Error != "the benchmark failed: 500 Internal Server Error" {
 		t.Fatalf("run %+v", got)
 	}
 }
@@ -184,7 +194,9 @@ func TestStopEndsASidecarsRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	<-started
-	runner.Stop()
+	if err := runner.Stop(); err != nil {
+		t.Fatal(err)
+	}
 	runner.Wait()
 	select {
 	case <-stopped:
@@ -193,8 +205,195 @@ func TestStopEndsASidecarsRun(t *testing.T) {
 	}
 	results, err := db.Statistics.Benchmarks(t.Context(), "", "")
 	// The run waiting behind it stops too, newest first.
-	if status := runner.Status(); err != nil || len(results) != 0 || len(status.Runs) != 2 || status.Runs[0].Status != "stopped" || status.Runs[1].Status != "stopped" {
+	if status := status(t, runner); err != nil || len(results) != 0 || len(status.Runs) != 2 || status.Runs[0].Status != "stopped" || status.Runs[1].Status != "stopped" {
 		t.Fatalf("results %+v, status %+v, %v", results, status, err)
+	}
+}
+
+// A bench is a sidecar that says which model it is asked to run and holds the run until told to
+// finish it, or until Studio hangs up.
+type bench struct {
+	url    string
+	asked  chan string
+	finish chan struct{}
+}
+
+func newBench(t *testing.T) bench {
+	t.Helper()
+	b := bench{asked: make(chan string), finish: make(chan struct{})}
+	tools := http.NewServeMux()
+	tools.HandleFunc("POST /run", func(w http.ResponseWriter, r *http.Request) {
+		var body struct{ Args []string }
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Error(err)
+		}
+		b.asked <- body.Args[slices.Index(body.Args, "--model")+1]
+		select {
+		case <-r.Context().Done():
+		case <-b.finish:
+			fmt.Fprint(w, betterBenchFile)
+		}
+	})
+	tools.HandleFunc("POST /stop", func(http.ResponseWriter, *http.Request) {})
+	b.url = serve(t, tools)
+	return b
+}
+
+// studio starts a runner on db as Studio does, and returns what stops it.
+func (b bench) studio(t *testing.T, db *store.Store) (*Runner, func()) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(t.Context())
+	runner := NewRunner(ctx, db, nil, "http://radiance", "key", map[statistics.Suite]string{statistics.SuiteBetterBench: b.url})
+	runner.Resume()
+	stop := func() { cancel(); runner.Wait() }
+	t.Cleanup(stop)
+	return runner, stop
+}
+
+func ask(t *testing.T, runner *Runner, requester string, models ...string) {
+	t.Helper()
+	for _, model := range models {
+		if err := runner.Start(Run{Suite: statistics.SuiteBetterBench, Model: model, Quick: true}, requester); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// told is the runs, newest first, as "model status", with what else is said of them.
+func told(t *testing.T, runner *Runner) []string {
+	t.Helper()
+	var out []string
+	for _, run := range status(t, runner).Runs {
+		line := run.Model + " " + run.Status
+		if run.Restarted {
+			line += ", again"
+		}
+		if run.Error != "" {
+			line += ": " + run.Error
+		}
+		out = append(out, line)
+	}
+	return out
+}
+
+// Studio stopping isn't a person stopping: the runs go on in their order when it starts.
+func TestRunsGoOnAfterARestart(t *testing.T) {
+	t.Parallel()
+	db, b := database(t), newBench(t)
+	runner, stop := b.studio(t, db)
+	ask(t, runner, "max", "first", "second")
+	ask(t, runner, "ada", "third")
+	<-b.asked
+	b.finish <- struct{}{}
+	if got := <-b.asked; got != "second" {
+		t.Fatalf("running %s", got)
+	}
+	stop()
+
+	runner, _ = b.studio(t, db)
+	if got := <-b.asked; got != "second" {
+		t.Fatalf("went on with %s", got)
+	}
+	if got, want := told(t, runner), []string{"third queued", "second running, again", "first done"}; !slices.Equal(got, want) {
+		t.Fatalf("after a restart %q, want %q", got, want)
+	}
+	b.finish <- struct{}{}
+	if got := <-b.asked; got != "third" {
+		t.Fatalf("then ran %s", got)
+	}
+	b.finish <- struct{}{}
+	runner.Wait()
+	if got, want := told(t, runner), []string{"third done", "second done, again", "first done"}; !slices.Equal(got, want) {
+		t.Fatalf("at the end %q, want %q", got, want)
+	}
+	if runs := status(t, runner).Runs; runs[0].Requester != "ada" || runs[1].Requester != "max" || !runs[0].Quick {
+		t.Fatalf("runs %+v", runs)
+	}
+	if results, err := db.Statistics.Benchmarks(t.Context(), "", ""); err != nil || len(results) != 3 {
+		t.Fatalf("results %+v, %v", results, err)
+	}
+}
+
+func TestARunStudioStopsUnderTwiceFails(t *testing.T) {
+	t.Parallel()
+	db, b := database(t), newBench(t)
+	runner, stop := b.studio(t, db)
+	ask(t, runner, "max", "heavy", "next")
+	for range 2 {
+		if got := <-b.asked; got != "heavy" {
+			t.Fatalf("running %s", got)
+		}
+		stop()
+		runner, stop = b.studio(t, db)
+	}
+	if got := <-b.asked; got != "next" {
+		t.Fatalf("running %s", got)
+	}
+	if got, want := told(t, runner), []string{"next running", "heavy failed, again: Studio stopped twice while this ran"}; !slices.Equal(got, want) {
+		t.Fatalf("runs %q, want %q", got, want)
+	}
+}
+
+func TestRunsAPersonStoppedStayStopped(t *testing.T) {
+	t.Parallel()
+	db, b := database(t), newBench(t)
+	runner, stop := b.studio(t, db)
+	ask(t, runner, "max", "first", "second")
+	<-b.asked
+	if err := runner.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	stop()
+	runner, _ = b.studio(t, db)
+	runner.Wait()
+	if got, want := told(t, runner), []string{"second stopped", "first stopped"}; !slices.Equal(got, want) {
+		t.Fatalf("runs %q, want %q", got, want)
+	}
+}
+
+// A sidecar that starts with Studio may answer after it, which mustn't fail every run waiting.
+func TestRunsWaitForASidecarThatIsStarting(t *testing.T) {
+	t.Parallel()
+	db := database(t)
+	var checks atomic.Int32
+	tools := http.NewServeMux()
+	tools.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		if checks.Add(1) == 1 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}
+	})
+	tools.HandleFunc("POST /run", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, betterBenchFile) })
+	server := httptest.NewServer(tools)
+	t.Cleanup(server.Close)
+	if err := db.Statistics.QueueBenchmarkRun(t.Context(), statistics.BenchmarkRun{Suite: statistics.SuiteBetterBench, Model: "talker"}); err != nil {
+		t.Fatal(err)
+	}
+	runner, _ := bench{url: server.URL}.studio(t, db)
+	runner.Wait()
+	if got := told(t, runner); !slices.Equal(got, []string{"talker done"}) {
+		t.Fatalf("runs %q", got)
+	}
+}
+
+// However many runs wait, the last 50 that ended stay listed.
+func TestEndedRunsAreTrimmedApartFromThoseWaiting(t *testing.T) {
+	t.Parallel()
+	db := database(t)
+	queue := func(n int) {
+		for range n {
+			if err := db.Statistics.QueueBenchmarkRun(t.Context(), statistics.BenchmarkRun{Suite: statistics.SuiteMedia, Model: "m"}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	queue(60)
+	if err := db.Statistics.StopBenchmarkRuns(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	queue(60)
+	runs, err := db.Statistics.BenchmarkRuns(t.Context())
+	if err != nil || len(runs) != 110 || runs[59].Status != "queued" || runs[60].Status != "stopped" {
+		t.Fatalf("%d runs, %v", len(runs), err)
 	}
 }
 
@@ -210,7 +409,7 @@ func TestMediaTestsRunInTurnAndKeepNothing(t *testing.T) {
 	t.Cleanup(server.Close)
 	db := database(t)
 	runner := NewRunner(t.Context(), db, radiance.New(server.URL, "key"), server.URL, "key", nil)
-	if got := runner.Status().Installed; !slices.Equal(got, []statistics.Suite{statistics.SuiteMediaBench, statistics.SuiteMedia}) {
+	if got := status(t, runner).Installed; !slices.Equal(got, []statistics.Suite{statistics.SuiteMediaBench, statistics.SuiteMedia}) {
 		t.Fatalf("installed %v", got)
 	}
 	for _, model := range []string{radiancefake.ImageModel, radiancefake.VideoModel, "missing"} {
@@ -219,7 +418,7 @@ func TestMediaTestsRunInTurnAndKeepNothing(t *testing.T) {
 		}
 	}
 	runner.Wait()
-	runs := runner.Status().Runs
+	runs := status(t, runner).Runs
 	if len(runs) != 3 || runs[0].Status != "failed" || runs[0].Error == "" || runs[0].Model != "missing" {
 		t.Fatalf("runs %+v", runs)
 	}

@@ -248,14 +248,21 @@ export function Results(props: {
     const all = cells();
     return untrack(() => differences(all));
   });
-  // Desktop writes them under the pictures unless Show › Differences is Never; a phone tile shows
-  // a badge instead.
+  // Desktop writes them under the pictures while captions always show, and under a sound always; else
+  // a tile's badge says them.
   const lines = createMemo(() => {
-    if (review()) return new Map<number, string>();
-    return new Map(
-      desktop() && galleryShow(prefs.data).differences !== "never"
-        ? [...differs()].map(([id, d]) => [id, lineOf(d.parts)] as const).filter(([, line]) => line)
-        : [],
+    const all = review() || !desktop() ? [] : cells();
+    const always = galleryShow(prefs.data).captions === "always";
+    const differ = differs();
+    return untrack(
+      () =>
+        new Map(
+          all.flatMap(({ item }) => {
+            const d = always || item.kind === "audio" ? differ.get(item.id) : undefined;
+            const line = d && lineOf(d.parts);
+            return line ? [[item.id, line] as const] : [];
+          }),
+        ),
     );
   });
   let grid: GridApi | undefined;
@@ -327,7 +334,6 @@ export function Results(props: {
       columns={columnsOf(props.kind)}
       days={days()}
       scrubber={days()}
-      compactDays={prefs.data?.compactDays === true}
       cells={cells()}
       lines={lines()}
     />
@@ -433,7 +439,6 @@ export function Results(props: {
               columns={columnsOf(props.kind)}
               layout={c().layout}
               show={galleryShow(prefs.data)}
-              compactDays={prefs.data?.compactDays === true}
               models={models.isSuccess ? models.data : undefined}
               lines={lines()}
               differs={differs()}

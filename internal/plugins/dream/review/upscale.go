@@ -53,7 +53,7 @@ func (s *Service) UpscaleNext(ctx context.Context, a accounts.Account, state wir
 		case state.Effective.UpscaleKept == "auto" && item.Kind == "image":
 			size = "4096"
 		}
-		started, err := s.Queue.UpscaleIdle(ctx, a, item, size, "")
+		started, err := s.Queue.UpscaleIdle(ctx, a, item, size)
 		if err != nil {
 			slog.Warn("Dream could not upscale a kept result", "media", media, "error", err)
 		}
@@ -62,19 +62,4 @@ func (s *Service) UpscaleNext(ctx context.Context, a accounts.Account, state wir
 		}
 	}
 	return nil
-}
-
-// HoldsUpgrades reports whether the upgrades of an account's liked drafts wait for Dream's hours, as
-// they do only where Dream runs for it.
-func (s *Service) HoldsUpgrades(ctx context.Context, a accounts.Account) bool {
-	if s.Hours.Next(time.Now()).IsZero() || !a.Access.Features["dream"] {
-		return false
-	}
-	var state wire.AccountState
-	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		var err error
-		state, err = s.ReadState(ctx, tx, a)
-		return err
-	})
-	return err != nil || !state.Paused
 }

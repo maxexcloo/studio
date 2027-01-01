@@ -76,7 +76,7 @@ func (s *Service) Steering(ctx context.Context, account int64, area string) (tas
 	if err != nil {
 		return out, err
 	}
-	learnt := map[string][]string{}
+	learnt, unliked := map[string][]string{}, map[string][]string{}
 	out.Shapes = map[string]float64{}
 	for _, t := range liked {
 		if t.Kind == "shapes" {
@@ -96,9 +96,27 @@ func (s *Service) Steering(ctx context.Context, account int64, area string) (tas
 		case owned(p, t):
 		case t.Kind == "themes", t.Kind == "words":
 			out.Away = append(out.Away, taste.Theme{Name: t.Name, Example: t.example})
+		case poor(samples, t):
+			unliked[t.Kind] = append(unliked[t.Kind], t.Name)
 		}
 	}
 	out.Asks, out.LearntWords = preferences.PhrasesOf(asks, preferences.Want), learnt["words"]
-	out.Learnt = taste.Learnt(learnt["models"], learnt["loras"])
+	out.Learnt = taste.Learnt(learnt, unliked)
 	return out, nil
+}
+
+// poor reports whether the person's own verdicts show plainly that they don't like a model or LoRA (taste.Poor).
+// What they only made says nothing.
+func poor(samples []sample, t trait) bool {
+	liked, judged := 0, 0
+	for _, item := range samples {
+		if item.made || item.weight == 0 || t.Kind != "models" && t.Kind != "loras" || !slices.Contains(item.values(taste.Facts{})[t.Kind], t.Name) {
+			continue
+		}
+		judged++
+		if item.weight > 0 {
+			liked++
+		}
+	}
+	return taste.Poor(liked, judged)
 }
