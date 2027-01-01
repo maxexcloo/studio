@@ -286,3 +286,8 @@ func TestPlacesAndActivitiesAreLearntAndDrawn(t *testing.T) {
 		t.Errorf("a direct edit is told of learnt words: %q", limits.Lines())
 	}
 }
+
+// traits is traitsWithin Taste's own limits.
+func traits(samples []sample, p preferences.Preferences) (liked, disliked []trait) {
+	return traitsWithin(samples, p, traitLimits)
+}

@@ -4,9 +4,9 @@ import { marks, paceLeft, timeLeft, useNow } from "../../app/items/job-time";
 import { onAccountReset } from "../../lib/saved/account-reset";
 import { count, duration } from "../../lib/values/format";
 import { originName, originOf } from "../items/facts/origins";
-import { setWantedJob, stale, summary, UNHEALTHY, wantedJob } from "./status";
+import { setWantedJob, wantedJob } from "./status";
 
-export { setWantedJob, stale, summary, timeLeft, UNHEALTHY, useNow, wantedJob };
+export { setWantedJob, timeLeft, useNow, wantedJob };
 
 /** Activity's sections, in order: running work, waiting work, and failed. */
 export const SECTIONS = ["Running", "Waiting", "Failed"] as const;
