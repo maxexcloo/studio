@@ -47,7 +47,7 @@ type Service struct {
 	briefing      *briefing.Service
 	answering     *answering.Service
 	runner        *runner.Service
-	// mu guards stopping, running and starting. It is never held while the store is written, so one
+	// mu guards stopping, running, starting and begun. It is never held while the store is written, so one
 	// conversation's turn starting holds up no other's.
 	mu       sync.Mutex
 	stopping bool
@@ -58,12 +58,14 @@ type Service struct {
 	// them, and started tells who waits on mu that one has started or won't.
 	starting map[string]int
 	started  *sync.Cond
-	limits   limits
+	// begun are the conversations whose turns began before Resume looked for those a shutdown cut, nil once it has.
+	begun  map[string]bool
+	limits limits
 }
 
 func New(a *assistant.Service, p Parts) *Service {
 	s := &Service{Service: a, files: p.Files, conversations: p.Conversations, calls: p.Calls, origin: p.Origin, writer: p.Writer,
-		briefing: p.Briefing, answering: p.Answering, runner: p.Runner, running: map[string]context.CancelCauseFunc{}, starting: map[string]int{}}
+		briefing: p.Briefing, answering: p.Answering, runner: p.Runner, running: map[string]context.CancelCauseFunc{}, starting: map[string]int{}, begun: map[string]bool{}}
 	s.started = sync.NewCond(&s.mu)
 	return s
 }
@@ -79,6 +81,9 @@ func (s *Service) start(id string) (ready func(context.CancelCauseFunc), err err
 	}
 	s.wg.Add(1)
 	s.starting[id]++
+	if s.begun != nil {
+		s.begun[id] = true
+	}
 	return func(stop context.CancelCauseFunc) {
 		s.mu.Lock()
 		defer s.mu.Unlock()

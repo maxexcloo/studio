@@ -133,7 +133,7 @@ func TestRadianceProxyAuthAndHeaderHygiene(t *testing.T) {
 		req := httptest.NewRequest("GET", "/admin/radiance/history?since=10", nil)
 		req.Header.Set("Cookie", adminCookie)
 		req.Header.Set("Origin", "http://studio.example")
-		req.Header.Set("Referer", "http://studio.example/administration/radiance")
+		req.Header.Set("Referer", "http://studio.example/administration/workers")
 		req.Header.Set("Authorization", "Bearer attacker-token")
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)

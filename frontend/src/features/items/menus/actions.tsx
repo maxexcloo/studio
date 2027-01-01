@@ -21,6 +21,7 @@ import {
 import type { StoreMedia } from "../../../api/types.gen";
 import { chatAbout, useAskChat } from "../../../app/openers/handover";
 import { openReport } from "../../../app/openers/report";
+import { usePostRows } from "../../../app/pages/slots";
 import { SHORTCUTS } from "../../../lib/keys/shortcut-keys";
 import { keyHint, RATING_KEYS } from "../../../lib/keys/shortcuts";
 import { hasPlugin, useMe } from "../../../queries/account/settings";
@@ -126,6 +127,7 @@ export function useItemActions(options: Options = {}) {
     toProject = useAddToProject(),
     toCharacter = useCharacterRow(options.onCharacter),
     toIterate = useIterateRow(),
+    toPost = usePostRows(),
     copy = copyActions();
 
   const star = (m: StoreMedia) => rating.star(m);
@@ -291,7 +293,10 @@ export function useItemActions(options: Options = {}) {
       },
       ...(accept
         ? []
-        : shareItem([m]).map((row) => ({ ...row, id: "share", group: "share" as const }))),
+        : [
+            ...toPost([m]).map((row) => ({ ...row, id: "post", group: "share" as const })),
+            ...shareItem([m]).map((row) => ({ ...row, id: "share", group: "share" as const })),
+          ]),
       {
         id: "report",
         group: "record",

@@ -1,4 +1,4 @@
-import { For, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 
 import type { StoreAccountJob } from "../../../api/types.gen";
 import { byName, collate } from "../../../lib/lists/sort";
@@ -20,11 +20,12 @@ import { gib } from "./measures";
 import {
   useAdminJobAction,
   useAdminJobs,
-  useCards,
   usePausedModels,
+  useRadianceHistory,
   useResumeModel,
   useServiceAction,
 } from "./queries";
+import { Cards, FleetModels, RadianceBar, RadianceFigures } from "./radiance";
 
 /** The kind of job each Radiance service that Studio pauses runs, and of model each serves. */
 const JOB_KINDS: Record<string, string> = { images: "image", videos: "video" };
@@ -32,10 +33,11 @@ const MODEL_KINDS: Record<string, string> = { ...JOB_KINDS, text: "chat" };
 
 type Status = "running" | "waiting" | "failed";
 
-/** Workers: everyone's unfinished work under its switch, then A–Z the queue-wide holds, Radiance, each Radiance service's health and load with its controls. */
+/** Workers: everyone's unfinished work, then A–Z each graphics card, the queue-wide holds, Radiance's models and figures, and each of its services with its controls. */
 export default function Workers() {
   const services = useServices();
-  const cards = useCards();
+  const [seconds, setSeconds] = createSignal("300");
+  const history = useRadianceHistory(() => Number(seconds()));
   const queue = useQueueState();
   const me = useMe();
   const hold = useHoldQueue(),
@@ -57,29 +59,24 @@ export default function Workers() {
       .toSorted(byName);
   /** A model's state, being restored apart from loading, and the GPU memory it holds. */
   const holds = (id: string, state: string) => {
-    const on = (cards.data?.cards ?? []).flatMap(
-      (c) => c.models?.filter((m) => m.model === id) ?? [],
-    );
-    const bytes = on.reduce((sum, m) => sum + (m.bytes ?? 0), 0);
+    const live = history.data?.live?.models?.find((m) => m.id === id);
     const doing =
-      state === "resident"
-        ? "Loaded"
-        : on.some((m) => m.doing === "restoring")
-          ? "Restoring"
-          : "Loading";
-    return bytes ? `${doing} · ${gib(bytes / 2 ** 30)}` : doing;
+      state === "resident" ? "Loaded" : live?.doing === "restoring" ? "Restoring" : "Loading";
+    return live?.vramBytes ? `${doing} · ${gib(live.vramBytes / 2 ** 30)}` : doing;
   };
   // On Radiance mx.61 and later, Unload also cancels a load in progress.
   const unload = (name: string, action: "park" | "unload") => model.mutate({ name, action });
   return (
     <>
+      <RadianceBar seconds={seconds()} onSeconds={setSeconds} />
       <Show
-        when={!awaiting(jobs, queue, paused, services, cards, models)}
+        when={!awaiting(jobs, queue, paused, services, history, models)}
         fallback={<LoadingState label="Loading Workers" />}
       >
         <Unfinished status="running" />
         <Unfinished status="waiting" />
         <Unfinished status="failed" />
+        <Cards history={history} />
         <Group title="Generations">
           <Show when={hasPlugin(me, "dream")}>
             <SwitchRow
@@ -108,6 +105,8 @@ export default function Workers() {
             )}
           </For>
         </Group>
+        <FleetModels history={history} />
+        <RadianceFigures history={history} />
         <Group title="Services">
           <For each={running(services.data ?? undefined)} keyed={(s) => s.id}>
             {(s) => (
@@ -193,13 +192,6 @@ export default function Workers() {
               </>
             )}
           </For>
-          <Show when={cards.data?.waiting}>
-            {(waiting) => (
-              <Row label="Waiting for Memory">
-                <span class="text-sm text-muted">{count(waiting(), "Request")}</span>
-              </Row>
-            )}
-          </Show>
         </Group>
       </Show>
     </>

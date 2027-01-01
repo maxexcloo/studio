@@ -6,7 +6,7 @@ What Studio's messages mean, how to diagnose issues quickly, and how to fix comm
 
 - **Validate config without serving:** `studio --config studio.yaml --check` checks your YAML together with stored app settings and names the exact key if anything is invalid.
 - **Test upstream services:** **Administration › Connections** checks Radiance, `studio-agent` and every running plugin's service (cloud gateway, Redlib, Civitai) and prints the upstream error.
-- **Inspect Radiance telemetry:** **Administration › Radiance** shows live accelerator VRAM, power, temperature and `/history` trends plus loaded model states, and opens Radiance's built-in dashboard via `/admin/radiance/` using Studio's configured API key.
+- **Inspect Radiance telemetry:** **Administration › Workers** shows live accelerator VRAM, power, temperature and `/history` trends plus loaded model states, and opens Radiance's built-in dashboard via `/admin/radiance/` using Studio's configured API key.
 - **Export effective settings:** **Administration › Upkeep › Export Settings** downloads your active non-default configuration as `studio.yaml` with no secret values.
 - **Re-run guided setup:** **Administration › Upkeep › Set Up Studio** reopens the setup wizard to test a new Radiance address, switch default models or toggle plugins.
 - **Share diagnostics in a bug report:** **Administration › About › Copy Diagnostics** copies your Studio version, browser, screen size, queue state, enabled plugins and Radiance version/fleet with no prompts, images or account names.

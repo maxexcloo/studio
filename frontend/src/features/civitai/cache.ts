@@ -65,6 +65,10 @@ export const civitaiKeys = {
   savedMedia: ["plugin", "civitai", "saved", "media"],
   // Beside the saved media, so an import marks a post's items too.
   post: (id: number) => ["plugin", "civitai", "saved", "media", "post", id],
+  /** What the account posted from Studio. */
+  posts: ["plugin", "civitai", "posts"],
+  /** What to say of items before they are posted. */
+  postCheck: (ids: number[]) => ["plugin", "civitai", "posts", "check", ids],
   runs: ["plugin", "civitai", "runs"],
   sync: ["plugin", "civitai", "sync"],
 } as const;
@@ -254,6 +258,20 @@ export const civitaiQueries = {
         }),
       queryKey: [...civitaiKeys.saved("models", ids), only],
       staleTime: fresh,
+    }),
+  /** What the account posted from Studio, newest first. */
+  posts: () =>
+    queryOptions({
+      queryFn: () => api.request("GET /api/plugins/civitai/posts"),
+      queryKey: civitaiKeys.posts,
+    }),
+  /** What to say of items before they are posted, or why they can't be. */
+  postCheck: (ids: number[]) =>
+    queryOptions({
+      queryFn: () =>
+        api.request("GET /api/plugins/civitai/posts/check", { query: { id: ids.map(String) } }),
+      queryKey: civitaiKeys.postCheck(ids),
+      staleTime: 0,
     }),
   /** The runs waiting for the LoRAs they need to install. */
   runs: () =>

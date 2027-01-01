@@ -18,6 +18,10 @@ var givenTheirs = []toolCall{
 	{"animate", `{"ids":[1]}`},
 	{"characters", `{"action":"save","name":"Mine","appearance":"tall","face":1}`},
 	{"civitai_install", `{"action":"cancel_run","id":1}`},
+	{"civitai_post", `{"action":"check","ids":[1]}`},
+	{"civitai_post", `{"action":"draft","ids":[1]}`},
+	{"civitai_post", `{"action":"publish","post":1}`},
+	{"civitai_post", `{"action":"refresh","post":1}`},
 	{"civitai_save", `{"action":"rename_list","list":1,"name":"Taken"}`},
 	{"comparisons", `{"action":"get","id":1}`},
 	{"control_queue", `{"action":"move","ids":[11],"position":0}`},
@@ -82,6 +86,7 @@ var givenTheirs = []toolCall{
 	{"reset_taste", `{"ask":1}`},
 	{"shared_links", `{"action":"revoke","link":"link"}`},
 	{"civitai_save", `{"action":"delete_list","list":1}`},
+	{"civitai_post", `{"action":"delete","post":1}`},
 	{"delete_character", `{"name":"Private Too"}`},
 	{"delete_project", `{"id":1}`},
 	{"delete_recipe", `{"name":"theirs"}`},
@@ -95,7 +100,7 @@ var givenTheirs = []toolCall{
 // ofOnesOwn are calls for everything of one's own, which name nothing.
 var ofOnesOwn = []toolCall{
 	{"characters", `{}`}, {"voices", `{}`}, {"chat_presets", `{"action":"list"}`}, {"civitai", `{"action":"saved"}`}, {"civitai", `{"action":"hidden"}`}, {"civitai", `{"action":"liked"}`},
-	{"civitai_install", `{"action":"runs"}`}, {"comparisons", `{"action":"list"}`}, {"dream", `{"action":"status"}`}, {"dream", `{"action":"cards"}`}, {"dream", `{"action":"inbox"}`},
+	{"civitai_install", `{"action":"runs"}`}, {"civitai_post", `{"action":"list"}`}, {"comparisons", `{"action":"list"}`}, {"dream", `{"action":"status"}`}, {"dream", `{"action":"cards"}`}, {"dream", `{"action":"inbox"}`},
 	{"dream", `{"action":"discards"}`}, {"dream", `{"action":"morning_picks"}`}, {"models", `{}`}, {"notifications", `{}`}, {"preferences", `{}`}, {"project", `{"action":"list"}`},
 	{"queue", `{}`}, {"recipes", `{}`}, {"reddit", `{"action":"liked"}`}, {"reddit", `{"action":"hidden"}`}, {"reddit", `{"action":"feeds"}`}, {"result", `{"action":"export","everything":true}`},
 	{"search", `{}`}, {"search", `{"sets":true}`}, {"shared_links", `{"action":"list"}`}, {"storyboard", `{"action":"list"}`}, {"taste", `{}`}, {"set_preferences", `{"changes":{"imageCount":2}}`},

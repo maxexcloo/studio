@@ -4,9 +4,13 @@ import type { StoreMedia } from "../../../api/types.gen";
 
 let making: number | undefined;
 let linked = false;
+let posts = false;
 const downloadGif = vi.fn(),
   download = vi.fn();
 vi.mock("../../../app/openers/report", () => ({ openReport: () => {} }));
+vi.mock("../../../app/pages/slots", () => ({
+  usePostRows: () => () => (posts ? [{ label: "Post to Civitai…" }] : []),
+}));
 vi.mock("../../../app/openers/handover", () => ({ useAskChat: () => () => {} }));
 vi.mock("../../../lib/keys/shortcut-keys", () => ({ SHORTCUTS: {} }));
 vi.mock("../../../lib/keys/shortcuts", () => ({ RATING_KEYS: {} }));
@@ -67,6 +71,7 @@ const rowOf = (m: StoreMedia, id: string) =>
 beforeEach(() => {
   making = undefined;
   linked = false;
+  posts = false;
   vi.clearAllMocks();
 });
 
@@ -129,4 +134,15 @@ test("a screen's own rows join their groups A–Z, under Select", () => {
   expect(sections[0]).toEqual(["Select", "Details", "Open Comparison"]);
   expect(sections.at(-2)).toEqual(["Report…", "Run Title & Notes…", "Title & Notes…"]);
   expect(sections[2]).toEqual(["Like", "Dislike"]);
+});
+
+test("Post to Civitai sits with Download, where it is offered and not for a result still to be accepted", () => {
+  const rows = (options = {}) =>
+    useItemActions(options)
+      .context(item("image"))
+      .map((a) => a.label);
+  expect(rows()).not.toContain("Post to Civitai…");
+  posts = true;
+  expect(rowOf(item("image"), "post").group).toBe("share");
+  expect(rows({ accept: () => () => {} })).not.toContain("Post to Civitai…");
 });

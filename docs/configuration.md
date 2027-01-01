@@ -12,8 +12,9 @@ Every scalar and list setting resolves in the same four-tier order (highest to l
 4. **Defaults:** built-in defaults defined on each setting.
 
 - **Live vs restart:** `radiance.gpu-use`, `updates.mode` and every `models.` key except `models.embedding` apply immediately; other changes apply after restarting Studio.
+- **Settings that left the app:** retries, pauses after failures (`generation.retry-attempts`, `generation.retry-delay-seconds`, `generation.pause-after-failures`, `generation.pause-minutes`) and separate hours for captions, embeddings and Dream reviews (`background.captions-window`, `background.embeddings-window`, `background.dream-reviews-window`) are set only in `studio.yaml` or by environment variable. A value an administrator saved in the app before goes on applying: Studio names it in its log at each start, and **Export Settings** includes it, ready to copy into `studio.yaml`. Once the file or the environment sets the key, Studio forgets the saved value.
 - **Secrets:** never written to YAML or SQLite. Each comes from [its secret environment variable](#environment-variables) (such as `STUDIO_CLOUD_API_KEY`), which its `-env` key (or `STUDIO_*_ENV`) can rename.
-- **Radiance config:** when `agent.radiance-config` (or `--radiance-config` on standalone `studio-agent`) is configured, **Administration › Radiance › More** offers **Edit `radiance.yaml`…** (validated by Radiance before saving and reloading) and **Reload Radiance**. When the file has changed since Radiance last loaded it, administrators see a notice offering **Reload**.
+- **Radiance config:** when `agent.radiance-config` (or `--radiance-config` on standalone `studio-agent`) is configured, **Administration › Workers › More** offers **Edit `radiance.yaml`…** (validated by Radiance before saving and reloading) and **Reload Radiance**. When the file has changed since Radiance last loaded it, administrators see a notice offering **Reload**.
 - **Validation:** run `studio --config studio.yaml --check` to validate environment variables, YAML and stored settings without starting the server. Errors name the exact key or environment variable to fix.
 - **Export:** **Administration › Upkeep › Export Settings** downloads your effective non-default settings as a clean `studio.yaml` file (referencing secrets by `-env` variable name only, never secret values).
 - **Plugins:** enabled or disabled via `plugins.<name>.enabled` (restarts to apply). **Chat**, **Compare**, **Dream**, **Push**, **Shares**, **Storyboard** and **Taste** are on by default; **Civitai**, **Cloud**, **MCP** and **Reddit** start off.
@@ -101,17 +102,17 @@ A standalone `studio-agent` uses CLI flags (`--hf-token-env`, `--civitai-token-e
 
 ### Generation
 
-Controls automatic retries, concurrency and circuit breaking (Administration › Generation).
+Controls automatic retries, concurrency and circuit breaking. How much runs at once is also in Administration › Generation.
 
 | Setting                           | Default | Range      | App | Purpose                                                |
 | --------------------------------- | ------- | ---------- | --- | ------------------------------------------------------ |
-| `generation.retry-attempts`       | `1`     | `0`–`10`   | Yes | Retries on the same model before switching models.     |
-| `generation.retry-delay-seconds`  | `30`    | `1`–`3600` | Yes | Initial retry delay (doubles on each retry).           |
+| `generation.retry-attempts`       | `1`     | `0`–`10`   | No  | Retries on the same model before switching models.     |
+| `generation.retry-delay-seconds`  | `30`    | `1`–`3600` | No  | Initial retry delay (doubles on each retry).           |
 | `generation.upscale-runs`         | `1`     | `1`–`16`   | Yes | Concurrent upscale jobs.                               |
 | `generation.audio-runs`           | `1`     | `1`–`16`   | Yes | Concurrent audio jobs.                                 |
 | `generation.cloud-runs`           | `4`     | `1`–`32`   | Yes | Concurrent cloud jobs (images and videos each).        |
-| `generation.pause-after-failures` | `5`     | `0`–`100`  | Yes | Consecutive failures before pausing a model (`0` off). |
-| `generation.pause-minutes`        | `30`    | `1`–`1440` | Yes | Minutes a paused model waits before retrying.          |
+| `generation.pause-after-failures` | `5`     | `0`–`100`  | No  | Consecutive failures before pausing a model (`0` off). |
+| `generation.pause-minutes`        | `30`    | `1`–`1440` | No  | Minutes a paused model waits before retrying.          |
 
 ### Gallery
 
@@ -126,9 +127,9 @@ Schedules, paces and switches background AI tasks (Administration › Upkeep). P
 | Setting                           | Default             | App | Purpose                                                                       |
 | --------------------------------- | ------------------- | --- | ----------------------------------------------------------------------------- |
 | `background.window`               | `01:00-07:00`       | Yes | Upkeep's daily hours (`HH:MM-HH:MM`); `00:00-00:00` is any hour.              |
-| `background.captions-window`      | `background.window` | Yes | Hours for captions.                                                           |
-| `background.embeddings-window`    | `background.window` | Yes | Hours for embeddings.                                                         |
-| `background.dream-reviews-window` | `background.window` | Yes | Hours for Dream reviews (requires `dream` plugin).                            |
+| `background.captions-window`      | `background.window` | No  | Hours for captions.                                                           |
+| `background.embeddings-window`    | `background.window` | No  | Hours for embeddings.                                                         |
+| `background.dream-reviews-window` | `background.window` | No  | Hours for Dream reviews (requires `dream` plugin).                            |
 | `background.timezone`             | Server local        | Yes | IANA time zone for Upkeep's and Dream's hours (such as `Australia/Sydney`).   |
 | `background.idle-minutes`         | `15`                | Yes | Also run after this many idle minutes (`0` disables idle runs).               |
 | `background.max-per-minute`       | `12`                | Yes | Rate limit for background requests (`1`–`600`), but in a turn ahead of Dream. |
@@ -184,7 +185,7 @@ Every plugin has a `plugins.<name>.enabled` switch (editable in Administration �
 
 ### Civitai (`plugins.civitai`)
 
-Each user can also add their own Civitai API key in Settings › Connections to sync personal collections.
+Each user can also add their own Civitai API key in Settings › Connections to sync personal collections and post to Civitai. Posting needs a key that may write **Media & Posts**, and deleting a draft one that may delete them; only a key with **Full Access** lets Studio look for a draft when Civitai doesn't answer.
 
 | Setting                         | Default                      | App | Purpose                                                  |
 | ------------------------------- | ---------------------------- | --- | -------------------------------------------------------- |

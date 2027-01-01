@@ -14,3 +14,22 @@ test("a call opens the models it read or listed", () => {
     { label: "A", href: "/browse/civitai/models/1" },
   ]);
 });
+
+test("a post reads by how it stands, and opens on Civitai", () => {
+  const value = {
+    id: 1,
+    media: [1, 2],
+    state: "draft",
+    title: "Dusk",
+    url: "https://civitai.com/posts/9/edit",
+  };
+  expect(links("civitai_post", value)).toEqual([{ label: "Dusk", href: value.url }]);
+  const info = (cards as ToolReaders).civitai_post!.info!({
+    args: {},
+    name: "civitai_post",
+    resolve: {} as never,
+    value,
+  });
+  expect(info?.badge).toBe("Draft");
+  expect(info?.rows?.[0]?.badges).toEqual(["Draft", "2 Items"]);
+});

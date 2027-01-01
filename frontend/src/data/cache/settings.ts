@@ -10,7 +10,6 @@ export const settingsKeys = {
   account: (id: number, part: string) => ["admin", "account", id, part],
   assistant: ["settings", "assistant"],
   benchmarks: ["settings", "benchmarks"],
-  cards: ["settings", "cards"],
   configuration: ["settings", "configuration"],
   descriptions: ["settings", "descriptions"],
   diagnostics: ["settings", "diagnostics"],
@@ -62,13 +61,6 @@ export const settingsQueries = {
     queryOptions({
       queryFn: () => api.request("GET /api/admin/benchmarks/{id}", { params: { id: String(id) } }),
       queryKey: [...settingsKeys.benchmarks, id],
-    }),
-  /** The memory each of Radiance's accelerators has free now. */
-  cards: () =>
-    queryOptions({
-      queryFn: () => api.request("GET /api/admin/cards"),
-      queryKey: settingsKeys.cards,
-      staleTime: 0,
     }),
   /** Studio's settings, each from studio.yaml, the app or its default. */
   configuration: () =>

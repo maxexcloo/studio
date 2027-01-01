@@ -17,6 +17,8 @@ export function Links(props: { name: string; result?: string }) {
     return plugin && !hasPlugin(me, plugin) ? [] : toolLinks(props.name, props.result);
   });
   const open = (href: string) => {
+    // One on another site, as a post's, opens beside Studio.
+    if (href.startsWith("https://")) return void window.open(href, "_blank", "noopener,noreferrer");
     const [, site, path] = /^\/browse\/([^/]+)(\/.*)$/.exec(href) ?? [];
     if (site && path) return openLink(site as Source, path);
     navigate(href);

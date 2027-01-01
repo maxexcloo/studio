@@ -107,9 +107,9 @@
 
 # # How Studio treats generations that fail.
 # generation:
-#   # Before switching model. (app)
+#   # Retries on the same model before switching.
 #   retry-attempts: 1
-#   # Doubles with each retry. (app)
+#   # Seconds before the first retry; doubles with each.
 #   retry-delay-seconds: 30
 #   # How many run at once. (app)
 #   upscale-runs: 1
@@ -117,9 +117,9 @@
 #   audio-runs: 1
 #   # Images and videos each. (app)
 #   cloud-runs: 4
-#   # In a row; 0 never pauses. (app)
+#   # Failures in a row before a model pauses; 0 never.
 #   pause-after-failures: 5
-#   # Before a paused model runs. (app)
+#   # Minutes before a paused model runs again.
 #   pause-minutes: 30
 
 # # How the gallery keeps results nobody rates.
@@ -150,11 +150,11 @@
 #   dream-reviews: true
 #   # Suggests Dream projects. (app)
 #   dream-proposals: true
-#   # When captions run; unset, Upkeep's hours. 00:00-00:00 is any hour. (app)
+#   # When captions run; unset, Upkeep's hours. 00:00-00:00 is any hour.
 #   captions-window: 01:00-07:00
-#   # When embeddings go before Dream; unset, Upkeep's hours. 00:00-00:00 is any hour. (app)
+#   # When embeddings go before Dream; unset, Upkeep's hours. 00:00-00:00 is any hour.
 #   embeddings-window: 01:00-07:00
-#   # When Dream reviews run; unset, Upkeep's hours. 00:00-00:00 is any hour. (app)
+#   # When Dream reviews run; unset, Upkeep's hours. 00:00-00:00 is any hour.
 #   dream-reviews-window: 01:00-07:00
 
 # # The benchmark tools administrators run on Radiance's text models from Administration ›

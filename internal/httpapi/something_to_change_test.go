@@ -295,7 +295,7 @@ func newSomethingToChange(t *testing.T) *somethingToChange {
 		"POST /api/admin/services/{service}/pause":              {"/api/admin/services/images/pause", ""},
 		"POST /api/admin/services/{service}/resume":             {"/api/admin/services/videos/resume", ""},
 		"POST /api/admin/services/{service}/stop":               {"/api/admin/services/images/stop", ""},
-		"PUT /api/admin/settings/{key}":                         {"/api/admin/settings/generation.retry-attempts", `{"value":2}`},
+		"PUT /api/admin/settings/{key}":                         {"/api/admin/settings/generation.upscale-runs", `{"value":2}`},
 		"PUT /api/admin/work":                                   {"", `{"imageCount":2,"videoSeconds":5}`},
 		"POST /api/library/checksums":                           {"", `{"directory":"loras","name":"harbour.safetensors"}`},
 		"DELETE /api/library/downloads/{id}":                    {"/api/library/downloads/" + download.ID, ""},

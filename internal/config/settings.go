@@ -33,9 +33,12 @@ type Setting struct {
 	// the plugin's switch while it is off.
 	Required bool `json:"required,omitempty"`
 	// Min and Max bound a number.
-	Min     *int   `json:"min,omitempty"`
-	Max     *int   `json:"max,omitempty"`
-	App     bool   `json:"-"`
+	Min *int `json:"min,omitempty"`
+	Max *int `json:"max,omitempty"`
+	App bool `json:"-"`
+	// Saved marks a setting only studio.yaml and the environment set, which the app once did too: what it
+	// saved applies until one of them sets it.
+	Saved   bool   `json:"-"`
 	Example string `json:"-"`
 	// Live marks an app setting Studio applies as soon as it is saved, without restarting.
 	Live bool `json:"-"`
@@ -186,9 +189,9 @@ func leaves(prefix string, t reflect.Type) []Setting {
 			out = append(out, leaves(prefix+f.name+".", inner)...)
 			continue
 		}
-		s := Setting{Key: prefix + f.name, Kind: kind(f.Type), App: f.Tag.Get("app") == "true", Live: f.Tag.Get("live") == "true", Example: f.Tag.Get("example")}
-		if s.App && !s.Editable() {
-			panic("config: " + s.Key + " is a " + s.Kind + ", which the app can't set")
+		s := Setting{Key: prefix + f.name, Kind: kind(f.Type), App: f.Tag.Get("app") == "true", Saved: f.Tag.Get("app") == "saved", Live: f.Tag.Get("live") == "true", Example: f.Tag.Get("example")}
+		if (s.App || s.Saved) && !s.Editable() {
+			panic("config: " + s.Key + " is a " + s.Kind + ", which the app can't hold")
 		}
 		if f.Tag.Get("hint") != "-" {
 			s.Description = f.Tag.Get("doc")

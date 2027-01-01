@@ -1,6 +1,5 @@
 import type { IconNode } from "lucide";
 import {
-  Activity,
   ArchiveRestore,
   Bell,
   Box,
@@ -37,6 +36,8 @@ import { settingsKeys } from "../../data/cache/settings";
 
 export type Section = {
   id: string;
+  /** The addresses of pages it took in, which still land on it. */
+  was?: string[];
   title: string;
   /** The heading it sits under; none in a list without groups. */
   group: "" | "Administration" | "Library" | "Monitoring";
@@ -272,13 +273,6 @@ export const ADMINISTRATION: Section[] = [
     ),
   },
   {
-    id: "radiance",
-    title: "Radiance",
-    group: "Monitoring",
-    icon: Activity,
-    view: lazy(() => import("./monitoring/radiance")),
-  },
-  {
     id: "usage",
     title: "Usage",
     group: "Monitoring",
@@ -288,10 +282,11 @@ export const ADMINISTRATION: Section[] = [
   },
   {
     id: "workers",
+    was: ["radiance"],
     title: "Workers",
     group: "Monitoring",
     icon: Server,
-    reads: [settingsKeys.jobs, settingsKeys.cards, keys.services],
+    reads: [settingsKeys.jobs, keys.services],
     view: lazy(() => import("./monitoring/workers")),
   },
   {

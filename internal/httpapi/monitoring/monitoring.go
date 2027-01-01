@@ -46,7 +46,6 @@ func (a API) Routes() []core.Route {
 	return []core.Route{
 		{Pattern: "GET /api/diagnostics", Handler: plugin.Handle(a.Diagnostics)},
 		{Pattern: "GET /api/usage-statistics", Handler: plugin.Handle(a.Usage)},
-		{Pattern: "GET /api/admin/cards", Handler: plugin.Handle(a.cards)},
 		{Pattern: "GET /api/admin/performance", Handler: plugin.Handle(a.Performance)},
 		{Pattern: "GET /api/admin/radiance/history", Handler: plugin.Handle(a.radianceHistory)},
 		{Pattern: "GET /api/admin/benchmarks", Handler: plugin.Handle(a.ListBenchmarks)},
