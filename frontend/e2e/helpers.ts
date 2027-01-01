@@ -62,6 +62,67 @@ export const onePage = (page: Page) =>
     return route.continue({ url: url.toString() });
   });
 
+/**
+ * Lists only these items in the galleries, as Studio answers for them in each view and search, and as
+ * its live events bring them: another spec's results, a hundred at once from some, would push them off
+ * the first page. Gives what lets in one more, whose events so far then arrive.
+ */
+export async function listOnly(page: Page, request: APIRequestContext, ids: number[]) {
+  const own = [...ids];
+  const { createdAt } = (await (await request.get(`/api/media/${Math.min(...own)}`)).json()) as {
+    createdAt: number;
+  };
+  await page.addInitScript((ids) => {
+    const own = new Set(ids),
+      held: { id: number; tell: () => void }[] = [];
+    const listen = EventSource.prototype.addEventListener;
+    EventSource.prototype.addEventListener = function (
+      this: EventSource,
+      type: string,
+      hear: (event: MessageEvent<string>) => void,
+    ) {
+      listen.call(this, type, (event: Event) => {
+        const message = event as MessageEvent<string>;
+        const tell = () => hear.call(this, message);
+        const id = type.startsWith("media.") && (JSON.parse(message.data) as { id?: number }).id;
+        if (id && !own.has(id)) held.push({ id, tell });
+        else tell();
+      });
+    } as typeof listen;
+    Object.assign(window, {
+      letIn: (id: number) => {
+        own.add(id);
+        for (const event of held) if (event.id === id) event.tell();
+      },
+    });
+  }, own);
+  await page.route(/\/api\/media\?/, async (route) => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.has("id") || url.searchParams.has("ids")) return route.fallback();
+    url.searchParams.set("from", String(createdAt));
+    url.searchParams.set("limit", "100");
+    const items: { id: number }[] = [];
+    for (;;) {
+      const response = await route.fetch({ url: url.href });
+      if (!response.ok()) return route.fulfill({ response });
+      const body = (await response.json()) as {
+        items: { id: number }[] | null;
+        nextCursor?: string;
+      };
+      items.push(...(body.items ?? []).filter((m) => own.includes(m.id)));
+      if (!body.nextCursor) return route.fulfill({ json: { ...body, items } });
+      url.searchParams.set("cursor", body.nextCursor);
+    }
+  });
+  return (id: number) => {
+    own.push(id);
+    return page.evaluate(
+      (id) => (window as unknown as { letIn: (id: number) => void }).letIn(id),
+      id,
+    );
+  };
+}
+
 /** A page or section tab by its exact name. */
 export const tab = (page: Page, name: string) =>
   page
