@@ -50,6 +50,28 @@ func TestPerformanceAveragesSuccessfulSamples(t *testing.T) {
 	}
 }
 
+// A kind asked for all day leaves the others their whole period.
+func TestPruningKeepsEachKindItsOwnSamples(t *testing.T) {
+	t.Parallel()
+	db, err := testsqlite.OpenAt(t.Context(), filepath.Join(t.TempDir(), "studio.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	now := time.Now().UnixMilli()
+	if _, err := db.WriteDB.ExecContext(t.Context(), `INSERT INTO model_samples(model,provider,kind,duration_ms,succeeded,created_at) VALUES ('clips','radiance','video',1,1,?1);
+		WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<50003)
+		INSERT INTO model_samples(model,provider,kind,duration_ms,succeeded,created_at) SELECT 'talker','radiance','caption',1,1,?1 FROM n`, now); err != nil {
+		t.Fatal(err)
+	}
+	db.Statistics.PruneSamples(t.Context())
+	var clips, captions int
+	if err := db.ReadDB.QueryRowContext(t.Context(), "SELECT count(*) FILTER (WHERE kind='video'),count(*) FILTER (WHERE kind='caption') FROM model_samples").Scan(&clips, &captions); err != nil ||
+		clips != 1 || captions != 50000 {
+		t.Fatalf("pruning left %d clips and %d captions, %v", clips, captions, err)
+	}
+}
+
 // Requests from before a call's model and retries were kept stay, and count towards neither; a job once marked
 // for a skipped Enhance keeps all else.
 func TestTextCallsAreCountedFromTheirFirstRequest(t *testing.T) {

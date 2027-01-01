@@ -74,7 +74,8 @@ func (ModelReason) Choices() []ModelReason {
 	return []ModelReason{ReasonNamed, ReasonAccount, ReasonDefault, ReasonAway, ReasonDream, ReasonFallback, ReasonIdle, ReasonOpen, ReasonReady, ReasonRefused, ReasonUncensored, ReasonVision}
 }
 
-// Samples older than sampleDays, and all but the newest maxSamples, are pruned.
+// Samples older than sampleDays, and all but each kind's newest maxSamples, are pruned. The limit is
+// a kind's own so that many captions don't push out the few clips.
 const (
 	sampleDays = 30
 	maxSamples = 50000
@@ -142,7 +143,7 @@ func (s *Store) writeSamples(ctx context.Context, batch []ModelSample) {
 func (s *Store) pruneSamples(ctx context.Context) {
 	err := s.db.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `DELETE FROM model_samples WHERE created_at<?
-			OR id<=(SELECT max(id) FROM model_samples)-?`, time.Now().AddDate(0, 0, -sampleDays).UnixMilli(), maxSamples)
+			OR id IN (SELECT id FROM (SELECT id,row_number() OVER (PARTITION BY kind ORDER BY id DESC) AS place FROM model_samples) WHERE place>?)`, time.Now().AddDate(0, 0, -sampleDays).UnixMilli(), maxSamples)
 		return err
 	})
 	if err != nil && ctx.Err() == nil {
