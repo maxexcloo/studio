@@ -1,12 +1,7 @@
 import type { DreamCast, DreamConstraints } from "../../../api/types.gen";
 import { askedSize } from "../../models/profile";
+import { ASPECTS } from "../cards/shapes";
 
-/** The shapes a project may keep to. */
-export const ASPECTS: Record<string, string> = {
-  landscape: "Landscape",
-  portrait: "Portrait",
-  square: "Square",
-};
 export const RANGES = [
   ["cfg", "CFG"],
   ["count", "Count"],

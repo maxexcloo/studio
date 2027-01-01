@@ -110,11 +110,6 @@ export function Board(props: { storyboard: StoryboardStoryboard; back: () => voi
   const reorder = createReorder(ids, () => true, arrange);
   const rows = () =>
     (reorder.order() ?? ids()).flatMap((id) => shots().find((s) => String(s.id) === id) ?? []);
-  const swap = (at: number, to: number) => {
-    const order = ids();
-    order.splice(to, 0, ...order.splice(at, 1));
-    arrange(order);
-  };
 
   const review = () => navigate(`/storyboard/${b().id}/review`);
   /** Opens a shot's clip once it has one, else its still, among the other shots'. */
@@ -270,8 +265,8 @@ export function Board(props: { storyboard: StoryboardStoryboard; back: () => voi
                       move={{
                         canUp: i() > 0,
                         canDown: i() < rows().length - 1,
-                        onUp: () => swap(i(), i() - 1),
-                        onDown: () => swap(i(), i() + 1),
+                        onUp: () => reorder.step(i(), i() - 1),
+                        onDown: () => reorder.step(i(), i() + 1),
                       }}
                       onEdit={() => setEditing({ shot: s() })}
                       onLook={() => look(s())}

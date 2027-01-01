@@ -1,10 +1,9 @@
 import { createSignal, Show } from "solid-js";
 
 import type { UpdaterStatus } from "../../api/types.gen";
-import { TextLink } from "../../ui/buttons/text-link";
-import { Confirm } from "../../ui/dialogs/confirm";
 import { UpdateNotice } from "../../ui/notices/update-notice";
 import { useApplyUpdate, useUpdateStatus } from "../settings/studio/queries";
+import { ConfirmUpdate } from "../settings/studio/update";
 
 const [dismissedRelease, setDismissedRelease] = createSignal("");
 
@@ -31,26 +30,12 @@ export default function BinaryUpdateBanner() {
           onLater={() => setDismissedRelease(status.data!.latest!)}
         />
       </Show>
-      <Confirm
+      <ConfirmUpdate
         open={confirming()}
-        onOpenChange={setConfirming}
-        title="Update Studio"
-        action="Update"
         onConfirm={() => applyUpdate.mutate()}
-      >
-        Studio downloads Studio {status.data?.latest}, verifies its SHA-256 checksum, replaces the
-        binary and restarts. Unfinished work then resumes.
-        <Show when={status.data?.releaseUrl}>
-          {(url) => (
-            <>
-              {" "}
-              <TextLink href={url()} target="_blank" rel="noreferrer">
-                Release Notes
-              </TextLink>
-            </>
-          )}
-        </Show>
-      </Confirm>
+        onOpenChange={setConfirming}
+        status={status.data}
+      />
     </>
   );
 }

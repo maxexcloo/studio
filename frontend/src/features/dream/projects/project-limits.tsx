@@ -24,7 +24,8 @@ import { type FamilyItem, familyGroups, ManyPicker } from "../../../ui/pickers/m
 import { PickerChip } from "../../../ui/pickers/picker-chip";
 import { Labelled, Reveal } from "../../../ui/rows/group";
 import { askedSize, dimensions, ASPECTS as SHAPES, tiers } from "../../models/profile";
-import { ASPECTS, RANGES, type LimitNames } from "./limits";
+import { ASPECTS } from "../cards/shapes";
+import { RANGES, type LimitNames } from "./limits";
 
 const KINDS = ["image", "video"] as const;
 type Kind = (typeof KINDS)[number];

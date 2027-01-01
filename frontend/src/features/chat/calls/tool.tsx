@@ -27,7 +27,7 @@ const watched = new Set<string>();
  * and whose structured results or found media unfold underneath. `chat` names the chat whose media
  * stands in for a result the call no longer has; `actions` shows the results' actions.
  */
-export function Tool(props: {
+function Tool(props: {
   name: string;
   arguments?: string;
   result?: string;
