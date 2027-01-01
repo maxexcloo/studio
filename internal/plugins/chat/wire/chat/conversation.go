@@ -7,6 +7,9 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
+// MaxTitle is how many characters a chat's title may have, as many as Studio writes one with (naming.Namer.Chat).
+const MaxTitle = 160
+
 // NotFound names the record a call says is missing.
 const NotFound = "Chat record not found"
 

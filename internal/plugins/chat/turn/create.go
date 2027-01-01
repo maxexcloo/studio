@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
@@ -35,7 +36,7 @@ func (s *Service) Create(ctx context.Context, a accounts.Account, in wire.NewCon
 	if strings.TrimSpace(in.Title) != "" {
 		c.Title = strings.TrimSpace(in.Title)
 	}
-	if len(c.Title) > 160 {
+	if utf8.RuneCountInString(c.Title) > wire.MaxTitle {
 		return c, assistant.ErrInput
 	}
 	var opening wire.Message

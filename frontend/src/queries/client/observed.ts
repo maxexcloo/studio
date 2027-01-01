@@ -46,6 +46,23 @@ function observe<O extends { queryKey: QueryKey }, R extends object>(
   return new Proxy({} as R, { get: (_, key) => result()[key as keyof R] });
 }
 
+/**
+ * Reads a list's pages one after another to its end, while `on`. A page that failed stops the
+ * reading rather than retrying it endlessly. Readers that mount together share the list, so one's
+ * call never restarts another's read.
+ */
+export const readToEnd = (
+  list: Pick<
+    InfiniteQueryObserverResult,
+    "hasNextPage" | "isFetchingNextPage" | "isFetchNextPageError"
+  > & { fetchNextPage: (options: { cancelRefetch: boolean }) => unknown },
+  on = () => true,
+) =>
+  createEffect(
+    () => on() && list.hasNextPage && !list.isFetchingNextPage && !list.isFetchNextPageError,
+    (more) => void (more && list.fetchNextPage({ cancelRefetch: false })),
+  );
+
 export const useObserved = <T, D = T, K extends QueryKey = QueryKey>(
   options: () => QueryObserverOptions<T, DefaultError, D, T, K>,
 ): QueryObserverResult<D> => observe(options, (o) => new QueryObserver(queryClient, o) as never);

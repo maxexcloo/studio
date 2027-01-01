@@ -1,7 +1,7 @@
 // The Library's records, LoRAs, recipes, templates and files as more than one feature reads them, and
 // saving a record. What one page alone asks sits with that page.
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
-import { createEffect, createMemo } from "solid-js";
+import { createMemo } from "solid-js";
 
 import { api } from "../../api/client";
 import type { AgentMoveInput, LibraryDownloadFormInput, LibraryEntry } from "../../api/types.gen";
@@ -14,6 +14,7 @@ import { dreamQueries } from "../../data/plugin-cache/dream";
 import { hasPlugin, isAdmin, meQuery, useDeployment, useMe } from "../account/settings";
 import { queryClient, ready, shared } from "../client/client";
 import { gated } from "../client/gate";
+import { readToEnd } from "../client/observed";
 import { useLoraRatings } from "../plugins/taste";
 
 /** How often recent likes and discards liked each model's and LoRA's results in Dream. */
@@ -75,11 +76,7 @@ export const useLibraryItems = (kind: () => LibraryKind) => {
     }),
     () => queryClient,
   );
-  // Readers that mount together share the list; one's call mustn't restart another's read.
-  createEffect(
-    () => list.hasNextPage && !list.isFetchingNextPage,
-    (more) => void (more && list.fetchNextPage({ cancelRefetch: false })),
-  );
+  readToEnd(list);
   return list;
 };
 /** A LoRA's title by its ID, or nothing for one the Library doesn't hold or while it loads. */

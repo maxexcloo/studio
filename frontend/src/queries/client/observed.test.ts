@@ -64,3 +64,40 @@ test("follows a key that changed before its reader was first shown", async () =>
   expect(read.data).toEqual(["a"]);
   dispose();
 });
+
+test("a list read to its end stops at a page that fails, and waits while it is off", async () => {
+  const { createRoot, createSignal, flush } = await import("solid-js");
+  const { queryClient } = await import("./client");
+  const { readToEnd, useObservedPages } = await import("./observed");
+  const turns = async () => {
+    for (let turn = 0; turn < 20; turn++) {
+      await new Promise((done) => setTimeout(done));
+      flush();
+    }
+  };
+  const asked: number[] = [];
+  const [on, setOn] = createSignal(false);
+  const dispose = createRoot((dispose) => {
+    const list = useObservedPages(() => ({
+      getNextPageParam: (page: number) => page + 1,
+      initialPageParam: 0,
+      queryFn: ({ pageParam }: { pageParam: number }) => {
+        asked.push(pageParam);
+        // One asked for endlessly would never let the test end.
+        if (asked.length > 9) return new Promise<number>(() => {});
+        if (pageParam === 3) throw new Error("Studio can't answer");
+        return pageParam;
+      },
+      queryKey: ["observed-end"],
+    }));
+    readToEnd(list, on);
+    return dispose;
+  });
+  await turns();
+  expect(asked).toEqual([0]);
+  setOn(true);
+  await turns();
+  expect(asked).toEqual([0, 1, 2, 3]);
+  expect(queryClient.getQueryData(["observed-end"])).toMatchObject({ pages: [0, 1, 2] });
+  dispose();
+});

@@ -216,15 +216,16 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
     }
     case "gallery.collection.saved":
     case "gallery.collection.deleted": {
-      // Counts and names live in the list; a changed membership changes that collection's media, and
-      // the counts of the views saved in it.
+      // Counts and names live in the list; a changed membership changes that collection's media, with
+      // their timeline and filter counts, and the counts of the views saved in it.
       const { id } = event.payload;
       invalidate(client, { queryKey: keys.collections });
       invalidate(client, { queryKey: keys.views });
       invalidate(client, {
         predicate: ({ queryKey }) =>
-          queryKey[0] === keys.mediaLists[0] &&
-          (queryKey[1] as MediaFilter | undefined)?.collection === id,
+          [keys.mediaLists[0], keys.timelines[0], keys.facetLists[0]].some(
+            (k) => k === queryKey[0],
+          ) && (queryKey[1] as MediaFilter | undefined)?.collection === id,
       });
       break;
     }
