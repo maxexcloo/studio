@@ -9,7 +9,6 @@ import (
 
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/generation"
-	"github.com/maxexcloo/studio/internal/llm/conversing"
 	"github.com/maxexcloo/studio/internal/plugins/chat/answering"
 	"github.com/maxexcloo/studio/internal/plugins/chat/calls"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
@@ -36,13 +35,14 @@ func (s *Service) Run(ctx context.Context, a accounts.Account, in wire.RunReques
 	}
 	var call radiance.ChatCall
 	var asked, latest, model string
-	prior := 0
+	// prior is where the call is, and turned where the person's message it answers is.
+	prior, turned, from := 0, 0, 0
 	for at, m := range records {
 		if m.Role == "user" {
-			latest = m.Content
+			latest, from = m.Content, at
 		}
 		if i := slices.IndexFunc(m.Calls, func(k radiance.ChatCall) bool { return k.ID == in.CallID }); i >= 0 {
-			call, asked, model, prior = m.Calls[i], latest, c.Model, at
+			call, asked, model, prior, turned = m.Calls[i], latest, c.Model, at, from
 			if m.Stats != nil {
 				model = m.Stats.Model
 			}
@@ -96,11 +96,11 @@ func (s *Service) Run(ctx context.Context, a accounts.Account, in wire.RunReques
 				writer.Wrote(work, was[i], prompt, provenance.PromptStep{Step: provenance.StepEdited})
 			}
 		}
-		// The call's prompts were written to the guides the chat is given.
+		// The call's prompts were written to the guides the chat was given then, before what its turn made.
 		work, err := s.briefing.Guided(work, a.ID, c)
 		var guides [][]string
 		if err == nil {
-			_, guides, err = s.briefing.GenerationModels(work, a.ID, conversing.AboutVideo(c.Instructions, lines(records)))
+			_, guides, err = s.briefing.GenerationModels(work, a.ID, aboutVideo(lines(records[:turned])))
 		}
 		if err == nil {
 			work = generation.WithGuides(work, guides...)

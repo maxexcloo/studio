@@ -55,7 +55,7 @@ func (s *Service) GenerationModels(ctx context.Context, account int64, video boo
 			(!a.Access.Features["cloudModels"] || s.Cloud == nil || s.Cloud.Generation == nil) {
 			continue
 		}
-		starts = append(starts, conversing.Start{Label: picked.label, ID: picked.id, Name: modelnames.Of(ctx, s.Store.Models, picked.id)})
+		starts = append(starts, conversing.Start{Label: picked.label, ID: picked.id, Name: modelnames.Of(ctx, s.Store.Models, picked.id), Filming: picked.kind == "video"})
 		if models == nil {
 			if models, err = s.Radiance.Catalogue(ctx, s.Store.Models, a); err != nil {
 				slog.Warn("Chat could not look up the prompting guides", "error", err)

@@ -29,7 +29,7 @@ const Natural = `Movement is physically real unless the request asks otherwise: 
 
 // Alive is Natural's aims alone, for Chat's model: Studio's own writer, told Natural, writes the clip wherever one
 // grows out of a picture or another clip.
-const Alive = `A video's movement is physically real unless the request asks otherwise, and its picture alive from first frame to last, as quiet or as wild as the scene. Say this as the movement seen.`
+const Alive = `A clip's movement is physically real unless asked otherwise and its picture alive throughout, as quiet or wild as the scene; say this as movement seen.`
 
 // Speaking says when someone speaks in a clip whose model has sound, for whoever decides what happens in it.
 // It leaves the answer to the scene: neither who is there nor how many decides it, and silence is as good.

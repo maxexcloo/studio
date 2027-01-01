@@ -48,11 +48,11 @@ func (s *Service) enhances(ctx context.Context, account int64, c wire.Conversati
 
 // Compose gathers all that steers a turn's reply: the person's own instructions and memory, the project the
 // chat is attached to, the characters it keeps, their taste, their services and where the chat's work stands.
-// It returns the ctx the turn's rounds run with.
-func (s *Service) Compose(ctx context.Context, account int64, c wire.Conversation, model radiance.Model, thread []conversing.Message, characters []characters.Character) (context.Context, Brief, error) {
+// video says it is about video (conversing.AboutVideo). It returns the ctx the turn's rounds run with.
+func (s *Service) Compose(ctx context.Context, account int64, c wire.Conversation, model radiance.Model, video bool, characters []characters.Character) (context.Context, Brief, error) {
 	var b Brief
 	about := conversing.About{Instructions: c.Instructions, Characters: assistant.Described(characters), Taste: s.Enabled("taste"), Dream: s.Enabled("dream"),
-		Video: conversing.AboutVideo(c.Instructions, thread), Variety: c.Variety, Tools: model.Capabilities.Tools}
+		Video: video, Variety: c.Variety, Tools: model.Capabilities.Tools}
 	var err error
 	about.Steering, about.Liked, about.TasteOn, err = s.chatTaste(ctx, account)
 	if err != nil {
