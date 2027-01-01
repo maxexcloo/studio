@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, generate, open, test, unique, upload } from "./fixtures";
+import { expect, generate, open, test, unique } from "./fixtures";
 import { tab, viewerReady } from "./helpers";
 import { createChat } from "./helpers-chat";
 
@@ -88,31 +88,42 @@ test("Going back before the composer's code has loaded still draws the page at o
   expect(frames).toEqual(["Dream", "Images"]);
 });
 
-test("Going back while the gallery's visit is being saved still draws the page at once @shared", async ({
+test("Changing page waits for no save under way, and going back still draws it at once @shared", async ({
   page,
   request,
 }) => {
   const chat = await createChat(request, "Gone Back To");
-  // Something new, so the visit has a time to save.
-  await upload(request, `${unique("New")}.png`, [120, 90, 60]);
   await open(page, `/chat/${chat.id}`);
   await expect(page.getByRole("heading", { name: chat.title })).toBeVisible();
-  // The change of page waits for a save under way.
   const saved = Promise.withResolvers<void>();
+  let landed = false;
   await page.route("**/api/preferences", async (route) => {
     await saved.promise;
+    landed = true;
     await route.continue();
   });
+  await tab(page, "Images").click();
+  // The gallery shows once its first tile does.
+  await expect(page.locator('.page-view[aria-label="Images"] a[data-id]').first()).toBeVisible();
+  // Something new while it shows, so this page has a visit to save whatever another has saved.
   const saving = page.waitForRequest(
     (r) => r.method() === "PATCH" && !!r.postData()?.includes("seenImages"),
   );
-  await tab(page, "Images").click();
+  await generate(request, { prompt: unique("New while it shows") });
   await saving;
-  const frames = await framesBack(page, async () => {
-    await framesPass(page);
-    saved.resolve();
-  });
-  expect(frames).toEqual(["Images", `Chat · ${chat.title}`]);
+  const shown = (name: string) =>
+    page.locator(`.page-view[aria-label="${name}"]:not([data-hidden])`);
+  await expect(shown("Images")).toBeVisible();
+  // Back and forward, by history and by the tabs, all with the save still out.
+  expect(await framesBack(page)).toEqual(["Images", `Chat · ${chat.title}`]);
+  await page.goForward({ waitUntil: "commit" });
+  await expect(shown("Images")).toBeVisible();
+  await tab(page, "Chat").click();
+  await expect(shown("Chat")).toBeVisible();
+  await tab(page, "Images").click();
+  await expect(shown("Images")).toBeVisible();
+  expect(landed).toBe(false);
+  saved.resolve();
 });
 
 test("A viewer reloaded over a chat keeps that chat beneath it @shared", async ({
