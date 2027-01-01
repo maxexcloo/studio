@@ -98,6 +98,36 @@ func TestFitAppliesCloudHintsWithoutBreakingLocalModels(t *testing.T) {
 	}
 }
 
+// Studio's log says why a first reply was sent back, though the second is used: the words a check matched, but not
+// an idea it quotes whole.
+func TestASentBackReplyIsLoggedWithItsReason(t *testing.T) {
+	for told, want := range map[string]string{
+		`Your prompt used the phrase "random outfit"; state a concrete choice instead.`:                 "random outfit",
+		"Your prompt passes over the idea; write it so it plainly shows this: A keeper winds the lamp.": "passes over the idea",
+	} {
+		var logs bytes.Buffer
+		prev := slog.Default()
+		slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+		tries := 0
+		_, _, err := Write(WithJob(t.Context(), "ideas-prompt"), nil, func(_ context.Context, sent []radiance.ChatMessage) (string, error) {
+			if tries++; tries == 2 && !strings.Contains(sent[len(sent)-1].Content, told) {
+				t.Errorf("the writer was told %q", sent[len(sent)-1].Content)
+			}
+			return `{"prompt":"a lighthouse"}`, nil
+		}, func(*struct{ Prompt string }) string {
+			if tries == 1 {
+				return told
+			}
+			return ""
+		})
+		slog.SetDefault(prev)
+		line, _, _ := strings.Cut(logs.String(), "\n")
+		if err != nil || !strings.Contains(line, "first reply was sent back") || !strings.Contains(line, "job=ideas-prompt") || !strings.Contains(line, want) || strings.Contains(line, "lighthouse") || strings.Contains(line, "keeper") {
+			t.Errorf("%v, logged %s", err, logs.String())
+		}
+	}
+}
+
 func TestWritersNamesTheModelThatAnswered(t *testing.T) {
 	t.Parallel()
 	ctx, writers := WithWriters(t.Context())

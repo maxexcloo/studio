@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 
@@ -65,9 +66,16 @@ func (w Writer) Next(ctx context.Context, m Menu) (list []Step, by string, err e
 	}
 	reply, by, err := choosing.InOrder(ctx, w.Texts, w.Account, request, func(parsed *menuReply) string {
 		if m.Motion != nil {
+			given, onlyFilm := len(parsed.Motion), 0
+			for _, idea := range parsed.Motion {
+				if idea.onlyFilms() {
+					onlyFilm++
+				}
+			}
 			ideas = append(ideas, slices.DeleteFunc(parsed.Motion, func(i MotionIdea) bool { return m.Unwanted(i.Step().Words()) != "" })...)
 			if parsed.list = m.Motion.Keep(ideas); len(parsed.list) < MotionShown && !asked {
 				asked = true
+				slog.Info("A menu is short of motion ideas, so more are asked for", "given", given, "kept", len(parsed.list), "onlyCamera", onlyFilm)
 				return m.Motion.more(len(parsed.list))
 			}
 		} else {

@@ -8,10 +8,9 @@ import type {
   AssistantRecreation,
   AssistantTrailStepWritten,
   StudioEvent,
-  StudioEventMap,
-  StudioEventName,
   StudioResponse,
 } from "../../api/types.gen.ts";
+import { type EventHandlers, handleEvent } from "../cache/handlers.ts";
 import { invalidate } from "../cache/lists.ts";
 import { queryOptions } from "../cache/options.ts";
 import { untilRadianceAnswers } from "../cache/queries.ts";
@@ -118,9 +117,7 @@ export const assistantQueries = {
 const modelsChanged = (_payload: unknown, client: QueryClient) =>
   invalidate(client, { queryKey: assistantKeys.models });
 
-const handlers: {
-  [K in StudioEventName]?: (payload: StudioEventMap[K], client: QueryClient) => void;
-} = {
+const handlers: EventHandlers = {
   "account.changed": modelsChanged,
   // Next steps written in the background fill the viewer's menus, or say why they can't.
   "assistant.next-steps": (written, client) =>
@@ -163,9 +160,5 @@ const handlers: {
   "settings.work": modelsChanged,
 };
 
-export function applyAssistantEvent(client: QueryClient, event: StudioEvent) {
-  const handle = handlers[event.type] as
-    | ((payload: unknown, client: QueryClient) => void)
-    | undefined;
-  handle?.(event.payload, client);
-}
+export const applyAssistantEvent = (client: QueryClient, event: StudioEvent) =>
+  handleEvent(handlers, client, event);

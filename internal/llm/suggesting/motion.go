@@ -129,12 +129,21 @@ func (i MotionIdea) Step() Step {
 // cameraBeat opens a beat that only moves the camera.
 var cameraBeat = regexp.MustCompile(`(?i)^\s*(?:the |a )?(?:camera|view|shot|frame|lens)\b`)
 
+// happens reports whether a beat holds something that isn't the camera's move.
+func (i MotionIdea) happens() bool {
+	return slices.ContainsFunc(i.Beats, func(beat string) bool { return strings.TrimSpace(beat) != "" && !cameraBeat.MatchString(beat) })
+}
+
+// onlyFilms reports whether an idea has beats, and all of them only move the camera.
+func (i MotionIdea) onlyFilms() bool {
+	return !i.happens() && strings.TrimSpace(strings.Join(i.Beats, "")) != ""
+}
+
 // Fits reports whether an idea works as a clip: something happens that isn't the camera's move, a camera
 // goes with it, and nobody speaks in a silent one. How quiet it is, how many beats it takes and whom
 // anyone looks at are the idea's own.
 func (i MotionIdea) Fits(silent bool) bool {
-	happens := slices.ContainsFunc(i.Beats, func(beat string) bool { return strings.TrimSpace(beat) != "" && !cameraBeat.MatchString(beat) })
-	return happens && strings.TrimSpace(i.Camera) != "" && !(silent && quotes(i.Step().Request))
+	return i.happens() && strings.TrimSpace(i.Camera) != "" && !(silent && quotes(i.Step().Request))
 }
 
 // Keep is the usable ideas: scenes that fit the clip and repeat neither one another

@@ -81,7 +81,7 @@ func (t *turnState) compose(ctx context.Context) (context.Context, error) {
 	if err != nil {
 		return ctx, err
 	}
-	ctx, t.Brief, err = t.s.briefing.Compose(ctx, t.account, t.c, t.model, lines(t.records), characters)
+	ctx, t.Brief, err = t.s.briefing.Compose(ctx, t.account, t.c, t.model, aboutVideo(lines(t.records)), characters)
 	return ctx, err
 }
 
@@ -119,6 +119,14 @@ func lines(records []wire.Message) []conversing.Message {
 	return out
 }
 
+// generates reports whether a tool's calls make images, clips or sound.
+func generates(tool string) bool { return calls.Rerunnable[tool] }
+
+// aboutVideo reports whether a chat has turned to video, by what its calls made.
+func aboutVideo(thread []conversing.Message) bool {
+	return conversing.AboutVideo(thread, generates)
+}
+
 // turnStep is what one round offers the account's model, and the thread, whole and as each level sends it.
 type turnStep struct {
 	a accounts.Account
@@ -131,7 +139,7 @@ type turnStep struct {
 func (t *turnState) offer(a accounts.Account, withTools bool) turnStep {
 	s := t.s
 	step := turnStep{a: a, Offer: s.calls.Offer(a, t.model.Capabilities, withTools, t.Outside, t.found, t.TasteOn), thread: lines(t.records)}
-	called := promptlist.Calls(func(name string) bool { return calls.Rerunnable[name] }, func(name string) bool { return s.Tools[name].Mutates || t.Outside[name].Mutates })
+	called := promptlist.Calls(generates, func(name string) bool { return s.Tools[name].Mutates || t.Outside[name].Mutates })
 	for level := range conversing.Levels {
 		step.trimmed[level] = conversing.Trim(step.thread, level, called)
 	}

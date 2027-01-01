@@ -418,18 +418,10 @@ func (s Service) defaults(ctx context.Context, a accounts.Account) (defaultModel
 
 // defaultsOver is defaults with prefs the account's own.
 func (s Service) defaultsOver(ctx context.Context, a accounts.Account, prefs settings.Preferences) (defaultModels, error) {
-	work, _, err := s.Store.Settings.Work(ctx)
+	chosen, err := s.Store.Settings.Defaults(ctx, a, prefs)
 	if err != nil {
 		return defaultModels{}, err
 	}
-	versions, err := s.Store.Settings.UncensoredVersions(ctx, a)
-	if err != nil {
-		return defaultModels{}, err
-	}
-	if work, err = s.Store.Settings.ShownWork(ctx, a, work); err != nil {
-		return defaultModels{}, err
-	}
-	work = work.For(prefs)
 	// Read once, and only where an uncensored version is Radiance's.
 	entries := sync.OnceValue(func() []ModelEntry {
 		entries, err := s.entries(ctx, a, "")
@@ -445,11 +437,9 @@ func (s Service) defaultsOver(ctx context.Context, a accounts.Account, prefs set
 		}
 		return runs(kind, model)
 	}
-	out := defaultModels{WorkDefaults: work.Prefer(versions, runs), edits: work.Prefer(versions, edits), own: prefs.WorkOverrides, versions: map[string]bool{}}
-	if prefs.EditModel != nil {
-		out.edit = settings.WorkDefaults{ImageModel: *prefs.EditModel}.Prefer(versions, edits).ImageModel
-	}
-	for _, version := range versions {
+	out := defaultModels{WorkDefaults: chosen.Prefer(chosen.Versions, runs), edits: chosen.Prefer(chosen.Versions, edits), own: prefs.WorkOverrides,
+		edit: settings.WorkDefaults{ImageModel: chosen.Edit}.Prefer(chosen.Versions, edits).ImageModel, versions: map[string]bool{}}
+	for _, version := range chosen.Versions {
 		out.versions[version] = true
 	}
 	return out, nil

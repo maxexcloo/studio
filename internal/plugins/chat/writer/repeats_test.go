@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/chat/promptlist"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // generate is a generate call queuing prompts.
@@ -125,6 +126,52 @@ func TestRewriteRepeatsKeepsToWhatWasAsked(t *testing.T) {
 			if strings.Contains(system, strings.TrimSuffix(earlier, chattest.Style)) {
 				t.Errorf("the writer was shown %q", earlier)
 			}
+		}
+	}
+}
+
+// A prompt that should have been written again and wasn't queues as it was, and its Prompt History alone says so.
+func TestAPromptThatCouldNotBeRewrittenSaysSo(t *testing.T) {
+	t.Parallel()
+	const whole, leaning = "A heron stands in a flooded field.", "The same woman as before, now on a ferry."
+	for name, c := range map[string]struct {
+		flawed, reply, why string
+	}{
+		"a repeat":                         {chattest.Series[0], "nothing usable", notVaried},
+		"a repeat its writer left alone":   {chattest.Series[0], mustJSON(t, chattest.Series[0]), notVaried},
+		"one that refers back":             {leaning, "nothing usable", notWhole},
+		"one that refers back, left blank": {leaning, mustJSON(t, ""), notWhole},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s, a, _ := replying(t, slices.Repeat([]string{c.reply}, 9)...)
+			ctx, wrote := WithWritings(t.Context(), "cloud/talker")
+			args := json.RawMessage(generate(whole, c.flawed).Function.Arguments)
+			got := promptlist.Of(string(s.Checked(ctx, a, wire.Conversation{ID: "c", Model: "cloud/talker"}, args, promptlist.Check{Before: chattest.Series[:1]})))
+			if !slices.Equal(got, []string{whole, c.flawed}) {
+				t.Fatalf("queued %q", got)
+			}
+			led := wrote.led(strings.TrimSpace(c.flawed))
+			if len(led) != 2 || led[0].Step != provenance.StepChat || led[1].Step != provenance.StepSkipped || led[1].Detail != c.why || led[1].Prompt != strings.TrimSpace(c.flawed) {
+				t.Errorf("its steps are %+v", led)
+			}
+			if led := wrote.led(whole); len(led) > 0 {
+				t.Errorf("a prompt that needed nothing has steps %+v", led)
+			}
+		})
+	}
+}
+
+// A prompt written again says why in its Prompt History: it repeated an earlier one, or referred to another.
+func TestARewrittenPromptSaysWhy(t *testing.T) {
+	t.Parallel()
+	const fresh = "A lighthouse keeper in a wool sweater pauses on the spiral stairs."
+	for flawed, why := range map[string]string{chattest.Series[0]: wasRepeat, "The same woman as before, now on a ferry.": wasLeaning} {
+		s, a, _ := replying(t, mustJSON(t, fresh))
+		ctx, wrote := WithWritings(t.Context(), "cloud/talker")
+		got := promptlist.Of(string(s.Checked(ctx, a, wire.Conversation{ID: "c", Model: "cloud/talker"}, json.RawMessage(generate(flawed).Function.Arguments), promptlist.Check{Before: chattest.Series[:1]})))
+		if led := wrote.led(fresh); !slices.Equal(got, []string{fresh}) || len(led) != 2 || led[1].Step != provenance.StepReworded || led[1].Detail != why {
+			t.Errorf("queued %q by %+v, want %q", got, led, why)
 		}
 	}
 }

@@ -597,7 +597,7 @@ export const PARTS: Record<string, Record<string, Part>> = {
     },
     studio: {
       job: "Studio itself: its plugins, the services it reaches, its upkeep, its release and the notice that it needs a restart.",
-      open: ["queries", "restart", "restart-banner"],
+      open: ["queries", "restart", "restart-banner", "update"],
     },
     shortcuts: {
       job: "Every surface's keyboard shortcuts, as Settings and the ? sheet list them.",

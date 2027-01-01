@@ -31,10 +31,7 @@ export const scrollerOf = (el: Element | undefined) =>
 
 /** Floats the selection bar over the foot of the content, in a thumb's reach. */
 const Floating = (props: { children: JSX.Element }) => (
-  <div
-    data-browse-bar
-    class="pointer-events-none @container absolute inset-x-0 bottom-(--dock-bottom) z-(--layer-raised) flex justify-center px-(--dock-inset) max-md:fixed [&>[role=toolbar]]:pointer-events-auto [&>[role=toolbar]]:max-w-full [&>[role=toolbar]]:flex-nowrap [&>[role=toolbar]]:bg-overlay! [&>[role=toolbar]]:shadow-raised!"
-  >
+  <div class="pointer-events-none @container absolute inset-x-0 bottom-(--dock-bottom) z-(--layer-raised) flex justify-center px-(--dock-inset) max-md:fixed [&>[role=toolbar]]:pointer-events-auto [&>[role=toolbar]]:max-w-full [&>[role=toolbar]]:flex-nowrap [&>[role=toolbar]]:bg-overlay! [&>[role=toolbar]]:shadow-raised!">
     {props.children}
   </div>
 );

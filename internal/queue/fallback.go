@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"maps"
 	"slices"
 
@@ -49,8 +50,11 @@ func (q *Queue) fallback(ctx context.Context, a accounts.Account, job jobs.Job, 
 	local.History = job.History.Before()
 	// The model the cloud model's Library record names, then the account's and Studio's own
 	// defaults, then the closest working model.
-	models := append([]string{local.Model}, q.ownModels(ctx, a, local)...)
-	models = append(models, q.Nearest(ctx, local.Kind, "")...)
+	own, err := q.ownModels(ctx, a, local)
+	if err != nil {
+		slog.Warn("Studio could not read an account's default models, so a job goes to the closest working one", "job", job.ID, "account", a.ID, "error", err)
+	}
+	models := slices.Concat([]string{local.Model}, own, q.Nearest(ctx, local.Kind, ""))
 	q.mu.Lock()
 	paused, view := maps.Clone(q.paused), q.view
 	q.mu.Unlock()
@@ -75,28 +79,20 @@ func (q *Queue) fallback(ctx context.Context, a accounts.Account, job jobs.Job, 
 
 // ownModels are the default models for a job, the account's over Studio's, an edit's first, each after
 // its uncensored version where the account prefers those.
-func (q *Queue) ownModels(ctx context.Context, a accounts.Account, job jobs.Job) []string {
+func (q *Queue) ownModels(ctx context.Context, a accounts.Account, job jobs.Job) ([]string, error) {
 	prefs, err := q.db.Settings.Preferences(ctx, a.ID)
 	if err != nil {
-		return nil
+		return nil, err
 	}
-	work, _, err := q.db.Settings.Work(ctx)
+	work, err := q.db.Settings.Defaults(ctx, a, prefs)
 	if err != nil {
-		return nil
+		return nil, err
 	}
-	if work, err = q.db.Settings.ShownWork(ctx, a, work); err != nil {
-		return nil
-	}
-	versions, err := q.db.Settings.UncensoredVersions(ctx, a)
-	if err != nil {
-		return nil
-	}
-	work = work.For(prefs)
 	chosen := []string{work.VideoModel}
 	if job.Kind != "video" {
 		chosen = []string{work.ImageModel}
-		if len(job.References) > 0 && prefs.EditModel != nil && *prefs.EditModel != "" {
-			chosen = []string{*prefs.EditModel, work.ImageModel}
+		if len(job.References) > 0 && work.Edit != "" {
+			chosen = []string{work.Edit, work.ImageModel}
 		}
 	}
 	var out []string
@@ -105,12 +101,12 @@ func (q *Queue) ownModels(ctx context.Context, a accounts.Account, job jobs.Job)
 		if model = cmp.Or(model, settings.SpeedFast); settings.IsSpeed(model) {
 			model = work.OfSpeed(job.Kind, model)
 		}
-		if version := versions[model]; version != "" {
+		if version := work.Versions[model]; version != "" {
 			out = append(out, version)
 		}
 		out = append(out, model)
 	}
-	return out
+	return out, nil
 }
 
 // unenhanced is the Enhance level of an admitted job without one as it is prepared again, since

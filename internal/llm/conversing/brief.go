@@ -50,11 +50,6 @@ type Brief struct {
 
 // Brief words all that steers a reply for its model.
 func (a About) Brief() Brief {
-	// A chat about video writes the prompts of the clips it starts from words alone, whatever model makes them.
-	filming := ""
-	if a.Video {
-		filming = "\n" + motion.Alive
-	}
 	// The person's own instructions come before Studio's.
 	own := ""
 	if a.Instructions != "" {
@@ -91,9 +86,14 @@ func (a About) Brief() Brief {
 	// The system prompt stays the same from turn to turn so Radiance and cloud prefix caches hit;
 	// what changes between turns follows the person's latest message instead (live).
 	b := Brief{live: a.Liked + a.Work, made: a.Made}
-	b.system = radiance.ChatMessage{Role: "system", Content: own + instruction(a.Taste, a.Dream) + services(a.Services, a.Away) + holds + keeps + a.Models + filming + a.Steering + wins + asking.Variety[a.Variety]}
+	b.system = radiance.ChatMessage{Role: "system", Content: own + instruction(a.Taste, a.Dream) + services(a.Services, a.Away) + holds + keeps + a.Models + a.Steering + wins + asking.Variety[a.Variety]}
 	// A model that can't call tools would otherwise only say no tool is offered to it.
 	if !a.Tools {
+		// Nor is it told of the models, where the others read how a clip moves (Starts).
+		filming := ""
+		if a.Video {
+			filming = "\n" + motion.Alive
+		}
 		b.system.Content, b.live = own+noTools+filming+a.Steering+wins, a.Liked
 	}
 	return b

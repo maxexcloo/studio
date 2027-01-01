@@ -1,6 +1,7 @@
 package assistant
 
 import (
+	"context"
 	"database/sql"
 	"io"
 	"net/http"
@@ -59,6 +60,58 @@ func TestVariationsAndStoryboardsReadTheirModelsGuide(t *testing.T) {
 			}
 			last := (*asked)[len(*asked)-1]
 			told(t, name, last[0].Content+last[1].Content, append(c.want, houseGuide), nil)
+		})
+	}
+}
+
+// What is written while Radiance can't say which family a model is of, and so which guide it has, says so. A
+// guide filed under the model's own ID still serves, and then nothing is missing.
+func TestWhatIsWrittenWithoutAGuideSaysSo(t *testing.T) {
+	t.Parallel()
+	const without = "Written without the prompting guide of "
+	for name, filed := range map[string]bool{"family unknown": false, "guide under its own ID": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s, a, item, _ := openStudio(t, `{"title":"Out","shots":[{"prompt":"A sailor casts off.","camera":"wide","seconds":5,"characters":[]}]}`)
+			queueing(t, s)
+			a.Access.Features["loras"] = true
+			if err := s.Store.Settings.SaveWork(t.Context(), a, settings.WorkDefaults{TextModel: "cloud/talker"}, nil); err != nil {
+				t.Fatal(err)
+			}
+			if filed {
+				if err := s.Store.Write(t.Context(), func(tx *sql.Tx) error {
+					_, err := tx.Exec(`INSERT INTO library_items(owner_id,kind,id,name,description,data,version,uncensored)
+						SELECT 0,'guides',value,'Own','','{"instruction":"`+houseGuide+`"}',1,0 FROM json_each(json_array(?,?)) WHERE true
+						ON CONFLICT DO UPDATE SET data=excluded.data`, radiancefake.ImageModel, radiancefake.VideoModel)
+					return err
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			// Radiance goes away once the writer is at work.
+			upstream := httptest.NewServer(radiancefake.New())
+			t.Cleanup(upstream.Close)
+			s.Radiance = radiance.New(upstream.URL, "")
+			converse := s.Cloud.Converse
+			s.Cloud.Converse = func(ctx context.Context, model string, messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string)) (radiance.ChatMessage, error) {
+				upstream.Close()
+				return converse(ctx, model, messages, tools, delta)
+			}
+			list, err := s.writeShots(t.Context(), a, domains.ShotBrief{Brief: "A sailor leaves", Count: 1, ImageModel: radiancefake.ImageModel, VideoModel: radiancefake.VideoModel})
+			if err != nil {
+				t.Fatal(err)
+			}
+			// The video model has no family, so its guide is under its own ID either way.
+			if said := strings.Count(list.Idea.Detail, without); said != map[bool]int{false: 1}[filed] {
+				t.Errorf("a storyboard says %q", list.Idea.Detail)
+			}
+			jobs, err := s.More(t.Context(), a, MoreInput{ID: item.ID, Count: 1, Model: "cloud/talker"})
+			if err != nil || len(jobs) != 1 {
+				t.Fatalf("queued %d: %v", len(jobs), err)
+			}
+			if said := strings.Contains(jobs[0].History.Column(), without); said == filed {
+				t.Errorf("more like this says %s", jobs[0].History.Column())
+			}
 		})
 	}
 }

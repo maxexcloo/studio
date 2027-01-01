@@ -7,8 +7,6 @@ import { follow } from "../../../lib/history/link";
 import { dayLabel, timeLabel, whole } from "../../../lib/values/format";
 import { useAppSettings, useDeployment } from "../../../queries/account/settings";
 import { Button } from "../../../ui/buttons/button";
-import { TextLink } from "../../../ui/buttons/text-link";
-import { Confirm } from "../../../ui/dialogs/confirm";
 import { Row } from "../../../ui/rows/row";
 import { Placed } from "../../config/placed";
 import Metadata from "./metadata";
@@ -21,6 +19,7 @@ import {
   useUpkeep,
 } from "./queries";
 import { confirmRestart } from "./restart";
+import { ConfirmUpdate, ReleaseNotes } from "./update";
 
 /** What Catch Up has to run. */
 const left = (u: GalleryStatus) =>
@@ -176,16 +175,7 @@ export default function Upkeep() {
                     hint={
                       <>
                         Installs Studio {s()!.latest} and restarts Studio.
-                        <Show when={s()?.releaseUrl}>
-                          {(url) => (
-                            <>
-                              {" "}
-                              <TextLink href={url()} target="_blank" rel="noreferrer">
-                                Release Notes
-                              </TextLink>
-                            </>
-                          )}
-                        </Show>
+                        <ReleaseNotes status={s()} />
                       </>
                     }
                   >
@@ -258,26 +248,12 @@ export default function Upkeep() {
     <>
       <Placed section="upkeep" groupOf={boxOf} note={note} trail={{ ...trail(), Server: server }} />
       <Metadata />
-      <Confirm
+      <ConfirmUpdate
         open={updating()}
-        onOpenChange={setUpdating}
-        title="Update Studio"
-        action="Update"
         onConfirm={() => applyUpdate.mutate()}
-      >
-        Studio downloads Studio {updateStatus.data?.latest}, verifies its SHA-256 checksum, replaces
-        the binary and restarts. Unfinished work then resumes.
-        <Show when={updateStatus.data?.releaseUrl}>
-          {(url) => (
-            <>
-              {" "}
-              <TextLink href={url()} target="_blank" rel="noreferrer">
-                Release Notes
-              </TextLink>
-            </>
-          )}
-        </Show>
-      </Confirm>
+        onOpenChange={setUpdating}
+        status={updateStatus.data}
+      />
     </>
   );
 }

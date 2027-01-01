@@ -7,7 +7,7 @@ import { within } from "./within.fixture";
 type Change<V> = { mutate: (vars: V) => Promise<unknown> };
 
 /** One request: its method and address, then its body where it has one. */
-export type Sent = [request: string, body?: unknown];
+type Sent = [request: string, body?: unknown];
 
 /** Answers every request in turn with `answers`, then with nothing to say, listing them as they come. */
 export function answering(...answers: unknown[]) {

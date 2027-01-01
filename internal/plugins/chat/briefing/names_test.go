@@ -2,8 +2,10 @@ package briefing
 
 import (
 	"database/sql"
+	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/domains"
@@ -69,6 +71,40 @@ func TestChatIsToldWhatItStartsOnWithNoDefault(t *testing.T) {
 	}
 	if told, given, err = s.GenerationModels(t.Context(), a.ID, true); err != nil || !strings.Contains(told, "Write beats.") || len(given) != 2 {
 		t.Fatalf("a chat about video is told %q, given %q, %v", told, given, err)
+	}
+}
+
+// Where Radiance stops answering once the model is chosen, Chat is told its guide couldn't be looked up, and still
+// given one filed under the model's own ID.
+func TestChatIsToldOfAGuideItCannotLookUp(t *testing.T) {
+	t.Parallel()
+	const unknown = "Its prompting guide can't be looked up now"
+	for filed, want := range map[string]string{"sdxl": unknown, radiancefake.ImageModel: "Write tags."} {
+		t.Run(filed, func(t *testing.T) {
+			t.Parallel()
+			shared, a := chattest.New(t, nil, func(string, any) {})
+			s := New(shared)
+			offerLoRA(t, s)
+			fake, lists := radiancefake.New(), atomic.Int32{}
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/v1/models" && lists.Add(1) > 1 {
+					http.Error(w, "starting", http.StatusServiceUnavailable)
+					return
+				}
+				fake.ServeHTTP(w, r)
+			}))
+			t.Cleanup(upstream.Close)
+			s.Radiance = radiance.New(upstream.URL, "key")
+			s.Queue = queue.New(t.Context(), s.Store, nil, events.New(), nil)
+			s.Store.Models.SetRoles(models.Roles{ImageFast: radiancefake.ImageModel})
+			if err := records.Import(t.Context(), s.Store, []records.Entry{{Kind: "guides", ID: filed, Name: "Pictures", Data: []byte(`{"instruction":"Write tags."}`)}}); err != nil {
+				t.Fatal(err)
+			}
+			told, given, err := s.GenerationModels(t.Context(), a.ID, false)
+			if err != nil || !strings.Contains(told, "Images run on") || !strings.Contains(told, want) || strings.Contains(told, unknown) != (want == unknown) || len(given) != map[bool]int{false: 1}[want == unknown] {
+				t.Errorf("told %q, given %q: %v", told, given, err)
+			}
+		})
 	}
 }
 

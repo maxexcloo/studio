@@ -199,6 +199,31 @@ func (w WorkDefaults) For(p Preferences) WorkDefaults {
 	return w
 }
 
+// Defaults are what an account's new work starts on, before anything is asked of whether it can run.
+type Defaults struct {
+	WorkDefaults
+	// Edit is the account's own model for edits, "" where it chose none and the image model makes them.
+	Edit string
+	// Versions are the uncensored version each model gives way to where that one runs (UncensoredVersions).
+	Versions map[string]string
+}
+
+// Defaults are the account's, with prefs its own choices, over those of Studio's it may use.
+func (s *Store) Defaults(ctx context.Context, a accounts.Account, prefs Preferences) (Defaults, error) {
+	work, _, err := s.Work(ctx)
+	if err != nil {
+		return Defaults{}, err
+	}
+	versions, err := s.UncensoredVersions(ctx, a)
+	if err != nil {
+		return Defaults{}, err
+	}
+	if work, err = s.ShownWork(ctx, a, work); err != nil {
+		return Defaults{}, err
+	}
+	return Defaults{work.For(prefs), deref(prefs.EditModel), versions}, nil
+}
+
 // Valid reports whether the overrides name trimmed model IDs and a known count and length.
 func (o WorkOverrides) Valid() bool {
 	for _, model := range []*string{o.EditModel, o.ImageModel, o.TextModel, o.UpscaleEngine, o.VideoModel} {

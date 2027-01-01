@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/llm/motion"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
@@ -118,22 +119,49 @@ func TestTrim(t *testing.T) {
 
 func TestAboutVideo(t *testing.T) {
 	t.Parallel()
-	said := func(words string) []Message {
-		return []Message{{ChatMessage: radiance.ChatMessage{Role: "user", Content: words}}}
-	}
-	call := radiance.ChatCall{Function: radiance.ChatFunction{Name: "generate", Arguments: `{"kind":"video"}`}}
+	const clip, picture = `{"jobs":[{"id":1,"kind":"image"},{"id":2,"kind":"video"}]}`, `{"jobs":[{"id":1,"kind":"image"}]}`
+	makes := func(tool string) bool { return tool == "generate" || tool == "animate" }
 	for name, test := range map[string]struct {
-		instructions string
-		records      []Message
-		want         bool
+		tool, arguments, result string
+		want                    bool
 	}{
-		"pictures":     {records: said("A 35mm film photo of an eclipse")},
-		"asked for":    {records: said("Now make a video of it"), want: true},
-		"instructions": {instructions: "Everything here is an animation", records: said("A heron"), want: true},
-		"called":       {records: []Message{{ChatMessage: radiance.ChatMessage{Role: "assistant", Calls: []radiance.ChatCall{call}}}}, want: true},
+		"said alone":         {},
+		"a clip":             {"generate", `{"kind":"video"}`, clip, true},
+		"an animated image":  {"animate", `{"ids":[1]}`, clip, true},
+		"a storyboard":       {"storyboard", `{"action":"create"}`, `{"id":1}`, true},
+		"a picture":          {"generate", `{"prompt":"A \"video\" shop"}`, picture, false},
+		"a refused clip":     {"generate", `{"kind":"video"}`, `{"error":"Choose a model from models"}`, false},
+		"a clip looked up":   {"queue", `{"kind":"video"}`, clip, false},
+		"a clip not run yet": {"generate", `{"kind":"video"}`, "", false},
 	} {
-		if got := AboutVideo(test.instructions, test.records); got != test.want {
+		records := []Message{{ChatMessage: radiance.ChatMessage{Role: "user", Content: "Now make a video of it, an animated clip"}}}
+		if test.tool != "" {
+			records = append(records, Message{ChatMessage: radiance.ChatMessage{Role: "assistant", Calls: []radiance.ChatCall{{ID: "call", Function: radiance.ChatFunction{Name: test.tool, Arguments: test.arguments}}}}})
+		}
+		if test.result != "" {
+			records = append(records, Message{ChatMessage: radiance.ChatMessage{Role: "tool", ToolCallID: "call", Content: test.result}})
+		}
+		if got := AboutVideo(records, makes); got != test.want {
 			t.Errorf("%s: %v", name, got)
+		}
+	}
+}
+
+// Chat is told how a clip moves beside the model that makes it, whatever the chat is about, once and never as the
+// motion writer's own rules. One without tools isn't told of models, so is told once the chat has made a clip.
+func TestChatIsToldOnceHowAClipMoves(t *testing.T) {
+	t.Parallel()
+	models := Starts([]Start{{Label: "Images", ID: "i", Name: "I"}, {Label: "Videos", ID: "v", Name: "V", Filming: true}})
+	if !strings.Contains(models, "Videos run on V (model ID v) unless you name another model. "+motion.Alive) {
+		t.Errorf("told %q", models)
+	}
+	for _, c := range []struct {
+		tools, video bool
+		want         int
+	}{{true, false, 1}, {true, true, 1}, {false, false, 0}, {false, true, 1}} {
+		system := About{Models: models, Tools: c.tools, Video: c.video}.Brief().system.Content
+		if got := strings.Count(system, motion.Alive); got != c.want || strings.Contains(system, motion.Natural) {
+			t.Errorf("with tools %v and a clip made %v, told %d times, want %d:\n%s", c.tools, c.video, got, c.want, system)
 		}
 	}
 }

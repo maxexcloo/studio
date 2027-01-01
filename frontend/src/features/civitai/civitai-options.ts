@@ -12,7 +12,7 @@ import { MEDIA_ORDER, MODEL_ORDER } from "./following";
 const NEWEST = "Newest";
 const OLDEST = "Oldest";
 /** Civitai's sorts for each kind of listing in pairs of the most alike, the usual pair first. */
-export const SORTS = {
+const SORTS = {
   models: [
     ["Highest Rated", "Most Liked"],
     ["Most Downloaded", "Most Collected"],
@@ -219,7 +219,7 @@ export const clearFilters = (keys = Object.keys(NO_FILTERS) as Filter[]) =>
 export const scoped = () =>
   view.following || !!(view.creator || view.model || (isMedia() && (view.version || view.post)));
 /** The kind of listing on screen. */
-export const kind = (): Kind => view.tab;
+const kind = (): Kind => view.tab;
 /** Which sorts the listing keeps its own in: Following's are apart from All's. */
 const sorting = () => (view.following ? "followed" : "sorts");
 /** Whether Studio puts the listing in order itself, which takes a sort whose figure Civitai gives. */

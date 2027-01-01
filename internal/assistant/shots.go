@@ -42,7 +42,7 @@ func (s *Service) writeShots(ctx context.Context, a accounts.Account, brief doma
 	if err != nil {
 		return domains.ShotList{}, err
 	}
-	if board.Still, board.Clip, err = s.shotModels(ctx, a, brief); err != nil {
+	if board.Still, board.Clip, plan.Lost, err = s.shotModels(ctx, a, brief, plan.Lost); err != nil {
 		return domains.ShotList{}, err
 	}
 	ctx = asking.WithJob(ctx, "storyboard")
@@ -52,8 +52,9 @@ func (s *Service) writeShots(ctx context.Context, a accounts.Account, brief doma
 }
 
 // shotModels are what a storyboard's writer is told of the models that make its stills and its clips. A
-// model that takes a format of its own gets each clip put into it as it is filmed (Clip).
-func (s *Service) shotModels(ctx context.Context, a accounts.Account, brief domains.ShotBrief) (still, clip string, err error) {
+// model that takes a format of its own gets each clip put into it as it is filmed (Clip). It adds any guide that
+// couldn't be looked up to what was lost.
+func (s *Service) shotModels(ctx context.Context, a accounts.Account, brief domains.ShotBrief, lost []string) (still, clip string, _ []string, err error) {
 	models := s.known(ctx, a)
 	named := func(kind, choice string) string {
 		if choice != "" && !settings.IsSpeed(choice) {
@@ -67,10 +68,20 @@ func (s *Service) shotModels(ctx context.Context, a accounts.Account, brief doma
 	}
 	image, video := named("image", brief.ImageModel), named("video", brief.VideoModel)
 	if still, err = s.aboutModel(ctx, a, models, image, target.GuideRun{Kind: "image"}); err != nil {
-		return "", "", err
+		return "", "", nil, err
 	}
 	clip, err = s.aboutModel(ctx, a, models, video, target.GuideRun{Kind: "video", Opens: true})
-	return still, clip, err
+	if err != nil {
+		return "", "", nil, err
+	}
+	for _, made := range []struct{ kind, model string }{{"image", image}, {"video", video}} {
+		if why, err := s.unguided(ctx, a, models, made.kind, made.model); err != nil {
+			return "", "", nil, err
+		} else if why != "" {
+			lost = append(lost, why)
+		}
+	}
+	return still, clip, lost, nil
 }
 
 // Clip puts a storyboard's shot in its video model's own format for domains.Writer, as Animate does a
