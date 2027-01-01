@@ -11,11 +11,13 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/llm/choosing"
+	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/projects"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/items"
 )
 
@@ -38,8 +40,6 @@ const (
 	// chatLeast liked in one chat a project that carries the chat on.
 	likesLeast = 8
 	chatLeast  = 4
-	// keptLeast of a project's results liked within the snooze propose a brief edit towards them.
-	keptLeast = 6
 	// shownDeclined is how many declined or waiting suggestions the writer is told to keep clear of.
 	shownDeclined = 20
 )
@@ -131,23 +131,39 @@ func (s *Service) Suggest(ctx context.Context, a accounts.Account, _ plugin.None
 	return wire.ProposalList{Proposals: made}, err
 }
 
-// inboxCounts is proposalCounts once stale proposals are gone.
+// inboxCounts are how many proposals wait and how many Dream made today, once stale ones are gone.
 func (s *Service) inboxCounts(ctx context.Context, account int64) (pending, today int, err error) {
+	steering, err := s.Taste().Steering(ctx, account, "")
+	if err != nil {
+		return 0, 0, err
+	}
 	err = s.Store.Write(ctx, func(tx *sql.Tx) (err error) {
 		if err = projects.DropStale(ctx, tx, account); err == nil {
-			pending, today, err = proposalCounts(ctx, tx, account)
+			var shown []wire.Proposal
+			shown, today, err = inboxNow(ctx, tx, account, steering)
+			pending = len(shown)
 		}
 		return err
 	})
 	return pending, today, err
 }
 
-// proposalCounts answers the account's pending proposals and those Dream made today.
-func proposalCounts(ctx context.Context, tx *sql.Tx, account int64) (pending, today int, err error) {
+// inboxNow are the account's waiting proposals, without those its Taste hides (standing), which it couldn't
+// decide to make room, and how many Dream made today.
+func inboxNow(ctx context.Context, tx *sql.Tx, account int64, steering taste.Steering) (waiting []wire.Proposal, today int, err error) {
 	start, _ := core.LocalDay(time.Now())
-	err = tx.QueryRowContext(ctx, `SELECT count(CASE WHEN status='pending' THEN 1 END),count(CASE WHEN created_at>=? AND key!='' THEN 1 END)
-		FROM dream_proposals WHERE account_id=?`, start.UnixMilli(), account).Scan(&pending, &today)
-	return pending, today, err
+	if err = tx.QueryRowContext(ctx, "SELECT count(*) FROM dream_proposals WHERE account_id=? AND created_at>=? AND key!=''", account, start.UnixMilli()).Scan(&today); err != nil {
+		return nil, 0, err
+	}
+	rows, err := tx.QueryContext(ctx, "SELECT "+proposalFields+" FROM dream_proposals WHERE account_id=? AND status='pending'", account)
+	if err != nil {
+		return nil, 0, err
+	}
+	if waiting, err = database.Collect(rows, func(rows *sql.Rows) (wire.Proposal, error) { return scanProposal(rows) }); err != nil {
+		return nil, 0, err
+	}
+	waiting, err = standing(ctx, tx, account, waiting, steering)
+	return waiting, today, err
 }
 
 // proposeBatch adds the proposals Dream finds that aren't snoozed or waiting, within the Inbox's
@@ -157,6 +173,10 @@ func (s *Service) proposeBatch(ctx context.Context, a accounts.Account) ([]wire.
 	if err != nil && !errors.Is(err, choosing.ErrNoModel) {
 		// What the text model didn't write waits for the next batch; the rest go ahead.
 		slog.Warn("Dream's suggestions were cut short", "account", a.ID, "written", len(drafted), "error", err)
+	}
+	steering, err := s.Taste().Steering(ctx, a.ID, "")
+	if err != nil {
+		return nil, err
 	}
 	made := []wire.Proposal{}
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
@@ -172,21 +192,22 @@ func (s *Service) proposeBatch(ctx context.Context, a accounts.Account) ([]wire.
 		if err := projects.DropStale(ctx, tx, a.ID); err != nil {
 			return err
 		}
-		pending, today, err := proposalCounts(ctx, tx, a.ID)
+		waiting, today, err := inboxNow(ctx, tx, a.ID, steering)
 		if err != nil {
 			return err
 		}
 		for _, p := range append(candidates, drafted...) {
-			if pending >= pendingLimit || today >= dailyLimit {
+			if len(waiting) >= pendingLimit || today >= dailyLimit {
 				break
 			}
 			if p.ProjectID != nil {
-				var waiting int
-				if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM dream_proposals WHERE account_id=? AND project_id=? AND status='pending'`,
-					a.ID, *p.ProjectID).Scan(&waiting); err != nil {
-					return err
+				here := 0
+				for _, w := range waiting {
+					if w.ProjectID != nil && *w.ProjectID == *p.ProjectID {
+						here++
+					}
 				}
-				if waiting >= perProject {
+				if here >= perProject {
 					continue
 				}
 			}
@@ -195,8 +216,7 @@ func (s *Service) proposeBatch(ctx context.Context, a accounts.Account) ([]wire.
 				return err
 			}
 			if added {
-				made = append(made, stored)
-				pending++
+				made, waiting = append(made, stored), append(waiting, stored)
 				today++
 			}
 		}

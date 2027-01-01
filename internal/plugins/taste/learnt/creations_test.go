@@ -233,3 +233,43 @@ func TestADreamLikeCountsOnce(t *testing.T) {
 		t.Errorf("each result should count once: %v from %d samples: %v", got, len(samples), err)
 	}
 }
+
+// Writers hear of a model and a LoRA as disliked only where enough results were judged and few of them liked, never
+// for a single discard or for one much used that is liked about as often as not.
+func TestLearntDislikesReachWriters(t *testing.T) {
+	t.Parallel()
+	s, a := service(t)
+	ctx := t.Context()
+	tastetest.Write(t, s.Store, func(tx *sql.Tx) error {
+		for _, rated := range []struct {
+			model, lora string
+			liked, hid  int
+		}{{"sharp", "fine", 20, 2}, {"soft", "rough", 2, 8}, {"once", "single", 0, 1}, {"busy", "usual", 20, 22}} {
+			for i := range rated.liked + rated.hid {
+				verdict := "star"
+				if i >= rated.liked {
+					verdict = "hide"
+				}
+				var id int64
+				if err := tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,origin,verdict)
+					VALUES (?,'image','x',1,1,0,'image/png','a pier',?,?,'dream',?) RETURNING id`, a.ID, rated.model, time.Now().UnixMilli(), verdict).Scan(&id); err != nil {
+					return err
+				}
+				if _, err := tx.ExecContext(ctx, "INSERT INTO media_loras(account_id,media_id,name) VALUES (?,?,?)", a.ID, id, rated.lora); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+	steering, err := s.Steering(ctx, a.ID, "dream")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "Liked models: sharp. Liked LoRAs: fine. Disliked models: soft. Disliked LoRAs: rough."; steering.Learnt != want {
+		t.Errorf("writers are told %q, want %q", steering.Learnt, want)
+	}
+	if phrases := steering.Phrases(); len(phrases) != 0 {
+		t.Errorf("what was learnt became a rule: %q", phrases)
+	}
+}

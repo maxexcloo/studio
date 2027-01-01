@@ -34,12 +34,12 @@ func (s *Service) drafts(ctx context.Context, a accounts.Account) ([]wire.Propos
 // writeDrafts writes the proposals the account's text model makes: brief edits for projects whose
 // reviewed results keep missing, and new projects from themes recurring in liked results.
 func (s *Service) writeDrafts(ctx context.Context, a accounts.Account) ([]wire.Proposal, error) {
-	// A brief edit to ask for: from results that missed the brief, or from those kept.
+	// The results that missed a project's brief, for an edit of it. What was liked lately asks for none, as an edit
+	// towards it would narrow the brief.
 	type miss struct {
 		project wire.Project
 		notes   []string
 		ids     []int64
-		kept    bool
 	}
 	var misses []miss
 	var chat struct {
@@ -116,16 +116,6 @@ func (s *Service) writeDrafts(ctx context.Context, a accounts.Account) ([]wire.P
 			if len(m.ids) >= missLeast {
 				misses = append(misses, m)
 			}
-			kept := miss{project: p, kept: true}
-			if kept.ids, kept.notes, err = pairs(ctx, tx, `SELECT x.id,x.prompt FROM dream_members m JOIN dream_cards c ON c.id=m.card_id
-				JOIN media x ON x.id=m.media_id AND x.deleted_at IS NULL AND x.prompt<>''
-				WHERE c.account_id=? AND c.project_id=? AND m.choice='like' AND c.decided_by='you' AND c.decided_at>?
-				ORDER BY c.decided_at DESC LIMIT 12`, a.ID, p.ID, time.Now().Add(-snooze).UnixMilli()); err != nil {
-				return err
-			}
-			if len(kept.ids) >= keptLeast {
-				misses = append(misses, kept)
-			}
 		}
 		if s.Enabled("chat") {
 			// The chat with the latest liked result that is attached to no project and was not suggested lately.
@@ -174,15 +164,11 @@ func (s *Service) writeDrafts(ctx context.Context, a accounts.Account) ([]wire.P
 	}
 	var out []wire.Proposal
 	for _, m := range misses {
-		key, fallback := "brief", fmt.Sprintf("%d results missed the brief", len(m.ids))
-		if m.kept {
-			key, fallback = "kept", fmt.Sprintf("%d results you liked share something the brief leaves out", len(m.ids))
-		}
 		by, err := s.briefs(ctx, a, m.project)
 		if err != nil {
 			return out, err
 		}
-		reply, err := by.Edit(ctx, m.project.Brief.Lines(), m.notes, m.kept, declined[m.project.ID])
+		reply, err := by.Edit(ctx, m.project.Brief.Lines(), m.notes, declined[m.project.ID])
 		if errors.Is(err, asking.ErrUnusable) {
 			continue
 		}
@@ -205,8 +191,8 @@ func (s *Service) writeDrafts(ctx context.Context, a accounts.Account) ([]wire.P
 			continue
 		}
 		id := m.project.ID
-		out = append(out, wire.Proposal{By: "dream", Kind: "brief", Key: key + ":" + strconv.FormatInt(id, 10) + ":" + reply.Field,
-			Title: "Edit the Brief of " + m.project.Name, Why: truncateWhy(reply.Why, fallback),
+		out = append(out, wire.Proposal{By: "dream", Kind: "brief", Key: "brief:" + strconv.FormatInt(id, 10) + ":" + reply.Field,
+			Title: "Edit the Brief of " + m.project.Name, Why: truncateWhy(reply.Why, fmt.Sprintf("%d results missed the brief", len(m.ids))),
 			ProjectID: &id, Draft: draft, Evidence: m.ids[:min(len(m.ids), 6)]})
 	}
 	if len(chat.ids) >= chatLeast {

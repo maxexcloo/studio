@@ -23,7 +23,7 @@ const placementRemake = 4
 
 // remakable are the sources of the single-image cards Dream remakes with a rewritten prompt; a
 // comparison or a series asks about something that would lose.
-var remakable = []string{"explore", "taste", "steer", "project", "revisit"}
+var remakable = []string{"explore", "taste", "steer", "project", "revisit", "saved"}
 
 // wrong is what a check found plainly wrong with a picture: someone placed as no body could be, and
 // where, or malformed or there twice, and how.

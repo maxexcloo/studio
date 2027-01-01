@@ -76,7 +76,7 @@ func TestAReportNamesItsKinds(t *testing.T) {
 func TestVaryProposalForResultsThatLookAlike(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	db, a := dreamtest.DreamStore(t)
+	db, a := dreamtest.ScreenStore(t)
 	proposals := core.NewScheduler()
 	s := New(&core.Service{Store: db, Core: dreamtest.Tasted(db, nil), Publish: func(int64, string, any) error { return nil }, Scheduler: core.NewScheduler(), Enabled: func(string) bool { return false }, Proposals: &proposals})
 	err := db.Write(ctx, func(tx *sql.Tx) error {
@@ -228,7 +228,7 @@ func seedReef(ctx context.Context, tx *sql.Tx, account int64, reports int) error
 func TestSuggestNow(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	db, a := dreamtest.DreamStore(t)
+	db, a := dreamtest.ScreenStore(t)
 	var published []wire.ProposalChange
 	proposals := core.NewScheduler()
 	s := New(&core.Service{Store: db, Core: dreamtest.Tasted(db, nil), Publish: func(_ int64, event string, value any) error {
