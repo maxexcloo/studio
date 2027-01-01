@@ -65,15 +65,15 @@ func (c Applied) Messages() []radiance.ChatMessage {
 	return []radiance.ChatMessage{{Role: "system", Content: system}, {Role: "user", Content: user}}
 }
 
-// Write is the prompt with the change applied.
-func (c Applied) Write(ctx context.Context, ask ideas.Ask) (string, error) {
-	written, err := asking.Write(asking.WithJob(ctx, "dream"), c.Messages(), ask, func(written *struct{ Prompt string }) string {
+// Write is the prompt with the change applied, and the text model that wrote it.
+func (c Applied) Write(ctx context.Context, ask ideas.Ask) (prompt, by string, err error) {
+	written, by, err := asking.Write(asking.WithJob(ctx, "dream"), c.Messages(), ask, func(written *struct{ Prompt string }) string {
 		if strings.TrimSpace(written.Prompt) != "" && wording.Normalised(written.Prompt) == wording.Normalised(c.Prompt) {
 			return "Your prompt is the source prompt unchanged; apply the change."
 		}
 		return ideas.Standing(&written.Prompt, c.Never)
 	})
-	return written.Prompt, err
+	return written.Prompt, by, err
 }
 
 // Fitted is an image's prompt to put in another model's form, for a fair comparison of the two.
@@ -87,14 +87,14 @@ type Fitted struct {
 }
 
 // Write is the prompt in the model's form: the same subject, pose, clothing, setting, light and framing, less the
-// idioms that harm that model.
-func (f Fitted) Write(ctx context.Context, ask ideas.Ask) (string, error) {
+// idioms that harm that model. by is the text model that wrote it.
+func (f Fitted) Write(ctx context.Context, ask ideas.Ask) (prompt, by string, err error) {
 	goal := "Rewrite the prompt for the image model " + f.Model + " following its prompting guide below. What it shows stays exactly the same, so models are compared fairly; change only its form, and drop wording that conflicts with the guide."
 	system := prompts.Lines(goal, prompts.Data("the prompt"), prompts.Content(f.Explicit),
 		prompts.AmericanEnglish, prompts.JSON(`{"prompt": "<the prompt>"}`), f.Guide)
 	messages := []radiance.ChatMessage{{Role: "system", Content: system}, {Role: "user", Content: prompts.Lines("Prompt: "+f.Prompt, taste.Never(f.Never))}}
-	written, err := asking.Write(asking.WithJob(ctx, "dream"), messages, ask, func(written *struct{ Prompt string }) string {
+	written, by, err := asking.Write(asking.WithJob(ctx, "dream"), messages, ask, func(written *struct{ Prompt string }) string {
 		return ideas.Standing(&written.Prompt, f.Never)
 	})
-	return written.Prompt, err
+	return written.Prompt, by, err
 }

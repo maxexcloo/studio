@@ -104,7 +104,7 @@ func TestWritingGoesDownOneOrder(t *testing.T) {
 					return reply, nil
 				}}
 			w := Writers{Assistant: assistant, Radiance: client, Settings: db.Settings, Models: db.Models}
-			got, err := InOrder(t.Context(), w, accounts.Account{Access: accounts.Access{AllModels: true, Features: map[string]bool{"cloudModels": true}}}, c.request,
+			got, _, err := InOrder(t.Context(), w, accounts.Account{Access: accounts.Access{AllModels: true, Features: map[string]bool{"cloudModels": true}}}, c.request,
 				func(r *struct{ Text string }) string {
 					if r.Text == "" {
 						return "Your reply had no text."

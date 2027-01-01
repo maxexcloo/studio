@@ -22,16 +22,6 @@ var parts = []string{"asking", "choosing", "h3", "prompts", "target", "taste", "
 // one needs of those it is handed.
 var below = []string{"modelnames", "radiance", "remote", "store/accounts", "store/items", "store/listing", "store/models", "store/provenance", "store/settings", "store/statistics", "wording"}
 
-// outside are the files beyond the tree that still write to a text model, with what each asks for and the job it
-// will move here under (#5555, wave 4). Nothing may be added: such work begins in the tree. One that has moved is
-// taken off, as a file listed for nothing fails the test.
-var outside = map[string]string{
-	"assistant/animate.go":   "a clip's prompt from its picture, for motion",
-	"assistant/character.go": "a character, for ideas",
-	"assistant/parts.go":     "a long clip's parts, for motion",
-	"assistant/shots.go":     "a storyboard, for motion",
-}
-
 // carriers send what the tree has made ready, over a connection of their own.
 var carriers = []string{"plugins/cloud"}
 
@@ -145,22 +135,15 @@ func writes(f *ast.File) bool {
 
 func TestOnlyTheTreeWritesToTextModels(t *testing.T) {
 	t.Parallel()
-	still := map[string]bool{}
 	for _, dir := range []string{"../../cmd", ".."} {
 		files(t, dir, func(path string, f *ast.File) {
 			path = strings.TrimPrefix(path, "../")
-			if strings.HasPrefix(path, "llm/") || strings.HasPrefix(path, "radiance/") || slices.ContainsFunc(carriers, func(dir string) bool { return strings.HasPrefix(path, dir+"/") }) || !writes(f) {
+			if strings.HasPrefix(path, "llm/") || strings.HasPrefix(path, "radiance/") || slices.ContainsFunc(carriers, func(dir string) bool { return strings.HasPrefix(path, dir+"/") }) {
 				return
 			}
-			still[path] = true
-			if outside[path] == "" {
+			if writes(f) {
 				t.Errorf("%s writes to a text model, which belongs in internal/llm", path)
 			}
 		})
-	}
-	for path := range outside {
-		if !still[path] {
-			t.Errorf("%s no longer writes to a text model: take it off the list", path)
-		}
 	}
 }

@@ -33,6 +33,8 @@ type SavedPrompt struct {
 	Prompt string
 	Title  string
 	LoRAs  []string
+	// By is the text model that wrote it.
+	By string `json:"-"`
 }
 
 func (s Saved) messages() []radiance.ChatMessage {
@@ -54,7 +56,9 @@ func (s Saved) messages() []radiance.ChatMessage {
 
 // Write writes the prompt.
 func (s Saved) Write(ctx context.Context, ask Ask) (SavedPrompt, error) {
-	return asking.Write(asking.WithJob(ctx, "dream"), s.messages(), ask, func(written *SavedPrompt) string {
+	saved, by, err := asking.Write(asking.WithJob(ctx, "dream"), s.messages(), ask, func(written *SavedPrompt) string {
 		return Standing(&written.Prompt, s.Never)
 	})
+	saved.By = by
+	return saved, err
 }

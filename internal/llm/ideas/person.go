@@ -13,7 +13,11 @@ import (
 )
 
 // Person is a character by name and appearance.
-type Person struct{ Name, Appearance string }
+type Person struct {
+	Name, Appearance string
+	// By is the text model that wrote them.
+	By string `json:"-"`
+}
 
 // NewPerson is a character to name and write the appearance of: from Words about them or, without any, someone new
 // inside what the person likes.
@@ -54,7 +58,7 @@ func (p NewPerson) messages() []radiance.ChatMessage {
 
 // Write names them and writes their appearance: an adult, unlike anyone known.
 func (p NewPerson) Write(ctx context.Context, ask Ask) (Person, error) {
-	return asking.Write(asking.WithJob(ctx, "dream"), p.messages(), ask, func(c *Person) string {
+	person, by, err := asking.Write(asking.WithJob(ctx, "dream"), p.messages(), ask, func(c *Person) string {
 		c.Name, c.Appearance = wording.Line(c.Name, 80), wording.Line(c.Appearance, 1000)
 		switch {
 		case c.Name == "" || c.Appearance == "":
@@ -75,4 +79,6 @@ func (p NewPerson) Write(ctx context.Context, ask Ask) (Person, error) {
 		}
 		return ""
 	})
+	person.By = by
+	return person, err
 }

@@ -61,5 +61,6 @@ func (r Reader) Board(ctx context.Context, b Board) (Look, error) {
 	if len(b.Images) == 0 {
 		seeing = nil
 	}
-	return choosing.InOrder(ctx, r.Texts, r.Account, choosing.Request{Seeing: seeing, Blind: blind}, check)
+	answer, _, err := choosing.InOrder(ctx, r.Texts, r.Account, choosing.Request{Seeing: seeing, Blind: blind}, check)
+	return answer, err
 }

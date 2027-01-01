@@ -25,7 +25,7 @@ func TestWriteTakesOnlyTheCheckedAnswer(t *testing.T) {
 		asked = append(asked, messages[len(messages)-1].Content)
 		return replies[len(asked)-1], nil
 	}
-	written, err := Write(t.Context(), []radiance.ChatMessage{{Role: "user", Content: "Write."}}, ask, func(w *struct{ Prompt string }) string {
+	written, _, err := Write(t.Context(), []radiance.ChatMessage{{Role: "user", Content: "Write."}}, ask, func(w *struct{ Prompt string }) string {
 		if w.Prompt == "" {
 			return "Your reply had no prompt."
 		}
@@ -35,7 +35,7 @@ func TestWriteTakesOnlyTheCheckedAnswer(t *testing.T) {
 		t.Fatalf("a reply leading with planning should be asked again and only its prompt kept: %q %v %q", written.Prompt, err, asked)
 	}
 
-	_, err = Write(t.Context(), nil, func(context.Context, []radiance.ChatMessage) (string, error) { return replies[0], nil },
+	_, _, err = Write(t.Context(), nil, func(context.Context, []radiance.ChatMessage) (string, error) { return replies[0], nil },
 		func(*struct{ Prompt string }) string { return "" })
 	if !errors.Is(err, ErrUnusable) {
 		t.Fatalf("two replies without an answer should be unusable: %v", err)
@@ -69,7 +69,7 @@ func TestFitAppliesCloudHintsWithoutBreakingLocalModels(t *testing.T) {
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
 	t.Cleanup(func() { slog.SetDefault(prev) })
 
-	_, err := Write(t.Context(), nil, func(ctx context.Context, _ []radiance.ChatMessage) (string, error) {
+	_, _, err := Write(t.Context(), nil, func(ctx context.Context, _ []radiance.ChatMessage) (string, error) {
 		c := FitTo(ctx, []radiance.Model{cloudAlias, localPlain}, cloudAlias.ID)
 		if ReasoningEffort(c) != "none" || ReplyFormat(c) == nil {
 			t.Errorf("cloud alias should get reasoning_effort=none and json_object format")
@@ -100,27 +100,28 @@ func TestFitAppliesCloudHintsWithoutBreakingLocalModels(t *testing.T) {
 
 func TestWritersNamesTheModelThatAnswered(t *testing.T) {
 	t.Parallel()
-	ctx, outer := WithWriters(t.Context())
-	say := func(ctx context.Context, model string, replies ...string) {
+	ctx, writers := WithWriters(t.Context())
+	say := func(model string, replies ...string) {
 		t.Helper()
-		if _, err := Write(ctx, nil, func(ctx context.Context, _ []radiance.ChatMessage) (string, error) {
+		_, by, err := Write(ctx, nil, func(ctx context.Context, _ []radiance.ChatMessage) (string, error) {
 			NoteWriter(ctx, "asked")
 			NoteWriter(ctx, model)
 			reply := replies[0]
 			replies = replies[1:]
 			return reply, nil
-		}, func(*struct{ Text string }) string { return "" }); err != nil {
+		}, func(*struct{ Text string }) string { return "" })
+		if err != nil {
 			t.Fatal(err)
 		}
+		if by != model {
+			t.Errorf("the answer was by %q, not %q", by, model)
+		}
 	}
-	say(ctx, "first", `{"text":"a"}`)
-	inner, writers := WithWriters(ctx)
-	say(inner, "second", "no answer", `{"text":"b"}`)
-	if got := writers.All(); len(got) != 1 || got[0] != "second" || writers.Last() != "second" {
-		t.Errorf("the second call was answered by %v", got)
-	}
-	if got := outer.All(); len(got) != 2 || got[0] != "first" || got[1] != "second" {
-		t.Errorf("both calls were answered by %v", got)
+	say("first", `{"text":"a"}`)
+	say("second", "no answer", `{"text":"b"}`)
+	say("first", `{"text":"c"}`)
+	if got := writers.All(); len(got) != 2 || got[0] != "first" || got[1] != "second" {
+		t.Errorf("the calls were answered by %v", got)
 	}
 }
 
@@ -147,7 +148,7 @@ func TestWriteKeepsAUsableAnswerPastItsDeadline(t *testing.T) {
 	} {
 		ctx, cancel := c.limit(t.Context())
 		asks := 0
-		got, err := Write(ctx, nil, func(ctx context.Context, _ []radiance.ChatMessage) (string, error) {
+		got, _, err := Write(ctx, nil, func(ctx context.Context, _ []radiance.ChatMessage) (string, error) {
 			if asks++; asks == 1 {
 				return `{"prompt":"a gull"}`, nil
 			}

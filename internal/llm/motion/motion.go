@@ -485,7 +485,9 @@ type Written struct {
 	// Unasked is what the writer says its prompt has that nothing asked for or allowed: a cut or an unseen voice.
 	Unasked events `json:"unasked,omitempty"`
 	// Open is the writer's word that the person's instruction leaves what happens open.
-	Open   answer `json:"open,omitempty"`
+	Open answer `json:"open,omitempty"`
+	// By is the text model that wrote it.
+	By     string `json:"-"`
 	usable bool
 	// faulted is a prompt found to have more wrong with it than what it leaves out.
 	faulted bool

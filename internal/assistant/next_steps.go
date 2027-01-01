@@ -114,7 +114,7 @@ func (s *Service) writeNextSteps(ctx context.Context, a accounts.Account, item i
 	}
 	// A preload keeps to the cloud, but where the away model writes, which may load.
 	menu.CloudOnly = cloudOnly && !s.away(ctx)
-	list, err := s.suggester(a, model).Next(ctx, menu)
+	list, by, err := s.suggester(a, model).Next(ctx, menu)
 	if err != nil {
 		return Draft{}, err
 	}
@@ -128,6 +128,7 @@ func (s *Service) writeNextSteps(ctx context.Context, a accounts.Account, item i
 		draft.Steps = list
 	}
 	s.keep(ctx, key, draft, gen, steadyContext(combinedContext))
+	draft.by = by
 	return draft, nil
 }
 

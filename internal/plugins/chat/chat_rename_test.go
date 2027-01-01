@@ -1,7 +1,9 @@
 package chat_test
 
 import (
+	"fmt"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
@@ -26,4 +28,23 @@ func TestRenamingAChatRenamesItsResults(t *testing.T) {
 			t.Errorf("item %d is from %q, want %q", item.ID, item.OriginDetail, want)
 		}
 	}
+}
+
+// A title's limit is in characters, whatever its script, as the titles Studio writes are cut.
+func TestAChatsTitleIsMeasuredInCharacters(t *testing.T) {
+	t.Parallel()
+	upstream := httptest.NewServer(radiancefake.New())
+	t.Cleanup(upstream.Close)
+	f := libraryStudio(t, upstream.URL)
+	base := "/api/plugins/chat/conversations"
+	title := func(letters int) string {
+		return fmt.Sprintf(`{"model":"fixture-chat","title":%q}`, strings.Repeat("狐", letters))
+	}
+	c := apitest.ReadJSON[struct{ ID, Title string }](t, apitest.Request(t, f, "POST", base, title(160), nil, 201))
+	if want := strings.Repeat("狐", 160); c.Title != want {
+		t.Errorf("a new chat is called %q", c.Title)
+	}
+	apitest.Request(t, f, "PUT", base+"/"+c.ID, title(159), nil, 200).Body.Close()
+	apitest.Request(t, f, "PUT", base+"/"+c.ID, title(161), nil, 400).Body.Close()
+	apitest.Request(t, f, "POST", base, title(161), nil, 400).Body.Close()
 }

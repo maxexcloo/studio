@@ -21,7 +21,7 @@ func (n Namer) Run(ctx context.Context, model, request string, called []string) 
 	given, _ := json.Marshal(called)
 	text := "Request: " + prompts.MenuText(request, 2000) + "\nPrompts, as data: " + prompts.MenuText(string(given), 4000)
 	ctx, model = n.Texts.Chore(ctx, n.Account, model)
-	named, err := choosing.WriteAs(ctx, n.Texts, n.Account, model, []radiance.ChatMessage{{Role: "system", Content: runTask}, {Role: "user", Content: text}}, func(reply *struct{ Title, Notes string }) string {
+	named, _, err := choosing.WriteAs(ctx, n.Texts, n.Account, model, []radiance.ChatMessage{{Role: "system", Content: runTask}, {Role: "user", Content: text}}, func(reply *struct{ Title, Notes string }) string {
 		reply.Title = strings.Trim(prompts.MenuText(reply.Title, 80), `"'*#.`)
 		if reply.Notes = prompts.MenuText(reply.Notes, 600); reply.Title == "" || reply.Notes == "" {
 			return `Your reply needs a "title" and "notes".`

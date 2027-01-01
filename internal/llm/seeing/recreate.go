@@ -42,6 +42,8 @@ type Pick struct {
 type Recreated struct {
 	Prompt, Negative string
 	LoRAs            []Pick
+	// By is the text model that wrote it.
+	By string
 }
 
 // Recreate writes the prompt, negative prompt and LoRAs that recreate a described image or video on a model, in the
@@ -92,11 +94,11 @@ func (by Reader) Recreate(ctx context.Context, r Recreation) (Recreated, error) 
 		}
 		return r.Unwanted(parsed.Prompt)
 	}
-	written, err := choosing.InOrder(ctx, by.Texts, by.Account, choosing.Request{Blind: prompts.Written(by.Account, instruction, r.Description)}, check)
+	written, wrote, err := choosing.InOrder(ctx, by.Texts, by.Account, choosing.Request{Blind: prompts.Written(by.Account, instruction, r.Description)}, check)
 	if err != nil {
 		return Recreated{}, err
 	}
-	out := Recreated{Prompt: strings.TrimSpace(written.Prompt), LoRAs: written.LoRAs}
+	out := Recreated{Prompt: strings.TrimSpace(written.Prompt), LoRAs: written.LoRAs, By: wrote}
 	if r.Negative {
 		out.Negative = prompts.MenuText(written.Negative, 600)
 	}

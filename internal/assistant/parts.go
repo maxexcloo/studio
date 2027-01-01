@@ -4,14 +4,12 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"fmt"
 	"log/slog"
 	"slices"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/library/guides"
 	"github.com/maxexcloo/studio/internal/llm/asking"
-	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/h3"
 	"github.com/maxexcloo/studio/internal/llm/motion"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
@@ -22,7 +20,6 @@ import (
 	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
-	"github.com/maxexcloo/studio/internal/wording"
 )
 
 // prepare settles a job's enhancement, and says whether a text model can write a long clip's parts.
@@ -51,8 +48,9 @@ func (s *Service) expand(ctx context.Context, a accounts.Account, job *jobs.Job,
 	if len(parts) == 0 || parts[0].Prompt != "" {
 		return nil
 	}
-	ctx, writers := asking.WithWriters(guides.Following(ctx, job.FollowsGuides()))
-	if err := s.writeParts(ctx, a, *job, params, parts); err != nil {
+	ctx = guides.Following(ctx, job.FollowsGuides())
+	by, err := s.writeParts(ctx, a, *job, params, parts)
+	if err != nil {
 		if ctx.Err() != nil {
 			return err
 		}
@@ -60,7 +58,7 @@ func (s *Service) expand(ctx context.Context, a accounts.Account, job *jobs.Job,
 		return nil
 	}
 	jobrequest.SetClipParts(params, parts)
-	prompthistory.Note(job, params, provenance.StepParts, writers.Last(), "")
+	prompthistory.Note(job, params, provenance.StepParts, by, "")
 	return nil
 }
 
@@ -191,9 +189,9 @@ func (s *Service) adapted(ctx context.Context, a accounts.Account, models []radi
 	key := enhanceKey{account: a.ID, run: job.RewriteRun(), model: strings.Join(b.Guides, "\x00"), prompt: prompt,
 		clip: clipKey{prompting, b.Audio, b.Seconds, mediaID(b.Opening), mediaID(b.Closing)}}
 	return s.enhanced.once(ctx, key, func() (enhancement, error) {
-		ctx, writers := asking.WithWriters(asking.WithUncensored(asking.WithJob(ctx, "motion"), a.Access.Features["uncensoredModels"]))
-		written, err := choosing.WriteAs(ctx, s.Texts(), a, writer, b.Adapt(prompt), b.CheckAdapted)
-		return enhancement{prompt: written.Prompt, model: writers.Last()}, err
+		ctx := asking.WithUncensored(asking.WithJob(ctx, "motion"), a.Access.Features["uncensoredModels"])
+		written, err := b.Rewrite(ctx, prompt, s.Texts().Asking(ctx, a, writer))
+		return enhancement{prompt: written.Prompt, model: written.By}, err
 	})
 }
 
@@ -205,75 +203,58 @@ func mediaID(item *items.Media) int64 {
 }
 
 // writeParts shares a long clip's prompt out between its parts, in turn, so each carries on from
-// what the one before showed.
-func (s *Service) writeParts(ctx context.Context, a accounts.Account, job jobs.Job, params map[string]json.RawMessage, parts []jobrequest.ClipPart) error {
+// what the one before showed. by is the text model that wrote the last.
+func (s *Service) writeParts(ctx context.Context, a accounts.Account, job jobs.Job, params map[string]json.RawMessage, parts []jobrequest.ClipPart) (by string, err error) {
 	var whole string
 	if err := json.Unmarshal(params["prompt"], &whole); err != nil {
-		return err
+		return "", err
 	}
 	writer, err := s.Texts().TextModel(ctx, a, "")
 	if err != nil {
-		return err
+		return "", err
 	}
 	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
 	if err != nil {
-		return err
+		return "", err
 	}
 	video, err := s.Generation(ctx, models, job.Model)
 	if err != nil {
-		return err
+		return "", err
 	}
 	prompting, err := s.Store.Models.Prompting(ctx, radiance.Kin(models, job.Model))
 	if err != nil {
-		return err
+		return "", err
 	}
 	brief := motion.Brief{Model: job.Model, Prompting: prompting, Audio: video.Audio, Explicit: a.Access.Features["uncensoredModels"]}
 	if brief.Guides, err = s.Guides(ctx, a, models, job.Model); err != nil {
-		return err
+		return "", err
 	}
 	if brief.Never, err = s.neverBut(ctx, a.ID, whole); err != nil {
-		return err
+		return "", err
 	}
 	opening, closing, err := s.partFrames(ctx, a.ID, job)
 	if err != nil {
-		return err
+		return "", err
 	}
 	ctx = asking.WithUncensored(asking.WithJob(ctx, "motion"), a.Access.Features["uncensoredModels"])
 	for i := range parts {
 		b := brief
-		b.Seconds, b.Opening, b.Scene = parts[i].Seconds, opening, whole
+		b.Seconds, b.Opening = parts[i].Seconds, opening
+		part := motion.Part{At: i, Of: len(parts), Whole: whole}
 		if i > 0 {
-			b.Opening = &items.Media{Kind: "video", Prompt: parts[i-1].Prompt}
+			part.Before = parts[i-1].Prompt
+			b.Opening = &items.Media{Kind: "video", Prompt: part.Before}
 		}
 		if i == len(parts)-1 {
 			b.Closing = closing
 		}
-		b.Theme = partTheme(whole, i, len(parts))
-		written, err := choosing.WriteAs(ctx, s.Texts(), a, writer, b.Messages(), func(w *motion.Written) string {
-			if problem := b.Check(w); problem != "" {
-				return problem
-			}
-			if i > 0 && wording.Overlap(h3.Descriptive(w.Prompt), h3.Descriptive(parts[i-1].Prompt), "") >= wording.Same {
-				return "Your prompt repeats the part before; carry on from its last frame into what happens next."
-			}
-			return ""
-		})
+		written, err := b.WritePart(ctx, part, s.Texts().Asking(ctx, a, writer))
 		if err != nil {
-			return err
+			return "", err
 		}
-		parts[i].Prompt = written.Prompt
+		parts[i].Prompt, by = written.Prompt, written.By
 	}
-	return nil
-}
-
-func partTheme(whole string, i, n int) string {
-	share := "Leave everything later for the parts after it, and end mid-action rather than on a finish."
-	if i == n-1 {
-		share = "Everything before it has already happened in the earlier parts: bring the clip to its end."
-	} else if i > 0 {
-		share = "Everything before it has already happened in the earlier parts. " + share
-	}
-	return fmt.Sprintf("This is part %d of %d of one longer clip, made in order and joined without a gap. Share the whole clip below out evenly between the parts, in order, and write only this part's share. %s Keep the people, outfits, voices, place, light, style and way of filming the whole clip has, naming them again in the same words.\nThe whole clip: %s", i+1, n, share, whole)
+	return by, nil
 }
 
 // partFrames are what a long clip opens and ends on: the clip it extends or its start picture, and

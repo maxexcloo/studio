@@ -1,6 +1,7 @@
 package storyboard_test
 
 import (
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
@@ -105,6 +106,15 @@ func TestAStoryboardIsWrittenEditedAndKept(t *testing.T) {
 	if wrote.Title != "Harbor at Dawn" || wrote.Writing || len(wrote.Shots) != 3 || wrote.Shots[0].Seconds != 4 || wrote.Shots[0].Camera == "" ||
 		len(wrote.Shots[0].Characters) != 1 || wrote.Shots[0].Characters[0].ID != mara.ID || len(wrote.Shots[1].Characters) != 0 {
 		t.Fatalf("written: %+v", wrote)
+	}
+	var history string
+	if err := f.DB.Read(t.Context(), func(tx *sql.Tx) error {
+		return tx.QueryRow("SELECT group_concat(history) FROM storyboard_shots").Scan(&history)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Count(history, `"step":"written","model":"`+radiancefake.ChatModel+`"`); got != 3 {
+		t.Errorf("%d of 3 shots say which model wrote them: %s", got, history)
 	}
 	// Writing again takes the place of its shots only when asked to.
 	apitest.Request(t, f, "POST", path+"/write", `{}`, nil, 409).Body.Close()

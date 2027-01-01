@@ -13,7 +13,6 @@ import (
 	"github.com/maxexcloo/studio/internal/library/guides"
 	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/library/templates"
-	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/motion"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
@@ -459,12 +458,11 @@ func (s *Service) rewrite(ctx context.Context, a accounts.Account, job *jobs.Job
 	for _, ref := range job.References {
 		input.ReferenceIDs, input.roles = append(input.ReferenceIDs, ref.ID), append(input.roles, ref.Role)
 	}
-	ctx, writers := asking.WithWriters(ctx)
 	draft, err := s.Assist(ctx, a, input)
 	if err != nil {
 		return enhancement{}, err
 	}
-	out := enhancement{prompt: strings.TrimSpace(draft.Text), negative: draft.Negative, model: writers.Last(), guide: draft.Guide}
+	out := enhancement{prompt: strings.TrimSpace(draft.Text), negative: draft.Negative, model: draft.by, guide: draft.Guide}
 	if out.prompt == "" {
 		return enhancement{}, ErrReply
 	}
@@ -488,7 +486,7 @@ func (s *Service) negativeOnly(ctx context.Context, a accounts.Account, input In
 	}
 	written, err := s.Assist(ctx, a, Input{Action: "negative", Model: input.Model, Prompt: input.Prompt, GenerationModel: input.GenerationModel,
 		Context: input.Context, LoRAs: input.LoRAs, ReferenceIDs: input.ReferenceIDs})
-	out.Negative = written.Text
+	out.Negative, out.by = written.Text, written.by
 	return out, err
 }
 

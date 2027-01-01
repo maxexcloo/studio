@@ -53,7 +53,7 @@ func (s *Service) WriteSaved(ctx context.Context, a accounts.Account, c *wire.Ca
 	if err := json.Unmarshal(c.Inputs, &in); err != nil {
 		return err
 	}
-	c.Prompt = core.TrimPrompt(written.Prompt)
+	c.Prompt, c.By = core.TrimPrompt(written.Prompt), written.By
 	in.Title, in.Guides = wording.Line(written.Title, 80), []string{named}
 	if stack := chosen(w.Offered, w.Known, written.LoRAs, written.Prompt); len(stack) > 0 {
 		if in.Params == nil {

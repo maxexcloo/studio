@@ -96,7 +96,7 @@ func (c *Clip) Idea(ctx context.Context, compiler func(ideas.Ask) ideas.Compiler
 
 // Write writes the clip's prompt from its brief.
 func (c *Clip) Write(ctx context.Context) (Written, error) {
-	return asking.Write(asking.WithJob(ctx, "motion"), c.Brief.Messages(), c.ask, c.check)
+	return written(asking.Write(asking.WithJob(ctx, "motion"), c.Brief.Messages(), c.ask, c.check))
 }
 
 // ask sends the clip's messages with its picture to a model that sees, and otherwise as they are to the text model.
@@ -150,5 +150,5 @@ func (c *Clip) check(written *Written) string {
 // Fit writes prompt, written for another model, in the form of the brief's own (Adapt).
 func (b Brief) Fit(ctx context.Context, prompt string, ask ideas.Ask) (Written, error) {
 	messages := b.Adapt(prompt)
-	return asking.Write(asking.WithJob(ctx, "dream"), messages, ask, b.CheckAdapted)
+	return written(asking.Write(asking.WithJob(ctx, "dream"), messages, ask, b.CheckAdapted))
 }

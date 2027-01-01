@@ -201,9 +201,9 @@ func (c Compiler) Name(ctx context.Context, b Brief, n int) (Candidates, error) 
 		plan.Lost = append(plan.Lost, lost)
 	}
 	asked := several(n)
-	ctx, writers := asking.WithWriters(asking.WithJob(ctx, "ideas"))
+	ctx = asking.WithJob(ctx, "ideas")
 	var usable []string
-	reply, err := asking.Write(asking.WithPrompts(ctx, asked), b.messages(asked, plan.Overused), c.Ask, func(reply *named) string {
+	reply, by, err := asking.Write(asking.WithPrompts(ctx, asked), b.messages(asked, plan.Overused), c.Ask, func(reply *named) string {
 		why := ""
 		for _, idea := range reply.Ideas {
 			idea = wording.Line(idea, ideaRunes)
@@ -228,7 +228,7 @@ func (c Compiler) Name(ctx context.Context, b Brief, n int) (Candidates, error) 
 	if err != nil {
 		return Candidates{}, err
 	}
-	plan.Given, plan.Writer, plan.Listed = len(usable), writers.Last(), reply.Listed && !b.Whole
+	plan.Given, plan.Writer, plan.Listed = len(usable), by, reply.Listed && !b.Whole
 	if plan.Listed {
 		most := max(n, b.Most)
 		if len(usable) > most {

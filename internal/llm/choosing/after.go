@@ -31,12 +31,12 @@ func AfterTurn[T any](ctx context.Context, w Writers, a accounts.Account, model 
 		if err == nil || ctx.Err() != nil || errors.Is(err, radiance.ErrRefused) {
 			return err
 		}
-		if _, cloudErr := asking.Write(ctx, messages, w.AskCloud, check); cloudErr == nil {
+		if _, _, cloudErr := asking.Write(ctx, messages, w.AskCloud, check); cloudErr == nil {
 			return nil
 		}
 		return err
 	}
-	_, err := asking.Write(ctx, messages, w.AskCloud, check)
+	_, _, err := asking.Write(ctx, messages, w.AskCloud, check)
 	if errors.Is(err, ErrCloudOut) {
 		return afterTurnLocal(ctx, w, a, model, messages, check, h)
 	}
@@ -51,7 +51,7 @@ func afterTurnLocal[T any](ctx context.Context, w Writers, a accounts.Account, c
 		if model, err = w.LocalModel(ctx, a, conversation); err != nil {
 			break
 		}
-		if _, err = WriteAs(ctx, w, a, model, messages, check); err == nil || h.Wait(ctx, start, err) != nil {
+		if _, _, err = WriteAs(ctx, w, a, model, messages, check); err == nil || h.Wait(ctx, start, err) != nil {
 			break
 		}
 	}
