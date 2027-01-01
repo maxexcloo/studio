@@ -263,7 +263,7 @@ export function RadianceStep(props: StepProps) {
           >
             <TextLink
               class="text-sm text-muted"
-              href="https://codeberg.org/StillDeadcode/radiance"
+              href="https://radiance.stilldeadco.de/"
               target="_blank"
               rel="noreferrer"
             >
