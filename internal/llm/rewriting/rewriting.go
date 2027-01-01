@@ -27,7 +27,7 @@ type Writer struct {
 }
 
 // written asks w until check has nothing against its reply.
-func written[T any](ctx context.Context, w Writer, messages []radiance.ChatMessage, check func(*T) string) (T, error) {
+func written[T any](ctx context.Context, w Writer, messages []radiance.ChatMessage, check func(*T) string) (answer T, by string, err error) {
 	return choosing.WriteAs(ctx, w.Texts, w.Account, w.Model, messages, check)
 }
 
@@ -221,7 +221,11 @@ func (r Request) form(prompt string) string {
 }
 
 // Written is a prompt as it was rewritten, with the negative prompt written beside it, if any.
-type Written struct{ Prompt, Negative string }
+type Written struct {
+	Prompt, Negative string
+	// By is the text model that wrote it.
+	By string
+}
 
 // reply is a writer's reply of one prompt.
 type reply struct {
@@ -244,7 +248,7 @@ func (w Writer) Prompt(ctx context.Context, r Request) (Written, error) {
 	}
 	messages := prompts.Written(w.Account, instructions[r.Task]+r.rules(), text)
 	messages[1].Images = r.Images
-	out, err := written(ctx, w, messages, func(reply *reply) string {
+	out, by, err := written(ctx, w, messages, func(reply *reply) string {
 		prompt := strings.TrimSpace(reply.Text)
 		if prompt == "" {
 			return `Your reply had no "text".`
@@ -267,5 +271,5 @@ func (w Writer) Prompt(ctx context.Context, r Request) (Written, error) {
 		return Written{}, err
 	}
 	// The reply used may be the first of two.
-	return Written{strings.TrimSpace(out.Text), strings.TrimSpace(out.Negative)}, nil
+	return Written{Prompt: strings.TrimSpace(out.Text), Negative: strings.TrimSpace(out.Negative), By: by}, nil
 }

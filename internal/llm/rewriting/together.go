@@ -41,7 +41,7 @@ func (w Writer) Together(ctx context.Context, r Request) ([]Written, error) {
 	}
 	messages := prompts.Written(w.Account, prompts.Lines(rewriteTask, prompts.Craft, togetherTask)+rules+r.Asked+"\n"+reply, listed(r.Together))
 	messages[1].Images = r.Images
-	made, err := written(ctx, w, messages, func(reply *together) string {
+	made, by, err := written(ctx, w, messages, func(reply *together) string {
 		if len(reply.Prompts) != len(r.Together) {
 			return fmt.Sprintf(`Your reply's "prompts" should hold %d prompts, one for each given.`, len(r.Together))
 		}
@@ -78,14 +78,14 @@ func (w Writer) Together(ctx context.Context, r Request) ([]Written, error) {
 	// The reply used may be the first of two.
 	var out []Written
 	for _, p := range made.Prompts {
-		out = append(out, Written{Prompt: p.Text, Negative: p.Negative})
+		out = append(out, Written{Prompt: p.Text, Negative: p.Negative, By: by})
 	}
 	return out, nil
 }
 
 // Negatives writes a negative prompt for each of r's prompts in one reply, leaving the prompts as they are.
 func (w Writer) Negatives(ctx context.Context, r Request) ([]Written, error) {
-	made, err := written(ctx, w, prompts.Written(w.Account, negativesTask+prompts.Beside(r.LoRAs, r.References, r.Context)+r.Steering+r.Asked, listed(r.Together)), func(reply *struct{ Negatives []string }) string {
+	made, by, err := written(ctx, w, prompts.Written(w.Account, negativesTask+prompts.Beside(r.LoRAs, r.References, r.Context)+r.Steering+r.Asked, listed(r.Together)), func(reply *struct{ Negatives []string }) string {
 		if len(reply.Negatives) != len(r.Together) {
 			return fmt.Sprintf(`Your reply's "negatives" should hold %d negative prompts, one for each prompt given.`, len(r.Together))
 		}
@@ -101,7 +101,7 @@ func (w Writer) Negatives(ctx context.Context, r Request) ([]Written, error) {
 	}
 	var out []Written
 	for i, negative := range made.Negatives {
-		out = append(out, Written{Prompt: r.Together[i], Negative: negative})
+		out = append(out, Written{Prompt: r.Together[i], Negative: negative, By: by})
 	}
 	return out, nil
 }

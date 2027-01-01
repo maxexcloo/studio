@@ -16,7 +16,6 @@ import (
 	libraryloras "github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/library/templates"
 	"github.com/maxexcloo/studio/internal/llm/asking"
-	"github.com/maxexcloo/studio/internal/llm/choosing"
 	"github.com/maxexcloo/studio/internal/llm/h3"
 	"github.com/maxexcloo/studio/internal/llm/ideas"
 	"github.com/maxexcloo/studio/internal/llm/motion"
@@ -39,9 +38,6 @@ const recentMotionCount = 10
 
 // customTheme lets the person's instruction decide what happens.
 const customTheme = "custom"
-
-// directedTheme leads the person's own instruction.
-const directedTheme = "Custom: the person's instruction. What it says happens does, with what is in the frame, bringing in only what it names, and the beats, camera and any sound are built around it. Where it only says how the clip is filmed or heard, what happens is yours to choose.\nInstruction: "
 
 const maxModifiers = 3
 
@@ -189,7 +185,7 @@ func (s *Service) animateBrief(ctx context.Context, a accounts.Account, models [
 		if strings.TrimSpace(input.Instruction) == "" {
 			return brief, fmt.Errorf("%w: describe what should happen", ErrInput)
 		}
-		brief.Directed, brief.Theme = true, directedTheme+input.Instruction
+		brief.Directed, brief.Theme = true, motion.Directed(input.Instruction)
 	default:
 		style, err := s.style(ctx, a, "animate", theme)
 		if err != nil {
@@ -222,7 +218,7 @@ func (s *Service) animateBrief(ctx context.Context, a accounts.Account, models [
 			brief.Recent = s.recentMotions(ctx, a.ID)
 		}
 		if input.Instruction != "" {
-			brief.Theme += "\nThe person adds: " + input.Instruction
+			brief.Theme += motion.Added(input.Instruction)
 		}
 	}
 	var kept []templates.Template
@@ -302,7 +298,7 @@ func (s *Service) combineContext(ctx context.Context, account int64, item items.
 	if item.Kind == "image" && item.ParentID != nil {
 		if parent, err := s.Store.Items.Media(ctx, account, *item.ParentID); err == nil && parent.Kind == "video" {
 			if desc, _, err := s.recreation(ctx, parent.ID, ""); err == nil && strings.TrimSpace(desc) != "" {
-				cue := "Recreate the motion, camera movement, pacing and mood of this reference clip:\n" + strings.TrimSpace(desc)
+				cue := motion.Remade(desc)
 				if origin == "" {
 					origin = cue
 				} else {
@@ -393,24 +389,7 @@ func (s *Service) clipIdeas(ctx context.Context, a accounts.Account, b animateBr
 
 // writeMotion writes the prompt of a clip that openOn readied.
 func (s *Service) writeMotion(ctx context.Context, a accounts.Account, b animateBrief) (motion.Written, error) {
-	item := *b.Opening
-	messages := b.Messages()
-	messages[1].Images = b.images
-	written, err := choosing.WriteAs(ctx, s.Texts(), a, b.writerModel, messages, func(w *motion.Written) string {
-		problem := b.Check(w)
-		if w.Usable() && item.Kind == "video" && item.Prompt != "" {
-			const repeats = "Your prompt repeats the previous clip's action; advance from the final frame into a new beat and camera move instead of replaying it."
-			got, prev := h3.Descriptive(w.Prompt), h3.Descriptive(item.Prompt)
-			if strings.EqualFold(strings.Join(strings.Fields(got), " "), strings.Join(strings.Fields(prev), " ")) {
-				return w.Refuse(repeats)
-			}
-			if wording.Overlap(got, prev, "") >= wording.Repeating {
-				problem = w.Fault(problem, repeats)
-			}
-		}
-		return problem
-	})
-	return written, err
+	return b.Write(ctx, b.images, s.Texts().Asking(ctx, a, b.writerModel))
 }
 
 // wantedMotion refuses what an assistant wrote of a clip where it names what Taste never includes, but for what
@@ -608,7 +587,6 @@ func (s *Service) Animate(ctx context.Context, a accounts.Account, input Animate
 				wg.Go(func() {
 					slots <- struct{}{}
 					defer func() { <-slots }()
-					ctx, writers := asking.WithWriters(ctx)
 					written, err := s.writeMotion(ctx, a, takeBrief)
 					if err == nil && bool(written.Open) {
 						// What happens is open after all, so it is chosen as any other clip's is.
@@ -629,7 +607,7 @@ func (s *Service) Animate(ctx context.Context, a accounts.Account, input Animate
 						failed(draft, err)
 						return
 					}
-					draft.Prompt, draft.Writer = written.Prompt, writers.Last()
+					draft.Prompt, draft.Writer = written.Prompt, written.By
 					step := provenance.PromptStep{Step: provenance.StepWritten, Model: draft.Writer, Detail: detail, Prompt: draft.Prompt}
 					if len(draft.Steps) > 0 {
 						written.Note(&draft.Steps[0])

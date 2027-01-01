@@ -62,6 +62,7 @@ func (s *Service) vary(ctx context.Context, a accounts.Account, input Input, mod
 	for _, idea := range made {
 		draft.Variations = append(draft.Variations, idea.Prompt)
 		draft.VariationSteps = append(draft.VariationSteps, idea.Steps)
+		draft.by = idea.Steps[len(idea.Steps)-1].Model
 	}
 	return draft, err
 }

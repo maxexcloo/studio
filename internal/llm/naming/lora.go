@@ -124,7 +124,7 @@ func (s *Records) LoRA(ctx context.Context, l LoRA, waiting bool) (Details, erro
 		return reply, err
 	}
 	unknown := false
-	return asking.Write(ctx, []radiance.ChatMessage{{Role: "user", Content: instruction}}, ask, func(r *Details) string {
+	details, _, err := asking.Write(ctx, []radiance.ChatMessage{{Role: "user", Content: instruction}}, ask, func(r *Details) string {
 		r.Name, r.Description = strings.TrimSpace(r.Name), strings.TrimSuffix(strings.TrimSpace(r.Description), ".")
 		if r.Role != "" && !slices.Contains(l.Roles, r.Role) {
 			// Named twice, an unknown role goes and the rest of the answer stands.
@@ -137,4 +137,5 @@ func (s *Records) LoRA(ctx context.Context, l LoRA, waiting bool) (Details, erro
 		}
 		return ""
 	})
+	return details, err
 }

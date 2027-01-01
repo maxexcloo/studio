@@ -126,7 +126,6 @@ func (s *Service) WriteSaved(ctx context.Context, a accounts.Account, c *wire.Ca
 		return err
 	}
 	in.Offered, in.Params = learn.Names(offered), savedShape(c, *in.Saved, item.Shape, m.Cards[in.Model])
-	ctx, writers := asking.WithWriters(ctx)
 	w := writer.Writing{Kind: c.Kind, Model: in.Model, Source: savedSource(item, in.Saved.Seen), Offered: offered, Known: known, Excluded: steering.Phrases()}
 	site := "Saved from " + projects.SiteName[in.Saved.Site]
 	if shows == "" {
@@ -157,7 +156,7 @@ func (s *Service) WriteSaved(ctx context.Context, a accounts.Account, c *wire.Ca
 	if err != nil {
 		return err
 	}
-	written.WroteBy(writers)
+	written.KeepWriter()
 	*c = written
 	return s.writer.SavePending(ctx, a.ID, c)
 }

@@ -31,7 +31,7 @@ const candidatesRead = 200
 
 // LoRAs chooses which of candidates help a prompt for model, best first. about is where the prompt came from and the
 // person's direction.
-func (w Writer) LoRAs(ctx context.Context, model, prompt, about string, candidates []LoRA) ([]LoRAPick, error) {
+func (w Writer) LoRAs(ctx context.Context, model, prompt, about string, candidates []LoRA) (picks []LoRAPick, by string, err error) {
 	listed := make([]LoRA, len(candidates))
 	for i, c := range candidates {
 		c.Description, c.Triggers = prompts.MenuText(c.Description, 200), c.Triggers[:min(5, len(c.Triggers))]
@@ -60,8 +60,8 @@ From the candidates only, pick at most three that clearly help the prompt, best 
 	if about != "" {
 		task += prompts.ContextLead + about
 	}
-	picked, err := choosing.WriteAs(ctx, w.Texts, w.Account, w.Model, []radiance.ChatMessage{{Role: "system", Content: task}, {Role: "user", Content: prompt}}, func(*struct{ LoRAs []LoRAPick }) string { return "" })
+	picked, by, err := choosing.WriteAs(ctx, w.Texts, w.Account, w.Model, []radiance.ChatMessage{{Role: "system", Content: task}, {Role: "user", Content: prompt}}, func(*struct{ LoRAs []LoRAPick }) string { return "" })
 	return slices.DeleteFunc(picked.LoRAs, func(p LoRAPick) bool {
 		return !slices.ContainsFunc(listed, func(c LoRA) bool { return c.Name == p.Name })
-	}), err
+	}), by, err
 }

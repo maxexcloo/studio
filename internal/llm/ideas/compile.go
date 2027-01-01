@@ -107,7 +107,7 @@ func (c Compiler) Compile(ctx context.Context, b Brief, n int, guide string) ([]
 
 // realise writes the prompt of the plan's idea at i.
 func (c Compiler) realise(ctx context.Context, b Brief, plan Plan, i int, guide string) (Idea, error) {
-	ctx, wrote := asking.WithWriters(asking.WithPrompts(asking.WithJob(ctx, "ideas-prompt"), 1))
+	ctx = asking.WithPrompts(asking.WithJob(ctx, "ideas-prompt"), 1)
 	idea := plan.Ideas[i]
 	system := prompts.Lines(realiseInstruction, b.Rules, b.About, prompts.Content(b.Explicit), prompts.AmericanEnglish, prompts.Data("the request and its context"),
 		prompts.JSON(`{"label": "<title>", "brief": "<short brief>", "prompt": "<the prompt>"}`), b.Guide)
@@ -124,7 +124,7 @@ func (c Compiler) realise(ctx context.Context, b Brief, plan Plan, i int, guide 
 	if check == nil {
 		check = b.unwanted
 	}
-	reply, err := asking.Write(ctx, []radiance.ChatMessage{{Role: "system", Content: system}, {Role: "user", Content: strings.Join(user, "\n"), Images: b.Images}}, c.Ask,
+	reply, by, err := asking.Write(ctx, []radiance.ChatMessage{{Role: "system", Content: system}, {Role: "user", Content: strings.Join(user, "\n"), Images: b.Images}}, c.Ask,
 		func(reply *realised) string {
 			reply.Prompt, reply.usable = strings.TrimSpace(reply.Prompt), false
 			if reply.Prompt == "" || len(reply.Prompt) > 16384 {
@@ -154,7 +154,7 @@ func (c Compiler) realise(ctx context.Context, b Brief, plan Plan, i int, guide 
 	if b.Source != "" {
 		written = provenance.StepVaried
 	}
-	steps := provenance.PromptHistory{plan.Step(i)}.With(provenance.PromptStep{Step: written, Model: wrote.Last(), Detail: guide, Prompt: reply.Prompt})
+	steps := provenance.PromptHistory{plan.Step(i)}.With(provenance.PromptStep{Step: written, Model: by, Detail: guide, Prompt: reply.Prompt})
 	return Idea{Title: wording.Line(reply.Label, 40), Brief: wording.Line(reply.Brief, 60), Idea: idea, Prompt: reply.Prompt, Steps: steps}, nil
 }
 

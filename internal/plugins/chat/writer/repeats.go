@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
 	"github.com/maxexcloo/studio/internal/llm/rewriting"
 	"github.com/maxexcloo/studio/internal/llm/taste"
@@ -98,14 +97,13 @@ func (s *Service) rewritePrompts(ctx context.Context, a accounts.Account, model 
 	_ = json.Unmarshal(arguments, &asked)
 	always = always.Without(asked.SetAside)
 	how.Never, how.Unwanted = always.Phrases(), unwanted
-	ctx, writers := asking.WithWriters(ctx)
-	fresh, err := how.Write(ctx, rewriting.Writer{Texts: s.Texts(), Account: a, Model: model}, given)
+	fresh, by, err := how.Write(ctx, rewriting.Writer{Texts: s.Texts(), Account: a, Model: model}, given)
 	if err != nil {
 		return nil, err
 	}
 	for i, p := range positions {
 		if fresh[i] != "" {
-			Wrote(ctx, list[p], fresh[i], provenance.PromptStep{Step: provenance.StepReworded, Model: writers.Last(), Detail: detail})
+			Wrote(ctx, list[p], fresh[i], provenance.PromptStep{Step: provenance.StepReworded, Model: by, Detail: detail})
 			list[p] = completed(ctx, always, fresh[i])
 		}
 	}

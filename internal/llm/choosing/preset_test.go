@@ -101,7 +101,7 @@ func TestARefusalInJSONFallsBack(t *testing.T) {
 			return `{"title":"A Study","prompt":"A lighthouse at dusk."}`, nil
 		}}
 		p := &asking.Preset{ChatPreset: settings.ChatPreset{Model: "cloud/text", FallbackModel: fallback}}
-		got, err := asking.Write(t.Context(), []radiance.ChatMessage{{Role: "user", Content: "Write it"}}, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
+		got, _, err := asking.Write(t.Context(), []radiance.ChatMessage{{Role: "user", Content: "Write it"}}, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
 			return a.Try(ctx, p, messages, func(context.Context) (string, error) {
 				asked = append(asked, p.Model)
 				return refusal, nil

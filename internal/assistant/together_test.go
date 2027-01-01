@@ -67,7 +67,8 @@ func TestABatchsNegativesAreWrittenTogether(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, _, err := s.EnhanceTogether(t.Context(), a, Input{Model: "cloud/talker", GenerationModel: radiancefake.ImageModel, AddOns: &[]string{settings.AddOnNegative}}, []string{"A pier", "A lamp"}, "", nil)
-	if want := []rewriting.Written{{Prompt: "A pier", Negative: "blur"}, {Prompt: "A lamp", Negative: "text"}}; err != nil || !slices.Equal(out, want) {
+	const by = "cloud/talker"
+	if want := []rewriting.Written{{Prompt: "A pier", Negative: "blur", By: by}, {Prompt: "A lamp", Negative: "text", By: by}}; err != nil || !slices.Equal(out, want) {
 		t.Errorf("wrote %q, want %q: %v", out, want, err)
 	}
 	// The second ask is for the one the first reply left out.

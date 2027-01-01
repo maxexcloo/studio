@@ -256,7 +256,6 @@ func (s *Service) writeTrailStep(ctx context.Context, a accounts.Account, input 
 			ask.Settings = settings
 		}
 	}
-	ctx, writers := asking.WithWriters(ctx)
 	draft, err := s.Assist(ctx, a, ask)
 	if err != nil {
 		return trailStepWritten{}, err
@@ -293,7 +292,7 @@ func (s *Service) writeTrailStep(ctx context.Context, a accounts.Account, input 
 		written["prompt"] = asText(prompt)
 		job, err := s.trailJob(ctx, a, input, written)
 		if err == nil {
-			job.History = input.steps(prompt, writers.Last(), made)
+			job.History = input.steps(prompt, draft.by, made)
 			if err = s.Media.Extend(ctx, a.ID, &job); errors.Is(err, media.ErrFrame) {
 				err = plugin.InputError(err.Error())
 			}

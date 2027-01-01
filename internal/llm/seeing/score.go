@@ -26,7 +26,7 @@ func (e Eye) Score(ctx context.Context, card radiance.Model, prompt string, clip
 		example = append(example, `"`+c.Key+`":7.5`)
 	}
 	instruction += "\nBe strict and use the whole scale: 5 is ordinary, 9 is rare. Reply with JSON only: {" + strings.Join(example, ",") + "}"
-	return asking.Write(asking.Because(asking.WithJob(ctx, "benchmark"), e.Model, statistics.ReasonVision),
+	scores, _, err := asking.Write(asking.Because(asking.WithJob(ctx, "benchmark"), e.Model, statistics.ReasonVision),
 		[]radiance.ChatMessage{{Role: "user", Content: instruction, Images: images}},
 		func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
 			reply, err := asking.Ask(asking.WithReasoningEffort(asking.Fit(ctx, card), "none"), e.Server, e.Model, messages, nil, nil)
@@ -39,4 +39,5 @@ func (e Eye) Score(ctx context.Context, card radiance.Model, prompt string, clip
 			}
 			return ""
 		})
+	return scores, err
 }

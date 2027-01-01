@@ -83,7 +83,7 @@ func (s *Service) WriteIdea(ctx context.Context, a accounts.Account, c *wire.Car
 		}
 		return err
 	}
-	c.Prompt = core.TrimPrompt(written.Prompt)
+	c.Prompt, c.By = core.TrimPrompt(written.Prompt), written.By
 	in := wire.ReadInputs(c.Inputs)
 	for _, l := range w.Liked {
 		in.Likes = append(in.Likes, l.Prompt)

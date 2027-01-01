@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/rewriting"
 	"github.com/maxexcloo/studio/internal/llm/seeing"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -107,8 +106,7 @@ func (s *Service) Edit(ctx context.Context, a accounts.Account, input EditInput)
 			loras[i] = l.Name
 		}
 	}
-	written, writers := asking.WithWriters(ctx)
-	draft, err := s.Assist(written, a, Input{Action: "ask-change", LoRAs: loras, Model: model, GenerationModel: input.GenerationModel,
+	draft, err := s.Assist(ctx, a, Input{Action: "ask-change", LoRAs: loras, Model: model, GenerationModel: input.GenerationModel,
 		MediaID: item.ID, Prompt: item.Prompt, Change: input.Change, Context: input.Context, TemplateID: input.Template, Mode: rewriting.Action(input.Mode), Variants: input.Count})
 	if err != nil {
 		return editResult{}, err
@@ -130,7 +128,7 @@ func (s *Service) Edit(ctx context.Context, a accounts.Account, input EditInput)
 		if i := slices.Index(draft.Variations, prompt); i >= 0 {
 			wrote = draft.VariationSteps[i]
 		}
-		return variedFrom(made.LedTo(item.Prompt, item.Settings.Negative), wrote, provenance.PromptStep{Step: kind, Model: writers.Last(), Detail: change, Prompt: prompt, Negative: item.Settings.Negative})
+		return variedFrom(made.LedTo(item.Prompt, item.Settings.Negative), wrote, provenance.PromptStep{Step: kind, Model: draft.by, Detail: change, Prompt: prompt, Negative: item.Settings.Negative})
 	}
 	shape := provenance.Settings{Size: draft.Size, Aspect: draft.Aspect}
 	if len(draft.Variations) > 0 {

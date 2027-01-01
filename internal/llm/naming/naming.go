@@ -50,5 +50,6 @@ func ask[T any](ctx context.Context, s *Grouper, a accounts.Account, job, instru
 			return s.Assistant.AnswerFrom(ctx, s.Radiance, models, messages)
 		}
 	}
-	return asking.Write(ctx, []radiance.ChatMessage{{Role: "user", Content: instruction}}, ask, check)
+	named, _, err := asking.Write(ctx, []radiance.ChatMessage{{Role: "user", Content: instruction}}, ask, check)
+	return named, err
 }

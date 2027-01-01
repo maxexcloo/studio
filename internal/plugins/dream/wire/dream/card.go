@@ -9,17 +9,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
-// WroteBy keeps on a card the model that wrote its prompt, where one did.
-func (c *Card) WroteBy(writers *asking.Writers) {
+// KeepWriter keeps with a card's inputs the model that wrote its prompt (By), where one did.
+func (c *Card) KeepWriter() {
 	var in Inputs
-	if writer := writers.Last(); writer != "" && json.Unmarshal(c.Inputs, &in) == nil {
-		in.Writer = writer
+	if c.By != "" && json.Unmarshal(c.Inputs, &in) == nil {
+		in.Writer = c.By
 		c.Inputs, _ = json.Marshal(in)
 	}
 }
@@ -161,6 +160,8 @@ type Card struct {
 	Parent *items.Media `json:"parent,omitempty"`
 	// Clip is what a video card's motion writer is given while it is proposed.
 	Clip ClipWriting `json:"-"`
+	// By is the text model that wrote its prompt, since it was proposed or last written.
+	By string `json:"-"`
 }
 
 // Rests reports whether the card must run on a model that is resting (MakeJobs): its results' own,

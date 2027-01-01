@@ -47,7 +47,7 @@ func Choose(ctx context.Context, asks string, approaches []Approach, change bool
 	}
 	// Both replies' count, or the second could keep its choice by no longer naming it as shown.
 	shown, refused := make([]bool, len(approaches)), false
-	_, err = asking.Write(asking.WithJob(ctx, "template-pick"),
+	_, _, err = asking.Write(asking.WithJob(ctx, "template-pick"),
 		[]radiance.ChatMessage{{Role: "system", Content: choose(asks, approaches, change)}, {Role: "user", Content: about, Images: images}}, ask,
 		func(reply *struct {
 			Shown  []string

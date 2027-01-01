@@ -65,7 +65,7 @@ func TestACallCountsEveryRequestItTook(t *testing.T) {
 	}}
 	write := func(refuseFirst bool) {
 		t.Helper()
-		if _, err := asking.Write(asking.WithJob(t.Context(), "title"), nil, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
+		if _, _, err := asking.Write(asking.WithJob(t.Context(), "title"), nil, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
 			return a.Answer(ctx, client, Listed([]radiance.Model{open}), messages, false)
 		}, func(*struct{ Text string }) string {
 			if refuseFirst {

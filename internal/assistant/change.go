@@ -135,13 +135,14 @@ func (s *Service) askChange(ctx context.Context, a accounts.Account, input Input
 	if err != nil {
 		return Draft{}, err
 	}
+	draft.by = changed.By
 	if changed.Vary {
 		input.Context = change.Context
 		written, err := s.vary(ctx, a, input, models, capabilities, change.Images)
 		if err != nil {
 			return Draft{}, err
 		}
-		draft.Variations, draft.VariationSteps = written.Variations, written.VariationSteps
+		draft.Variations, draft.VariationSteps, draft.by = written.Variations, written.VariationSteps, written.by
 	}
 	draft.Action = changed.Action
 	draft.Patch, draft.Ignored = capabilities.Patch(changed.Patch)
