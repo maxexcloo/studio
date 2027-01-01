@@ -205,6 +205,24 @@ func TestTakingARewriteUnderWayDropsIt(t *testing.T) {
 	}
 }
 
+// A rewrite that ends because its job was taken is no finished one, however soon it does, so the job isn't handed
+// its error.
+func TestTakingARewriteThatEndsAtOnceDropsIt(t *testing.T) {
+	r := rewritestest.New()
+	f := newFixture(t, r)
+	job := f.ahead("warm", "a gum tree")[0]
+	r.Began(t)
+	f.mu.Lock()
+	e := f.rewrites[job.ID]
+	cancel := e.cancel
+	e.cancel = func() { cancel(); <-e.done }
+	f.mu.Unlock()
+	if taken, ok := f.Take(job.ID); ok {
+		t.Errorf("a cancelled rewrite was handed over, which ended %v", taken.Err)
+	}
+	f.rewritesEnd()
+}
+
 // Stopping Studio ends the rewrites under way and those waiting, leaving nothing behind.
 func TestStoppingStudioEndsRewrites(t *testing.T) {
 	r := rewritestest.New()

@@ -1,6 +1,6 @@
 import { Show } from "solid-js";
 
-import { Select } from "../../../ui/fields/select";
+import { Select } from "../../ui/fields/select";
 
 const ANY = "any";
 const UNSET = "unset";

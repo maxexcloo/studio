@@ -5,7 +5,7 @@ import { api } from "../../../api/client";
 import type { HttpapiWorkFormInput } from "../../../api/types.gen";
 import { useStudioDefaults } from "../../../queries/account/settings";
 import { Group } from "../../../ui/rows/group";
-import { Placed } from "../config/placed";
+import { Placed } from "../../config/placed";
 import { ImageCountRow, VideoLengthRow } from "./default-rows";
 
 /** Administration › Generation: how much everyone's new work makes until they choose their own, then how Studio runs, retries and pauses it. */

@@ -11,7 +11,7 @@ import { Icon } from "../../../ui/marks/icon";
 import { EnvCallout } from "../../../ui/notices/env-callout";
 import { Row } from "../../../ui/rows/row";
 import { Stats } from "../../../ui/rows/stat-table";
-import { Placed } from "../config/placed";
+import { Placed } from "../../config/placed";
 import { CloudCredit } from "./cloud-credit";
 import { testConnections } from "./queries";
 

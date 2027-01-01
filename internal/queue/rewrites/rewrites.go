@@ -163,8 +163,10 @@ func (r *Rewriter) Take(id int64) (Rewritten, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	e := r.rewrites[id]
+	// Asked before it is dropped, which has one under way end at once, with the error of its being cancelled.
+	finished := e != nil && e.rewritten()
 	r.drop(id)
-	if e == nil || !e.rewritten() {
+	if !finished {
 		return Rewritten{}, false
 	}
 	return Rewritten{e.job, e.err, e.trace}, true

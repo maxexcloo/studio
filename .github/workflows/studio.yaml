@@ -68,6 +68,8 @@ jobs:
           fi
           # The main screens' specs always run, then those named for each part or spec changed;
           # shared layers, core backend, E2E harness and new packages run them all.
+          # A plugin's own pages in Settings count as Settings too, and so do the setting rows in config.
+          # MCP's events reach Chat as well, so they run every spec.
           specs="gallery.spec no-sideways-scroll pages.spec rules viewer.spec"
           while read -r name; do
             case "$name" in
@@ -92,6 +94,8 @@ jobs:
               *) specs=; break ;;
             esac
           done < <(sed -nE '
+            s#^frontend/src/features/(chat|civitai|dream|shares)/settings(/|\.tsx$).*#\1\nsettings#p; t
+            s#^frontend/src/features/(config/|mcp/(queries|settings)\.|push/).*#settings#p; t
             s#^(frontend/src/features|internal/plugins|internal)/([a-z0-9-]+)/.*#\2#p; t
             s#^frontend/e2e/([a-z0-9-]+)\.spec\.ts$#\1.spec#p; t
             s#^frontend/e2e/([^/]+\.ts|container\.sh)$#e2e#p

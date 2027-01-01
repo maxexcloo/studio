@@ -1,16 +1,16 @@
 import { createSignal, For, Show } from "solid-js";
 
-import type { PushPreferences } from "../../../api/types.gen";
-import { sortedBy } from "../../../lib/lists/sort";
-import { dayLabel } from "../../../lib/values/format";
-import { deviceId, type PushStatus } from "../../../pwa/push";
-import { hasPlugin, useMe } from "../../../queries/account/settings";
-import { Button } from "../../../ui/buttons/button";
-import { Confirm } from "../../../ui/dialogs/confirm";
-import { SwitchRow } from "../../../ui/fields/switch";
-import { Group } from "../../../ui/rows/group";
-import { Row } from "../../../ui/rows/row";
-import { deviceName } from "./device";
+import type { PushPreferences } from "../../api/types.gen";
+import { sortedBy } from "../../lib/lists/sort";
+import { deviceName } from "../../lib/values/device";
+import { dayLabel } from "../../lib/values/format";
+import { deviceId, type PushStatus } from "../../pwa/push";
+import { hasPlugin, useMe } from "../../queries/account/settings";
+import { Button } from "../../ui/buttons/button";
+import { Confirm } from "../../ui/dialogs/confirm";
+import { SwitchRow } from "../../ui/fields/switch";
+import { Group } from "../../ui/rows/group";
+import { Row } from "../../ui/rows/row";
 import {
   useDevices,
   useDisablePush,
@@ -19,7 +19,7 @@ import {
   usePushStatus,
   useRemoveDevice,
   useSaveNotifications,
-} from "./push-queries";
+} from "./queries";
 
 const EVENTS: {
   key: keyof PushPreferences;

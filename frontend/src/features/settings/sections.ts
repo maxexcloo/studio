@@ -93,7 +93,7 @@ export const SETTINGS: Section[] = [
     group: "",
     icon: MessageSquare,
     plugins: ["chat"],
-    view: lazy(() => import("./chat/chat")),
+    view: lazy(() => import("../chat/settings/chat")),
   },
   {
     id: "connections",
@@ -101,7 +101,7 @@ export const SETTINGS: Section[] = [
     group: "",
     icon: Cable,
     plugins: ["civitai"],
-    view: lazy(() => import("./account/civitai")),
+    view: lazy(() => import("../civitai/settings")),
   },
   {
     id: "mcp",
@@ -109,7 +109,7 @@ export const SETTINGS: Section[] = [
     group: "",
     icon: Plug,
     plugins: ["mcp"],
-    view: lazy(() => import("./account/mcp")),
+    view: lazy(() => import("../mcp/settings")),
   },
   {
     id: "models",
@@ -123,7 +123,7 @@ export const SETTINGS: Section[] = [
     title: "Notifications",
     group: "",
     icon: Bell,
-    view: lazy(() => import("./account/notifications")),
+    view: lazy(() => import("../push/settings")),
     plugins: ["push"],
   },
   {
@@ -155,7 +155,7 @@ export const ADMINISTRATION: Section[] = [
     accounts: true,
     plugins: ["chat"],
     view: of(
-      () => import("./chat/chat-presets"),
+      () => import("../chat/settings/chat-presets"),
       (m) => m.EveryonesPresets,
     ),
   },
@@ -172,7 +172,7 @@ export const ADMINISTRATION: Section[] = [
     group: "Administration",
     icon: WandSparkles,
     plugins: ["dream"],
-    view: lazy(() => import("./dream/studio-dream")),
+    view: lazy(() => import("../dream/settings/studio-dream")),
   },
   {
     id: "generation",
@@ -351,6 +351,6 @@ export const DREAM: Section[] = [
     apart: true,
     icon: SettingsIcon,
     plugins: ["dream"],
-    view: lazy(() => import("./dream/dream")),
+    view: lazy(() => import("../dream/settings/dream")),
   },
 ];
