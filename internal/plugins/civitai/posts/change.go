@@ -2,10 +2,12 @@ package posts
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/site"
+	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
@@ -176,11 +178,12 @@ func (s *Service) Delete(ctx context.Context, a accounts.Account, in postRef) (p
 		return plugin.None{}, plugin.ConflictError("This post was published on Civitai since. Delete it there")
 	}
 	if err := s.erase(ctx, h, p.civitai); err != nil {
-		// Civitai says the same of a post that is gone as of one that isn't the account's, which this one is.
-		missing := (denied(err) || site.NotFound(err)) && h.scope >= 0
-		if !missing {
-			stands, lookErr := s.look(ctx, h, p.civitai)
-			missing = lookErr == nil && stands == gone
+		// The answer may have been lost, or the post deleted there meanwhile. A key that can't look goes by the 401
+		// Civitai gives for a post that isn't the account's, as this one is unless it is gone.
+		stands, lookErr := s.look(ctx, h, p.civitai)
+		missing := lookErr == nil && stands == gone
+		if upstream, ok := errors.AsType[*remote.Error](err); ok && !h.seesDrafts() && h.scope >= 0 {
+			missing = upstream.Status == 401
 		}
 		if !missing {
 			return plugin.None{}, plugin.Refuse(502, problem("delete a post", err))

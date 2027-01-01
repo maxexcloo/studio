@@ -11,6 +11,7 @@ import {
   setSelection,
   setSelectionMenu,
 } from "../../../app/gallery/selected";
+import { usePostRows } from "../../../app/pages/slots";
 import { desktop } from "../../../lib/screen/viewport";
 import { useMe } from "../../../queries/account/settings";
 import { useShownItems } from "../../../queries/media/media";
@@ -75,6 +76,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
     picked().length > 0 && picked().every((m) => m.verdict === verdict);
   const collectionItems = useCollectionItems();
   const toProject = useAddToProject();
+  const toPost = usePostRows();
   const compareSelected = useCompareSelected();
   const sel = () => {
     const items = picked(),
@@ -181,6 +183,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
           clear();
         },
       },
+      ...(loaded() ? toPost(picked(), sel().done) : []),
       ...(loaded() ? shareItem(picked(), sel().done) : []),
     ],
     record: menuSection([

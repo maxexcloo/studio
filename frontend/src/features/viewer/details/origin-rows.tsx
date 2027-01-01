@@ -4,6 +4,7 @@ import { Show } from "solid-js";
 
 import type { StoreMedia } from "../../../api/types.gen";
 import { GALLERIES, galleryOf, narrow, openNarrowed } from "../../../app/gallery/gallery-state";
+import { Posted } from "../../../app/pages/slots";
 import { follow } from "../../../lib/history/link";
 import { hasPlugin, useMe } from "../../../queries/account/settings";
 import { runTitle } from "../../../queries/jobs/runs";
@@ -117,6 +118,7 @@ export function OriginRows(props: { item: StoreMedia }) {
           </Row>
         )}
       </Show>
+      <Posted item={props.item} />
     </>
   );
 }
