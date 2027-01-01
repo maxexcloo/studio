@@ -791,3 +791,57 @@ func TestWhatHappenedKeepsTheEnding(t *testing.T) {
 		t.Errorf("told as %q", recent)
 	}
 }
+
+// Each shape a writer may give a sectioned prompt in is read where its sections are all there, in one call. A reply
+// that lost one is asked for again, as Studio never makes one up.
+func TestASectionIsLostOnlyWhereItsWriterLeftItOut(t *testing.T) {
+	t.Parallel()
+	const description, sound, music = "integrated_multimodal_description: [Shot 1] She walks.", "overall_soundscape: Waves.", "non_diegetic_music: N/A"
+	const whole = description + `\n\n` + sound + `\n\n` + music
+	const lacks, broken = "lacks H3's overall_soundscape section", "held no JSON object"
+	for name, c := range map[string]struct{ reply, problem string }{
+		"as asked":                     {`{"prompt": "` + whole + `", "summary": "She walks"}`, ""},
+		"sections as fields":           {`{"prompt": "` + description + `", "overall_soundscape": "Waves.", "non_diegetic_music": "N/A", "unasked": []}`, ""},
+		"fields named with colons":     {`{"prompt": "` + description + `", "overall_soundscape:": "Waves.", "non_diegetic_music:": "N/A"}`, ""},
+		"every section a field":        {`{"integrated_multimodal_description": "[Shot 1] She walks.", "overall_soundscape": "Waves.", "non_diegetic_music": "N/A"}`, ""},
+		"the prompt an object":         {`{"prompt": {"integrated_multimodal_description": "[Shot 1] She walks.", "overall_soundscape": "Waves.", "non_diegetic_music": "N/A"}}`, ""},
+		"an object in an object":       {`{"prompt": {"prompt": "` + whole + `"}}`, ""},
+		"bold labels":                  {`{"prompt": "integrated_multimodal_description: [Shot 1] She walks.\n\n**overall_soundscape**: Waves.\n\n**non_diegetic_music**: N/A"}`, ""},
+		"labels in another case":       {`{"prompt": "integrated_multimodal_description: [Shot 1] She walks.\n\nOverall_Soundscape: Waves.\n\nNon_Diegetic_Music: N/A"}`, ""},
+		"left out":                     {`{"prompt": "` + description + `", "summary": "She walks"}`, lacks},
+		"a field that holds no text":   {`{"prompt": "` + description + `", "overall_soundscape": null, "non_diegetic_music": "N/A"}`, lacks},
+		"after the object":             {`{"prompt": "` + description + `"} ` + "\n\n" + sound + "\n\n" + music, lacks},
+		"prompt twice, sound first":    {`{"prompt": "` + sound + `", "prompt": "` + description + `"}`, lacks},
+		"prompt twice, sound last":     {`{"prompt": "` + description + `", "prompt": "` + sound + `"}`, "lacks H3's integrated_multimodal_description section"},
+		"newlines that aren't escaped": {`{"prompt": "` + strings.ReplaceAll(whole, `\n`, "\n") + `"}`, broken},
+		"cut short":                    {`{"prompt": "` + description + `\n\noverall_sound`, broken},
+	} {
+		asks, told := 0, ""
+		got, _, err := asking.Write(t.Context(), nil, func(_ context.Context, sent []radiance.ChatMessage) (string, error) {
+			if asks++; asks == 1 {
+				return c.reply, nil
+			}
+			told = sent[len(sent)-1].Content
+			return `{"prompt": "` + whole + `"}`, nil
+		}, Brief{Prompting: sectioned, Seconds: 5}.Check)
+		if want := strings.ReplaceAll(whole, `\n`, "\n"); err != nil || got.Prompt != want {
+			t.Errorf("%s: got %q, %v, want %q", name, got.Prompt, err, want)
+		}
+		if (asks == 1) != (c.problem == "") || !strings.Contains(told, c.problem) {
+			t.Errorf("%s: asked %d times and told %q, want %q", name, asks, told, c.problem)
+		}
+	}
+}
+
+// The labels look like fields of a reply, so its shape says they belong in the prompt.
+func TestTheReplysShapeKeepsSectionsInThePrompt(t *testing.T) {
+	t.Parallel()
+	for _, prompting := range []models.Prompting{{}, sectioned} {
+		b := Brief{Model: "M", Prompting: prompting, Seconds: 8}
+		for _, got := range []string{b.Instruction(), b.Adapt("She walks.")[0].Content} {
+			if strings.Contains(got, `{"prompt": "<all three sections>"`) != Structured(prompting) || strings.Contains(got, `{"prompt": "<the prompt>"`) == Structured(prompting) {
+				t.Errorf("%+v: the reply has the wrong shape:\n%s", prompting, got)
+			}
+		}
+	}
+}

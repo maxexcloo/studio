@@ -64,7 +64,7 @@ func (b *Brief) Adapt(prompt string) []radiance.ChatMessage {
 		goal += "\nWrite one present-tense paragraph of plain prose, without section labels, shot markers or tags."
 	}
 	system := prompts.Lines(goal, Natural, prompts.Data("the prompt"), prompts.Content(b.Explicit), prompts.AmericanEnglish,
-		prompts.JSON(`{"prompt": "<the prompt>"}`), b.guide())
+		prompts.JSON(`{"prompt": "`+promptSlot(b.Prompting)+`"}`), b.guide())
 	return []radiance.ChatMessage{{Role: "system", Content: system},
 		{Role: "user", Content: prompts.Lines("Prompt: "+prompt, taste.Never(b.Never))}}
 }
