@@ -1,7 +1,7 @@
 import { useLocation } from "@solidjs/router";
 import { useInfiniteQuery } from "@tanstack/solid-query";
 import { CircleAlert, Columns2, GitBranch, Layers, LayoutGrid } from "lucide";
-import { createEffect, createMemo, For, Show } from "solid-js";
+import { createMemo, For, Show } from "solid-js";
 
 import { mediaLabel, placeholderOf, thumbUrl } from "../../../api/media";
 import type { StoreJob, StoreMedia } from "../../../api/types.gen";
@@ -11,6 +11,7 @@ import { queries, queueStatuses } from "../../../data/cache/queries";
 import { persisted } from "../../../lib/saved/persisted";
 import { duration } from "../../../lib/values/format";
 import { hasPlugin, useMe } from "../../../queries/account/settings";
+import { readToEnd } from "../../../queries/client/observed";
 import { useQueueJobs } from "../../../queries/jobs/jobs";
 import { Button } from "../../../ui/buttons/button";
 import { Spinner } from "../../../ui/marks/empty";
@@ -69,10 +70,7 @@ function useRun(item: () => StoreMedia, on = () => true, pageAll = on) {
         data.pages.flatMap((page) => page.items ?? []),
     };
   });
-  createEffect(
-    () => pageAll() && run.hasNextPage && !run.isFetchingNextPage && !run.isFetchNextPageError,
-    (more) => void (more && run.fetchNextPage({ cancelRefetch: false })),
-  );
+  readToEnd(run, pageAll);
   return () => (item().setId && on() && run.isSuccess ? run.data : [item()]);
 }
 

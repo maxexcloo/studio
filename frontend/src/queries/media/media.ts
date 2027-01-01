@@ -26,7 +26,7 @@ import { onAccountReset } from "../../lib/saved/account-reset";
 import { onEvent } from "../account/events";
 import { batched } from "../client/batch";
 import { noop, queryClient, shared, useRollback } from "../client/client";
-import { useObserved, useObservedPages } from "../client/observed";
+import { readToEnd, useObserved, useObservedPages } from "../client/observed";
 import { same } from "../jobs/job-batch";
 import { sendUpload } from "../jobs/uploads";
 
@@ -126,11 +126,7 @@ export function useItems(ids: () => number[]) {
       select: (data) => data.pages.flatMap((page) => page.items ?? []),
     };
   });
-  // A page that failed stops the reading rather than retrying it endlessly.
-  createEffect(
-    () => list.hasNextPage && !list.isFetchingNextPage && !list.isFetchNextPageError,
-    (more) => void (more && list.fetchNextPage({ cancelRefetch: false })),
-  );
+  readToEnd(list);
   return list;
 }
 export const useItem = (id: () => number, enabled?: () => boolean) =>
@@ -151,10 +147,7 @@ export function useShownItems(ids: () => number[]) {
       data.pages.flatMap((page) => page.items ?? []),
     placeholderData: keepPreviousData,
   }));
-  createEffect(
-    () => list.hasNextPage && !list.isFetchingNextPage && !list.isFetchNextPageError,
-    (more) => void (more && list.fetchNextPage({ cancelRefetch: false })),
-  );
+  readToEnd(list);
   return list;
 }
 /** Counts for a changed filter replace the last ones when they land, so the sheet never blanks. */
