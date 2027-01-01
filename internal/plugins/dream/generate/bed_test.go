@@ -19,7 +19,6 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/plugins/dream/writer"
 	"github.com/maxexcloo/studio/internal/queue/capability"
-	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -171,10 +170,4 @@ func TestWritersDesignAroundLibraryNotes(t *testing.T) {
 			t.Errorf("a card written by the writer says it was %q", got)
 		}
 	}
-}
-
-func seedOf(job jobs.Job) string {
-	var request struct{ Seed json.Number }
-	_ = json.Unmarshal(job.Request, &request)
-	return request.Seed.String()
 }

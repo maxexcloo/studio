@@ -15,7 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// closest is the candidate most like a LoRA by name and trigger words, one of its role first among
+// Closest is the candidate most like a LoRA by name and trigger words, one of its role first among
 // equals, or "" when none resembles it.
 func (k LoRAs) Closest(name string, candidates []string) string {
 	was, best, most := k.Of(name), "", 0

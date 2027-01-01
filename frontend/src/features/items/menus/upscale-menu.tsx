@@ -10,9 +10,9 @@ import {
   sizeKey,
   strengths,
   videoFits,
+  namedEngines,
 } from "../../../app/items/upscale-sizes";
 import { keyHint, RATING_KEYS } from "../../../lib/keys/shortcuts";
-import { byName } from "../../../lib/lists/sort";
 import { ready } from "../../../queries/client/client";
 import { useUpscalers } from "../../../queries/models/models";
 import { chooseModels } from "../../../ui/dialogs/dialogs";
@@ -106,17 +106,9 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>, keys = fals
     );
     return group([shared({ ...row, description: "Lower softens added detail." })]);
   };
-  // Each engine by its Radiance name, A–Z, only those that make a larger copy of a clip for a
-  // video; twins that share a name add their ID.
-  const engines = (m: StoreMedia) => {
-    const named = m.kind === "video" ? choices.videoEngines(m) : (ready(upscalers) ?? []);
-    return named
-      .map((e) => ({
-        ...e,
-        name: named.filter((o) => o.name === e.name).length > 1 ? `${e.name} · ${e.id}` : e.name,
-      }))
-      .sort(byName);
-  };
+  // For a video, only those that make a larger copy of a clip.
+  const engines = (m: StoreMedia) =>
+    namedEngines(m.kind === "video" ? choices.videoEngines(m) : (ready(upscalers) ?? []));
   // The upscale shown, else the latest, run again with its model, size and strength; hidden while
   // the item has no upscales yet, matching Show.
   const results = (m: StoreMedia): MenuItem[] => {

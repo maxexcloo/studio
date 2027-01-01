@@ -32,7 +32,7 @@ const STATUS: Record<string, string> = {
 const sameDay = (t: number) => new Date(t).toDateString() === new Date().toDateString();
 
 /** What Dream is doing or why it waits, an administrator's pause for every account (`held`) first, with when it resumes where known, such as "Limit Reached · Resumes 11:00". */
-export function statusOf(state: DreamState, held = state.held) {
+function statusOf(state: DreamState, held = state.held) {
   if (state.locked?.includes("paused")) return "Off for Everyone";
   if (held) return "Paused by an Administrator";
   if (state.paused) return "Paused";

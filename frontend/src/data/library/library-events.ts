@@ -5,9 +5,8 @@ import type {
   LibraryDownloadListing,
   LibraryFileListing,
   StudioEvent,
-  StudioEventMap,
-  StudioEventName,
 } from "../../api/types.gen.ts";
+import { type EventHandlers, handleEvent } from "../cache/handlers.ts";
 import { invalidate, refreshSoon } from "../cache/lists.ts";
 import { keys } from "../cache/queries.ts";
 import { assistantKeys } from "../prompts/assistant.ts";
@@ -28,9 +27,7 @@ const recordChanged = (payload: { kind: string }, client: QueryClient) => {
   invalidate(client, { queryKey: assistantKeys.models });
 };
 
-const handlers: {
-  [K in StudioEventName]?: (payload: StudioEventMap[K], client: QueryClient) => void;
-} = {
+const handlers: EventHandlers = {
   "job.done": used,
   "library.adapter.changed": refresh,
   // A download's progress patches the files and downloads listings; Radiance offers a downloaded LoRA on its
@@ -56,9 +53,5 @@ const handlers: {
 };
 
 /** Library's cache updates for an account event. */
-export function applyLibraryEvent(client: QueryClient, event: StudioEvent) {
-  const handle = handlers[event.type] as
-    | ((payload: unknown, client: QueryClient) => void)
-    | undefined;
-  handle?.(event.payload, client);
-}
+export const applyLibraryEvent = (client: QueryClient, event: StudioEvent) =>
+  handleEvent(handlers, client, event);

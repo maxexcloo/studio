@@ -103,16 +103,20 @@ export function swipe<ID extends string | number>(
       if (light) light.style.opacity = String(p);
     }
   };
-  /** Hands the cards, the stamps and the lights back to their classes, which transition them home. */
-  const settle = () => {
-    for (const el of [parts?.card, parts?.next, ...Object.values(stamps), ...Object.values(lights)])
-      for (const p of STYLES) el?.style.removeProperty(p);
-    if (parts) h.dragging(false);
+  /** Lets go of the drag and what it held. */
+  const forget = () => {
     parts = undefined;
     stamps = {};
     lights = {};
     shown = { right: 0, left: 0, down: 0 };
     x = y = speed = 0;
+  };
+  /** Hands the cards, the stamps and the lights back to their classes, which transition them home. */
+  const settle = () => {
+    for (const el of [parts?.card, parts?.next, ...Object.values(stamps), ...Object.values(lights)])
+      for (const p of STYLES) el?.style.removeProperty(p);
+    if (parts) h.dragging(false);
+    forget();
   };
   /** Takes the cards, stamps and lights from their classes once a press becomes a drag; a tap leaves them be. */
   const grab = () => {
@@ -174,11 +178,7 @@ export function swipe<ID extends string | number>(
           });
         }
         h.dragging(false);
-        parts = undefined;
-        stamps = {};
-        lights = {};
-        shown = { right: 0, left: 0, down: 0 };
-        x = y = speed = 0;
+        forget();
       }
       if (!card || reducedMotion.matches) {
         if (card) for (const p of STYLES) card.style.removeProperty(p);

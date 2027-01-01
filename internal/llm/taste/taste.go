@@ -40,7 +40,7 @@ func HasFold(list []string, v string) bool {
 	return slices.ContainsFunc(list, func(o string) bool { return strings.EqualFold(o, v) })
 }
 
-// ids lists a side's references of one kind.
+// IDs lists a side's references of one kind.
 func (s Side) IDs(kind string) []string {
 	var out []string
 	for _, r := range s.Refs {
@@ -51,7 +51,7 @@ func (s Side) IDs(kind string) []string {
 	return out
 }
 
-// split separates the references marked always or never, a side's rules, from the rest.
+// Split separates the references marked always or never, a side's rules, from the rest.
 func (s Side) Split() (rules, rest Side) {
 	for _, r := range s.Refs {
 		if r.Always || r.Never {
@@ -64,7 +64,7 @@ func (s Side) Split() (rules, rest Side) {
 	return rules, rest
 }
 
-// phrases lists the words and tags a side marks always or never.
+// Phrases lists the words and tags a side marks always or never.
 func (s Side) Phrases() []string {
 	var out []string
 	for _, r := range s.Refs {
@@ -397,7 +397,7 @@ func (f Facts) Family(model string) string {
 	return f.Families[model]
 }
 
-// traits are a model's own traits: its card's, or censored for a cloud generation model, which
+// Traits are a model's own traits: its card's, or censored for a cloud generation model, which
 // its provider moderates.
 func (f Facts) Traits(model string) []string {
 	if f.Cloud(model) {
@@ -406,7 +406,7 @@ func (f Facts) Traits(model string) []string {
 	return f.ModelTraits[model]
 }
 
-// resultTraits are the broad traits of a result made on model with loras: whether it loaded
+// ResultTraits are the broad traits of a result made on model with loras: whether it loaded
 // LoRAs, whether a cloud generation model made it, then the model's own.
 func (f Facts) ResultTraits(model string, loras []string) []string {
 	out := []string{"no-loras", "local"}
@@ -419,7 +419,7 @@ func (f Facts) ResultTraits(model string, loras []string) []string {
 	return append(out, f.Traits(model)...)
 }
 
-// roles are the roles of a result's LoRAs.
+// Roles are the roles of a result's LoRAs.
 func (f Facts) Roles(loras []string) []string {
 	var out []string
 	for _, name := range loras {

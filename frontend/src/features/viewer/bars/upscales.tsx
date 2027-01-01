@@ -40,7 +40,6 @@ export function Upscales(props: { item: StoreMedia; placement: "top-end" | "bott
         trigger={(trigger) => (
           <Button
             {...trigger}
-            data-upscales
             variant="ghost"
             size={desktop() ? "md" : "sm"}
             menu

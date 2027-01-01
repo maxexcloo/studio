@@ -40,7 +40,7 @@ const holds = (p: RedditPost) => {
 };
 
 /** The separator between a meta line's parts, kept in its text. */
-export const Dot = () => <span class="shrink-0 whitespace-pre"> · </span>;
+const Dot = () => <span class="shrink-0 whitespace-pre"> · </span>;
 
 /** A subreddit or user, opening its place here, or in a new tab from its address. */
 const Place = (props: { name: string; place: string; onOpen: (place: string) => void }) => (

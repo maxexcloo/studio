@@ -489,7 +489,7 @@ type checksum struct {
 	SHA256 string `json:"sha256"`
 }
 
-// checksum reads a file through for its SHA-256, to compare with the one its source publishes.
+// Checksum reads a file through for its SHA-256, to compare with the one its source publishes.
 func (s *Service) Checksum(ctx context.Context, a accounts.Account, in FolderFile) (checksum, error) {
 	if err := s.MayManageFiles(a); err != nil {
 		return checksum{}, err
