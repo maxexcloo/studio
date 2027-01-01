@@ -11,9 +11,9 @@ type Start struct {
 	// Label is what runs on it, such as Images.
 	Label, ID, Name string
 	// Guides are its prompting guides, and Adapts says they aren't given, as Studio puts prompts in the model's form
-	// as they run.
-	Guides []string
-	Adapts bool
+	// as they run. Unknown says it couldn't be looked up whether it has one.
+	Guides          []string
+	Adapts, Unknown bool
 }
 
 // Starts names the models a chat's work starts on, with their prompting guides.
@@ -22,6 +22,8 @@ func Starts(models []Start) string {
 	for _, m := range models {
 		out.WriteString("\n" + m.Label + " run on " + m.Name + " (model ID " + m.ID + ") unless you name another model.")
 		switch {
+		case m.Unknown:
+			out.WriteString(" Its prompting guide can't be looked up now; where it has one, Studio adapts its prompts to it as they run.")
 		case len(m.Guides) == 0:
 		case m.Adapts:
 			out.WriteString(" Studio adapts its prompts to its prompting guide as they run.")

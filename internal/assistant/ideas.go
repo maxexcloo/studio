@@ -29,7 +29,8 @@ func (s *Service) IdeasBy(ctx context.Context, a accounts.Account, id string) id
 }
 
 // ideasFor adds what the Library says of the generation model and its LoRAs to a brief: what the model
-// does best and its prompting guide for run, whose name and version it returns for Prompt History. The
+// does best and its prompting guide for run, whose name and version it returns for Prompt History, or that
+// it couldn't be looked up. The
 // brief's own check comes first, then the form a video model takes its prompts in.
 func (s *Service) ideasFor(ctx context.Context, a accounts.Account, b *ideas.Brief, models []radiance.Model, model string, loras []string, run target.GuideRun) (guide string, err error) {
 	b.Model = model
@@ -55,6 +56,9 @@ func (s *Service) ideasFor(ctx context.Context, a accounts.Account, b *ideas.Bri
 		return "", err
 	}
 	b.Guide = target.GuideIn(model, guides, run)
+	if guide, err = s.unguided(ctx, a, models, b.Kind, model); err != nil || guide != "" {
+		return guide, err
+	}
 	return libraryguides.Name(ctx, s.Store, a, radiance.Kin(models, model))
 }
 
