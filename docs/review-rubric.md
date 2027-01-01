@@ -27,7 +27,7 @@ Answer each question for every change to prompts, Dream, Taste, models or settin
 12. **Every surface.** Say how it behaves in the composer, Chat, Dream, More Like This, Vary, Animate, Storyboard and MCP.
 13. **Quiet failure.** Can a failed or skipped step give a worse prompt or another model without showing it? **Fail.** Record it in Prompt History or show the error.
 14. **Numbers.** Is each new share, weight or threshold measured, a setting, or explained?
-15. **Length.** Does a text model now read more than before? Give the words each changed call sends, before and after. **Fail** if a rule is added without another going, if one is said twice in a call, or if a block is sent that the call has no use for. Rules added to a long text are lost. Limits: 3,000 words for all the tools a Chat reply offers (a test holds this), 450 for its instruction and 750 for a new or changed prompting guide; a guide keeps a cut only where live results are as good.
+15. **Length.** Does a text model now read more than before? Give the words each changed call sends, before and after. **Fail** if a rule is added without another going, if one is said twice in a call, or if a block is sent that the call has no use for. Rules added to a long text are lost. Limits: 3,000 words for all the tools a Chat reply offers (a test holds this), 450 for its instruction, 1,000 for the clip writer's without its guide (tests hold these too) and 750 for a new or changed prompting guide; a guide keeps a cut only where live results are as good.
 
 ## Quick Check
 
