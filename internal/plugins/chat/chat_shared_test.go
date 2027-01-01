@@ -1,6 +1,7 @@
 package chat_test
 
 import (
+	"net/http"
 	"slices"
 	"strings"
 	"sync"
@@ -8,6 +9,59 @@ import (
 
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 )
+
+// Prompts that should have been written again and couldn't be queue as they were, and each says so in its Prompt
+// History, where the rest say nothing.
+func TestABatchSaysWhichPromptsCouldNotBeRewritten(t *testing.T) {
+	t.Parallel()
+	const stock = "Soft natural window light on worn oak boards."
+	batch := make([]string, len(pictures))
+	for i, prompt := range pictures {
+		batch[i] = prompt + " " + stock
+	}
+	for name, c := range map[string]struct {
+		prompts []string
+		why     string
+		skipped int
+	}{
+		"stock wording":     {batch, "Not reworded, though", len(pictures) - 2},
+		"one that leans":    {append([]string{"The same woman as before, now on a ferry."}, pictures[:2]...), "Not written out in full, though", 1},
+		"nothing to reword": {pictures, "", 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := &script{
+				// Cut off before it says anything, which no second try mends.
+				reword: func(string, <-chan struct{}) string { panic(http.ErrAbortHandler) },
+				reply: func(round int, _ []said, st *stream) {
+					if round > 0 {
+						st.text("Queued.")
+						return
+					}
+					st.call("one", generateArgs(map[string]any{"prompts": c.prompts}))
+					st.end()
+				},
+			}
+			f := batchStudio(t, t.TempDir(), s.serve(t))
+			settled(t, f, ask(t, f))
+			made, skipped := jobsOf(t, f), 0
+			for _, job := range made {
+				if !slices.Contains(c.prompts, job.Prompt) {
+					t.Errorf("queued %q", job.Prompt)
+				}
+				if strings.Contains(job.History, `"skipped"`) {
+					skipped++
+					if !strings.Contains(job.History, c.why) {
+						t.Errorf("Prompt History says %s", job.History)
+					}
+				}
+			}
+			if len(made) != len(c.prompts) || skipped != c.skipped {
+				t.Errorf("queued %d, of which %d say a step was skipped, want %d and %d", len(made), skipped, len(c.prompts), c.skipped)
+			}
+		})
+	}
+}
 
 // A batch whose prompts all say one stock line keeps it in the first two, and the rest are written again without
 // their writer seeing how each opens. What the person asks for, or Chat remembers for them, is no stock, nor is
