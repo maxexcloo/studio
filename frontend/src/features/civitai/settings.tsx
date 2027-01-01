@@ -33,7 +33,7 @@ export default function Civitai() {
             <Show
               when={s().username}
               fallback={
-                <Row label="Account" hint="Syncs your collections, and lets you post to Civitai.">
+                <Row label="Account" hint="Syncs your collections and lets you post.">
                   <Button
                     size="sm"
                     variant="secondary"
