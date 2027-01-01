@@ -6,7 +6,9 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"maps"
 	"reflect"
+	"slices"
 	"strings"
 	"time"
 
@@ -344,8 +346,16 @@ func (s *Service) turn(ctx context.Context, account int64, c *wire.Conversation,
 }
 
 // Resume restarts the turns a shutdown cut, from their saved messages. One that can't restart fails with Retry.
+// Studio answers requests by then, so a turn begun since it started is left to run.
 func (s *Service) Resume(ctx context.Context) {
-	cuts, err := s.conversations.CutTurns(ctx)
+	cuts, err := s.conversations.CutTurns(ctx, func() []string {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return slices.Collect(maps.Keys(s.begun))
+	})
+	s.mu.Lock()
+	s.begun = nil
+	s.mu.Unlock()
 	if err != nil {
 		slog.Error("Find chat replies to resume", "error", err)
 	}

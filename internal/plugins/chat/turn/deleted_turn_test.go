@@ -131,3 +131,45 @@ func TestAChatWithNoMessagesFailsRatherThanResumes(t *testing.T) {
 		t.Fatalf("a new message should still be answered: %+v", turn)
 	}
 }
+
+// Studio answers requests while it looks for the replies its last stop cut, so a reply begun by then is left to
+// run: it is never called ended, nor asked for twice. One that was cut still ends.
+func TestResumingLeavesAReplyBegunSinceAlone(t *testing.T) {
+	t.Parallel()
+	asked, answer := make(chan struct{}, 4), make(chan struct{})
+	var ended []string
+	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
+		if messages[len(messages)-1].Content == "Hello" {
+			asked <- struct{}{}
+			<-answer
+		}
+		return radiance.ChatMessage{Role: "assistant", Content: "Answered."}, nil
+	}, func(_ string, value any) {
+		if turn, ok := value.(plugin.ChatTurn); ok && turn.Status != "running" {
+			ended = append(ended, turn.Status)
+		}
+	})
+	if err := s.Store.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := tx.Exec(`INSERT INTO chat_conversations(id,account_id,title,model,status,error,turn,updated_at,head) SELECT 'cut',account_id,'Cut',model,'running','','t',1,0 FROM chat_conversations WHERE id='c'`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	begun, err := s.begin(t.Context(), a, "c", "", nil, conversations.Saying(wire.Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: "Hello"}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-asked
+	s.Resume(t.Context())
+	if c, err := s.conversations.Lookup(t.Context(), a.ID, "c"); err != nil || c.Status != "running" || c.Turn != begun.Turn {
+		t.Errorf("the reply under way should still run: %+v %v", c, err)
+	}
+	if c, err := s.conversations.Lookup(t.Context(), a.ID, "cut"); err != nil || c.Status != "failed" {
+		t.Errorf("the cut reply should end: %+v %v", c, err)
+	}
+	close(answer)
+	s.wait()
+	if len(asked) != 0 || len(ended) != 1 || ended[0] != "idle" {
+		t.Errorf("the reply should be asked for once: %d more, ended %v", len(asked), ended)
+	}
+}

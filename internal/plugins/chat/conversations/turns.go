@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -262,10 +263,16 @@ type cutTurn struct {
 	ID      string
 }
 
-// CutTurns ends the turns a shutdown cut and lists them.
-func (s *Service) CutTurns(ctx context.Context) (cuts []cutTurn, err error) {
+// CutTurns ends the turns a shutdown cut and lists them. begun names the conversations whose turns began since, and
+// is asked once no other can start.
+func (s *Service) CutTurns(ctx context.Context, begun func() []string) (cuts []cutTurn, err error) {
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `UPDATE chat_conversations SET status='idle' WHERE status='running' RETURNING account_id,id`)
+		// An empty list, as null would match no conversation.
+		ours, err := json.Marshal(append([]string{}, begun()...))
+		if err != nil {
+			return err
+		}
+		rows, err := tx.QueryContext(ctx, `UPDATE chat_conversations SET status='idle' WHERE status='running' AND id NOT IN (SELECT value FROM json_each(?)) RETURNING account_id,id`, string(ours))
 		if err != nil {
 			return err
 		}
