@@ -324,8 +324,64 @@ func TestARunStudioStopsUnderTwiceFails(t *testing.T) {
 	if got := <-b.asked; got != "next" {
 		t.Fatalf("running %s", got)
 	}
-	if got, want := told(t, runner), []string{"next running", "heavy failed, again: Studio stopped twice while this ran"}; !slices.Equal(got, want) {
+	if got, want := told(t, runner), []string{"next running", "heavy failed, again: Studio or Radiance stopped twice while this ran"}; !slices.Equal(got, want) {
 		t.Fatalf("runs %q, want %q", got, want)
+	}
+}
+
+// Radiance going away part way puts its run back at the front and holds the rest until it answers;
+// a run that loses it twice fails, and the next goes on.
+func TestRunsWaitWhileRadianceIsAway(t *testing.T) {
+	t.Parallel()
+	db, b := database(t), newBench(t)
+	var gone atomic.Bool
+	fake := radiancefake.New()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if gone.Load() {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		fake.ServeHTTP(w, r)
+	}))
+	t.Cleanup(server.Close)
+	ctx, cancel := context.WithCancel(t.Context())
+	runner := NewRunner(ctx, db, radiance.New(server.URL, "key"), server.URL, "key", map[statistics.Suite]string{statistics.SuiteBetterBench: b.url})
+	runner.pause = time.Millisecond
+	t.Cleanup(func() { cancel(); runner.Wait() })
+	ask(t, runner, "max", "heavy", "next")
+	for i := range 2 {
+		if got := <-b.asked; got != "heavy" {
+			t.Fatalf("running %s", got)
+		}
+		gone.Store(true)
+		// The tool still writes what it measured before Radiance went.
+		b.finish <- struct{}{}
+		want := []string{"next queued", "heavy queued"}
+		if i > 0 {
+			want[1] += ", again"
+		}
+		for deadline := time.Now().Add(10 * time.Second); !slices.Equal(told(t, runner), want); time.Sleep(time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatalf("while away %q, want %q", told(t, runner), want)
+			}
+		}
+		select {
+		case got := <-b.asked:
+			t.Fatalf("%s ran while Radiance was away", got)
+		case <-time.After(50 * time.Millisecond):
+		}
+		gone.Store(false)
+	}
+	if got := <-b.asked; got != "next" {
+		t.Fatalf("running %s", got)
+	}
+	b.finish <- struct{}{}
+	runner.Wait()
+	if got, want := told(t, runner), []string{"next done", "heavy failed, again: Studio or Radiance stopped twice while this ran"}; !slices.Equal(got, want) {
+		t.Fatalf("runs %q, want %q", got, want)
+	}
+	if results, err := db.Statistics.Benchmarks(t.Context(), "", ""); err != nil || len(results) != 1 {
+		t.Fatalf("results %+v, %v", results, err)
 	}
 }
 

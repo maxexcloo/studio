@@ -53,10 +53,16 @@ type Runner struct {
 	stopping bool
 	// cancel ends the run under way; nil between runs.
 	cancel context.CancelFunc
+	// pause is how long passes between looks at a Radiance that doesn't answer.
+	pause time.Duration
 }
 
-// mostStarts is how often a run begins before it fails, as Studio stopped under it each time.
+// mostStarts is how often a run begins before it fails, as Studio or Radiance stopped under it each
+// time. A run that takes Radiance down with it therefore can't do so for ever.
 const mostStarts = 2
+
+// errAway ends a run whose results may be short, as Radiance was gone at its end.
+var errAway = errors.New("Radiance stopped answering")
 
 // sidecarStart is how long a sidecar has to answer once Studio starts.
 const sidecarStart = 2 * time.Minute
@@ -93,7 +99,7 @@ type Entry struct {
 // NewRunner runs the commands against the Radiance at url; a command may be a name on the PATH
 // or a sidecar's HTTP URL.
 func NewRunner(ctx context.Context, db *store.Store, client *radiance.Client, url, key string, commands map[statistics.Suite]string) *Runner {
-	return &Runner{ctx: ctx, db: db, radiance: client, endpoint: strings.TrimRight(url, "/") + "/v1", key: key, commands: commands}
+	return &Runner{ctx: ctx, db: db, radiance: client, endpoint: strings.TrimRight(url, "/") + "/v1", key: key, commands: commands, pause: 10 * time.Second}
 }
 
 func sidecar(command string) bool {
@@ -202,9 +208,41 @@ func (r *Runner) begin() {
 	}
 }
 
-// work runs the queued runs in turn until none is left.
+// away says whether Radiance fails to answer three times in a row, as a busy one may miss one.
+func (r *Runner) away() bool {
+	if r.radiance == nil {
+		return false
+	}
+	for i := range 3 {
+		if i > 0 {
+			select {
+			case <-r.ctx.Done():
+				return false
+			case <-time.After(r.pause):
+			}
+		}
+		ctx, cancel := context.WithTimeout(r.ctx, 5*time.Second)
+		err := r.radiance.Health(ctx)
+		cancel()
+		if err == nil {
+			return false
+		}
+	}
+	return true
+}
+
+// waiting says whether a run has yet to end.
+func (r *Runner) waiting() bool {
+	runs, err := r.db.Statistics.BenchmarkRuns(r.ctx)
+	return err == nil && slices.ContainsFunc(runs, func(run statistics.BenchmarkRun) bool { return run.Status == "queued" || run.Status == "running" })
+}
+
+// work runs the queued runs in turn until none is left. They wait while Radiance is away, or each
+// would fail in turn.
 func (r *Runner) work() {
 	for {
+		for r.waiting() && r.away() {
+		}
 		r.mu.Lock()
 		entry, err := r.db.Statistics.StartBenchmarkRun(r.ctx)
 		if err != nil {
@@ -220,15 +258,19 @@ func (r *Runner) work() {
 		r.mu.Unlock()
 
 		if entry.Starts > mostStarts {
-			err = errors.New("Studio stopped twice while this ran")
+			err = errors.New("Studio or Radiance stopped twice while this ran")
 		} else {
 			err = r.perform(ctx, Run{Suite: entry.Suite, Model: entry.Model, Quick: entry.Quick})
 		}
+		lost := err != nil && ctx.Err() == nil && entry.Starts <= mostStarts && (errors.Is(err, errAway) || r.away())
 		r.mu.Lock()
 		// A run cut short was recorded by Stop, or is left running for Resume where Studio is stopping.
 		if err == nil || ctx.Err() == nil {
 			entry.Status = "done"
-			if err != nil {
+			if lost {
+				slog.Warn("benchmark run waits for Radiance", "suite", entry.Suite, "model", entry.Model, "error", err)
+				entry.Status = "queued"
+			} else if err != nil {
 				slog.Warn("benchmark run", "suite", entry.Suite, "model", entry.Model, "error", err)
 				entry.Status, entry.Error = "failed", wording.Truncate(err.Error(), 500)
 			}
@@ -318,6 +360,10 @@ func (r *Runner) run(ctx context.Context, command string, run Run) error {
 	}
 	if err != nil {
 		return err
+	}
+	// The tools leave out requests that fail, so a run Radiance left part way through still reads well.
+	if r.away() {
+		return errAway
 	}
 	results, known, err := Parse(raw)
 	if err == nil && !known {
