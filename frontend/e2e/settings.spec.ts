@@ -433,10 +433,12 @@ test("Workers shows its services, Pause Dream and Pause Generations, unfinished 
   expect(rest).toEqual(rest.toSorted((a, b) => a.localeCompare(b, "en-AU")));
 });
 
-test("Performance runs a smoke test on each model chosen and lists the runs", async ({ page }) => {
+test("Performance runs a benchmark on each model chosen and lists the results", async ({
+  page,
+}) => {
   await open(page, "/administration/performance");
   await page.getByRole("button", { name: "Run Benchmark", exact: true }).click();
-  await page.getByRole("button", { name: "Run Smoke Test", exact: true }).click();
+  await page.getByRole("button", { name: "Run MediaBench", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Choose Models", exact: true });
   // Select All ticks every model and turns into Select None, which clears them.
   await dialog.getByRole("button", { name: "Select All", exact: true }).click();
@@ -445,10 +447,16 @@ test("Performance runs a smoke test on each model chosen and lists the runs", as
   await dialog.getByText("Fixture Image", { exact: true }).click();
   await dialog.getByText("Fixture Video", { exact: true }).click();
   await dialog.getByRole("button", { name: "Run", exact: true }).click();
-  // The list rereads every 5 s while a test runs, so a result can take two reads to show.
-  await expect(page.getByText(/^Run\s*[\d.]+\sm?s$/).first()).toBeVisible({
-    timeout: 15_000,
+  await page
+    .getByRole("dialog", { name: "Run Benchmark", exact: true })
+    .getByRole("button", { name: "Done", exact: true })
+    .click();
+  const results = page.locator("section", {
+    has: page.getByRole("heading", { name: "MediaBench", exact: true }),
   });
+  // The list rereads every 5 s while a benchmark runs, and the video's run asks after its clips every 2 s.
+  for (const name of ["Fixture Image", "Fixture Video"])
+    await expect(results.getByText(name, { exact: true }).first()).toBeVisible({ timeout: 30_000 });
 });
 
 test("Models holds the default models, picked as the composer picks one @shared", async ({

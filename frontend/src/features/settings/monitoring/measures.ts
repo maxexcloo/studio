@@ -1,11 +1,10 @@
 import type {
-  BenchmarkEntry,
   PluginTraffic,
   StoreBenchmark,
   StoreModelPerformance,
   StoreModelReason,
 } from "../../../api/types.gen.ts";
-import { bytes, dateTime, elapsed, whole } from "../../../lib/values/format.ts";
+import { dateTime, whole } from "../../../lib/values/format.ts";
 import type { Stat } from "../../../ui/rows/stat-table.tsx";
 
 /** "1,240", or nothing for a zero or unmeasured count, which tables leave out. */
@@ -149,11 +148,4 @@ export const benchmarkResult = (b: StoreBenchmark): Stat[] => [
     .map(([task, score]): Stat => [task, tenth(score), score]),
   ["Version", b.version],
   ["Ran", dateTime(b.ranAt), b.ranAt],
-];
-
-/** What a media test measured: the load it caused, its run and the size of what it made. */
-export const benchmarkRun = (r: BenchmarkEntry): Stat[] => [
-  ["Load", r.loadSeconds ? elapsed(r.loadSeconds * 1000) : undefined],
-  ["Run", r.seconds ? elapsed(r.seconds * 1000) : undefined],
-  ["Size", r.bytes ? bytes(r.bytes) : undefined],
 ];

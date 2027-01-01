@@ -12,9 +12,7 @@ export const takes = (
 ) => {
   if (m.id.startsWith("cloud/")) return false;
   const { kind } = m.capabilities;
-  return suite === "media" || suite === "mediabench"
-    ? kind === "image" || kind === "video"
-    : kind === "chat";
+  return suite === "mediabench" ? kind === "image" || kind === "video" : kind === "chat";
 };
 
 /** A model's run under way, of one benchmark or any: the one running before those waiting. */

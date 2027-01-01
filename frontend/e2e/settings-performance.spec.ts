@@ -6,7 +6,7 @@ import { expect, open, test } from "./fixtures";
 async function benchmarks(page: Page, results: object[] = []) {
   const asked: { model: string; quick: boolean; suite?: string }[] = [];
   const runner = () => ({
-    installed: ["media", "mediabench", "qualitybench"],
+    installed: ["betterbench", "mediabench", "qualitybench"],
     runs: asked.map((run, i) => ({
       ...run,
       at: Date.UTC(2026, 11, 26, 6, 0, 0),

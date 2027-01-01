@@ -21,7 +21,7 @@ import { DetailSection } from "../../../ui/rows/detail-section";
 import { Group, Preview, RecordRow } from "../../../ui/rows/group";
 import { RecordLink, Row } from "../../../ui/rows/row";
 import { type Stat, Stats, StatTable, type StatRow } from "../../../ui/rows/stat-table";
-import { benchmarkResult, benchmarkRun } from "./measures";
+import { benchmarkResult } from "./measures";
 import {
   useBenchmarkDetails,
   useDeleteBenchmark,
@@ -32,14 +32,12 @@ import { runOf, takes, underWay } from "./runs";
 
 export const SUITES: Record<StoreSuite, string> = {
   betterbench: "BetterBench",
-  media: "Smoke Test",
   mediabench: "MediaBench",
   qualitybench: "QualityBench",
 };
 /** What each benchmark tests on the models picked, which run one after another. */
 const TESTS: Record<StoreSuite, string> = {
   betterbench: "Measures the speed of the text models picked.",
-  media: "Runs a quick test on the image and video models picked.",
   mediabench: "Measures the speed, memory and quality of the media models picked.",
   qualitybench: "Scores the answers of the text models picked.",
 };
@@ -49,8 +47,7 @@ const STATUSES: Record<string, string> = {
   running: "Running",
   stopped: "Stopped",
 };
-const RESULTS = ["betterbench", "mediabench", "qualitybench"] as const;
-type ResultSuite = (typeof RESULTS)[number];
+const RESULTS: StoreSuite[] = ["betterbench", "mediabench", "qualitybench"];
 const RunRow = (props: { run: BenchmarkEntry }) => (
   <RecordRow
     name={props.run.modelName ?? ""}
@@ -66,7 +63,6 @@ const RunRow = (props: { run: BenchmarkEntry }) => (
         layout="row"
         stats={[
           ["Started By", props.run.requester],
-          ...benchmarkRun(props.run),
           ["Asked", dateTime(props.run.at)],
         ]}
       />
@@ -99,7 +95,7 @@ function downloadBenchmark(b: StoreBenchmark, payload: unknown) {
 
 /** A benchmark's results that `keep` leaves, sorted by `sort`, each with Details and Delete. */
 export function BenchmarkResults(props: {
-  suite: ResultSuite;
+  suite: StoreSuite;
   keep: (model: string, name: string) => boolean;
   sort: (rows: StatRow[]) => {
     rows: StatRow[];
@@ -427,14 +423,12 @@ export function BenchmarkDialog(props: {
     >
       <div class="space-y-4">
         <Group>
-          <Show when={installed().some((suite) => suite !== "media")}>
-            <SwitchRow
-              label="Quick"
-              hint="Runs fewer tests; a full run can take hours."
-              checked={quick()}
-              onChange={setQuick}
-            />
-          </Show>
+          <SwitchRow
+            label="Quick"
+            hint="Runs fewer tests; a full run can take hours."
+            checked={quick()}
+            onChange={setQuick}
+          />
           <For each={installed()} keyed={(suite) => suite}>
             {(suite) => (
               <Row label={SUITES[suite()]} hint={TESTS[suite()]}>

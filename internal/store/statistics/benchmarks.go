@@ -11,25 +11,23 @@ import (
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
-// Suite is a benchmark Studio keeps results of: BetterBench measures speed,
-// QualityBench answers and MediaBench media models' speed, memory and judged quality. Media is Studio's own quick test of
-// an image or video model, whose output and figures it doesn't keep.
+// Suite is a benchmark Studio keeps results of: BetterBench measures speed, QualityBench answers and
+// MediaBench media models' speed, memory and judged quality.
 type Suite string
 
 const (
 	SuiteBetterBench  Suite = "betterbench"
 	SuiteQualityBench Suite = "qualitybench"
 	SuiteMediaBench   Suite = "mediabench"
-	SuiteMedia        Suite = "media"
 )
 
 // Choices lists every Suite.
 func (Suite) Choices() []Suite {
-	return []Suite{SuiteBetterBench, SuiteQualityBench, SuiteMediaBench, SuiteMedia}
+	return []Suite{SuiteBetterBench, SuiteQualityBench, SuiteMediaBench}
 }
 
 // Media reports whether a suite is one of Studio's own runs of an image or video model.
-func (s Suite) Media() bool { return s == SuiteMedia || s == SuiteMediaBench }
+func (s Suite) Media() bool { return s == SuiteMediaBench }
 
 // Benchmark is one benchmark run's result for a model.
 type Benchmark struct {

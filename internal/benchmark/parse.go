@@ -1,5 +1,5 @@
 // Package benchmark reads BetterBench and QualityBench results and runs them, and
-// Studio's own media tests, against Radiance.
+// Studio's own MediaBench, against Radiance.
 package benchmark
 
 import (

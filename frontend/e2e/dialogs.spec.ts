@@ -230,6 +230,12 @@ test.describe("With motion", () => {
     page,
   }) => {
     const asked: unknown[] = [];
+    // The fixture server has one benchmark, and Run All shows from two.
+    await page.route("**/api/admin/benchmarks", (route) =>
+      route.fulfill({
+        json: { results: [], runner: { installed: ["mediabench", "qualitybench"], runs: [] } },
+      }),
+    );
     await page.route("**/api/admin/benchmarks/run", (route) => {
       asked.push(route.request().postDataJSON());
       return route.fulfill({ status: 202, json: { installed: [], runs: [] } });
