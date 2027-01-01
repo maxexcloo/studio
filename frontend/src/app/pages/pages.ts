@@ -50,7 +50,22 @@ const { pathname } = window.location;
 const start = pageOf(pathname) ? pathname : moved(leftAt<string>("page") ?? pathname);
 const first = pageOf(start) ?? "images";
 /** The page under any overlay: the page stack shows it and overlays close back to it. Compare counts as Images. */
-export const [page, setPage] = createSignal<Page>(first);
+const [page, setPage] = createSignal<Page>(first);
+export { page };
+let asked = first,
+  backTo: Page | undefined;
+/**
+ * Shows a page, noting whether it is gone back to. A fetch under way can hold the change for many
+ * frames, long after `returning` has ended, so what draws the change asks `wentBackTo`.
+ */
+export const showPage = (to: Page, back = false) => {
+  if (back) backTo = to;
+  else if (to !== asked) backTo = undefined;
+  asked = to;
+  setPage(to);
+};
+/** Whether the page last asked for, when `p`, is gone back to, so it is drawn whole at once. */
+export const wentBackTo = (p: Page) => backTo === p;
 /**
  * The page last put in the page's flow, with the window at its place. It trails `page` from the moment
  * that changes until a slide's hold on the page is let go (`features/shell/page-swipe.ts`): until then
