@@ -273,8 +273,6 @@ func TestChatOffersOutsideServerTools(t *testing.T) {
 	}
 }
 
-// testAssistant writes Studio's after-turn text with a cloud model that offers two next messages.
-
 // A finished reply offers next messages, and the next turn clears them.
 func TestChatOffersNextMessages(t *testing.T) {
 	t.Parallel()

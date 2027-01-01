@@ -24,7 +24,7 @@ export type ToolbarSlots = {
 };
 
 /** The right-hand controls: Zoom leads, then Sort, Select, tools, imports (or their ⋯) and the primary action. */
-export const Actions = (props: ToolbarSlots) => (
+const Actions = (props: ToolbarSlots) => (
   <>
     {props.zoom}
     {props.sort}

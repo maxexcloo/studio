@@ -96,14 +96,6 @@ func lifted(weights, size map[[2]string]float64, seen map[[2]string]int, samples
 	}
 }
 
-// traits scores what the samples had, steered by the person's references: a liked model, LoRA,
-// shape or tag scores at least as well as the best of its kind plus that again, and a disliked one keeps a
-// quarter of what it earned. Liked lists each kind's best within its limit; disliked the eight
-// that most lean away. Words and tags score their lift.
-func traits(samples []sample, p preferences.Preferences) (liked, disliked []trait) {
-	return traitsWithin(samples, p, traitLimits)
-}
-
 // withoutWords are limits that teach no words or tags, which themes stand in for.
 func withoutWords(limits map[string]int) map[string]int {
 	limits = maps.Clone(limits)
@@ -112,8 +104,11 @@ func withoutWords(limits map[string]int) map[string]int {
 	return limits
 }
 
-// traitsWithin is traits with its own limits on how many of each kind are liked; a kind without one
-// isn't learnt.
+// traitsWithin scores what the samples had, steered by the person's references: a liked model, LoRA,
+// shape or tag scores at least as well as the best of its kind plus that again, and a disliked one keeps a
+// quarter of what it earned. Liked lists each kind's best within its limit; disliked the eight
+// that most lean away. Words and tags score their lift.
+// limits are how many of each kind are liked; a kind without one isn't learnt.
 func traitsWithin(samples []sample, p preferences.Preferences, limits map[string]int) (liked, disliked []trait) {
 	weights, size, seen := map[[2]string]float64{}, map[[2]string]float64{}, map[[2]string]int{}
 	for _, item := range samples {

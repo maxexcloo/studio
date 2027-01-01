@@ -61,7 +61,7 @@ export const refsOf = (item: CivitaiItem) => {
 };
 
 /** Images and videos to add to a project, each imported as it is added. */
-export const mediaToAdd = (items: CivitaiItem[], wants?: ToAdd["wants"]): ToAdd => ({
+const mediaToAdd = (items: CivitaiItem[], wants?: ToAdd["wants"]): ToAdd => ({
   wants,
   title: mediaName(items[0]!),
   prompts: items.map((i) => i.generation?.prompt || mediaName(i)),

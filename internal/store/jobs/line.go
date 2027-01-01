@@ -12,8 +12,8 @@ import (
 )
 
 // Tier is where a job's origin puts it in line: the composer's and other direct runs first, then
-// Iterate's (the composer's with a trail), then Chat's and MCP's, then Dream's. jobTier is the same
-// in SQL.
+// Iterate's (the composer's with a trail), then Chat's and MCP's, then Dream's. laneOf holds the same
+// order in SQL.
 func (j Job) Tier() int {
 	switch {
 	case j.Origin == "composer" && j.OriginRef != "":

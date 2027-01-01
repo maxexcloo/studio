@@ -31,12 +31,6 @@ const recipeSchema = `"recipe":{"type":"string","description":"A saved recipe's 
 "recipe_closest":{"type":"boolean","description":"Run the recipe's closest replacement where something it uses is gone, only once the user agrees."},
 "recipe_loras_only":{"type":"boolean","description":"Take only the recipe's LoRAs, not its model or settings."}`
 
-// The resolutions a call may name: a clip's short side, and an image's scale.
-var (
-	clipResolutions = []string{"480p", "720p", "1080p"}
-	imageTiers      = []string{"1K", "2K", "4K"}
-)
-
 // generateSchema is generate's arguments. Its prompts come last, after how many images they make: a
 // model writes arguments in this order, and Chat queues each prompt as it is written.
 var generateSchema = `"kind":{` + plugin.Enum(provenance.Kinds...) + `,"description":"Output kind; defaults to image."},

@@ -24,7 +24,7 @@ export async function openSource(
 }
 
 /** Chooses a layout in Browse's View menu. */
-export async function chooseLayout(page: Page, layout: "Default" | "Feed" | "Grid") {
+async function chooseLayout(page: Page, layout: "Default" | "Feed" | "Grid") {
   await browser(page).locator("header").getByRole("button", { name: "View", exact: true }).click();
   const row = page.getByRole("menuitemradio", { name: layout, exact: true });
   if ((await row.getAttribute("aria-checked")) !== "true") {
@@ -152,7 +152,7 @@ export async function searchBox(page: Page, name: string) {
 }
 
 /** The place's own actions button directly right of Places (⋯ or a lone action icon button). */
-export const placeMore = (page: Page) =>
+const placeMore = (page: Page) =>
   browser(page)
     .locator("header")
     .getByRole("button", { name: /^More for / });
