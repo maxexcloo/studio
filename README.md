@@ -1,6 +1,6 @@
 # Studio
 
-Studio is a fast, self-hosted app for generating, refining and organising images, videos and audio with [Radiance](https://codeberg.org/StillDeadcode/radiance) locally and optional cloud models. It ships as a single Go binary with an embedded, installable web app (PWA) and starts with zero configuration.
+Studio is a fast, self-hosted app for generating, refining and organising images, videos and audio with [Radiance](https://radiance.stilldeadco.de/) locally and optional cloud models. It ships as a single Go binary with an embedded, installable web app (PWA) and starts with zero configuration.
 
 |                                                             |                                                               |
 | ----------------------------------------------------------- | ------------------------------------------------------------- |
@@ -72,7 +72,7 @@ Secrets are passed through environment variables only (such as `STUDIO_RADIANCE_
 
 Studio builds on and integrates directly with several open-source projects:
 
-- **[Radiance](https://codeberg.org/StillDeadcode/radiance):** local multi-GPU inference engine powering Studio's image, video, audio, text, vision and embedding models.
+- **[Radiance](https://radiance.stilldeadco.de/):** local multi-GPU inference engine powering Studio's image, video, audio, text, vision and embedding models.
 - **[Redlib](https://github.com/redlib-org/redlib):** privacy-respecting Reddit frontend used by the optional Reddit plugin (with RSS enabled).
 - **[Bifrost](https://github.com/maximhq/bifrost):** OpenAI-compatible AI gateway used for cloud text and embedding models, with optional Prometheus metrics surfaced in Administration › Performance.
 - **[CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI):** OpenAI-compatible proxy supported by the Cloud plugin for cloud media generation and optional weekly quota checks.

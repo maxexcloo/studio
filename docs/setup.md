@@ -20,7 +20,7 @@ Step-by-step installation, deployment, upgrades, backups and integrations for St
 
 ## Prerequisites
 
-- **Radiance:** a running [Radiance](https://codeberg.org/StillDeadcode/radiance) server with at least one image model configured.
+- **Radiance:** a running [Radiance](https://radiance.stilldeadco.de/) server with at least one image model configured.
 - **ffmpeg & ffprobe:** required for thumbnails and video tools when running the bare binary. Studio's container images already bundle both.
   - macOS: `brew install ffmpeg`
   - Debian / Ubuntu: `sudo apt install ffmpeg`
