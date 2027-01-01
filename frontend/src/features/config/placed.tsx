@@ -2,29 +2,24 @@ import type { JSX } from "@solidjs/web";
 import { useQuery } from "@tanstack/solid-query";
 import { createMemo, createSignal, For, Show, untrack } from "solid-js";
 
-import type { PluginAppSetting } from "../../../api/types.gen";
-import { settingsQueries } from "../../../data/cache/settings";
-import { collate } from "../../../lib/lists/sort";
-import { useRevealed } from "../../../lib/screen/reveal";
-import { lockReason } from "../../../queries/account/locked";
-import {
-  hasPlugin,
-  useAppSettings,
-  useMe,
-  useSaveSetting,
-} from "../../../queries/account/settings";
-import { useModelNameOrId, type MediaModel } from "../../../queries/models/models";
-import { Button } from "../../../ui/buttons/button";
-import { TextLink } from "../../../ui/buttons/text-link";
-import { Select, type Choice } from "../../../ui/fields/select";
-import { Stepper } from "../../../ui/fields/stepper";
-import { SwitchRow } from "../../../ui/fields/switch";
-import { EachOpening } from "../../../ui/layers/opening";
-import { EnvCallout, extractEnvVar } from "../../../ui/notices/env-callout";
-import { Group } from "../../../ui/rows/group";
-import { Locked, Row, RowValue } from "../../../ui/rows/row";
-import { presetName } from "../../models/chat-presets";
-import { ModelSelect } from "../../models/model-select";
+import type { PluginAppSetting } from "../../api/types.gen";
+import { settingsQueries } from "../../data/cache/settings";
+import { collate } from "../../lib/lists/sort";
+import { useRevealed } from "../../lib/screen/reveal";
+import { lockReason } from "../../queries/account/locked";
+import { hasPlugin, useAppSettings, useMe, useSaveSetting } from "../../queries/account/settings";
+import { useModelNameOrId, type MediaModel } from "../../queries/models/models";
+import { Button } from "../../ui/buttons/button";
+import { TextLink } from "../../ui/buttons/text-link";
+import { Select, type Choice } from "../../ui/fields/select";
+import { Stepper } from "../../ui/fields/stepper";
+import { SwitchRow } from "../../ui/fields/switch";
+import { EachOpening } from "../../ui/layers/opening";
+import { EnvCallout, extractEnvVar } from "../../ui/notices/env-callout";
+import { Group } from "../../ui/rows/group";
+import { Locked, Row, RowValue } from "../../ui/rows/row";
+import { presetName } from "../models/chat-presets";
+import { ModelSelect } from "../models/model-select";
 import { useSettingChoices } from "./config-choices";
 import { EditSetting } from "./config-edit";
 import { HoursSelect } from "./hours-select";

@@ -10,8 +10,8 @@ export type Part = { job: string; open: string[] };
 export const PARTS: Record<string, Record<string, Part>> = {
   lib: {
     values: {
-      job: "What a value reads as: dates, sizes, counts and lengths of time; and whether parsed JSON is a record.",
-      open: ["format", "is-record", "seed"],
+      job: "What a value reads as: dates, sizes, counts, lengths of time and a device's name; and whether parsed JSON is a record.",
+      open: ["device", "format", "is-record", "seed"],
     },
     lists: {
       job: "A list in order, searched, picked from and ticked.",
@@ -312,6 +312,12 @@ export const PARTS: Record<string, Record<string, Part>> = {
       ],
     },
   },
+  config: {
+    ".": {
+      job: "Studio's own settings as rows on whichever page shows them: each one's label, page, choices and editor.",
+      open: ["config-choices", "key-title", "placed"],
+    },
+  },
   composer: {
     draft: {
       job: "Each output's draft: what it holds, the model it runs on, how it is saved, cleared and undone, and Studio's request for it.",
@@ -522,8 +528,8 @@ export const PARTS: Record<string, Record<string, Part>> = {
       open: ["deck", "projects"],
     },
     settings: {
-      job: "An account's own Dream settings, a page among Dream's in Settings.",
-      open: ["dream"],
+      job: "Dream's settings, a page for an account's own and one for all of Studio, and what its hours come to.",
+      open: ["dream", "studio-dream"],
     },
     deck: {
       job: "Judging one result at a time, as gallery Review does and Dream's cards build on: the deck's card, bar and menus, and what each verdict means.",
@@ -569,10 +575,6 @@ export const PARTS: Record<string, Record<string, Part>> = {
     },
   },
   settings: {
-    config: {
-      job: "Studio's own settings as rows on whichever page shows them: each one's label, page, choices and editor.",
-      open: ["config-choices", "placed"],
-    },
     monitoring: {
       job: "Administration's Monitoring pages: Performance and its benchmarks, Radiance, Usage and Workers, and the figures they share.",
       open: [],
@@ -582,7 +584,7 @@ export const PARTS: Record<string, Record<string, Part>> = {
       open: [],
     },
     dream: {
-      job: "Dream's settings for all of Studio, what its hours come to, and the suggestions it and Taste have waiting.",
+      job: "The suggestions Dream and Taste have waiting, on one page as neither may import the other.",
       open: [],
     },
     people: {
@@ -590,7 +592,7 @@ export const PARTS: Record<string, Record<string, Part>> = {
       open: [],
     },
     account: {
-      job: "The rest of an account's own Settings, a page each: its sign-in, look, notices, MCP tokens and stats.",
+      job: "The rest of an account's own Settings, a page each: its sign-in, sessions, look and stats.",
       open: [],
     },
     studio: {

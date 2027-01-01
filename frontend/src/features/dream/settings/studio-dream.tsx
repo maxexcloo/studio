@@ -1,4 +1,4 @@
-import { Placed } from "../config/placed";
+import { Placed } from "../../config/placed";
 import { DreamEstimate } from "./dream-estimate";
 
 /** Administration › Dream: how Dream makes cards for everyone, while it runs. */

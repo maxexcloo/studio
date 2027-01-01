@@ -1,10 +1,10 @@
 import { afterEach, expect, test, vi } from "vitest";
 
 vi.stubGlobal("localStorage", { getItem: () => null, setItem() {}, removeItem() {} });
-vi.mock("../../../pwa/push", () => ({}));
+vi.mock("../../pwa/push", () => ({}));
 Object.assign(globalThis, { window: globalThis });
-const { sent } = await import("../../../queries/client/sent.fixture");
-const { useRemoveDevice } = await import("./push-queries");
+const { sent } = await import("../../queries/client/sent.fixture");
+const { useRemoveDevice } = await import("./queries");
 
 afterEach(() => vi.unstubAllGlobals());
 
