@@ -13,9 +13,11 @@ import {
 } from "../../../app/openers/project-downloads";
 import { byName } from "../../../lib/lists/sort";
 import { hasPlugin, useMe } from "../../../queries/account/settings";
+import { awaiting, ready } from "../../../queries/client/client";
 import { briefFrom, useProjects, useWrites } from "../../../queries/plugins/projects";
 import { Icon } from "../../../ui/marks/icon";
 import type { MenuItem } from "../../../ui/menus/menu";
+import { LOADING } from "../../../ui/menus/menu-items";
 import { toast } from "../../../ui/notices/toast";
 
 /**
@@ -135,14 +137,15 @@ export function useAddToProject() {
             label: "Add to Dream Project",
             icon: <Icon of={FolderKanban} />,
             items: [
-              ...(projects.data ?? []).toSorted(byName).map((p) => ({
+              ...(awaiting(projects) ? [LOADING] : []),
+              ...(ready(projects) ?? []).toSorted(byName).map((p) => ({
                 label: p.name,
                 onSelect: () => void add(p, what),
               })),
               {
                 label: "New Project…",
                 icon: <Icon of={Plus} />,
-                divider: !!projects.data?.length,
+                divider: awaiting(projects) || !!ready(projects)?.length,
                 onSelect: () => create(what),
               },
             ],

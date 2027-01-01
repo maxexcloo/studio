@@ -129,6 +129,36 @@ test("A character starts from an item's menu and keeps its place when closed @sh
   await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue("a sailor");
 });
 
+test("An open Character submenu holds still while a person is saved elsewhere @shared", async ({
+  page,
+  request,
+}) => {
+  await request.post("/api/characters", { data: { name: unique("Held"), appearance: "a cook" } });
+  const id = await upload(request, `${unique("Held")}.png`, [60, 120, 90]);
+  await open(page, `/images/${id}`);
+  await viewerReady(page);
+  const row = (name: string) => page.getByRole("menuitem", { name, exact: true });
+  await viewerAction(page, "More");
+  await row("Character").click();
+  const create = row("New Character…");
+  await expect(create).toBeVisible();
+  const place = await create.boundingBox();
+  // First A–Z, so it would push every other row down.
+  const name = unique("Aaa");
+  const read = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/characters");
+  await request.post("/api/characters", { data: { name, appearance: "a baker" } });
+  await read;
+  await page.evaluate(() => new Promise((shown) => requestAnimationFrame(() => setTimeout(shown))));
+  expect(await create.boundingBox()).toEqual(place);
+  await expect(row(name)).toHaveCount(0);
+
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await viewerAction(page, "More");
+  await row("Character").click();
+  await expect(row(name)).toBeVisible();
+});
+
 test("An item joins a saved character from its menu, and Cancel leaves them alone @shared", async ({
   page,
   request,

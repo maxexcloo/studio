@@ -1,4 +1,4 @@
-import { createMemo, createRoot, createSignal, DEV, flush } from "solid-js";
+import { createMemo, createRenderEffect, createRoot, createSignal, DEV, flush } from "solid-js";
 import { expect, test, vi } from "vitest";
 
 import type { MenuItem } from "./menu";
@@ -14,6 +14,7 @@ import {
   normaliseMenu,
   onEach,
   shared,
+  useHeldRows,
   useSubmenu,
   copyMenu,
 } from "./menu-items";
@@ -283,4 +284,100 @@ test("Several things to copy share a Copy submenu, and a lone one is a row that 
   const rows = [{ label: "Chat Link" }, { label: "Public Link" }];
   expect(copyMenu(rows, "icon")).toEqual({ label: "Copy", icon: "icon", items: rows });
   expect(copyMenu(rows.slice(0, 1), "icon")).toEqual({ label: "Copy Chat Link" });
+});
+
+/** A menu of two rows, rebuilt by `change`; each row's icon is drawn as its own effect runs. */
+const heldMenu = () => {
+  const drawn = new Set<unknown>();
+  let land = () => {};
+  const [version, setVersion] = createSignal(0),
+    [asked, setAsked] = createSignal(0),
+    [held, setHeld] = createSignal<string>();
+  let shown: MenuItem[] = [];
+  const dispose = createRoot((dispose) => {
+    const row = (label: string): MenuItem => {
+      const icon = {} as HTMLElement;
+      createRenderEffect(version, () => void drawn.add(icon));
+      return { label, hint: String(version()), icon };
+    };
+    const fetched = createMemo(() => {
+      const n = asked();
+      return n ? new Promise<number>((resolve) => (land = () => resolve(n))) : n;
+    });
+    const all = createMemo(() => ["Character", "Download"].map(row));
+    const rows = useHeldRows(all, () => held() && `\n${held()}`);
+    createRenderEffect(fetched, () => {});
+    createRenderEffect(rows, (now) => void (shown = now));
+    return dispose;
+  });
+  flush();
+  return {
+    ask: () => setAsked((n) => n + 1),
+    blank: () => shown.filter((r) => !drawn.has(r.icon)).map((r) => r.label),
+    change: () => setVersion((n) => n + 1),
+    dispose,
+    hold: setHeld,
+    land: async () => {
+      land();
+      await new Promise((resolve) => setTimeout(resolve));
+      flush();
+    },
+    shown: () => shown.map((r) => `${r.label} ${r.hint}`),
+  };
+};
+
+test("A menu's other rows hold still while one's submenu is open", () => {
+  const menu = heldMenu();
+  menu.hold("Character");
+  menu.change();
+  flush();
+  expect(menu.shown()).toEqual(["Character 1", "Download 0"]);
+  menu.hold(undefined);
+  flush();
+  expect(menu.shown()).toEqual(["Character 1", "Download 1"]);
+  menu.dispose();
+});
+
+test("Rows rebuilt while a fetch is under way are not held with their icons undrawn", async () => {
+  const menu = heldMenu();
+  menu.ask();
+  menu.change();
+  flush();
+  menu.change();
+  flush();
+  menu.hold("Character");
+  menu.change();
+  flush();
+  await menu.land();
+  expect(menu.blank()).toEqual([]);
+  expect(menu.shown()[0]).toBe("Character 3");
+  menu.dispose();
+});
+
+test("An open submenu's rows show their own changes, but none arrives, goes or moves", () => {
+  const [items, setItems] = createSignal<MenuItem[]>([{ label: "Loading…", disabled: true }]);
+  const create: MenuItem = { label: "New…", divider: true };
+  const { dispose, rows } = createRoot((dispose) => ({
+    dispose,
+    rows: useHeldRows(
+      items,
+      () => undefined,
+      () => true,
+    ),
+  }));
+  const shown = (now: MenuItem[]) => {
+    setItems(now);
+    flush();
+    return rows().map((r) => `${r.section ?? (r.divider ? "–" : "")} ${r.label} ${r.hint ?? ""}`);
+  };
+  flush();
+  // It fills in first.
+  const full = ["People Cal 1", " Dot 1", "– New… "];
+  expect(
+    shown([{ label: "Cal", section: "People", hint: "1" }, { label: "Dot", hint: "1" }, create]),
+  ).toEqual(full);
+  expect(
+    shown([{ label: "Abe", section: "People", hint: "1" }, { label: "Cal", hint: "2" }, create]),
+  ).toEqual(["People Cal 2", " Dot 1", "– New… "]);
+  dispose();
 });

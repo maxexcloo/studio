@@ -13,7 +13,7 @@ import {
 } from "solid-js";
 
 import { Guard } from "../../app/pages/guard";
-import { front, page, usePages, useTabs, type Page } from "../../app/pages/pages";
+import { front, page, usePages, useTabs, wentBackTo, type Page } from "../../app/pages/pages";
 import { refetchVisible, setQueryVisibility } from "../../data/cache/lists";
 import { returning } from "../../lib/history/back";
 import { InPage } from "../../lib/keys/shortcuts";
@@ -69,7 +69,7 @@ export function PageStack() {
       // The first page mounts at once; a later one mounts after the next paint, so a tap's tab and
       // indicator respond within a frame rather than waiting for the page to build; one gone back to
       // is there in the first frame.
-      if ((!untrack(visited).length && !under) || returning()) visit();
+      if ((!untrack(visited).length && !under) || returning() || wentBackTo(p)) visit();
       else afterPaint(visit);
     },
   );

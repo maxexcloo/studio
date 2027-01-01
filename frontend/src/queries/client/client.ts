@@ -113,6 +113,24 @@ export const refetchFailed = () =>
   void queryClient.refetchQueries({ predicate: (q) => q.state.status === "error" });
 
 /**
+ * Starts a request once what it changed has been shown. Solid Query runs each mutation as an action,
+ * whose transaction takes every write still unflushed when it opens and holds them, and whatever is
+ * read with them, until the request settles. An effect runs within a flush, where another does
+ * nothing, so the request starts a moment later: a gallery saving its visit as it showed held every
+ * change of page until Studio had answered.
+ */
+const afterShown = <T>(send: () => Promise<T>) => {
+  flush();
+  const request = Promise.resolve().then(() => {
+    flush();
+    return send();
+  });
+  // The client reports a failure, so a caller may leave the promise be, as it may `mutate`'s own.
+  request.catch(noop);
+  return request;
+};
+
+/**
  * A mutation whose `onMutate` applies its change before the request's action opens, so it shows at
  * once (see `optimistic`), and whose `onError` gets `onMutate`'s result to put it back.
  */
@@ -124,8 +142,7 @@ export function useRollback<TData, TError, TVars, TContext>(
   return {
     mutate: (vars: TVars) => {
       const context = onMutate?.(vars, undefined as never) as TContext | undefined;
-      flush();
-      const request = mutation.mutate(vars);
+      const request = afterShown(() => mutation.mutate(vars));
       request.catch((error: TError) => onError?.(error, vars, context, undefined as never));
       return request;
     },
@@ -143,16 +160,14 @@ export const closeThen = (close: () => void, send: () => void) => {
 };
 
 /**
- * Runs `apply` and shows it before `mutation` starts. Solid Query runs each mutation as an action,
- * whose transaction takes every write still unflushed when it opens, `onMutate`'s included, and
- * holds them until the request settles. An `apply` that returns a function runs it as the undo if the request fails.
+ * Runs `apply` and shows it before `mutation` starts (see `afterShown`). An `apply` that returns a
+ * function runs it as the undo if the request fails.
  */
 export const optimistic =
   <V>(mutation: { mutate: (vars: V) => Promise<unknown> }, apply: (vars: V) => unknown) =>
   (vars: V) => {
     const undo = apply(vars);
-    flush();
-    const request = mutation.mutate(vars);
+    const request = afterShown(() => mutation.mutate(vars));
     if (typeof undo === "function") request.catch(undo as () => void);
     return request;
   };
