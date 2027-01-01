@@ -148,6 +148,30 @@ test("Clicking the date scrubber's track lands on the day there @shared", async 
   await landsAtTop(gallery, firstHeading);
 });
 
+test("Newer days that can't be read after a jump are asked for once, not without end @shared", async ({
+  page,
+}) => {
+  await serve(page);
+  let asked = 0;
+  await page.route(/\/api\/media\?(?=.*cursor=)(.*&)?from=/, (route) => {
+    asked++;
+    return route.fulfill({ status: 404, json: {} });
+  });
+  await open(page, "/images");
+  const track = (await page.getByRole("slider", { name: "Date", exact: true }).boundingBox())!;
+  await page.mouse.click(track.x + track.width / 2, track.y + track.height * 0.6125);
+  // Up to the first of the newer days read, where the page before them is wanted.
+  await page.mouse.move(track.x - 200, track.y + track.height / 2);
+  await expect(async () => {
+    await page.mouse.wheel(0, -400);
+    expect(asked).toBeGreaterThan(0);
+  }).toPass();
+  await page.waitForTimeout(500);
+  const before = asked;
+  await page.waitForTimeout(1000);
+  expect(asked).toBe(before);
+});
+
 test("Clicking the top of the date scrubber calls off a jump still loading @shared", async ({
   page,
 }) => {

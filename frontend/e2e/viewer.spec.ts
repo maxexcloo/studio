@@ -248,6 +248,34 @@ test("The viewer counts every matching item, not only those loaded @shared", asy
   await expect(page.locator("header[data-chrome]").getByText(madeAt)).toBeVisible();
 });
 
+test("A page the viewer can't read is asked for once, not without end @shared", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("A failing reed");
+  await generate(request, { prompt, count: 3 });
+  const [first] = await matching(request, prompt);
+  let asked = 0;
+  await page.route(/\/api\/media\?/, async (route) => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.has("cursor")) {
+      asked++;
+      return route.fulfill({ status: 404, json: {} });
+    }
+    if (!url.searchParams.has("ids")) url.searchParams.set("limit", "2");
+    return route.continue({ url: url.toString() });
+  });
+  await open(page, "/images");
+  await searchGallery(page, prompt);
+  await expect(page.locator(`a[data-id]${shown}`)).toHaveCount(2);
+  await tile(page, first!).click();
+  await viewerReady(page);
+  await page.waitForTimeout(500);
+  const before = asked;
+  await page.waitForTimeout(1000);
+  expect(asked).toBe(before);
+});
+
 test("A lone item keeps its time without a count, and its header follows its title @shared", async ({
   page,
   request,

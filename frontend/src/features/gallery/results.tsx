@@ -134,12 +134,17 @@ export function Results(props: {
   const upscales = activeUpscales(),
     prefs = usePreferences(),
     models = useModels();
-  const listedItems = createMemo<StoreMedia[]>((was) => {
-    if (ids().length) return listed.data ?? [];
-    if (was && waiting()) return was;
-    const before = newer();
-    return before ? [...before.items().toReversed(), ...list.items()] : list.items();
-  });
+  // Only other items count as a change, here and in `fanned`: the grid answers one by asking for the
+  // page before or after, so a page that failed would be asked for without end.
+  const listedItems = createMemo<StoreMedia[]>(
+    (was) => {
+      if (ids().length) return listed.data ?? [];
+      if (was && waiting()) return was;
+      const before = newer();
+      return before ? [...before.items().toReversed(), ...list.items()] : list.items();
+    },
+    { equals: same },
+  );
   // The run, chat or comparison dealt out in place, and its items.
   const opened = () => {
     const p = pile(props.kind);
@@ -173,13 +178,16 @@ export function Results(props: {
     (on) => void (on && more()),
   );
   // Its items follow its tile, all but the one the tile shows.
-  const fanned = createMemo(() => {
-    const p = opened(),
-      pile = dealt();
-    // Another pile's items never show as this one's; it fans out once its own arrive.
-    if (!p || !pile || pile.isPending || pile.isPlaceholderData) return [];
-    return pile.items().filter((m) => m.id !== p.id);
-  });
+  const fanned = createMemo<StoreMedia[]>(
+    () => {
+      const p = opened(),
+        pile = dealt();
+      // Another pile's items never show as this one's; it fans out once its own arrive.
+      if (!p || !pile || pile.isPending || pile.isPlaceholderData) return [];
+      return pile.items().filter((m) => m.id !== p.id);
+    },
+    { equals: same },
+  );
   const items = createMemo(() => {
     const all = listedItems(),
       at = all.findIndex((m) => m.id === opened()?.id);

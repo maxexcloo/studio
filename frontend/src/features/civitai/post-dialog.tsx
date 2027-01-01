@@ -94,11 +94,15 @@ function Post(props: {
   const stands = () => made()?.state;
   const notices = () => (check.data ? noticesOf(check.data, props.items.length) : []);
   const busy = () => refresh.isPending || publish.isPending || remove.isPending;
-  // A draft may have been published or deleted on Civitai since; one that can't be read stays as it was.
+  // A draft there as this opened may have been published or deleted on Civitai since; one that can't be
+  // read stays as it was. Once, as looking has the posts read again, which runs this again.
+  let opened = false;
   createEffect(
-    () => !!posts.data && untrack(stands) === "draft",
-    (known) => {
-      if (known) afterPaint(() => run(refresh));
+    () => posts.data && { draft: untrack(stands) === "draft" },
+    (found) => {
+      if (!found || opened) return;
+      opened = true;
+      if (found.draft) afterPaint(() => run(refresh));
     },
   );
   const run = (act: typeof refresh | typeof publish | typeof remove) => {

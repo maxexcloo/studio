@@ -420,6 +420,33 @@ test("Runs folds each request's results into one tile that deals them out in pla
   await expect(page).toHaveURL(/\/images$/);
 });
 
+test("A run whose next page can't be read asks for it once, not without end @shared", async ({
+  page,
+  request,
+}) => {
+  const { results } = await generate(request, { prompt: unique("A failing run"), count: 3 });
+  const newest = Math.max(...results);
+  let asked = 0;
+  await open(page, "/images");
+  await chooseView(page, "Runs");
+  await page.route(/\/api\/media\?/, async (route) => {
+    const url = new URL(route.request().url());
+    if (!url.searchParams.has("set")) return route.fallback();
+    if (url.searchParams.has("cursor")) {
+      asked++;
+      return route.fulfill({ status: 404, json: {} });
+    }
+    url.searchParams.set("limit", "2");
+    return route.continue({ url: url.toString() });
+  });
+  await tile(page, newest).click();
+  await expect.poll(() => asked).toBeGreaterThan(0);
+  await page.waitForTimeout(500);
+  const before = asked;
+  await page.waitForTimeout(1000);
+  expect(asked).toBe(before);
+});
+
 test("A run's tile is told by its title and notes, which its menu and Details edit @shared", async ({
   page,
   request,
