@@ -2,6 +2,7 @@
 // recording of its own. Each is one sentence read for the CSTR VCTK Corpus (version 0.92) of the University of
 // Edinburgh's Centre for Speech Technology Research, by Junichi Yamagishi, Christophe Veaux and Kirsten
 // MacDonald, under CC BY 4.0: https://datashare.ed.ac.uk/handle/10283/3443. Studio only made each an MP3.
+// A model may refuse references over 10 seconds together, which its card does not say, so each runs under 8.
 // NOTICE, the README and About credit it. Its readers are anonymous, so each is named for how it sounds, by the
 // accent and gender the corpus gives, and never as a person.
 package startervoices
@@ -18,8 +19,9 @@ import (
 //go:embed clips/*.mp3
 var clips embed.FS
 
-// Transcript is what every clip says.
-const Transcript = "If the red of the second bow falls upon the green of the first, the result is to give a bow with an abnormally wide yellow band, since red and green light when mixed form yellow."
+// Transcript is what every clip says: the corpus's sentence 005, worded the same for all six readers. A saved
+// voice keeps its own words, so one saved from the longer clips Studio first came with still matches.
+const Transcript = "She can scoop these things into three red bags, and we will go meet her Wednesday at the train station."
 
 // Voice is a starter: its name, and the reader's number in the corpus.
 type Voice struct{ Name, Reader string }
