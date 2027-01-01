@@ -14,9 +14,9 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/llm/choosing"
+	"github.com/maxexcloo/studio/internal/llm/conversing"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat/answering"
-	"github.com/maxexcloo/studio/internal/plugins/chat/briefing"
 	"github.com/maxexcloo/studio/internal/plugins/chat/calls"
 	"github.com/maxexcloo/studio/internal/plugins/chat/chattest"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
@@ -359,7 +359,7 @@ func TestChatEmptyReplyAsksOnceThenFails(t *testing.T) {
 		}
 	})
 	turn := say(t, s, a, turns, "Hi")
-	if turn.Status != "failed" || turn.Error != errBlank.Error() || len(asked) != 2 || asked[1] != briefing.BlankNudge {
+	if turn.Status != "failed" || turn.Error != errBlank.Error() || len(asked) != 2 || asked[1] != conversing.BlankNudge {
 		t.Fatalf("an empty reply should be asked for once, then fail: %v %q", turn, asked)
 	}
 }
@@ -535,7 +535,7 @@ func TestResumedTurnRemembersCallsAndNudgesCutoff(t *testing.T) {
 	if last.Status != "idle" || len(seen) != 1 {
 		t.Fatalf("resumed turn should finish in one round without unmadeNudge: status=%v rounds=%d", last, len(seen))
 	}
-	if end := seen[0][len(seen[0])-1]; end.Role != "user" || end.Content != briefing.ContinueNudge {
+	if end := seen[0][len(seen[0])-1]; end.Role != "user" || end.Content != conversing.ContinueNudge {
 		t.Fatalf("resumed cut-off reply should end with continueNudge, got %+v", end)
 	}
 }
@@ -735,7 +735,7 @@ func TestChatRetriesTransientFailures(t *testing.T) {
 		})
 		end := say(t, s, a, turns, "Write a sentence")
 		s.wait()
-		if end.Status != "idle" || calls != 2 || lastPrompts[1] != briefing.ContinueNudge {
+		if end.Status != "idle" || calls != 2 || lastPrompts[1] != conversing.ContinueNudge {
 			t.Fatalf("status=%v calls=%d prompts=%q", end, calls, lastPrompts)
 		}
 	})

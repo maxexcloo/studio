@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/llm/conversing"
 	"github.com/maxexcloo/studio/internal/modelnames"
-	"github.com/maxexcloo/studio/internal/plugins/chat/briefing"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
@@ -80,16 +80,16 @@ func (l *limits) of(model radiance.Model) int {
 // least a quarter less for a cloud model, or half a local one's, whose count was its own. What the
 // refusal says of a cloud model's context is remembered for its next turns. 0 is for one that can't be told.
 func (l *limits) refused(model radiance.Model, limit int, why string, sent []radiance.ChatMessage, tools []radiance.ChatTool) int {
-	tokens, err := briefing.EstimateTokens(sent, tools)
+	tokens, err := conversing.EstimateTokens(sent, tools)
 	if err != nil || !modelnames.IsCloud(model.ID) {
 		return limit / 2
 	}
-	less := briefing.LimitOf(tokens * 3 / 4)
+	less := conversing.LimitOf(tokens * 3 / 4)
 	says := statedLimit(why)
 	learns := says
 	// The size sent is a guess at a quarter of its characters. Where it is near what the model states,
 	// or the model states nothing, it was too low, so the next turns aim for less too.
-	if says == 0 && namesContext.MatchString(why) || says > 0 && tokens > briefing.ContextRoom(says)/2 {
+	if says == 0 && namesContext.MatchString(why) || says > 0 && tokens > conversing.ContextRoom(says)/2 {
 		learns = less
 		if says > 0 {
 			learns = min(says, less)

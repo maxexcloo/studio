@@ -115,7 +115,7 @@ func (s *Service) Enhanced(ctx context.Context, a accounts.Account, c wire.Conve
 	for _, l := range args.LoRAs {
 		input.LoRAs = append(input.LoRAs, l.Name)
 	}
-	out, name, err := s.EnhanceTogether(ctx, a, input, list, theirWords(said, c.Instructions), args.SetAside)
+	out, name, err := s.EnhanceTogether(ctx, a, input, list, rewriting.Asked(said, c.Instructions), args.SetAside)
 	if err != nil {
 		return nil, nil, err
 	}
