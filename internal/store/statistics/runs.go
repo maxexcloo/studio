@@ -21,7 +21,7 @@ type BenchmarkRun struct {
 	// Status is queued, running, done, failed or stopped.
 	Status string `json:"status"`
 	Error  string `json:"error,omitempty"`
-	// Restarted is a run that began again, as Studio stopped under it.
+	// Restarted is a run that began again, as Studio or Radiance stopped under it.
 	Restarted bool  `json:"restarted,omitempty"`
 	At        int64 `json:"at"`
 	// Starts is how often the run began.
@@ -58,7 +58,8 @@ func (s *Store) StartBenchmarkRun(ctx context.Context) (BenchmarkRun, error) {
 	return r, err
 }
 
-// EndBenchmarkRun records how a run went, unless a person stopped it first.
+// EndBenchmarkRun records how a run went, or puts it back at the front as queued, unless a person
+// stopped it first.
 func (s *Store) EndBenchmarkRun(ctx context.Context, r BenchmarkRun) error {
 	return s.db.Write(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, "UPDATE benchmark_runs SET status=?,error=? WHERE id=? AND status='running'",
