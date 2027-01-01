@@ -52,6 +52,7 @@ func (s *service) tools() map[string]plugin.Tool {
 "id":{"type":"integer","description":"import: the image or video; hide and unhide: the model or media; save and unsave: the model."}`, `"action"`),
 			Description: "Like or hide Civitai models, images and videos and sort them into collections, hide creators, save creators, models and searches, sync with the user's Civitai account, or import images and videos, a model's examples included, into the gallery with their prompts and settings."},
 		"civitai_look":    s.browse.Tool(),
+		"civitai_post":    s.posts.Tool(),
 		"civitai_install": s.loras.Tool(),
 	}
 }

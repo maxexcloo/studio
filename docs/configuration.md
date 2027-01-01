@@ -185,7 +185,7 @@ Every plugin has a `plugins.<name>.enabled` switch (editable in Administration �
 
 ### Civitai (`plugins.civitai`)
 
-Each user can also add their own Civitai API key in Settings › Connections to sync personal collections.
+Each user can also add their own Civitai API key in Settings › Connections to sync personal collections and post to Civitai. Posting needs a key that may write **Media & Posts**, and deleting a draft one that may delete them; only a key with **Full Access** lets Studio look for a draft when Civitai doesn't answer.
 
 | Setting                         | Default                      | App | Purpose                                                  |
 | ------------------------------- | ---------------------------- | --- | -------------------------------------------------------- |

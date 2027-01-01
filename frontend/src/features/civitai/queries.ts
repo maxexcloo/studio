@@ -5,6 +5,7 @@ import type {
   CivitaiBookmarkEditInput,
   CivitaiItem,
   CivitaiMediaPage,
+  CivitaiPost,
   CivitaiSavedPlace,
   LibraryFileListing,
   StudioRequest,
@@ -241,6 +242,47 @@ export const useCancelCivitaiRun = () =>
     mutationFn: (id: number) =>
       api.request("DELETE /api/plugins/civitai/runs/{id}", { params: { id: String(id) } }),
     onSuccess: (list) => queryClient.setQueryData(civitaiKeys.runs, list),
+  }));
+export const useCivitaiPostCheck = (ids: () => number[]) =>
+  useObserved(() => civitaiQueries.postCheck(ids()));
+type Posts = StudioResponse<"GET /api/plugins/civitai/posts">;
+/** Puts a post as Studio answered it among the others, without the one it replaces. */
+const keepPost = (post: CivitaiPost) =>
+  queryClient.setQueryData<Posts>(civitaiKeys.posts, (now) => ({
+    items: [post, ...(now?.items ?? []).filter((p) => p.id !== post.id && p.state !== "failed")],
+  }));
+const repost = () => queryClient.invalidateQueries({ queryKey: civitaiKeys.posts, exact: true });
+/** Starts a draft on Civitai, which goes on after it answers; the post says how that ends. */
+export const useMakeCivitaiDraft = () =>
+  useMutation(() => ({
+    mutationFn: (body: StudioRequest<"POST /api/plugins/civitai/posts">) =>
+      api.request("POST /api/plugins/civitai/posts", { body }),
+    meta: { inlineError: true },
+    onSuccess: keepPost,
+    onSettled: () => void repost(),
+  }));
+const onPost = (id: number) => ({ params: { id: String(id) } });
+/** Brings a post into line with Civitai, or looks again for one Studio is unsure of. */
+export const useRefreshCivitaiPost = () =>
+  useMutation(() => ({
+    mutationFn: (id: number) =>
+      api.request("POST /api/plugins/civitai/posts/{id}/refresh", onPost(id)),
+    meta: { inlineError: true },
+    onSettled: () => void repost(),
+  }));
+export const usePublishCivitaiPost = () =>
+  useMutation(() => ({
+    mutationFn: (id: number) =>
+      api.request("POST /api/plugins/civitai/posts/{id}/publish", onPost(id)),
+    meta: { inlineError: true },
+    onSettled: () => void repost(),
+  }));
+/** Deletes a draft from Civitai, or forgets a post that isn't known to be there. */
+export const useDeleteCivitaiPost = () =>
+  useMutation(() => ({
+    mutationFn: (id: number) => api.request("DELETE /api/plugins/civitai/posts/{id}", onPost(id)),
+    meta: { inlineError: true },
+    onSettled: () => void repost(),
   }));
 export const useCivitaiInstall = () =>
   useMutation(() => ({

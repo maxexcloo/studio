@@ -2,6 +2,7 @@ package civitaitest
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
@@ -10,7 +11,7 @@ import (
 	"sync"
 )
 
-// Civitai is an account's collections behind Civitai's own API, for the key "good".
+// Civitai is an account's collections and posts behind Civitai's own API, for the key "good".
 type Civitai struct {
 	Mu          sync.Mutex
 	next        int64
@@ -20,9 +21,34 @@ type Civitai struct {
 	// Calls counts the requests each procedure took.
 	Calls map[string]int
 	Down  bool
+	// Scope is what the keys may do, as Civitai numbers it; 0 says nothing of it. Only full access sees drafts.
+	Scope int64
+	// Status is how the accounts stand, such as muted.
+	Status string
+	// Files are the uploads by name, and Posts the posts made of them.
+	Files map[string]Upload
+	Posts map[int64]*Post
+	// Create is what the next post.createWithImages does: "lost" makes the post and answers 503, "never" makes
+	// none and answers 503, "part" leaves one of its files out and answers 503, and "refuse" answers 400.
+	Create string
+	// FailUploads refuses files as they are sent.
+	FailUploads bool
 	// Stall holds the next read of an account's collections until it closes; stalled closes once
 	// that read has arrived.
 	Stall, Stalled chan struct{}
+}
+
+// Upload is a file sent to Civitai.
+type Upload struct {
+	Mime string
+	Data []byte
+}
+
+// Post is a post on Civitai, which is a draft until it is published.
+type Post struct {
+	Title, Detail string
+	Published     bool
+	Images        []map[string]any
 }
 
 type Collection struct {
@@ -59,6 +85,16 @@ func (f *Civitai) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(503)
 		return
 	}
+	// An upload's address carries its own permission, and no key.
+	if name, ok := strings.CutPrefix(r.URL.Path, "/uploads/"); ok {
+		data, _ := io.ReadAll(r.Body)
+		if f.FailUploads || r.Method != "PUT" || r.Header.Get("Authorization") != "" || int64(len(data)) != r.ContentLength {
+			w.WriteHeader(403)
+			return
+		}
+		f.Files[name] = Upload{r.Header.Get("Content-Type"), data}
+		return
+	}
 	// Two accounts' keys work: painter's and sculptor's.
 	key := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if key != "good" && key != "other" {
@@ -67,11 +103,20 @@ func (f *Civitai) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.URL.Path == "/me" {
+		me := map[string]any{"id": 1, "username": "painter", "status": f.Status}
 		if key == "other" {
-			io.WriteString(w, `{"id":2,"username":"sculptor"}`)
-			return
+			me["id"], me["username"] = 2, "sculptor"
 		}
-		io.WriteString(w, `{"id":1,"username":"painter"}`)
+		if f.Scope > 0 {
+			me["tokenScope"] = f.Scope
+		}
+		json.NewEncoder(w).Encode(me)
+		return
+	}
+	if r.URL.Path == "/image-upload" {
+		f.next++
+		name := fmt.Sprintf("file-%d", f.next)
+		json.NewEncoder(w).Encode(map[string]string{"id": name, "uploadURL": "http://" + r.Host + "/uploads/" + name + "?signature=private"})
 		return
 	}
 	procedure := strings.TrimPrefix(r.URL.Path, "/trpc/")
@@ -99,6 +144,10 @@ func (f *Civitai) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	answer := func(v any) {
 		json.NewEncoder(w).Encode(map[string]any{"result": map[string]any{"data": map[string]any{"json": v}}})
+	}
+	if strings.HasPrefix(procedure, "post.") {
+		f.post(procedure, raw, answer, refuse)
+		return
 	}
 	switch procedure {
 	case "collection.getAllUser":
@@ -203,4 +252,92 @@ func fakeItems(kind string, ids []int64) []map[string]any {
 		items = append(items, map[string]any{"type": strings.ToLower(kind), "data": map[string]any{"id": id}})
 	}
 	return items
+}
+
+// fullAccess is a key's scope that may do everything, and see drafts.
+const fullAccess = 33554431
+
+func (f *Civitai) post(procedure string, raw []byte, answer func(any), refuse func(int)) {
+	var body struct {
+		JSON struct {
+			ID            int64
+			Title, Detail string
+			Publish       bool
+			PublishedAt   string
+			DraftOnly     bool
+			Images        []map[string]any
+		}
+		Meta struct{ Values map[string][]string }
+	}
+	if err := json.Unmarshal(raw, &body); err != nil {
+		refuse(400)
+		return
+	}
+	in := body.JSON
+	post := f.Posts[in.ID]
+	sees := f.Scope == fullAccess
+	switch procedure {
+	case "post.createWithImages":
+		how := f.Create
+		f.Create = ""
+		if how == "refuse" {
+			refuse(400)
+			return
+		}
+		if how == "never" {
+			refuse(503)
+			return
+		}
+		f.next++
+		made := &Post{Title: in.Title, Detail: in.Detail, Published: in.Publish, Images: in.Images}
+		if how == "part" {
+			made.Images = made.Images[:len(made.Images)-1]
+		}
+		f.Posts[f.next] = made
+		if how != "" {
+			refuse(503)
+			return
+		}
+		ids := []int64{}
+		for i := range made.Images {
+			ids = append(ids, int64(i+1))
+		}
+		answer(map[string]any{"id": f.next, "imageIds": ids})
+	case "post.getInfinite":
+		list := []map[string]any{}
+		for id, each := range f.Posts {
+			if each.Published == in.DraftOnly || !each.Published && !sees {
+				continue
+			}
+			list = append(list, map[string]any{"id": id, "imageCount": len(each.Images), "images": each.Images})
+		}
+		answer(map[string]any{"items": list})
+	case "post.get":
+		if post == nil || !post.Published && !sees {
+			refuse(404)
+			return
+		}
+		var at any
+		if post.Published {
+			at = "2026-12-31T00:00:00.000Z"
+		}
+		answer(map[string]any{"id": in.ID, "publishedAt": at})
+	case "post.update":
+		// A date without its hint is words to Civitai, and a published post keeps its date.
+		if post == nil || post.Published || in.PublishedAt == "" || !slices.Equal(body.Meta.Values["publishedAt"], []string{"Date"}) {
+			refuse(400)
+			return
+		}
+		post.Published = true
+		answer(nil)
+	case "post.delete":
+		if post == nil {
+			refuse(401)
+			return
+		}
+		delete(f.Posts, in.ID)
+		answer(nil)
+	default:
+		refuse(404)
+	}
 }
