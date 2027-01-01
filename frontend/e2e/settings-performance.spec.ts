@@ -143,8 +143,12 @@ test("Several selected models open Performance's dialog with all of them picked 
   await benchmarks(page);
   await open(page, "/administration/models");
   await page.getByRole("button", { name: "Select", exact: true }).click();
-  await page.getByRole("button", { name: /^Fixture Image( |$)/ }).click();
-  await page.getByRole("button", { name: /^Fixture Video( |$)/ }).click();
+  // By its whole name, as Fixture Video Frames is listed too.
+  for (const name of ["Fixture Image", "Fixture Video"])
+    await page
+      .getByRole("button", { name: new RegExp(`^${name}`) })
+      .filter({ has: page.getByText(name, { exact: true }) })
+      .click();
   await page
     .getByRole("toolbar", { name: "Selection", exact: true })
     .getByRole("button", { name: "Benchmark", exact: true })
