@@ -2,7 +2,6 @@ package conversing
 
 import (
 	"encoding/json"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -11,17 +10,26 @@ import (
 	"github.com/maxexcloo/studio/internal/wording"
 )
 
-// videoWords are the words that turn a chat to video, whose prompting guide it then carries.
-var videoWords = regexp.MustCompile(`(?i)v[ií]d[eé]o|animat|footage|\bclip`)
-
-// AboutVideo reports whether a chat has turned to video, in the person's words, its standing instructions or
-// a call made in it. It stays so, which keeps the start of the prompt the same.
-func AboutVideo(instructions string, records []Message) bool {
-	return videoWords.MatchString(instructions) || slices.ContainsFunc(records, func(m Message) bool {
-		return m.Role == "user" && videoWords.MatchString(m.Content) || slices.ContainsFunc(m.Calls, func(call radiance.ChatCall) bool {
-			return call.Function.Name == "animate" || strings.Contains(call.Function.Arguments, `"video"`)
-		})
-	})
+// AboutVideo reports whether a chat has turned to video by what was done in it: a call that made a clip, as
+// generates tells which tools may, or one of a storyboard. It stays so, which keeps the start of the prompt the same.
+func AboutVideo(records []Message, generates func(tool string) bool) bool {
+	making := map[string]bool{}
+	for _, m := range records {
+		for _, call := range m.Calls {
+			if call.Function.Name == "storyboard" {
+				return true
+			}
+			making[call.ID] = generates(call.Function.Name)
+		}
+		if m.Role != "tool" || !making[m.ToolCallID] {
+			continue
+		}
+		var result struct{ Jobs []struct{ Kind string } }
+		if json.Unmarshal([]byte(m.Content), &result) == nil && slices.ContainsFunc(result.Jobs, func(job struct{ Kind string }) bool { return job.Kind == "video" }) {
+			return true
+		}
+	}
+	return false
 }
 
 // Calls tells of the tools a thread's messages called what a reply's model is sent of them.

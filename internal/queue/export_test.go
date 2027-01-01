@@ -6,6 +6,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
@@ -43,4 +44,9 @@ func (q *Queue) RestMember(member string) { q.failedAt[member] = time.Now().Add(
 func (q *Queue) Member(job jobs.Job) string {
 	placed, _ := q.place(job)
 	return placed.Member
+}
+
+// OwnModels are the defaults tried for a job that leaves the cloud.
+func (q *Queue) OwnModels(ctx context.Context, a accounts.Account, job jobs.Job) ([]string, error) {
+	return q.ownModels(ctx, a, job)
 }

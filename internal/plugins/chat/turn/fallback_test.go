@@ -96,3 +96,46 @@ func TestChatFallsBackWithItsSetup(t *testing.T) {
 		})
 	}
 }
+
+// A fallback that takes over a reply goes on with the Enhance its first model set for the chat in it.
+func TestAFallbackKeepsTheEnhanceTheReplySet(t *testing.T) {
+	t.Parallel()
+	turns := make(chan plugin.ChatTurn, 16)
+	told := make(chan bool, 4)
+	s, a := testChat(t, func(_ context.Context, model string, messages []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
+		if model == "cloud/spare" {
+			told <- strings.Contains(messages[0].Content, "Enhance turned on")
+			return radiance.ChatMessage{Role: "assistant", Content: "Every prompt is tidied from now on."}, nil
+		}
+		if messages[len(messages)-1].Role == "tool" {
+			return radiance.ChatMessage{}, &remote.Error{Status: 400}
+		}
+		call := radiance.ChatCall{ID: "call", Type: "function"}
+		call.Function.Name, call.Function.Arguments = "chat_enhance", `{"level":"improve:tidy"}`
+		return radiance.ChatMessage{Role: "assistant", Calls: []radiance.ChatCall{call}}, nil
+	}, func(kind string, value any) {
+		if kind == "chat.turn" {
+			turns <- value.(plugin.ChatTurn)
+		}
+	})
+	a.Access.AllModels = true
+	listed, _ := s.Cloud.Models(t.Context())
+	spare := listed[0]
+	spare.ID = "cloud/spare"
+	s.Cloud.Models = func(context.Context) ([]radiance.Model, error) { return []radiance.Model{listed[0], spare}, nil }
+	if err := s.Store.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(t.Context(), "UPDATE chat_conversations SET fallback_model='cloud/spare' WHERE id='c'")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if turn := say(t, s, a, turns, "Tidy every prompt from now on"); turn.Status != "idle" {
+		t.Fatalf("the turn ended %+v", turn)
+	}
+	if c, err := s.conversations.Lookup(t.Context(), a.ID, "c"); err != nil || c.Enhance != "improve:tidy" {
+		t.Fatalf("the chat's Enhance is %q: %v", c.Enhance, err)
+	}
+	if !<-told {
+		t.Error("the fallback wasn't told the chat's Enhance is on")
+	}
+}

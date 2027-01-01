@@ -61,6 +61,26 @@ func Wrote(ctx context.Context, from, to string, made provenance.PromptStep) {
 	w.steps[to] = steps.With(made)
 }
 
+// skipped records that a prompt of ctx's call was to be written again and wasn't, and why. Two of a call that
+// say the same share their steps.
+func skipped(ctx context.Context, prompt, why string) {
+	w := WritingsOf(ctx)
+	if w == nil {
+		return
+	}
+	prompt = strings.TrimSpace(prompt)
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	steps := w.steps[prompt]
+	if steps == nil {
+		steps = provenance.PromptHistory{{Step: provenance.StepChat, Model: w.model, Prompt: prompt}}
+	}
+	step := provenance.PromptStep{Step: provenance.StepSkipped, Detail: why, Prompt: prompt}
+	if !slices.Contains(steps, step) {
+		w.steps[prompt] = steps.With(step)
+	}
+}
+
 // negated records the negative prompt written for a prompt of ctx's call.
 func negated(ctx context.Context, prompt, negative, model string) {
 	w := WritingsOf(ctx)

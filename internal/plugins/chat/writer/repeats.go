@@ -28,7 +28,7 @@ func (s *Service) rewriteRepeats(ctx context.Context, a accounts.Account, model 
 		}
 		return ""
 	}
-	return s.rewritePrompts(ctx, a, model, again, "", args, positions)
+	return s.rewritePrompts(ctx, a, model, again, wasRepeat, args, positions)
 }
 
 // completed is a prompt a writer of Chat's wrote with what Taste always includes added where it still lacks
@@ -41,13 +41,16 @@ func completed(ctx context.Context, always taste.Steering, prompt string) string
 
 // OwnWords is a call's one prompt with the stock phrases it shares with others of its batch written again, but
 // for what the person asked for. args hold the prompt and what the call sets aside, and asked is what else
-// counts as asked for (Service.Asked).
+// counts as asked for (Service.Asked). Where it fails, the prompt's history says so.
 func (s *Service) OwnWords(ctx context.Context, a accounts.Account, c wire.Conversation, args json.RawMessage, stock, said []string, asked string) (string, error) {
 	ctx, model := s.writerModel(ctx, a, c.Model)
 	first, _ := wording.Opening(promptlist.Of(string(args))[0])
 	how := rewriting.Alike(first, stock, rewriting.Asked(said, c.Instructions), asked)
 	own, err := s.rewritePrompts(ctx, a, model, how, prompts.MenuText("The batch shared: "+strings.Join(stock, "; "), 300), args, []int{0})
 	if err != nil {
+		if ctx.Err() == nil {
+			skipped(ctx, promptlist.Of(string(args))[0], notOwn)
+		}
 		return "", err
 	}
 	return promptlist.Of(string(own))[0], nil

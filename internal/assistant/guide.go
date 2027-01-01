@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // DraftGuideTool drafts a prompting guide for a generation model that has none, as a Library
@@ -81,7 +82,7 @@ func (s *Service) aboutModel(ctx context.Context, a accounts.Account, models []r
 }
 
 // known is the catalogue for looking up guides, or nil where Radiance doesn't answer: a guide found
-// by the model's own ID alone still serves.
+// by the model's own ID alone still serves, and what is written without one says so (unguided).
 func (s *Service) known(ctx context.Context, a accounts.Account) []radiance.Model {
 	if s.Radiance == nil {
 		return nil
@@ -89,6 +90,19 @@ func (s *Service) known(ctx context.Context, a accounts.Account) []radiance.Mode
 	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
 	if err != nil {
 		slog.Warn("Studio could not look up a model's family for its prompting guide", "error", err)
+		return nil
 	}
 	return models
+}
+
+// unguided is what Prompt History says of a prompt written for a model of Radiance's without its guide, as models
+// (known) couldn't say which family's that is, or "". A cloud model's family is in its name.
+func (s *Service) unguided(ctx context.Context, a accounts.Account, models []radiance.Model, kind, model string) (string, error) {
+	if models != nil || model == "" || !guides.Followed(ctx) || s.Queue != nil && s.Queue.ProviderOf(kind, model) == provenance.ProviderCloud {
+		return "", nil
+	}
+	if own, err := s.Guides(ctx, a, nil, model); err != nil || len(own) > 0 {
+		return "", err
+	}
+	return "Written without the prompting guide of " + modelnames.Of(ctx, s.Store.Models, model) + ", which couldn't be looked up", nil
 }

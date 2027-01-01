@@ -1,8 +1,10 @@
 package assistant
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"log/slog"
 	"os"
 	"regexp"
 	"slices"
@@ -208,6 +210,30 @@ func TestCheckMotionScoresExamples(t *testing.T) {
 	}
 	if failed := checkIdeas(keeper, suggestingtest.Keeper); failed != nil {
 		t.Errorf("varied ideas fail %v", failed)
+	}
+}
+
+// Studio's log says how many ideas a menu was short by, and how many of them only moved the camera.
+func TestAMenuShortOfIdeasIsLogged(t *testing.T) {
+	films := suggesting.MotionIdea{Label: "Push In", Beats: []string{"The camera pushes in on him."}, Camera: "The camera pushes in."}
+	blank := suggesting.MotionIdea{Label: "Nothing", Beats: []string{" "}, Camera: "The camera holds."}
+	short, _ := json.Marshal(map[string]any{"motion": append([]suggesting.MotionIdea{films, blank}, suggestingtest.Keeper[:2]...)})
+	full, _ := json.Marshal(map[string]any{"motion": suggestingtest.Keeper})
+	s, a, _ := replying(t)
+	asked := 0
+	s.Assistant = &choosing.Assistant{Model: "cloud/talker", CloudChat: func(context.Context, string, []radiance.ChatMessage) (string, error) {
+		asked++
+		return []string{string(short), string(full)}[asked-1], nil
+	}}
+	var logs bytes.Buffer
+	defer slog.SetDefault(slog.Default())
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	key := savedKey{account: a.ID, media: 7, mode: rewriting.ActionAnimate}
+	if _, err := s.writeNextSteps(t.Context(), a, items.Media{ID: 7, Kind: "image", Prompt: "a keeper"}, key, 0, "", true); err != nil {
+		t.Fatal(err)
+	}
+	if got := logs.String(); strings.Count(got, "short of motion ideas") != 1 || !strings.Contains(got, "given=4 kept=2 onlyCamera=1") || strings.Contains(got, "pushes in") {
+		t.Errorf("logged %s", got)
 	}
 }
 
