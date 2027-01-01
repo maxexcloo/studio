@@ -1,5 +1,5 @@
-// Package answering gets a reply out of a model: it sends the messages, shows what the reply waits for until the
-// model begins, waits out a card with no room and says which failures are worth another try.
+// Package answering has a conversation's model reply, held as the queue holds a job, batches what it streams and says
+// which failures are worth another try. internal/llm/conversing sends the messages and waits.
 package answering
 
 import "github.com/maxexcloo/studio/internal/assistant"

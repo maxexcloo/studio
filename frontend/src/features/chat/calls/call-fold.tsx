@@ -45,7 +45,8 @@ export function Fold(props: {
             class={["size-4 shrink-0", props.state === "failed" ? "text-danger" : "text-muted"]}
           />
         </Show>
-        <span class="min-w-0 truncate">{props.title}</span>
+        {/* What follows the name gives way first; a name as wide as the card leaves room for its icons. */}
+        <span class="max-w-[calc(100%-4rem)] shrink-0 truncate">{props.title}</span>
         {props.extra}
         <span class={props.quiet ? "" : "flex-1"} />
         <Icon

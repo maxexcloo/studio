@@ -22,6 +22,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
+	"github.com/maxexcloo/studio/internal/tools"
 )
 
 // variantLetter names a 0-based variant position as A..Z, AA..AZ, BA...
@@ -236,6 +237,9 @@ func (s *service) create(ctx context.Context, a accounts.Account, input runInput
 	if err != nil {
 		return submission{}, err
 	}
+	if err := tools.WantedJobs(ctx, s.Services, a, batch); err != nil {
+		return submission{}, err
+	}
 	var listed []items.Media
 	if len(input.MediaIDs) > 0 {
 		if !items.ValidSelection(input.MediaIDs) {
@@ -282,6 +286,9 @@ func (s *service) variants(ctx context.Context, a accounts.Account, in variantsF
 	base.Variants = in.Variants
 	batch, asked, err := comparisonJobs(base)
 	if err != nil {
+		return submission{}, err
+	}
+	if err := tools.WantedJobs(ctx, s.Services, a, batch); err != nil {
 		return submission{}, err
 	}
 	out := submission{ID: in.ID, JobIDs: []int64{}}
@@ -401,6 +408,9 @@ func (s *service) retryVariant(ctx context.Context, a accounts.Account, in varia
 	asked.Size, asked.Resolution = cmp.Or(size, asked.Size), cmp.Or(resolution, asked.Resolution)
 	job := asked.Job(kind, provider)
 	job.Model, job.ParentID, job.Origin = model, source, "compare"
+	if err := tools.WantedJobs(ctx, s.Services, a, []jobs.Job{job}); err != nil {
+		return submission{}, err
+	}
 	if old != nil {
 		failed, err := s.Store.Jobs.Job(ctx, a.ID, *old)
 		if err != nil {

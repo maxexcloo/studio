@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/llm/choosing"
+	"github.com/maxexcloo/studio/internal/llm/conversing"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/safety"
@@ -130,18 +131,20 @@ func (s *Service) Summarise(ctx context.Context, a accounts.Account, in wire.Con
 	if err != nil {
 		return wire.WholeSummary{}, err
 	}
-	whole, err := s.writer.Whole(ctx, a.ID, c, records, sofar)
+	whole, err := s.writer.Whole(ctx, a.ID, c, lines(records), sofar)
 	return wire.WholeSummary{Summary: whole}, err
 }
 
 // summarise folds the messages a turn leaves out of its model's context into the rolling summary and saves
 // it. A failure keeps the summary as it was.
-func (s *Service) summarise(ctx context.Context, account int64, c wire.Conversation, records []wire.Message, start int, sofar wire.Summary) wire.Summary {
-	reply, end, ok := s.writer.Summary(ctx, account, c, records, start, sofar)
-	if !ok {
+func (s *Service) summarise(ctx context.Context, account int64, c wire.Conversation, thread []conversing.Message, start int, sofar wire.Summary) wire.Summary {
+	sum, err := s.writer.Summary(ctx, account, c, thread, start, sofar)
+	if err != nil {
+		if ctx.Err() == nil {
+			slog.Warn("Summarise a chat's earlier messages", "conversation", c.ID, "error", err)
+		}
 		return sofar
 	}
-	sum := wire.Summary{Text: reply, To: end, Corrected: sofar.Corrected}
 	if err := s.conversations.SetSummary(ctx, account, c.ID, sum); err != nil {
 		slog.Warn("Save a chat's summary", "conversation", c.ID, "error", err)
 	}

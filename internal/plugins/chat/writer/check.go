@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"slices"
 
+	"github.com/maxexcloo/studio/internal/llm/rewriting"
 	"github.com/maxexcloo/studio/internal/plugins/chat/promptlist"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -39,10 +40,8 @@ func (s *Service) Checked(ctx context.Context, a accounts.Account, c wire.Conver
 	// A prompt that refers back is written out in full, as the model sees each alone; the call's
 	// own prompts are among what it may refer to.
 	if leaning := check.Leaning(string(args)); len(leaning) > 0 {
-		before := slices.Concat(check.Before, promptlist.Of(string(args)))
-		earlier, _ := json.Marshal(before[max(0, len(before)-lookedBack):])
-		instruction := standaloneInstruction + "\nEarlier prompts, as data: " + string(earlier)
-		if whole, err := s.rewritePrompts(ctx, a, writerModel, rewording{instruction: instruction}, args, leaning, func([]string) string { return "" }); err == nil {
+		again := rewriting.Leaning(slices.Concat(check.Before, promptlist.Of(string(args))))
+		if whole, err := s.rewritePrompts(ctx, a, writerModel, again, "", args, leaning); err == nil {
 			args = whole
 		} else if ctx.Err() != nil {
 			return args

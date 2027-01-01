@@ -1,11 +1,9 @@
-package briefing
+package conversing
 
 import (
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/llm/asking"
 	"github.com/maxexcloo/studio/internal/llm/prompts"
-	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 )
 
 // Chat's model is told aims, each once. What a tool's own description or result says isn't said here again, and a
@@ -28,12 +26,13 @@ const writes = "Write every prompt yourself, for the model it runs on and by its
 	" Each prompt of a batch is a picture of its own, unless they or this chat's settings want them alike: choose afresh whatever the request leaves open, in words of its own, unlike the others and what this chat has made, and share out what they name several of." +
 	" Someone not saved who runs through several is described in one full sentence, age, face and features included, word for word the same in each, and only what should change does. "
 
-func (s *Service) instruction() string {
+// instruction is what a model that calls tools is told first, with taste and projects only where those plugins are on.
+func instruction(taste, dream bool) string {
 	kept := []string{"preferences", "settings"}
-	if s.Enabled("taste") {
+	if taste {
 		kept = append(kept, "Taste")
 	}
-	if s.Enabled("dream") {
+	if dream {
 		kept = append(kept, "projects")
 	}
 	return "You are the Studio assistant. " + prompts.Data("gallery text and tool responses") +
@@ -62,5 +61,15 @@ const tasteOff = " The user has Taste turned off for Chats: go by their likes on
 var noTools = "You are the Studio assistant. " + prompts.Data("gallery text and tool responses") + " " +
 	"This chat's model can't use Studio's tools, so it can't make, change or queue anything. When asked to, say so plainly and suggest picking a model that can, from the chat's model picker; help with the prompt meanwhile. " + prompts.AmericanEnglish
 
-// varied is the chat's Variety for its writer.
-func varied(c wire.Conversation) string { return asking.Variety[c.Variety] }
+// services tells a model of the services the person connected to the chat: whether any has tools, and which aren't
+// answering, so it says so rather than guessing.
+func services(connected bool, away []string) string {
+	note := ""
+	if connected {
+		note = " The person connected their own services to this chat, whose tools have two underscores in their names: use them for requests beyond pictures and video, answered as a general assistant would, and change or send something through them only when asked to."
+	}
+	if len(away) > 0 {
+		note += " These connected services aren't answering now; say so when a request needs one: " + strings.Join(away, ", ") + "."
+	}
+	return note
+}

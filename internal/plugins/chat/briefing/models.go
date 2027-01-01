@@ -4,10 +4,9 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"strings"
 
 	"github.com/maxexcloo/studio/internal/generation"
-	"github.com/maxexcloo/studio/internal/llm/target"
+	"github.com/maxexcloo/studio/internal/llm/conversing"
 	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -41,7 +40,7 @@ func (s *Service) GenerationModels(ctx context.Context, account int64, video boo
 	if err != nil {
 		return "", nil, err
 	}
-	var out strings.Builder
+	var starts []conversing.Start
 	var models []radiance.Model
 	for _, picked := range []struct{ kind, id, label string }{{"image", "", "Images"}, {"video", "", "Videos"}} {
 		if picked.id, err = s.startModel(ctx, a, picked.kind); err != nil {
@@ -54,7 +53,7 @@ func (s *Service) GenerationModels(ctx context.Context, account int64, video boo
 			(!a.Access.Features["cloudModels"] || s.Cloud == nil || s.Cloud.Generation == nil) {
 			continue
 		}
-		out.WriteString("\n" + picked.label + " run on " + modelnames.Of(ctx, s.Store.Models, picked.id) + " (model ID " + picked.id + ") unless you name another model.")
+		starts = append(starts, conversing.Start{Label: picked.label, ID: picked.id, Name: modelnames.Of(ctx, s.Store.Models, picked.id)})
 		if models == nil {
 			if models, err = s.Radiance.Catalogue(ctx, s.Store.Models, a); err != nil {
 				slog.Warn("Chat could not look up the prompting guides", "error", err)
@@ -65,14 +64,11 @@ func (s *Service) GenerationModels(ctx context.Context, account int64, video boo
 		if err != nil {
 			return "", nil, err
 		}
-		switch {
-		case len(guides) == 0:
-		case picked.kind == "video" && !video:
-			out.WriteString(" Studio adapts its prompts to its prompting guide as they run.")
-		default:
-			out.WriteString("\n" + target.Guide(picked.id, guides))
+		start := &starts[len(starts)-1]
+		start.Guides, start.Adapts = guides, picked.kind == "video" && !video
+		if len(guides) > 0 && !start.Adapts {
 			given = append(given, guides)
 		}
 	}
-	return out.String(), given, nil
+	return conversing.Starts(starts), given, nil
 }

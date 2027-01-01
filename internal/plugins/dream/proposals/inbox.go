@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/llm/taste"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/projects"
@@ -54,7 +55,11 @@ func (s *Service) Inbox(ctx context.Context, a accounts.Account, in InboxQuery) 
 		return wire.ProposalList{}, plugin.ToolError{Message: "Invalid proposal status"}
 	}
 	list := []wire.Proposal{}
-	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+	steering, err := s.Taste().Steering(ctx, a.ID, "")
+	if err != nil {
+		return wire.ProposalList{}, err
+	}
+	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, "SELECT "+proposalFields+` FROM dream_proposals
 			WHERE account_id=? AND status=? ORDER BY id DESC LIMIT 100`, a.ID, status)
 		if err != nil {
@@ -67,9 +72,43 @@ func (s *Service) Inbox(ctx context.Context, a accounts.Account, in InboxQuery) 
 			}
 			return p, err
 		})
+		if err == nil && status == "pending" {
+			list, err = standing(ctx, tx, a.ID, list, steering)
+		}
 		return err
 	})
 	return wire.ProposalList{Proposals: list}, err
+}
+
+// standing is the waiting suggestions without those of Dream's whose brief names what the account's Taste never
+// includes, which may have been marked since, but for what the projects they start from say already. They wait
+// unseen, and show again if the mark goes.
+func standing(ctx context.Context, tx *sql.Tx, account int64, list []wire.Proposal, steering taste.Steering) ([]wire.Proposal, error) {
+	if len(steering.Phrases()) == 0 {
+		return list, nil
+	}
+	out := []wire.Proposal{}
+	for _, p := range list {
+		if p.By != "dream" {
+			out = append(out, p)
+			continue
+		}
+		var from []wire.Project
+		for _, id := range []*int64{p.ProjectID, p.MergeID} {
+			if id == nil {
+				continue
+			}
+			project, err := projects.GetProject(ctx, tx, account, *id)
+			if err != nil {
+				return nil, err
+			}
+			from = append(from, project)
+		}
+		if taste.Unwanted(strings.Join([]string{p.Draft.Name, p.Draft.Brief.Description, p.Draft.Brief.Styles}, "\n"), allowing(steering, from).Phrases()) == "" {
+			out = append(out, p)
+		}
+	}
+	return out, nil
 }
 
 // addProposal stores a proposal unless its key is pending or was dismissed within the snooze.
