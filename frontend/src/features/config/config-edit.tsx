@@ -1,10 +1,10 @@
 import { createSignal, createUniqueId, Show } from "solid-js";
 
-import type { PluginAppSetting } from "../../../api/types.gen";
-import { useSaveSetting } from "../../../queries/account/settings";
-import { Button } from "../../../ui/buttons/button";
-import { TextArea, TextField } from "../../../ui/fields/text-field";
-import { DialogFooter, Modal } from "../../../ui/layers/modal";
+import type { PluginAppSetting } from "../../api/types.gen";
+import { useSaveSetting } from "../../queries/account/settings";
+import { Button } from "../../ui/buttons/button";
+import { TextArea, TextField } from "../../ui/fields/text-field";
+import { DialogFooter, Modal } from "../../ui/layers/modal";
 
 /** Edit for a text or list setting: Save stores the value and Use Default clears a stored one. */
 export function EditSetting(props: {

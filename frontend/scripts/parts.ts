@@ -10,8 +10,8 @@ export type Part = { job: string; open: string[] };
 export const PARTS: Record<string, Record<string, Part>> = {
   lib: {
     values: {
-      job: "What a value reads as: dates, sizes, counts and lengths of time; and whether parsed JSON is a record.",
-      open: ["format", "is-record", "seed"],
+      job: "What a value reads as: dates, sizes, counts, lengths of time and a device's name; and whether parsed JSON is a record.",
+      open: ["device", "format", "is-record", "seed"],
     },
     lists: {
       job: "A list in order, searched, picked from and ticked.",
@@ -312,6 +312,12 @@ export const PARTS: Record<string, Record<string, Part>> = {
       ],
     },
   },
+  config: {
+    ".": {
+      job: "Studio's own settings as rows on whichever page shows them: each one's label, page, choices and editor.",
+      open: ["config-choices", "key-title", "placed"],
+    },
+  },
   composer: {
     draft: {
       job: "Each output's draft: what it holds, the model it runs on, how it is saved, cleared and undone, and Studio's request for it.",
@@ -477,7 +483,11 @@ export const PARTS: Record<string, Record<string, Part>> = {
     },
     setup: {
       job: "What a chat answers with: its model, thinking, presets, tools, characters, variety, Enhance and Standing Instructions, and a new chat's own until it is made.",
-      open: ["preset-form", "presets", "queries"],
+      open: [],
+    },
+    settings: {
+      job: "Chat's pages in Settings and Administration: presets, an account's and everyone's, what new chats start with, and the outside MCP servers they may call.",
+      open: ["chat", "chat-presets"],
     },
     box: {
       job: "The message box: writing, attaching and sending, and Attach Files.",
@@ -516,6 +526,10 @@ export const PARTS: Record<string, Record<string, Part>> = {
     queries: {
       job: "What Dream's pages ask of Studio: the deck's cards, counts, verdicts and discards, Dream's state and settings, and its projects.",
       open: ["deck", "projects"],
+    },
+    settings: {
+      job: "Dream's settings, a page for an account's own and one for all of Studio, and what its hours come to.",
+      open: ["dream", "studio-dream"],
     },
     deck: {
       job: "Judging one result at a time, as gallery Review does and Dream's cards build on: the deck's card, bar and menus, and what each verdict means.",
@@ -561,10 +575,6 @@ export const PARTS: Record<string, Record<string, Part>> = {
     },
   },
   settings: {
-    config: {
-      job: "Studio's own settings as rows on whichever page shows them: each one's label, page, choices and editor.",
-      open: ["config-choices", "placed"],
-    },
     monitoring: {
       job: "Administration's Monitoring pages: Performance and its benchmarks, Radiance, Usage and Workers, and the figures they share.",
       open: [],
@@ -573,12 +583,8 @@ export const PARTS: Record<string, Record<string, Part>> = {
       job: "What new work starts with: an account's own models, counts and lengths, Studio's for everyone, and its model for each role.",
       open: [],
     },
-    chat: {
-      job: "Chat's presets, an account's and everyone's, what its chats start with, and the outside MCP servers they may call.",
-      open: [],
-    },
     dream: {
-      job: "Dream's settings, an account's and Studio's, what its hours come to, and the suggestions it and Taste have waiting.",
+      job: "The suggestions Dream and Taste have waiting, on one page as neither may import the other.",
       open: [],
     },
     people: {
@@ -586,7 +592,7 @@ export const PARTS: Record<string, Record<string, Part>> = {
       open: [],
     },
     account: {
-      job: "The rest of an account's own Settings, a page each: its sign-in, look, notices, connections, MCP tokens and stats.",
+      job: "The rest of an account's own Settings, a page each: its sign-in, sessions, look and stats.",
       open: [],
     },
     studio: {

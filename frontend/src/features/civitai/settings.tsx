@@ -1,18 +1,13 @@
 import { createSignal, createUniqueId, Show } from "solid-js";
 
-import { ago } from "../../../lib/values/format";
-import { Button } from "../../../ui/buttons/button";
-import { Confirm } from "../../../ui/dialogs/confirm";
-import { TextField } from "../../../ui/fields/text-field";
-import { DialogFooter, Modal } from "../../../ui/layers/modal";
-import { Group } from "../../../ui/rows/group";
-import { Row } from "../../../ui/rows/row";
-import {
-  useCivitaiSync,
-  useConnectCivitai,
-  useDisconnectCivitai,
-  useSyncCivitai,
-} from "../../civitai/queries";
+import { ago } from "../../lib/values/format";
+import { Button } from "../../ui/buttons/button";
+import { Confirm } from "../../ui/dialogs/confirm";
+import { TextField } from "../../ui/fields/text-field";
+import { DialogFooter, Modal } from "../../ui/layers/modal";
+import { Group } from "../../ui/rows/group";
+import { Row } from "../../ui/rows/row";
+import { useCivitaiSync, useConnectCivitai, useDisconnectCivitai, useSyncCivitai } from "./queries";
 
 /** Settings › Connections: the account's own outside accounts, Civitai's, whose collections Studio's sync with. */
 export default function Civitai() {

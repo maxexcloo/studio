@@ -22,9 +22,9 @@ import { EachOpening } from "../../../ui/layers/opening";
 import { toast } from "../../../ui/notices/toast";
 import { Group } from "../../../ui/rows/group";
 import { Row } from "../../../ui/rows/row";
+import { SharedLinks } from "../../shares/settings";
 import { changePassword, changeUsername, useResetPreferences } from "./queries";
 import { Sessions } from "./sessions";
-import { SharedLinks } from "./shared-links";
 
 /** Account: what Studio offers this person, where they are signed in, what they have shared, how they sign in and their gallery's export. */
 export default function Account() {

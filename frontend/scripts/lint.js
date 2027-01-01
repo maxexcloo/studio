@@ -27,6 +27,7 @@ const pluginOf = (path) => {
  */
 export const LAYERS = [
   "models",
+  "config",
   "composer",
   "items",
   "gallery",
@@ -44,6 +45,8 @@ export const LAYERS = [
   "library",
   "dream",
   "shares",
+  "mcp",
+  "push",
   "settings",
   "setup",
   "auth",

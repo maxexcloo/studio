@@ -9,7 +9,7 @@ import { Slider } from "../../../ui/fields/slider";
 import { SwitchRow } from "../../../ui/fields/switch";
 import { Group } from "../../../ui/rows/group";
 import { Row } from "../../../ui/rows/row";
-import { useDreamState, useSaveAllocation, useSaveDreamSettings } from "../../dream/queries/deck";
+import { useDreamState, useSaveAllocation, useSaveDreamSettings } from "../queries/deck";
 
 type Numeric = {
   [K in keyof DreamPersonal]: DreamPersonal[K] extends number ? K : never;
