@@ -45,7 +45,7 @@ import {
 import { reveal, type TileShow } from "../../../ui/media/tile-view";
 import { comparisonOf, stacked } from "../../items/facts/stands-for";
 import { LINE, type Box } from "../layout/layout";
-import { captionLoras, type Part } from "./differences";
+import { captionLoras, type Part, saysModel } from "./differences";
 import { highlighted } from "./reveal";
 import { useSkim } from "./skim";
 import { PILE, Skim, StackCount, togglePile } from "./stack";
@@ -70,9 +70,10 @@ const RUN_TIME_MIN_WIDTH = 180;
 const drags = matchMedia("(pointer: fine)").matches;
 /**
  * A caption's second line in plain values, so one worked out again to the same words draws nothing:
- * the name, or the ID of what nothing names, and the LoRAs, on lines of their own if `under`.
+ * the name, or the ID of what nothing names, and the LoRAs, on lines of their own if `under`. Without
+ * an ID it is the LoRAs alone.
  */
-type Detail = { name?: string; id: string; loras: string; under: boolean };
+type Detail = { name?: string; id?: string; loras: string; under: boolean };
 export const sameDetail = (a?: Detail | string, b?: Detail | string) =>
   a === b ||
   (typeof a === "object" &&
@@ -84,8 +85,8 @@ export const sameDetail = (a?: Detail | string, b?: Detail | string) =>
 /**
  * What a tile's caption says under its title: a sound's kind, blank until the models load so the
  * line keeps its place, else its model and LoRAs, which a tile too narrow for both on one line, as
- * a phone's are, puts under the model on up to two of their own. LoRAs its differences name
- * (`said`) are left to them.
+ * a phone's are, puts under the model on up to two of their own. A model and LoRAs its differences
+ * name (`said`) are left to them.
  */
 export function tileDetail(
   m: StoreMedia,
@@ -95,18 +96,23 @@ export function tileDetail(
 ): Detail | string {
   const model = models?.get(m.model);
   if (m.kind !== "audio") {
+    const loras = captionLoras(m, said).join(" · "),
+      under = width < DAY_MIN_WIDTH;
+    if (saysModel(said)) return loras && { loras, under };
     return {
       name: model ? model.name : named(m.model, m.modelName),
       id: m.model,
-      loras: captionLoras(m, said).join(" · "),
-      under: width < DAY_MIN_WIDTH,
+      loras,
+      under,
     };
   }
   if (!models) return "\u00a0";
   return { music: "Music", speech: "Speech" }[model?.capabilities.audioKind ?? ""] ?? "";
 }
 function DetailLine(props: Detail) {
-  const name = () => <NameOrId name={props.name} id={props.id} />;
+  const name = () => (
+    <Show when={props.id}>{(id) => <NameOrId name={props.name} id={id()} />}</Show>
+  );
   return (
     <Show when={props.loras} fallback={name()}>
       <Show
@@ -114,11 +120,13 @@ function DetailLine(props: Detail) {
         fallback={
           <>
             {name()}
-            {` · ${props.loras}`}
+            {props.id ? ` · ${props.loras}` : props.loras}
           </>
         }
       >
-        <span class="block truncate">{name()}</span>
+        <Show when={props.id}>
+          <span class="block truncate">{name()}</span>
+        </Show>
         <span class="line-clamp-2 wrap-anywhere whitespace-normal">{props.loras}</span>
       </Show>
     </Show>

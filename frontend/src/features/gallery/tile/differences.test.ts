@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import type { StoreMedia } from "../../../api/types.gen.ts";
 import { media } from "../../../data/items/fixtures.ts";
 import { contrast } from "./contrast.ts";
-import { captionLoras, differences, lineOf, unsaidLoras } from "./differences.ts";
+import { captionLoras, differences, lineOf, saysModel, unsaidLoras } from "./differences.ts";
 
 /** The badge of each tile in a run of one prompt with these differences. */
 const badges = (...changes: Partial<StoreMedia>[]) => {
@@ -142,4 +142,15 @@ test("a caption writes each LoRA strength first by name, without those said or u
   expect(captionLoras(item)).toEqual(["0.8 Detail Tweaker", "1 Film Grain"]);
   const said = [{ label: "LoRA", value: "", text: "", short: "", lora: "detail" }];
   expect(captionLoras(item, said)).toEqual(["1 Film Grain"]);
+});
+
+test("a caption leaves out the model only where its differences name it", () => {
+  const items = [
+    { modelName: "Kromoss", width: 512 },
+    { modelName: "MOSS Turbo", width: 1024 },
+  ].map((change, i) => media(i + 1, { prompt: "a fjord", ...change }));
+  const between = (all: typeof items) => differences(all.map((item) => ({ item }))).get(2)!.parts;
+  expect(saysModel(between(items))).toBe(true);
+  expect(saysModel(between(items.map((m) => ({ ...m, modelName: "Kromoss" }))))).toBe(false);
+  expect(saysModel()).toBe(false);
 });
