@@ -186,7 +186,7 @@ func TestWriteIdeaRewritesARepeat(t *testing.T) {
 	s := New(&core.Service{Services: services})
 	w := Writing{Template: "A new idea exploring a new concept.", Kind: "video", Model: "video-model",
 		Liked: []taste.Liked{{Prompt: "A cat"}}, Recent: []string{"A red boat in fog"}}
-	c := wire.Card{Prompt: w.Template, Reason: "Exploring a new concept", Inputs: json.RawMessage(`{"model":"video-model"}`)}
+	c := wire.Card{Prompt: w.Template, Reason: "Exploring a new concept", Inputs: json.RawMessage(`{"model":"video-model","likes":["A cat"]}`)}
 	if err := s.WriteIdea(t.Context(), a, &c, w); err != nil {
 		t.Fatal("the writer should report the written idea")
 	}
@@ -204,8 +204,8 @@ func TestWriteIdeaRewritesARepeat(t *testing.T) {
 	}
 	var in wire.Inputs
 	_ = json.Unmarshal(c.Inputs, &in)
-	if c.Reason != "Exploring a new concept" || in.Model != "video-model" || len(in.Likes) != 1 {
-		t.Errorf("the card should say what the written idea drew on: %q %+v", c.Reason, in)
+	if c.Reason != "Exploring a new concept" || in.Model != "video-model" || !slices.Equal(in.Likes, []string{"A cat"}) {
+		t.Errorf("the card should say once what the written idea drew on: %q %+v", c.Reason, in)
 	}
 }
 
