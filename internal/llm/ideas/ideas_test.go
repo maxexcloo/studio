@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/llm/choosing"
@@ -324,9 +325,10 @@ func TestDeferredEmbeddingsHoldBackOnlyBackgroundWork(t *testing.T) {
 	for name, c := range map[string]struct {
 		err            error
 		lost, compared string
+		asks           int
 	}{
-		"waited for its turn": {fmt.Errorf("%w: %w", ErrDeferred, context.DeadlineExceeded), "The embedding model was busy with other work", "embed"},
-		"failed":              {errors.New("out"), "The embedding model didn't answer", ""},
+		"waited for its turn": {fmt.Errorf("%w: %w", ErrDeferred, context.DeadlineExceeded), "The embedding model was busy with other work", "embed", 2},
+		"failed":              {errors.New("out"), "The embedding model didn't answer", "", 1},
 	} {
 		memory, asked := NewMemory(), 0
 		background := Compiler{Embedder: "embed", Memory: memory, Background: true, Embed: func(context.Context, []string) ([][]float64, error) {
@@ -338,7 +340,7 @@ func TestDeferredEmbeddingsHoldBackOnlyBackgroundWork(t *testing.T) {
 				t.Errorf("%s: compared by %q, lost %q", name, compared, lost)
 			}
 		}
-		if asked != 1 {
+		if asked != c.asks {
 			t.Errorf("%s: background work asked %d times in a row", name, asked)
 		}
 		foreground := Compiler{Embedder: "embed", Memory: memory, Embed: meaning}
@@ -360,6 +362,39 @@ func TestBackgroundEmbeddingsOutwaitALookAtTheFleet(t *testing.T) {
 	if _, compared, lost := c.Select(t.Context(), Brief{}, []string{"boats at the harbor", "fog over a pier", "a fox in the woods"}, 2); compared != "embed" || left <= radiance.FleetLook {
 		t.Errorf("compared by %q, lost %q, with %v left", compared, lost, left)
 	}
+}
+
+// After a missed turn, background embeddings only glance at the fleet, and are compared by meaning where
+// room came. A glance that misses too leaves the next full wait when it was.
+func TestBackgroundEmbeddingsGlanceAfterAMissedTurn(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		candidates := []string{"boats at the harbor", "fog over a pier", "a fox in the woods"}
+		var room bool
+		c := Compiler{Embedder: "embed", Memory: NewMemory(), Background: true, Embed: func(ctx context.Context, texts []string) ([][]float64, error) {
+			if room {
+				return meaning(ctx, texts)
+			}
+			<-ctx.Done()
+			return nil, fmt.Errorf("%w: %w", ErrDeferred, ctx.Err())
+		}}
+		miss := func(want time.Duration) {
+			t.Helper()
+			start := time.Now()
+			if _, compared, lost := c.Select(t.Context(), Brief{}, candidates, 2); compared != "" || !strings.HasPrefix(lost, busy) || time.Since(start) != want {
+				t.Errorf("compared by %q, lost %q after %v, want %v", compared, lost, time.Since(start), want)
+			}
+		}
+		miss(turnWait)
+		time.Sleep(embedRest - glance - time.Second)
+		miss(glance)
+		time.Sleep(time.Second)
+		miss(turnWait)
+		room = true
+		if _, compared, lost := c.Select(t.Context(), Brief{}, candidates, 2); compared != "embed" {
+			t.Errorf("with room again compared by %q, lost %q", compared, lost)
+		}
+	})
 }
 
 // Where ideas start from something, they are asked of that, not of the person or what they like.
