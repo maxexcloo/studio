@@ -359,11 +359,14 @@ var ErrDeferred = errors.New("the embedding model was busy with other work")
 // embedWait is how long embeddings someone waits for may take before ideas are compared by words. On live,
 // a local image takes 10 to 15 seconds and the embedding model then loads in about 4, so 20 seconds could
 // run out behind a single image. Background ones wait turnWait, long enough for their turn to come at the
-// second look at the fleet and the model to load. After embeddings that didn't come, the next embedRest compares by words at once.
+// second look at the fleet and the model to load. For embedRest after embeddings that didn't come, ideas are
+// compared by words at once where the model failed. Where it was only busy, background ones wait no more than
+// glance, long enough for one look and a load: on live, room often came within seconds of a miss.
 const (
 	embedWait = 30 * time.Second
 	turnWait  = radiance.FleetLook + 15*time.Second
 	embedRest = 2 * time.Minute
+	glance    = 10 * time.Second
 )
 
 // Why ideas had no embeddings.
@@ -388,11 +391,14 @@ func (c Compiler) vectors(ctx context.Context, texts []string) ([][]float32, str
 	if len(missing) == 0 {
 		return out, ""
 	}
-	if why := c.Memory.resting(c.Background); why != "" {
-		return nil, why
+	if c.Memory.resting() {
+		return nil, silent
 	}
-	wait := embedWait
-	if c.Background {
+	wait, deferred := embedWait, c.Background && c.Memory.deferring()
+	switch {
+	case deferred:
+		wait = glance
+	case c.Background:
 		wait = turnWait
 	}
 	waiting, cancel := context.WithTimeout(ctx, wait)
@@ -403,7 +409,8 @@ func (c Compiler) vectors(ctx context.Context, texts []string) ([][]float32, str
 	}
 	if errors.Is(err, ErrDeferred) {
 		slog.Info("Ideas are compared by words, as the embedding model was busy with other work", "model", c.Embedder, "error", err)
-		if ctx.Err() == nil {
+		// A glance that misses doesn't start the rest again, or no later one would wait its full turn.
+		if ctx.Err() == nil && !deferred {
 			c.Memory.wait()
 		}
 		return nil, busy
